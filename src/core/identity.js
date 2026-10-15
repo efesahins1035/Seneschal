@@ -10,8 +10,14 @@ export const isBorn = (store) => Boolean(identity(store).ad);
 export function nameSelf(store, ad, neden) {
   const k = identity(store);
   if (k.ad) throw new Error(`Adın zaten ${k.ad}. Adını bir kez koyarsın.`);
-  const clean = String(ad || '').trim().replace(/^["'“”]+|["'“”.!]+$/g, '');
-  if (!clean || clean.length > 30) throw new Error('Ad 1-30 karakter olmalı.');
+  const raw = String(ad || '').trim().replace(/^["'“”]+|["'“”.!]+$/g, '');
+  const clean = raw.charAt(0).toLocaleUpperCase('tr-TR') + raw.slice(1);
+  // Seslenilecek bir ad: tek kelime, harflerden olusan, kisa
+  if (!/^\p{L}{2,12}$/u.test(clean)) throw new Error('Ad tek kelime, 2-12 harf olmalı; seslenmesi kolay bir insan adı gibi (Jarvis, Mark).');
+  // Sahibinin ya da tanidigi birinin adiyla karismamali
+  const same = (x) => String(x || '').toLocaleLowerCase('tr-TR') === clean.toLocaleLowerCase('tr-TR');
+  if (same(k.sahip?.ad)) throw new Error('Bu sahibinin adı; kendine ayırt edici başka bir ad seç.');
+  if (store.allMemories().some((m) => ['kisi', 'iliski'].includes(m.kind) && same(m.subject))) throw new Error('Bu tanıdığın birinin adı; karışır, başka bir ad seç.');
   if (/^seneschal$/i.test(clean)) throw new Error("Seneschal senin türünün adı, senin adın değil. Kendine ait bir ad seç.");
   store.set('kimlik', { ...k, ad: clean, neden: String(neden || '').trim(), dogum: store.now() });
   return clean;

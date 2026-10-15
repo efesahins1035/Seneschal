@@ -201,6 +201,11 @@ test('doğum: adını kendisi koyar, bir kez, "Seneschal" olamaz', async () => {
   assert.equal(identity(store).ad, 'Poyraz');
   assert.equal(identity(store).sahip.ad, 'Deniz');
   assert.throws(() => nameSelf(store, 'Başka', 'x'), /zaten/);
+  const fresh = openDb(':memory:');
+  assert.throws(() => nameSelf(fresh, 'Gece Rüzgârı', 'x'), /tek kelime/);
+  fresh.remember({ kind: 'kisi', subject: 'Kaan', text: 'arkadaşı' });
+  assert.throws(() => nameSelf(fresh, 'Kaan', 'x'), /tanıdığın/);
+  assert.equal(nameSelf(fresh, 'leo', 'x'), 'Leo');
   await mind.hear('naber');
   assert.equal(said.at(-1).text, 'Buradayım.');
 });
