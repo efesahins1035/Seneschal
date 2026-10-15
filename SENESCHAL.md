@@ -50,6 +50,25 @@ Hayata giren her şey Seneschal'a da akar: bildirimler, dosyalar, mesajlar, takv
 - **Güvenlik:** Geri alınamaz işlemler (silme, para, mesaj gönderme, sistem ayarı) onaysız yapılmaz. Tulpar'daki risk sınıflandırması (`Desktop\Tulpar\src\safety.js`) temel alınabilir.
 - **Gizlilik:** Başkalarına ait veriler (örneğin sevgilisinin mesajları) hassastır; özenle ve gerekirse onların bilgisiyle ele alınır.
 
+## 4.1 Eylem sınırları ve güven (TEMEL KURAL)
+
+Proaktif bir sistemi değerli yapan, ne zaman **yapmayacağını** bilmesidir. Yanlış bir polis araması ya da birine gereksiz bir mesaj, sistemin bütün faydasını siler. Efe'nin örnekleri:
+- 1 saat haber alamayınca polisi araması.
+- Sevgilisinin şakayla yazdığı "seni döverim eşek" mesajını tehdit sanıp birini araması.
+- Gereksiz yere birine yazması.
+
+İlkeler:
+1. **Muhakeme ile yetki ayrıdır.** Fark etmek ve yorumlamak serbesttir. Dışarıya dokunan eylemler (başkasına yazmak, aramak, acil servis, para, paylaşım) muhakemeyle değil, **Efe'nin önceden verdiği yetkiyle** yapılır.
+2. **Eylem kademeleri:**
+   - **Serbest:** Sadece Efe'ye dönük ve geri alınabilir işler: not almak, dosyalamak, Efe'ye bildirim göndermek.
+   - **Sorarak:** Efe adına başkasına bir şey söylemek ya da yapmak. Önce Efe'ye sorar.
+   - **Asla kendi kararıyla değil:** Acil servisler ve polis. Ancak Efe'nin açıkça tasarladığı bir senaryo tetikleyebilir.
+3. **Kademeli tırmanma, sıçrama yok.** "Haber yok" gibi durumlarda sıra şöyledir: Efe'ye yaz → Efe'yi ara → bekle → Efe'nin seçtiği güvendiği kişiye haber ver. Zinciri, süreleri ve kişileri Efe belirler ya da hiç kurmaz.
+4. **İlişki bağlamı.** Kimin kimle nasıl konuştuğunu öğrenir: şakalaşma tarzını, hangi ifadelerin o ilişkide normal olduğunu. Aynı cümle farklı kişiden farklı anlama gelir.
+5. **Emin değilse sorar.** Belirsizlik yüksek ya da sonuç ağırsa tek eylem Efe'ye sormaktır. Sormanın bedeli küçük, yanlış eylemin bedeli büyüktür.
+6. **Gölge mod.** Başlangıçta hiçbir dışa dönük eylemi gerçekten yapmaz, "şunu yapardım" diye raporlar. Efe'nin "evet" ya da "saçmalama" tepkisinden öğrenir. Yetkiler güven geldikçe Efe tarafından tek tek açılır.
+7. **Görünürlük ve fren.** Her eylem kayda geçer. Tek bir "sus" komutuyla bütün dışa dönük eylemler durur. Dışarıya gönderilen mesajlarda sıklık sınırı vardır.
+
 ## 5. Bilinen sınırlar ve riskler
 
 - **Algı izin ister.** WhatsApp'ın kişisel kullanım için resmi API'si yok. WhatsApp Web otomasyonu resmi değil, hesap engellenebilir. Başlangıç için güvenli yollar (indirme klasörünü izlemek, bildirimleri okumak) kullanılır; sistem zamanla yenilerini bulur.
