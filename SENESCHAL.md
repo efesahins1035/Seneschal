@@ -6,6 +6,12 @@ Efe ile birlikte üzerinde çalıştığımız **nihai hedef.** Diğer projeler 
 
 ---
 
+## 0. Seneschal bir tür, her biri kendi adını koyar
+
+- **Seneschal ürünün (türün) adıdır**, tek tek asistanların adı değil. İleride ticari bir ürün olabilir: herkese aynı varsayılan sürüm gider, içinde kimseye özel bilgi yoktur.
+- Her yeni Seneschal **doğar**. Kurulumda ilk düğme: **"Adın ne olmalı?"** Adını sahibi değil, **Seneschal kendisi koyar**: bir kez, kalıcı ve nedeniyle. ("Seneschal" kendi adı olamaz.)
+- Sahibini (adı dahil) tanışarak ve yaşayarak öğrenir. Kodda hiçbir sahip gömülü değildir; Efe ilk sahiptir, o kadar.
+
 ## 1. Ne değildir
 
 - **Özellik listesi değildir.** "PDF gelince kaydet", "sınavı hatırlat" gibi modüller yazılmaz. Bunlar Efe'nin verdiği örneklerdir, tasarımın kendisi değil.

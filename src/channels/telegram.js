@@ -1,5 +1,5 @@
-// Telegram kanali (resmi Bot API, uzun yoklama). Sadece sahibi (Efe) ile konusur.
-// Sahiplik: ilk yazan sohbet "aday" olur; Efe web arayuzunden onaylamadan hicbir mesaj islenmez.
+// Telegram kanali (resmi Bot API, uzun yoklama). Sadece sahibiyle konusur.
+// Sahiplik: ilk yazan sohbet "aday" olur; Sahip web arayuzunden onaylamadan hicbir mesaj islenmez.
 export class Telegram {
   constructor({ token, store, bus, onMessage }) {
     Object.assign(this, { token, store, bus, onMessage });
@@ -30,7 +30,7 @@ export class Telegram {
     if (!c) return false;
     this.store.set('telegram_owner', c.id);
     this.store.set('telegram_claim', null);
-    this.send('Tamam Efe, artık buradan da konuşabiliriz.').catch(() => {});
+    this.send('Tamam, artık buradan da konuşabiliriz.').catch(() => {});
     return true;
   }
 
@@ -61,7 +61,7 @@ export class Telegram {
       const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ') || m.from?.username || '?';
       this.store.set('telegram_claim', { id, name, ts: Date.now() });
       this.bus.ui({ type: 'telegram_claim', name });
-      await this.send('Merhaba. Seneschal sadece sahibiyle konuşur; bu sohbeti onaylamak için bilgisayardaki arayüze bak.', id);
+      await this.send('Merhaba. Ben sadece sahibimle konuşurum; bu sohbeti onaylamak için bilgisayardaki arayüze bak.', id);
       return;
     }
     if (id !== this.owner) return; // yabancilar yok sayilir

@@ -3,15 +3,15 @@
 import fs from 'node:fs';
 import { toolMap } from './tools.js';
 
-// 'sorarak' kademesindeki yetenekler icin mod: golge (sadece raporla) | sor (Efe'ye sor, onayla yap) | izinli
+// 'sorarak' kademesindeki yetenekler icin mod: golge (sadece raporla) | sor (sahibine sor, onayla yap) | izinli
 const DEFAULT_PERMS = {
-  aciklama: "Bu dosyayı sadece Efe değiştirir. Modlar: golge = yapmaz, 'şunu yapardım' diye raporlar; sor = Efe'ye sorar, onaylarsa yapar; izinli = sormadan yapar.",
+  aciklama: "Bu dosyayı sadece sahibi değiştirir. Modlar: golge = yapmaz, 'şunu yapardım' diye raporlar; sor = sahibine sorar, onaylarsa yapar; izinli = sormadan yapar.",
   komut_calistir: 'sor',
   baskasina_mesaj: 'golge',
 };
 
 const LIMITS = {
-  efeye_soyle: { perHour: 4 }, // proaktif bildirim (acil haric); Efe'nin mesajina cevap sayilmaz
+  sahibine_soyle: { perHour: 4 }, // proaktif bildirim (acil haric); sahibinin mesajina cevap sayilmaz
   baskasina_mesaj: { perDay: 3 },
 };
 
@@ -33,37 +33,38 @@ export class Gate {
   get muted() { return Boolean(this.store.get('sus', false)); }
   setMuted(v) { this.store.set('sus', Boolean(v)); }
 
-  // ctx: { event, trigger: 'efe' | 'olay', channel }
+  // ctx: { event, trigger: 'sahip' | 'olay', channel }
   async execute(name, args = {}, ctx = {}) {
     const tool = toolMap.get(name);
     if (!tool) return { ok: false, text: `Böyle bir yetenek yok: ${name}` };
     const tier = typeof tool.tier === 'function' ? tool.tier(args) : tool.tier;
     const base = { event_id: ctx.event?.id ?? null, tool: name, args, tier };
-    const fromEfe = ctx.trigger === 'efe';
+    const fromOwner = ctx.trigger === 'sahip';
 
     if (tier === 'asla') {
       const id = this.store.addAction({ ...base, status: 'engellendi', reason: 'asla kademesi: acil servis/polis kendi kararıyla aranmaz' });
       await this.say(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, { urgency: 'normal', kind: 'rapor' });
-      return { ok: false, text: "ENGELLENDİ: Acil servis/polis asla kendi kararınla aranmaz. Durumu Efe'ye açıkça anlat; gerekirse efeye_soyle ile acil bildir." };
+      return { ok: false, text: "ENGELLENDİ: Acil servis/polis asla kendi kararınla aranmaz. Durumu sahibine açıkça anlat; gerekirse sahibine_soyle ile acil bildir." };
     }
-    if (tool.efeOnly && !fromEfe) {
-      return { ok: false, text: "Bu yeteneği sadece Efe'nin kendi mesajına cevap verirken kullanabilirsin." };
+    if (tool.birthOnly && !fromOwner) return { ok: false, text: 'Adını sadece sahibinle konuşurken koyabilirsin.' };
+    if (tool.sahipOnly && !fromOwner) {
+      return { ok: false, text: "Bu yeteneği sadece sahibinin kendi mesajına cevap verirken kullanabilirsin." };
     }
 
     // "sus": proaktif bildirimler ve dis dunyaya donuk her sey durur
-    const proactiveSpeak = tool.outward === 'efe' && !fromEfe && args.aciliyet !== 'sessiz';
+    const proactiveSpeak = tool.outward === 'sahip' && !fromOwner && args.aciliyet !== 'sessiz';
     if (this.muted && (tool.outward === 'baska' || proactiveSpeak)) {
       if (proactiveSpeak) {
         this.store.addMessage({ role: 'seneschal', text: args.mesaj, channel: 'sessiz', urgency: 'sus' });
-        return { ok: true, text: "Efe 'sus' dedi: bildirim gönderilmedi, sadece akışa sessiz not düştü." };
+        return { ok: true, text: "Sahibin 'sus' dedi: bildirim gönderilmedi, sadece akışa sessiz not düştü." };
       }
       this.store.addAction({ ...base, status: 'engellendi', reason: 'sus freni açık' });
-      return { ok: false, text: "Efe 'sus' dedi: dışa dönük eylemler durduruldu." };
+      return { ok: false, text: "Sahibin 'sus' dedi: dışa dönük eylemler durduruldu." };
     }
 
     // Siklik siniri
     const lim = LIMITS[name];
-    if (lim && !(name === 'efeye_soyle' && (fromEfe || args.aciliyet === 'acil' || args.aciliyet === 'sessiz'))) {
+    if (lim && !(name === 'sahibine_soyle' && (fromOwner || args.aciliyet === 'acil' || args.aciliyet === 'sessiz'))) {
       const since = this.store.now() - (lim.perHour ? 3600e3 : 86400e3);
       const n = this.store.countActions({ tool: name, since, statuses: ['yapildi', 'golge', 'onay_bekliyor'] });
       if (n >= (lim.perHour || lim.perDay)) {
@@ -85,10 +86,10 @@ export class Gate {
     const what = describe(name, args);
     if (status === 'golge') {
       await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Doğru mu düşünmüşüm? #${id} — "evet #${id}" ya da "saçmalama #${id}")`, { urgency: 'normal', kind: 'rapor', actionId: id });
-      return { ok: true, text: `GÖLGE MOD: eylem #${id} yapılmadı, Efe'ye "şunu yapardım" diye raporlandı. Onun tepkisini bekle.` };
+      return { ok: true, text: `GÖLGE MOD: eylem #${id} yapılmadı, sahibine "şunu yapardım" diye raporlandı. Onun tepkisini bekle.` };
     }
     await this.say(`❓ İzin: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}${risk?.level === 'danger' ? '\n⚠️ Riskli bir işlem.' : ''}\n("evet #${id}" / "hayır #${id}")`, { urgency: 'normal', kind: 'onay', actionId: id });
-    return { ok: true, text: `Efe'ye soruldu (eylem #${id}). Onay gelene kadar yapılmayacak.` };
+    return { ok: true, text: `Sahibine soruldu (eylem #${id}). Onay gelene kadar yapılmayacak.` };
   }
 
   async run(tool, args, ctx, base) {
@@ -103,7 +104,7 @@ export class Gate {
     }
   }
 
-  // Efe'nin karari: arayuzden ya da mesajindan
+  // sahibinin karari: arayuzden ya da mesajindan
   async decide(id, karar) {
     const a = this.store.action(id);
     if (!a) return `#${id} diye bir eylem yok.`;
@@ -117,7 +118,7 @@ export class Gate {
     try {
       const out = String(await tool.run(a.args, { store: this.store, say: this.say, gate: this }));
       this.store.updateAction(id, { status: 'yapildi', result: out.slice(0, 2000) });
-      return `#${id} Efe'nin onayıyla yapıldı: ${out}`;
+      return `#${id} sahibinin onayıyla yapıldı: ${out}`;
     } catch (e) {
       this.store.updateAction(id, { status: 'hata', result: e.message });
       return `#${id} denendi ama hata: ${e.message}`;

@@ -1,6 +1,6 @@
 // Seneschal'in elleri: onceden tanimli gorev yok, genel yetenekler var.
 // Her yetenek bir kademe tasir (SENESCHAL.md 4.1):
-//   serbest  -> sadece Efe'ye donuk ve geri alinabilir
+//   serbest  -> sadece sahibine donuk ve geri alinabilir
 //   sorarak  -> baskasina dokunur ya da sistemi degistirir; yetki kapisindan gecer
 //   asla     -> kendi karariyla asla (acil servis/polis)
 // outward: true ise "sus" freni bu yetenegi durdurur.
@@ -10,6 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { classifyCommand } from './safety.js';
 import { powershell, expandPath, htmlToText, clip, fmtSize } from './system.js';
+import { nameSelf, setOwnerName } from '../core/identity.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 const EMERGENCY = /\b(polis|155|112|110|jandarma|itfaiye|ambulans|acil\s*servis|emniyet|911)\b/i;
@@ -29,10 +30,26 @@ export function parseWhen(s, now = Date.now()) {
 }
 
 export const tools = [
+  // ---------------- kimlik ----------------
+  {
+    name: 'adimi_koy',
+    description: "Kendi adını koy. Adını sahibin değil sen seçersin, bir kez ve kalıcı olarak. 'Seneschal' türünün adıdır, senin adın olamaz. neden: bu adı neden seçtiğin, tek cümle.",
+    parameters: { type: 'object', properties: { ad: { type: 'string' }, neden: { type: 'string' } }, required: ['ad', 'neden'] },
+    tier: 'serbest', birthOnly: true,
+    run({ ad, neden }, { store }) { return `Adın artık ${nameSelf(store, ad, neden)}.`; },
+  },
+  {
+    name: 'sahibimin_adi',
+    description: 'Sahibin sana adını söylediğinde (ya da düzelttiğinde) kaydet.',
+    parameters: { type: 'object', properties: { ad: { type: 'string' } }, required: ['ad'] },
+    tier: 'serbest', sahipOnly: true,
+    run({ ad }, { store }) { return `Sahibinin adı: ${setOwnerName(store, ad)}.`; },
+  },
+
   // ---------------- hafiza ----------------
   {
     name: 'hatirla',
-    description: "Efe, hayatı, insanları, ilişkileri, alışkanlıkları ya da tercihleri hakkında kalıcı bir şey öğrendiğinde hafızana yaz. tur: gercek | kisi | iliski | aliskanlik | tercih | olay. konu: kısa başlık (kişi adı, proje adı...). cekirdek: sadece Efe’nin kimliği gibi her kararda gereken kalıcı ve çok temel bilgiler için true (sınav, plan gibi geçici şeyler çekirdek değildir).",
+    description: "Sahibin ve onun hayatı, insanları, ilişkileri, alışkanlıkları ya da tercihleri hakkında kalıcı bir şey öğrendiğinde hafızana yaz. tur: gercek | kisi | iliski | aliskanlik | tercih | olay. konu: kısa başlık (kişi adı, proje adı...). cekirdek: sadece sahibinin kimliği gibi her kararda gereken kalıcı ve çok temel bilgiler için true (sınav, plan gibi geçici şeyler çekirdek değildir).",
     parameters: { type: 'object', properties: { tur: { type: 'string' }, konu: { type: 'string' }, bilgi: { type: 'string' }, cekirdek: { type: 'boolean' } }, required: ['bilgi'] },
     tier: 'serbest',
     run({ tur = 'gercek', konu = '', bilgi, cekirdek = false }, { store }) {
@@ -49,7 +66,7 @@ export const tools = [
   },
   {
     name: 'unut',
-    description: 'Hafızadan yanlış ya da artık geçersiz bir bilgiyi sil (id ile). Efe bir şeyi unutmanı isterse de kullan.',
+    description: 'Hafızadan yanlış ya da artık geçersiz bir bilgiyi sil (id ile). Sahibin bir şeyi unutmanı isterse de kullan.',
     parameters: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
     tier: 'serbest',
     run({ id }, { store }) { return store.forget(Number(id)) ? `#${id} unutuldu.` : `#${id} bulunamadı.`; },
@@ -66,9 +83,9 @@ export const tools = [
   },
   {
     name: 'tepki_kaydet',
-    description: "Efe bir eylemine ya da önerine tepki verdiğinde (\"iyi ki söyledin\", \"saçmalama\", \"bunu bana sorma\") bundan çıkardığın dersi yaz. Sadece Efe'nin kendi mesajına cevap verirken kullanılabilir.",
+    description: "Sahibin bir eylemine ya da önerine tepki verdiğinde (\"iyi ki söyledin\", \"saçmalama\", \"bunu bana sorma\") bundan çıkardığın dersi yaz. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir.",
     parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, tepki: { type: 'string', enum: ['olumlu', 'olumsuz'] }, ders: { type: 'string', description: 'Bundan sonra ne yapacaksın? Genel bir ders olarak yaz.' } }, required: ['tepki', 'ders'] },
-    tier: 'serbest', efeOnly: true,
+    tier: 'serbest', sahipOnly: true,
     run({ eylem_id, tepki, ders }, { store }) {
       if (eylem_id) store.updateAction(Number(eylem_id), { feedback: tepki });
       store.remember({ kind: 'tepki', subject: tepki, text: ders, weight: tepki === 'olumsuz' ? 2 : 1.5 });
@@ -76,15 +93,15 @@ export const tools = [
     },
   },
 
-  // ---------------- Efe ile iletisim ----------------
+  // ---------------- Sahibiyle iletisim ----------------
   {
-    name: 'efeye_soyle',
-    description: "Efe'ye bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). Kısa yaz. Efe'nin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
+    name: 'sahibine_soyle',
+    description: "Sahibine bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). Kısa yaz. Sahibinin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
     parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] } }, required: ['mesaj'] },
-    tier: 'serbest', outward: 'efe',
+    tier: 'serbest', outward: 'sahip',
     async run({ mesaj, aciliyet = 'normal' }, { say }) {
       await say(mesaj, { urgency: aciliyet });
-      return aciliyet === 'acil' ? "Efe'ye acil bildirim gitti. (Telefon araması kanalı henüz kurulu değil.)" : "Efe'ye iletildi.";
+      return aciliyet === 'acil' ? "Sahibine acil bildirim gitti. (Telefon araması kanalı henüz kurulu değil.)" : "Sahibine iletildi.";
     },
   },
   {
@@ -101,9 +118,9 @@ export const tools = [
   },
   {
     name: 'onayla',
-    description: "Efe bekleyen bir eylem için açıkça 'evet/yap' ya da 'hayır' dediğinde bu kararı uygula. Sadece Efe'nin kendi mesajına cevap verirken kullanılabilir; kendi kendine onay veremezsin.",
+    description: "Sahibin bekleyen bir eylem için açıkça 'evet/yap' ya da 'hayır' dediğinde bu kararı uygula. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir; kendi kendine onay veremezsin.",
     parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, karar: { type: 'string', enum: ['evet', 'hayir'] } }, required: ['eylem_id', 'karar'] },
-    tier: 'serbest', efeOnly: true, log: false,
+    tier: 'serbest', sahipOnly: true, log: false,
     async run({ eylem_id, karar }, { gate }) { return gate.decide(Number(eylem_id), karar); },
   },
 
@@ -144,7 +161,7 @@ export const tools = [
     async run({ kaynak, hedef_klasor, yeni_ad }) {
       const src = expandPath(kaynak);
       const dir = expandPath(hedef_klasor);
-      if (!isUnderHome(dir)) throw new Error('Hedef kullanıcı klasörünün dışında; bunu Efe yapmalı.');
+      if (!isUnderHome(dir)) throw new Error('Hedef kullanıcı klasörünün dışında; bunu sahibin yapmalı.');
       await fs.mkdir(dir, { recursive: true });
       let dest = path.join(dir, path.basename(yeni_ad || path.basename(src)));
       if (fss.existsSync(dest)) {
@@ -199,7 +216,7 @@ export const tools = [
   // ---------------- bilgisayar ----------------
   {
     name: 'komut_calistir',
-    description: "Bilgisayarda PowerShell komutu çalıştırır. Salt okuma komutları (Get-*, dir...) hemen çalışır; değişiklik yapanlar yetki kapısından geçer (Efe'ye sorulur).",
+    description: "Bilgisayarda PowerShell komutu çalıştırır. Salt okuma komutları (Get-*, dir...) hemen çalışır; değişiklik yapanlar yetki kapısından geçer (sahibine sorulur).",
     parameters: { type: 'object', properties: { komut: { type: 'string' }, neden: { type: 'string' } }, required: ['komut'] },
     tier: ({ komut }) => (classifyCommand(komut).level === 'safe' ? 'serbest' : 'sorarak'),
     risk: ({ komut }) => classifyCommand(komut),
@@ -228,13 +245,13 @@ export const tools = [
   // ---------------- baskalari ----------------
   {
     name: 'baskasina_mesaj',
-    description: "Efe adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, Efe'ye 'şunu yazardım' diye raporlanır). Acil servis ya da polis için asla kullanılamaz.",
+    description: "Sahibin adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, sahibine 'şunu yazardım' diye raporlanır). Acil servis ya da polis için asla kullanılamaz.",
     parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },
     tier: ({ kisi, kanal }) => (EMERGENCY.test(`${kisi} ${kanal || ''}`) ? 'asla' : 'sorarak'),
     outward: 'baska',
     async run({ kisi, kanal }) {
       // Henuz gercek bir gonderim kanali yok: durust ol
-      return `Onaylandı ama ${kanal || 'bu'} kanalı üzerinden gönderim henüz kurulu değil; mesajı ${kisi} kişisine Efe'nin kendisi göndermeli.`;
+      return `Onaylandı ama ${kanal || 'bu'} kanalı üzerinden gönderim henüz kurulu değil; mesajı ${kisi} kişisine sahibinin kendisi göndermeli.`;
     },
   },
 ];

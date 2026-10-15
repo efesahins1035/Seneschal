@@ -1,11 +1,10 @@
-// Hafiza: Efe'yi taniyan baglam. Cekirdek bilgiler her zaman, digerleri olaya gore aranir.
-// Efe'nin tepkileri ("evet", "sacmalama") 'tepki' olarak yazilir ve her muhakemede ders olarak okunur.
+// Hafiza: sahibini taniyan baglam. Cekirdek bilgiler her zaman, digerleri olaya gore aranir.
+// sahibinin tepkileri ("evet", "sacmalama") 'tepki' olarak yazilir ve her muhakemede ders olarak okunur.
 
+// Her yeni Seneschal'a ayni gelen, kisiye ozel olmayan baslangic tercihleri. Sahibi hakkindaki her sey yasayarak ogrenilir.
 const SEED = [
-  ['gercek', 'Efe', "Efe bilgisayar mühendisliği öğrencisi, Teknofest takım kaptanı (İHA ve hava savunma). Türkçe konuşur, kısa ve net cevap sever."],
-  ['gercek', 'Efe', 'Projeleri: Sagitarius (hava savunma, Python/OpenCV/YOLO), Aquila (İHA yer kontrol istasyonu), Tulpar (asistan), Efsane Koç (TFT), Sofram (yemek planlama), ve sen: Seneschal.'],
-  ['tercih', 'iletisim', 'Efe gereksiz bildirimden hoşlanmaz. Önemli değilse sessizce not al; gerçekten önemliyse kısa ve net söyle.'],
-  ['tercih', 'yetki', 'Başkasına mesaj, arama, para, hesap, yayın ve silme gibi dışa dönük ya da geri alınamaz işlerde önce Efe’ye sorulur.'],
+  ['tercih', 'iletisim', 'Gereksiz bildirim rahatsız eder. Önemli değilse sessizce not al; gerçekten önemliyse kısa ve net söyle.'],
+  ['tercih', 'yetki', 'Başkasına mesaj, arama, para, hesap, yayın ve silme gibi dışa dönük ya da geri alınamaz işlerde önce sahibine sorulur.'],
 ];
 
 export function seedMemory(store) {
@@ -26,6 +25,6 @@ export function memoryContext(store, query, { limit = 12 } = {}) {
   const parts = [];
   parts.push(`Temel bilgiler:\n${core.map(fmt).join('\n') || '-'}`);
   if (related.length) parts.push(`Bu durumla ilgili hatırladıkların:\n${related.map(fmt).join('\n')}`);
-  if (lessons.length) parts.push(`Efe'nin önceki tepkilerinden dersler:\n${lessons.map(fmt).join('\n')}`);
+  if (lessons.length) parts.push(`Sahibinin önceki tepkilerinden dersler:\n${lessons.map(fmt).join('\n')}`);
   return parts.join('\n\n');
 }

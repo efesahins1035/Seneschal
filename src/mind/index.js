@@ -1,7 +1,8 @@
 // Zihin dongusu: olaylari dikkatten gecirir, onemlileri dusunur, kendine biraktigi notlari zamaninda geri getirir.
-// Efe'nin mesajlari sira beklemez; dogrudan konusma moduna gider.
+// sahibinin mesajlari sira beklemez; dogrudan konusma moduna gider.
 import { triage } from './attention.js';
 import { think } from './think.js';
+import { isBorn } from '../core/identity.js';
 
 const CMD = {
   sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
@@ -32,10 +33,10 @@ export class Mind {
     return p;
   }
 
-  // ---------- Efe konusuyor ----------
+  // ---------- Sahip konusuyor ----------
   hear(text, channel = 'web') {
-    this.store.addMessage({ role: 'efe', text, channel });
-    this.bus.ui({ type: 'message', role: 'efe', text, channel });
+    this.store.addMessage({ role: 'sahip', text, channel });
+    this.bus.ui({ type: 'message', role: 'sahip', text, channel });
     return this.serial(() => this.respond(text, channel));
   }
 
@@ -56,12 +57,12 @@ export class Mind {
     if (k) {
       const yes = /^(evet|onay|yap|olur)/i.test(k[1]);
       const out = await this.gate.decide(Number(k[3]), yes ? 'evet' : 'hayir');
-      note = `\n\n[Sistem: Efe'nin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
+      note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
     }
-    const ev = this.bus.publish({ source: channel, kind: 'efe_mesaji', text: text.slice(0, 500) });
-    this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Efe konuştu' });
+    const ev = this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });
+    this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Sahibin konuştu' });
     try {
-      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'efe', userText: text + note, channel });
+      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel });
       return reply(r.text || '👍');
     } catch (e) {
       return reply(`Şu an düşünemiyorum (${e.message.slice(0, 120)}). Model bağlantısını kontrol et.`);
@@ -70,7 +71,8 @@ export class Mind {
 
   // ---------- kendi kendine ----------
   async tick() {
-    if (this.busy || Date.now() < this.backoff) return;
+    // Dogmadan (adini koymadan) kendi kendine dusunmez; duyulardan gelenler bekler
+    if (this.busy || Date.now() < this.backoff || !isBorn(this.store)) return;
     this.busy = true;
     try {
       for (const it of this.store.dueIntentions()) {

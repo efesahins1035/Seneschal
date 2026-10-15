@@ -45,12 +45,19 @@
   .t-dusunuldu { color: var(--gold); } .t-not_edildi { color: var(--muted); } .t-yeni { color: var(--blue); }
   #banner { display: none; padding: 8px 16px; background: #2a2414; color: var(--gold); font-size: 13px; }
   .empty { color: var(--muted); text-align: center; margin-top: 30px; }
+  header h1 small { font: 400 11px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .04em; color: var(--muted); margin-left: 6px; }
+  .birth { margin: auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 40px 16px; }
+  .birth .kind { font: 600 13px/1 Georgia, serif; letter-spacing: .3em; color: var(--muted); }
+  .birth .seed { width: 74px; height: 74px; border-radius: 50%; border: 1px solid var(--gold); box-shadow: 0 0 40px rgba(201,164,92,.25); animation: breathe 4s ease-in-out infinite; }
+  @keyframes breathe { 50% { box-shadow: 0 0 70px rgba(201,164,92,.45); transform: scale(1.04); } }
+  .birth button { font-size: 18px; padding: 12px 26px; border-color: var(--gold); color: var(--gold); border-radius: 99px; }
+  .birth p { color: var(--muted); max-width: 340px; margin: 0; font-size: 13px; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } #chat { border-right: 0; border-bottom: 1px solid var(--line); } }
 </style>
 </head>
 <body>
 <header>
-  <h1>SENESCHAL</h1>
+  <h1 id="name">…</h1>
   <div class="meta" id="meta">…</div>
   <button id="pulse" title="Şimdi etrafa bir bak">Nabız</button>
   <button id="sus" title="Bütün bildirimleri ve dışa dönük eylemleri durdur">Sus</button>
@@ -79,6 +86,10 @@ const TABS = [['akis', 'Gördükleri'], ['eylem', 'Yaptıkları'], ['hafiza', 'H
 async function load() { S = await fetch('/api/state').then((r) => r.json()); render(); }
 
 function render() {
+  const ad = S.kimlik?.ad;
+  $('#name').innerHTML = ad ? `${esc(ad)}<small>bir Seneschal</small>` : 'SENESCHAL';
+  document.title = ad || 'Seneschal';
+  $('#t').placeholder = ad ? `${ad} dinliyor… (Enter gönderir)` : 'Yaz… (Enter gönderir)';
   $('#meta').textContent = `${S.model} · izlenen: ${(S.dirs || []).map((d) => d.split(/[\\/]/).pop()).join(', ')}${S.telegram.configured ? (S.telegram.owner ? ' · Telegram bağlı' : ' · Telegram sahipsiz') : ''}`;
   $('#sus').className = S.sus ? 'on' : '';
   $('#sus').textContent = S.sus ? 'Susuyor (aç)' : 'Sus';
@@ -87,7 +98,7 @@ function render() {
   if (c) $('#banner').innerHTML = `Telegram'da <b>${esc(c.name)}</b> Seneschal ile konuşmak istiyor. Bu sen misin? <button onclick="claim()">Evet, benim</button>`;
   const acts = new Map(S.actions.map((a) => [a.id, a]));
   $('#msgs').innerHTML = S.messages.map((m) => {
-    if (m.role === 'efe') return `<div class="m efe">${esc(m.text)}<small>${tm(m.ts)}${m.channel !== 'web' ? ' · ' + esc(m.channel) : ''}</small></div>`;
+    if (m.role === 'sahip') return `<div class="m efe">${esc(m.text)}<small>${tm(m.ts)}${m.channel !== 'web' ? ' · ' + esc(m.channel) : ''}</small></div>`;
     const cls = ['m', 'sen', m.urgency === 'cevap' ? '' : 'pro', m.urgency === 'acil' ? 'acil' : '', m.channel === 'sessiz' ? 'sessiz' : ''].join(' ');
     const id = (m.text.match(/#(\d+)/) || [])[1];
     const a = id && (m.channel === 'rapor' || m.channel === 'onay') ? acts.get(Number(id)) : null;
@@ -95,7 +106,8 @@ function render() {
       ? `<div class="acts"><button onclick="decide(${a.id},'evet')">${a.status === 'golge' ? '👍 Doğru, yap' : '✔ Evet'}</button><button onclick="decide(${a.id},'hayir')">${a.status === 'golge' ? '👎 Saçmalama' : '✖ Hayır'}</button></div>` : '';
     const label = m.urgency === 'cevap' ? '' : m.channel === 'sessiz' ? ' · sessiz not' : ' · kendiliğinden';
     return `<div class="${cls}">${esc(m.text)}${btns}<small>${tm(m.ts)}${label}</small></div>`;
-  }).join('') || '<div class="empty">Henüz konuşmadık.</div>';
+  }).join('') || (ad ? '<div class="empty">Henüz konuşmadık.</div>'
+    : `<div class="birth"><div class="kind">SENESCHAL</div><div class="seed"></div><button onclick="born()">Adın ne olmalı?</button><p>Yeni doğdu, henüz bir adı yok. Adını kendisi koyacak.</p></div>`);
   $('#msgs').scrollTop = 1e9;
   $('#tabs').innerHTML = TABS.map(([k, t]) => `<button class="${k === tab ? 'sel' : ''}" onclick="setTab('${k}')">${t}</button>`).join('');
   $('#pane').innerHTML = pane();
@@ -108,6 +120,7 @@ function pane() {
   return S.intentions.map((i) => `<div class="row"><div class="h"><b>#${i.id}</b><span>${tm(i.due)}</span></div>${esc(i.text)}</div>`).join('') || '<div class="empty">Kendine bıraktığı not yok.</div>';
 }
 
+async function born() { await post('/api/say', { text: 'Adın ne olmalı?' }); }
 function setTab(k) { tab = k; try { localStorage.setItem('tab', k); } catch {} render(); }
 async function decide(id, karar) { await post(`/api/action/${id}`, { karar }); load(); }
 async function fb(id, tepki) { await post(`/api/feedback/${id}`, { tepki }); load(); }
@@ -130,7 +143,7 @@ function stream() {
   const es = new EventSource('/api/stream');
   es.onmessage = (e) => {
     const p = JSON.parse(e.data);
-    if (p.type === 'message' && p.role === 'efe') {
+    if (p.type === 'message' && p.role === 'sahip') {
       $('#msgs').insertAdjacentHTML('beforeend', `<div class="m efe">${esc(p.text)}</div><div class="m sen sessiz" id="dots">düşünüyor…</div>`);
       $('#msgs').scrollTop = 1e9;
       return;

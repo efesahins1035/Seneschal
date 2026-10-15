@@ -6,6 +6,7 @@ import { openDb } from './core/db.js';
 import { Bus } from './core/bus.js';
 import { createProvider } from './llm/index.js';
 import { seedMemory } from './memory/index.js';
+import { identity } from './core/identity.js';
 import { Gate } from './hands/gate.js';
 import { Mind } from './mind/index.js';
 import { createSay } from './channels/index.js';
@@ -41,7 +42,7 @@ mind.start();
 
 const port = Number(process.env.PORT || 7900);
 await startWeb({ port, store, bus, mind, gate, telegram, info: { model: llm.name, dirs, pulse: clock.beat } });
-console.log(`Seneschal uyandı → http://127.0.0.1:${port}  (model: ${llm.name}; izlenen: ${dirs.map((d) => path.basename(d)).join(', ')}${telegram ? '; Telegram açık' : ''})`);
+console.log(`${identity(store).ad || 'Yeni bir Seneschal (henüz adı yok)'} uyandı → http://127.0.0.1:${port}  (model: ${llm.name}; izlenen: ${dirs.map((d) => path.basename(d)).join(', ')}${telegram ? '; Telegram açık' : ''})`);
 
 function loadEnv(file) {
   if (!fs.existsSync(file)) return;

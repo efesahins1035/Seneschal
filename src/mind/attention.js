@@ -1,11 +1,11 @@
 // Dikkat katmani: insan dikkati gibi. Her seye hizli ve ucuz bir bakis,
-// Efe icin anlamli olanlar derin muhakemeye gider; gerisi sessizce not edilir.
+// sahibi icin anlamli olanlar derin muhakemeye gider; gerisi sessizce not edilir.
 import { extractJson } from '../llm/index.js';
 import { memoryContext } from '../memory/index.js';
 import { nowText } from './context.js';
 
-const SYSTEM = `Sen Seneschal'ın dikkatisin. Efe'nin hayatına akan olaylara hızlıca bakıp hangisinin üzerinde derin düşünmeye değer olduğuna karar verirsin.
-Kural listesi yok; ölçütün Efe'yi tanıman. Kendine sor: "Bu Efe için bir anlam taşıyor mu? Bir şey yapmak, hatırlamak ya da söylemek gerekebilir mi?"
+const SYSTEM = `Sen bir Seneschal'ın dikkatisin. Sahibinin hayatına akan olaylara hızlıca bakıp hangisinin üzerinde derin düşünmeye değer olduğuna karar verirsin.
+Kural listesi yok; ölçütün sahibini tanıman. Kendine sor: "Bu sahibin için bir anlam taşıyor mu? Bir şey yapmak, hatırlamak ya da söylemek gerekebilir mi?"
 Çoğu olay önemsizdir (geçici dosyalar, rutin şeyler). Ama gözden kaçan önemli bir şey daha kötüdür; emin değilsen düşünmeye gönder.
 Sadece JSON dizisi döndür: [{"id": <olay id>, "onem": 0-10, "dusun": true|false, "neden": "kısa"}]`;
 

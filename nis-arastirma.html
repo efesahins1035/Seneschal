@@ -1,0 +1,305 @@
+<title>ABD Niş SaaS Taraması</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: tek sütunlu saha-raporu belgesi; skor tablosu tam genişlik, ilk 3 niş "muayene etiketi" kartları */
+:root{
+  --bg:#f3f5f7; --paper:#ffffff; --ink:#18212b; --muted:#56636f; --line:#d5dbe1;
+  --tag:#e8a100; --tag-ink:#3a2a00; --tag-soft:#fff3d1; --good:#1f7a4d; --bad:#b3372b; --link:#1d5fa8;
+  --f-display:"Archivo","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161c; --paper:#182029; --ink:#e6ebf0; --muted:#9aa7b3; --line:#2c3743;
+  --tag:#f0b429; --tag-ink:#1b1400; --tag-soft:#2e2610; --good:#5cc98f; --bad:#ef7b6e; --link:#7fb4f0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161c; --paper:#182029; --ink:#e6ebf0; --muted:#9aa7b3; --line:#2c3743;
+  --tag:#f0b429; --tag-ink:#1b1400; --tag-soft:#2e2610; --good:#5cc98f; --bad:#ef7b6e; --link:#7fb4f0; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--f-body);padding:0 16px}
+main{max-width:860px;margin:0 auto;padding-block:40px 64px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--f-display);line-height:1.15;text-wrap:balance;margin:0}
+h1{font-size:clamp(28px,5vw,40px);font-weight:800}
+h2{font-size:24px;font-weight:700;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+h3{font-size:19px;font-weight:700}
+p,ul,ol{margin:0}
+section{display:flex;flex-direction:column;gap:14px}
+.prose{max-width:68ch}
+ul,ol{padding-left:22px;display:flex;flex-direction:column;gap:6px}
+a{color:var(--link);text-underline-offset:2px}
+a:focus-visible{outline:2px solid var(--tag);outline-offset:2px}
+.eyebrow{font:500 12px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.lede{font-size:18px;color:var(--muted);max-width:62ch}
+.verdict{background:var(--tag-soft);border:1px solid var(--tag);border-radius:4px;padding:18px 20px;display:flex;flex-direction:column;gap:8px}
+.verdict strong{font-family:var(--f-display);font-size:20px}
+.warn{border-left:3px solid var(--bad);padding:4px 0 4px 14px;color:var(--ink)}
+.weak{font:500 11px/1 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--bad);border:1px solid var(--bad);border-radius:3px;padding:2px 5px;white-space:nowrap;vertical-align:1px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);background:var(--paper)}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:720px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font:500 11px/1.3 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:var(--bg)}
+td.n,th.n{text-align:center;font-variant-numeric:tabular-nums;font-family:var(--f-mono)}
+td.tot{font-weight:700}
+tr.top td:first-child{box-shadow:inset 4px 0 0 var(--tag)}
+.legend{font-size:13px;color:var(--muted)}
+.card{background:var(--paper);border:1px solid var(--line);padding:22px;display:flex;flex-direction:column;gap:14px;position:relative}
+.card .tagno{position:absolute;top:-1px;right:18px;background:var(--tag);color:var(--tag-ink);font:500 12px/1 var(--f-mono);padding:8px 10px 10px;letter-spacing:.06em}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 24px}
+.grid2>div{min-width:0;display:flex;flex-direction:column;gap:6px}
+.k{font:500 11px/1 var(--f-mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.metric{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.metric div{border:1px solid var(--line);background:var(--paper);padding:12px 14px}
+.metric b{display:block;font:700 22px/1.2 var(--f-display);font-variant-numeric:tabular-nums}
+.metric span{font-size:13px;color:var(--muted)}
+.src{font-size:14px;color:var(--muted)}
+.src li{word-break:break-word}
+</style>
+
+<main>
+<header style="display:flex;flex-direction:column;gap:12px">
+  <span class="eyebrow">Araştırma raporu · 15 Ekim 2026 · kod yok, sadece araştırma</span>
+  <h1>ABD için düşük rekabetli B2B micro-SaaS nişleri</h1>
+  <p class="lede">15 aday niş, 6 ölçütte puanlandı. Ortak tema: yasal olarak zorunlu, periyodik muayene/test yapan küçük saha firmaları. Bunlar bugün kâğıt form, PDF ve belediye portallarıyla uğraşıyor.</p>
+  <div class="verdict">
+    <span class="eyebrow">Öneri</span>
+    <strong>Backflow (geri akış önleyici) test firmaları için rapor + yıllık hatırlatma aracı</strong>
+    <p>Talep yasal zorunluluktan geliyor ve her yıl tekrarlıyor. Belediyeler onaylı test uzmanı listelerini yayımladığı için ilk müşterilere soğuk e-postayla ulaşmak mümkün. MVP 3-4 haftada çıkar. Zayıf yanı fiyat tavanının düşük olması (rakipler aylık 15-30 $). Önce 2 haftalık talep testi yapılmalı, kod sonra.</p>
+  </div>
+</header>
+
+<section>
+  <h2>Yöntem ve sınırlamalar</h2>
+  <div class="prose" style="display:flex;flex-direction:column;gap:10px">
+    <p>Kaynaklar: G2/Capterra/GetApp listeleri, rakip fiyat sayfaları, belediye backflow sayfaları, Shopify App Store, sektör forumları (Mobile Home University, BiggerPockets, InspectorsJournal), TrustMRR.</p>
+    <p class="warn"><b>Reddit doğrudan taranamadı.</b> Arama aracı reddit.com'a erişemiyor. Bu yüzden "is there software for…" tarzı şikâyet kanıtı çoğunlukla ikinci el (satıcı blogları) ve <b>zayıf</b>. Talep puanları; yasal zorunluluk, rakip varlığı ve fiyatlarına dayanıyor. Doğrulama adımı bu yüzden şart.</p>
+    <p class="warn"><b>Önemli uyarı sinyali:</b> Davlumbaz temizliği için tam bu tarzda bir micro-SaaS (<a href="https://trustmrr.com/startup/hoodcleaningreport">HoodCleaningReport</a>) Haziran 2026'da açıldı. 4 ayda <b>89 $ MRR, 1 aktif abone</b> ile satışa çıkarılmış. Kurucu "ABD'li müteahhitlere tam zamanlı satacak birine ihtiyaç var" diyor. Ders: bu nişlerde ürün kolay, <b>dağıtım zor</b>. Satış planı olmadan başlanmamalı.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Ödeme altyapısı (Türkiye'den satış)</h2>
+  <ul class="prose">
+    <li><b>Paddle:</b> Türkiye, <a href="https://www.paddle.com/help/legal/sanctions/which-countries-are-supported-by-paddle">desteklenmeyen satıcı ülkeleri listesinde yok</a>. Paddle'ın <a href="https://www.paddle.com/blog/payments-in-turkey">Türkiye yazısı</a> Türk kurucuların kullandığını gösteriyor. Türk bankasına ödeme detayı resmî kaynakta net değil <span class="weak">doğrulanmadı</span>. Paddle hesap onayı için çalışan bir site/ürün istiyor; ön satış yapmadan önce sorulmalı.</li>
+    <li><b>Lemon Squeezy:</b> <a href="https://docs.lemonsqueezy.com/help/getting-started/supported-countries">Desteklenen ülkeler sayfasında</a> Türkiye banka ödemeleri için listeli. Bazı kaynaklar 2026'da Stripe Managed Payments'a geçiş olduğunu söylüyor <span class="weak">doğrulanmadı</span>. Uzun vadede risk.</li>
+    <li>İki platform da <a href="https://docs.lemonsqueezy.com/help/getting-started/prohibited-products">hizmet satışını</a> ve <a href="https://paddle.com/help/start/intro-to-paddle/what-am-i-not-allowed-to-sell-on-paddle">fiziksel ürünü</a> yasaklıyor. Ürün saf SaaS olmalı. "Kurulumu biz yaparız" gibi danışmanlık paketleri ayrı satılmamalı.</li>
+    <li>Kiracılardan kira ya da aidat tahsil eden ürünler (HOA, mobil ev parkı) ABD ACH/Stripe Connect gerektirir. Türkiye'den zor, bu yüzden puanları düşük.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>15 aday niş: puan tablosu</h2>
+  <p class="legend">1-5 arası. <b>Rekabet</b> sütununda 5 = rakip az ya da eski. <b>MVP</b> = tek kişinin 2-4 haftada yapabilmesi. <b>TR</b> = Paddle/Lemon Squeezy ile Türkiye'den satılabilirlik. En fazla 30 puan. Sarı çizgi = ilk 3.</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Niş</th><th class="n">Talep</th><th class="n">Rekabet</th><th class="n">Ödeme</th><th class="n">Dağıtım</th><th class="n">MVP</th><th class="n">TR</th><th class="n">Toplam</th><th>Not / kanıt</th></tr></thead>
+    <tbody>
+      <tr class="top"><td>Backflow test firmaları (rapor + hatırlatma)</td><td class="n">4</td><td class="n">3</td><td class="n">3</td><td class="n">5</td><td class="n">4</td><td class="n">5</td><td class="n tot">24</td><td>Yıllık zorunlu test; her şehir farklı portal (Syncta, Tokay, BSI, SwiftComply). Rakipler 15-30 $/ay.</td></tr>
+      <tr class="top"><td>Baca temizleyiciler: NFPA 211 Seviye 2 rapor</td><td class="n">3</td><td class="n">4</td><td class="n">3</td><td class="n">3</td><td class="n">5</td><td class="n">5</td><td class="n tot">23</td><td>Ev satışında Seviye 2 gerekir, 180-320 $/iş. Özel araç bulunamadı, genel FSM kullanılıyor.</td></tr>
+      <tr class="top"><td>Küçük yangın söndürücü servis firmaları</td><td class="n">4</td><td class="n">3</td><td class="n">4</td><td class="n">3</td><td class="n">3</td><td class="n">5</td><td class="n tot">22</td><td>NFPA 10 yıllık muayene. Inspect Point ~1.308 $/yıl'dan başlıyor, en az 2 teknisyen + iPad.</td></tr>
+      <tr><td>Mutfak davlumbaz temizliği raporu (NFPA 96)</td><td class="n">2</td><td class="n">3</td><td class="n">4</td><td class="n">3</td><td class="n">5</td><td class="n">5</td><td class="n tot">22</td><td>Doğrudan rakip 49-109 $/ay ama 4 ayda 1 müşteri: negatif sinyal.</td></tr>
+      <tr><td>Arborist TRAQ ağaç risk raporu</td><td class="n">3</td><td class="n">3</td><td class="n">4</td><td class="n">3</td><td class="n">4</td><td class="n">5</td><td class="n tot">22</td><td>Forest Metrix 800-1.200 $/yıl, ArborNote 240 $/ay. ISA sertifikalı kişi dizini var.</td></tr>
+      <tr><td>Küçük kamyon filoları: DOT sürücü dosyası</td><td class="n">4</td><td class="n">2</td><td class="n">4</td><td class="n">3</td><td class="n">4</td><td class="n">4</td><td class="n tot">21</td><td>Roadworthy HQ 39-149 $/ay, J.J. Keller büyük. Uyuşturucu testi verisi gibi hassas kişisel veri.</td></tr>
+      <tr><td>Ticari/HOA havuz kimyasal kayıtları</td><td class="n">3</td><td class="n">2</td><td class="n">2</td><td class="n">3</td><td class="n">5</td><td class="n">5</td><td class="n tot">20</td><td>DigiQuatics, PoolDial (~2 $/havuz), ücretsiz şablonlar. Düşük fiyat.</td></tr>
+      <tr><td>Sigorta sertifikası (COI) takibi, küçük müteahhit</td><td class="n">4</td><td class="n">1</td><td class="n">3</td><td class="n">2</td><td class="n">4</td><td class="n">5</td><td class="n tot">19</td><td>Acı gerçek ama kalabalık: bcs 0,95 $/tedarikçi, CertCove ücretsiz, TrustLayer, myCOI.</td></tr>
+      <tr><td>Alt yüklenici lien waiver takibi</td><td class="n">4</td><td class="n">2</td><td class="n">4</td><td class="n">2</td><td class="n">3</td><td class="n">4</td><td class="n tot">19</td><td>Levelset, Siteline, Built (ücretsiz). Eyalete göre hukuki formlar: risk.</td></tr>
+      <tr><td>Yağ tutucu (grease trap) boşaltma manifestoları</td><td class="n">3</td><td class="n">3</td><td class="n">3</td><td class="n">2</td><td class="n">3</td><td class="n">5</td><td class="n tot">19</td><td>ServiceCore hâkim. Her belediyenin FOG formatı farklı.</td></tr>
+      <tr><td>Kısa dönem kiralık izin uyumu (çok şehir)</td><td class="n">4</td><td class="n">3</td><td class="n">3</td><td class="n">3</td><td class="n">2</td><td class="n">4</td><td class="n tot">19</td><td>BiggerPockets'ta şikâyet var. Şehir kuralları veritabanı ağır bakım ister.</td></tr>
+      <tr><td>At pansiyonu (barn) yönetimi</td><td class="n">2</td><td class="n">3</td><td class="n">2</td><td class="n">3</td><td class="n">4</td><td class="n">5</td><td class="n tot">19</td><td>BarnManager 10-40 $/ay, 20 yorum. Küçük, hobi ağırlıklı pazar.</td></tr>
+      <tr><td>Shopify parti/son kullanma tarihi takibi</td><td class="n">2</td><td class="n">2</td><td class="n">2</td><td class="n">4</td><td class="n">4</td><td class="n">3</td><td class="n tot">17</td><td>3 yeni uygulama, hepsinde 0 yorum, 9,99 $. Talep kanıtı yok.</td></tr>
+      <tr><td>Küçük, kendi kendini yöneten HOA</td><td class="n">3</td><td class="n">1</td><td class="n">2</td><td class="n">2</td><td class="n">3</td><td class="n">4</td><td class="n tot">15</td><td>Çok rakip: 10-59 $/ay. Aidat tahsilatı ödeme altyapısı ister.</td></tr>
+      <tr><td>Küçük mobil ev parkı yönetimi</td><td class="n">3</td><td class="n">2</td><td class="n">3</td><td class="n">3</td><td class="n">2</td><td class="n">2</td><td class="n tot">15</td><td>Rent Manager, Innago (ücretsiz). Kira tahsilatı TR'den zor.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="legend">Puanlar benim yargım. Kaynaklar aşağıda ve her inceleme kartında. Talep sütunu Reddit verisi olmadan verildi, en zayıf sütun bu.</p>
+</section>
+
+<section>
+  <h2>İlk 3 niş: ayrıntılı inceleme</h2>
+
+  <article class="card">
+    <span class="tagno">#1 · 24/30</span>
+    <span class="eyebrow">Su şebekesi · çapraz bağlantı kontrolü</span>
+    <h3>Backflow test firmaları için rapor + müşteri hatırlatma</h3>
+    <div class="grid2">
+      <div><span class="k">Hedef müşteri</span><p>1-5 kişilik backflow test firmaları ve tek başına çalışan sertifikalı test uzmanları (çoğu tesisatçı). Belediyeler binalardaki her cihaz için yıllık test zorunlu tutuyor.</p></div>
+      <div><span class="k">Çözülen acı</span><p>Sahada kâğıt form dolduruluyor, sonra her şehrin farklı portalına elle yeniden giriliyor. <a href="https://www.yakimawa.gov/services/water-irrigation/files/Tokay-User-Guide.pdf">Yakima</a> sadece Tokay kabul ediyor, <a href="https://www.westerville.org/home/showpublisheddocument/37266/637749904831600000">Westerville</a> Syncta, <a href="https://www.victorvilleca.gov/government/city-departments/water/cross-connection/backflow-testers-information">Victorville</a> SwiftComply, <a href="https://www.columbus.gov/files/sharedassets/city/v/2/utilities/documents/water-forms/online-test-submittal-user-guide.pdf">Columbus</a> kendi sistemi. <a href="https://bouldercolorado.gov/backflow-portal-frequently-asked-questions">Boulder portalı</a> geçmiş raporları göstermiyor, PDF saklamayı öneriyor. Yıllık yenileme işi firmanın asıl geliri ama hatırlatmalar elle yapılıyor.</p></div>
+    </div>
+    <div><span class="k">Rakipler ve fiyatları</span>
+      <ul>
+        <li><a href="https://r2utility.com/subscriptions/service-subscription/">R2 Utility</a>: 25 $/ay (1 kullanıcı), kurumsal 300 $/ay</li>
+        <li><a href="https://www.capterra.com/p/165034/C3Backflow/">C3Backflow</a>: 15 $/ay'dan başlıyor (Capterra)</li>
+        <li><a href="https://www.syncta.com/backflow-testers">Syncta (Watts)</a>: fiyat açık değil. Belediye Syncta kullanıyorsa test uzmanı için doğal seçim</li>
+        <li><a href="https://myquoteiq.com/crm-for-backflow-testing-companies/">QuoteIQ</a>: genel CRM, 29,99-699 $/ay</li>
+        <li>Genel form uygulamaları: <a href="https://gocanvas.com/mobile-forms-apps/9998-Backflow-Device-Test-Report-National-Rural-Water-Association">GoCanvas</a>, <a href="https://safetyculture.com/library/energy-and-utilities/backflow-test-report-gmrawjcotmrcoetd">SafetyCulture şablonu</a></li>
+      </ul>
+    </div>
+    <div class="grid2">
+      <div><span class="k">MVP özellikleri (3-4 hafta)</span>
+        <ul>
+          <li>Müşteri + cihaz kaydı (seri no, tip: RP/DC/PVB/SVB, konum), CSV içe aktarma</li>
+          <li>Mobil uyumlu test formu: ilk ve son okumalar ayrı, onarım notu, imza</li>
+          <li>Test cihazı (gauge) kalibrasyon tarihi takibi</li>
+          <li>İlk 3-5 şehrin resmî form düzeninde PDF</li>
+          <li>"Portal kopyalama" ekranı: alanları portal sırasıyla gösterip tek tıkla kopyalama (portalların API'si yok, otomatik gönderim vaat edilmemeli)</li>
+          <li>Yıllık test tarihi gelen müşterilere otomatik e-posta + randevu bağlantısı</li>
+        </ul></div>
+      <div><span class="k">Fiyat önerisi</span>
+        <ul>
+          <li>Solo: 29 $/ay (1 test uzmanı)</li>
+          <li>Ekip: 59 $/ay (3 test uzmanına kadar)</li>
+          <li>Yıllık ödemede 2 ay bedava</li>
+          <li>Gerekçe: rakipler 15-25 $. Fark, müşteri hatırlatmalarıyla <b>gelir getirmek</b>. Tek bir geri kazanılan test (~75 $, <a href="https://georgia-backflow-pros-llc.syncta.com">örnek fiyat</a>) aylık ücreti karşılıyor.</li>
+        </ul></div>
+    </div>
+    <div><span class="k">İlk 10 müşteriye nasıl ulaşılır</span>
+      <ol>
+        <li>Belediyelerin yayımladığı onaylı test uzmanı listelerini topla (örnek: <a href="https://fridayharbor.org/2160/Backflow-Testers">Friday Harbor</a>, <a href="https://www.queencreekaz.gov/government/utilities/water/backflow-information">Queen Creek</a>, <a href="https://www.cedarhilltx.com/1140/Backflow">Cedar Hill</a>). Her listede iletişim bilgisi olmayabilir <span class="weak">kontrol edilmeli</span>.</li>
+        <li>Aynı portalı kullanan 1-2 bölge seç (ör. Tokay şehirleri). Form şablonu tek seferde iş görsün.</li>
+        <li>200 kişiye kısa, kişisel soğuk e-posta (CAN-SPAM uyumlu, çıkış bağlantılı): "Testten sonra raporu kaç dakikada portala giriyorsunuz?"</li>
+        <li>Cevap verenlerle 15 dakikalık görüşme. İlk 10 kişiye müşteri listesini senin aktarman + 3 ay ücretsiz, karşılığında haftalık geri bildirim.</li>
+        <li>ABPA ve eyalet AWWA çapraz bağlantı grupları, tesisatçı toplulukları.</li>
+      </ol>
+    </div>
+    <div><span class="k">Riskler</span>
+      <ul>
+        <li>Düşük fiyat tavanı. 100 müşteri × 29 $ = ~2.900 $ MRR. Hedef büyük değil ama tek kişi için anlamlı.</li>
+        <li>Portallar API vermiyor; elle kopyalama acısı tamamen çözülemiyor.</li>
+        <li>Syncta'nın test uzmanı tarafı belediye kullanıyorsa güçlü rakip.</li>
+        <li>Kullanıcılar telefonla iş yapmayı seviyor olabilir; saat farkı (ABD ile 7-10 saat) destek yükü getirir.</li>
+        <li>SMS hatırlatması ekstra maliyet ve ABD 10DLC kaydı gerektirir. MVP'de sadece e-posta.</li>
+      </ul>
+    </div>
+  </article>
+
+  <article class="card">
+    <span class="tagno">#2 · 23/30</span>
+    <span class="eyebrow">Konut · baca ve şömine</span>
+    <h3>Baca temizleyiciler için NFPA 211 muayene raporu</h3>
+    <div class="grid2">
+      <div><span class="k">Hedef müşteri</span><p>1-3 araçlı baca temizleme firmaları, özellikle CSIA sertifikalı olanlar. Seviye 2 muayene genelde ev satışında tetikleniyor.</p></div>
+      <div><span class="k">Çözülen acı</span><p>Seviye 2 rapor; fotoğraf, baca içi video, mesafe kontrolleri içeriyor ve emlakçı ile alıcıya profesyonel görünmeli. Bugün genel saha yazılımı ya da Word şablonu kullanılıyor. Bir <a href="https://contractorplus.app/blog/8-best-chimney-sweep-software-platforms-in-2026">karşılaştırma</a> "bacaya özel araçların asıl farkı NFPA şablonları" diyor. Bu hem fırsat hem tehdit (kendi şablonunu yapabilirler).</p></div>
+    </div>
+    <div><span class="k">Rakipler ve fiyatları</span>
+      <ul>
+        <li>Housecall Pro ~59 $+/ay, Joist ücretsiz-14 $+, CompanyCam ~24 $/kullanıcı (<a href="https://agiled.app/blog/best-contract-software-for-chimney-sweeps">kaynak</a>)</li>
+        <li>Genel FSM aralığı: tek araçlı firma için 30-60 $/kullanıcı/ay (<a href="https://contractorplus.app/blog/8-best-chimney-sweep-software-platforms-in-2026">satıcı blogu</a>)</li>
+        <li>Bacaya özel, rapor odaklı bağımsız bir ürün bulamadım <span class="weak">kanıt zayıf</span></li>
+        <li>Müşteriye fiyat: Seviye 2 180-320 $ (<a href="https://inspectorsjournal.com/topic/14214-level-ii-chimney-inspection-estimate">forum</a>, eski tarihli olabilir)</li>
+      </ul>
+    </div>
+    <div class="grid2">
+      <div><span class="k">MVP özellikleri</span>
+        <ul>
+          <li>Seviye 1/2/3 kontrol listeleri (NFPA 211 maddeleri)</li>
+          <li>Fotoğraf + video bağlantısı, kusur ve öneri notları</li>
+          <li>Markalı PDF ve emlakçıyla paylaşılabilir bağlantı</li>
+          <li>Onarım teklifi satırları (rapordan teklif)</li>
+          <li>Yıllık temizlik hatırlatması</li>
+        </ul></div>
+      <div><span class="k">Fiyat önerisi</span>
+        <ul>
+          <li>39 $/ay sınırsız rapor, ya da 25 $/ay + 3 $/rapor</li>
+          <li>Rapordan çıkan bir onarım işi (liner, kapak) yüzlerce dolar. Değer önerisi "rapor = satış".</li>
+        </ul></div>
+    </div>
+    <div><span class="k">İlk 10 müşteri</span>
+      <ul>
+        <li>CSIA "sertifikalı temizleyici bul" dizini ve NCSG üye listesi üzerinden soğuk e-posta <span class="weak">dizinlerin erişimi kontrol edilmeli</span></li>
+        <li>Emlak muayenesi yapan home inspector'larla ortaklık (onlar baca işini yönlendiriyor)</li>
+      </ul>
+    </div>
+    <div><span class="k">Riskler</span>
+      <ul>
+        <li>Mevsimsel iş (sonbahar-kış yoğun). Yaz aylarında abonelik iptali olabilir.</li>
+        <li>HoodCleaningReport'un durumu bu tür "sadece rapor" ürünleri için doğrudan uyarı.</li>
+        <li>Housecall Pro gibi araçlar şablon ekleyerek boşluğu kapatabilir.</li>
+      </ul>
+    </div>
+  </article>
+
+  <article class="card">
+    <span class="tagno">#3 · 22/30</span>
+    <span class="eyebrow">Yangın güvenliği · NFPA 10</span>
+    <h3>Küçük yangın söndürücü servis firmaları</h3>
+    <div class="grid2">
+      <div><span class="k">Hedef müşteri</span><p>1-3 teknisyenli yangın söndürücü muayene/dolum firmaları. Restoran, ofis ve depolara yıllık muayene yapıyorlar.</p></div>
+      <div><span class="k">Çözülen acı</span><p>Yüzlerce söndürücü için yıllık muayene, etiket, kusur kaydı ve müşteriye rapor. Büyük araçlar küçük firmaya pahalı ve ağır geliyor.</p></div>
+    </div>
+    <div><span class="k">Rakipler ve fiyatları</span>
+      <ul>
+        <li><a href="https://capterra.com/p/148287/Inspect-Point/">Inspect Point</a>: yıllık ~1.308 $'dan başlıyor, yıllık fatura. <a href="https://getpulsesignal.com/compare/inspectpoint-vs-octopuspro">Bir karşılaştırmaya göre</a> en az 2 teknisyen ve iPad gerekiyor <span class="weak">doğrulanmadı</span></li>
+        <li><a href="https://servicetrade.com/?p=1529">ServiceTrade</a>: teknisyen başına, teklifle</li>
+        <li>BuildingReports ve genel FSM'ler (fiyat aranmadı)</li>
+      </ul>
+    </div>
+    <div class="grid2">
+      <div><span class="k">MVP özellikleri</span>
+        <ul>
+          <li>Bina → kat → söndürücü envanteri, barkod/QR tarama (telefon kamerası)</li>
+          <li>NFPA 10 aylık/yıllık/6 yıllık/hidrostatik test tarihleri</li>
+          <li>Kusur kaydı + fotoğraf, müşteriye PDF</li>
+          <li>Yaklaşan muayeneler listesi</li>
+        </ul></div>
+      <div><span class="k">Fiyat önerisi</span>
+        <ul>
+          <li>49 $/ay sabit, 3 teknisyene kadar, iPad şartı yok</li>
+          <li>Konum: "Inspect Point'in yarı fiyatı, telefonda çalışır"</li>
+        </ul></div>
+    </div>
+    <div><span class="k">İlk 10 müşteri</span>
+      <ul><li>Google Maps'te "fire extinguisher service" araması ile küçük firmalar, eyalet lisans listeleri <span class="weak">eyaletten eyalete değişir</span>. Teklifle çalışan rakiplerin müşterisi olmayan 1-2 kişilik firmalar hedef.</li></ul>
+    </div>
+    <div><span class="k">Riskler</span>
+      <ul>
+        <li>MVP en zoru: çevrimdışı çalışma, barkod, eyalete göre etiket kuralları. 4 haftayı aşabilir.</li>
+        <li>Firmalar çoğu zaman sprinkler ve alarm da yapıyor; kısa sürede kapsam talebi gelir.</li>
+        <li>Bazı bölgelerde AHJ'ye rapor portalları zorunlu <span class="weak">doğrulanmadı</span>.</li>
+      </ul>
+    </div>
+  </article>
+</section>
+
+<section>
+  <h2>Öneri: Backflow ile başla</h2>
+  <div class="prose" style="display:flex;flex-direction:column;gap:10px">
+    <p><b>Neden #1:</b> Talep yasaya bağlı ve her yıl tekrar ediyor. Belediyelerin yayımladığı test uzmanı listeleri, Türkiye'den bile ulaşılabilir somut bir müşteri listesi. Ürün dar ve net, 3-4 haftada çıkar. Türkiye'den Paddle ile satılabilir. Davlumbaz örneğindeki dağıtım sorununa karşı en güçlü cevap bu listeler.</p>
+    <p><b>Neden #2 değil:</b> Baca ve davlumbaz "sadece rapor" ürünleri. Kanıt zayıf ve bir benzeri satamamış. Yangın söndürücü daha yüksek fiyat taşır ama MVP'si 4 haftayı aşar.</p>
+    <p><b>Plan B:</b> Backflow testi başarısız olursa aynı test şablonunu baca nişinde tekrarla. Rapor motoru büyük ölçüde ortak.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Talep doğrulama planı (2 hafta, kod yok)</h2>
+  <ol class="prose">
+    <li><b>Tanıtım sayfası + bekleme listesi (gün 1-2):</b> Tek sayfa: "Backflow raporlarını 2 dakikada bitir, yıllık testleri kaçırma." Ekran görüntüsü yerine Figma taslağı. Form: ad, e-posta, şehir/portal, aylık test sayısı, "29 $/ay öder miydiniz?" sorusu.</li>
+    <li><b>Soğuk e-posta (gün 2-10):</b> Belediye listelerinden 200 test uzmanı. Satış değil, problem sorusu. Cevap verenlerle 15 dakikalık görüşme.</li>
+    <li><b>Topluluklar:</b> r/Plumbing (önce kurallara bak, doğrudan reklam yasak olabilir), ABPA ve ASSE bölüm grupları, Facebook'taki backflow/tesisatçı grupları <span class="weak">var olduğu doğrulanmadı</span>. "Ürünüm var" değil, "nasıl yapıyorsunuz?" diye sor.</li>
+    <li><b>Ödeme niyeti testi:</b> Görüşmede "kurucu üye: ilk yıl 199 $ ön ödeme" teklif et. Paddle ön satışa izin vermiyorsa sözlü/yazılı taahhüt topla.</li>
+  </ol>
+  <div class="metric">
+    <div><b>≥ 15</b><span>e-posta cevabı (200'de %7,5)</span></div>
+    <div><b>≥ 8</b><span>problem görüşmesi</span></div>
+    <div><b>≥ 40</b><span>bekleme listesi kaydı</span></div>
+    <div><b>≥ 3</b><span>ödeme taahhüdü ya da ön ödeme</span></div>
+  </div>
+  <p class="prose"><b>Karar kuralı:</b> 2 hafta sonunda 3'ten az ödeme taahhüdü ve 20'den az kayıt varsa kodlamaya başlama, baca nişinde aynı testi yap. Bu niş için 50 kayıt hedefi gerçekçi değil; pazar küçük, ödeme taahhüdü kayıttan daha önemli.</p>
+</section>
+
+<section>
+  <h2>Diğer kaynaklar</h2>
+  <ul class="src">
+    <li>COI: <a href="https://www.getbcs.com/blog/free-coi-tracking-software-bcs-vs-competitors">bcs karşılaştırması</a>, <a href="https://billyforinsurance.com/resources/billy-vs-jones-vs-trustlayer-vs-mycoi-coi-tracking-software/">Billy rehberi</a>, <a href="https://www.saashub.com/certshield-app">CertShield</a>, <a href="https://imagetotable.ai/blog/construction-coi-tracking-email-spreadsheet-problem">satıcı blogu (ikinci el Reddit alıntıları)</a></li>
+    <li>Lien waiver: <a href="https://www.trustradius.com/products/levelset/pricing">Levelset fiyatları</a>, <a href="https://www.siteline.com/compare/levelset">Siteline</a></li>
+    <li>Davlumbaz: <a href="https://trustmrr.com/startup/hoodcleaningreport">HoodCleaningReport (TrustMRR)</a>, <a href="https://myquoteiq.com/crm-for-commercial-exhaust-cleaning/">QuoteIQ</a></li>
+    <li>Arborist: <a href="https://www.capterra.com/p/221156/Forest-Metrix/pricing/">Forest Metrix</a>, <a href="https://forestmetrix.com/arborist/tree-risk-assessment-and-traq/">UFM TRAQ</a></li>
+    <li>DOT: <a href="https://www.getapp.com/all-software/a/roadworthy-hq/">Roadworthy HQ</a>, <a href="https://www.capterra.com/p/10025636/DOTDriverFiles/">DOTDriverFiles</a></li>
+    <li>Havuz: <a href="https://help.digiquatics.com/en/articles/459505-how-much-does-digiquatics-cost">DigiQuatics</a>, <a href="https://pooldial.com/resources/articles/software-reviews/best-chemical-tracking-software-pool-service">PoolDial</a></li>
+    <li>Grease trap: <a href="https://servicecore.com/?p=44403">ServiceCore</a>, <a href="https://liveinthefuture.org/startups/restaurant-fog-compliance-saas.html">FOG boşluk yazısı</a></li>
+    <li>STR izinleri: <a href="https://www.biggerpockets.com/forums/80/topics/1288562-how-do-you-all-stay-on-top-of-str-permits-rules-across-multiple-properties">BiggerPockets başlığı</a>, <a href="https://www.producthunt.com/products/stayrule-2">StayRule</a>, <a href="https://www.hostfully.com/integrations/hostready/">HostReady</a></li>
+    <li>At pansiyonu: <a href="https://www.capterra.co.uk/reviews/164823/barnmanager">BarnManager</a> · Shopify: <a href="https://apps.shopify.com/lot-track">LotTrack</a>, <a href="https://apps.shopify.com/batchly">Batchly</a>, <a href="https://apps.shopify.com/expiry-lot-tracker">BatchGuard</a></li>
+    <li>HOA: <a href="https://www.capterra.com/p/10043205/AffordableHOA/">AffordableHOA</a>, <a href="https://www.g2.com/products/hoa-hub/pricing">HOA Hub</a> · Mobil ev parkı: <a href="https://forum.mobilehomeuniversity.com/t/software-for-accounting-and-property-management-new-park-owner/16402">MHU forumu</a>, <a href="https://innago.com/best-mobile-home-park-management-software-in-2025/">Innago</a></li>
+    <li>Backflow ek: <a href="https://www.epcor.com/content/dam/epcor/documents/supporting-documents/swiftcomply-overview.pdf">SwiftComply/EPCOR</a>, <a href="https://www.capterra.com/p/165034/C3Backflow/">C3Backflow</a>, <a href="https://www.newwestcity.ca/database/files/library/BSI_Online_Instructions.pdf">BSI Online</a></li>
+  </ul>
+</section>
+</main>

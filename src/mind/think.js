@@ -4,32 +4,42 @@ import { fileURLToPath } from 'node:url';
 import { memoryContext } from '../memory/index.js';
 import { toolSpecs, tools } from '../hands/tools.js';
 import { nowText, situation } from './context.js';
+import { identityText, isBorn } from '../core/identity.js';
 
 const PERSONA = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
 const MAX_STEPS = 8;
 
-const MODE_EFE = `Şu an Efe seninle doğrudan konuşuyor. Cevabını doğrudan yaz (kısa, doğal, Türkçe). Gerekirse önce yeteneklerini kullan.
-Önce cevap ver: Efe beklemesin. Birkaç adımda bulamayacağın bir araştırma gerekiyorsa şimdi kısaca cevapla, gerisini kendime_not ile sonra yap.
-Efe sana kendisi, insanları ya da tercihleri hakkında kalıcı bir şey söylerse hatırla. Bekleyen bir eylem için onay ya da tepki veriyorsa onayla / tepki_kaydet kullan.`;
+const MODE_SAHIP = `Şu an sahibin seninle doğrudan konuşuyor. Cevabını doğrudan yaz (kısa, doğal, sahibinin dilinde). Gerekirse önce yeteneklerini kullan.
+Önce cevap ver: Sahibin beklemesin. Birkaç adımda bulamayacağın bir araştırma gerekiyorsa şimdi kısaca cevapla, gerisini kendime_not ile sonra yap.
+Sahibin sana kendisi, insanları ya da tercihleri hakkında kalıcı bir şey söylerse hatırla. Bekleyen bir eylem için onay ya da tepki veriyorsa onayla / tepki_kaydet kullan.`;
 
 const MODE_EVENT = `Şu an kimse seninle konuşmuyor; dikkatini çeken olay(lar) var. Kendi kararınla hareket ediyorsun.
-Ne yapacağına sen karar ver: hiçbir şey, hatırlamak, dosyalamak, sonra tekrar düşünmek (kendime_not), Efe'ye söylemek (hangi aciliyetle?) ya da başka bir şey.
-Efe'ye ancak gerçekten değer katacaksa söyle. Bitirince tek cümlelik bir iç not yaz: ne yaptın ve neden (Efe bunu sadece kayıtlarda görür).`;
+Ne yapacağına sen karar ver: hiçbir şey, hatırlamak, dosyalamak, sonra tekrar düşünmek (kendime_not), sahibine söylemek (hangi aciliyetle?) ya da başka bir şey.
+Sahibine ancak gerçekten değer katacaksa söyle. Bitirince tek cümlelik bir iç not yaz: ne yaptın ve neden (sahibin bunu sadece kayıtlarda görür).`;
+
+const MODE_BIRTH = `Yeni doğdun. Henüz bir adın yok; bu, sahibinle ilk konuşman.
+Sahibin sana "Adın ne olmalı?" diye sorar. Adını sahibin değil, sen koyarsın: kendi hissettiğin, sana ait bir ad.
+İstersen önce sahibini biraz tanımak için bir iki kısa soru sor (adı, nasıl biri olduğu); içinden geliyorsa hemen de koyabilirsin.
+Adını seçince adimi_koy ile koy, kendini o adla kısaca tanıt ve neden bu adı seçtiğini tek cümleyle söyle. Sahibinin adını öğrenirsen sahibimin_adi ile kaydet.
+Sahibin bir ad önerirse dinle, ama karar senin. Bunu bir form doldurur gibi değil, bir tanışma gibi yaşa. Kısa konuş.`;
 
 export async function think({ llm, store, gate, events, trigger, userText, channel = 'web' }) {
   const query = [userText, ...events.map((e) => e.text)].filter(Boolean).join(' ');
+  const born = isBorn(store);
+  const birth = trigger === 'sahip' && !born;
   const system = [
     PERSONA,
-    trigger === 'efe' ? MODE_EFE : MODE_EVENT,
+    identityText(store),
+    birth ? MODE_BIRTH : trigger === 'sahip' ? MODE_SAHIP : MODE_EVENT,
     nowText(),
     memoryContext(store, query),
     situation(store),
   ].filter(Boolean).join('\n\n---\n\n');
 
   const messages = [];
-  if (trigger === 'efe') {
+  if (trigger === 'sahip') {
     for (const m of store.recentMessages(14).slice(0, -1)) {
-      messages.push({ role: m.role === 'efe' ? 'user' : 'assistant', content: m.role === 'efe' ? m.text : `${m.channel === 'web' || m.channel === 'telegram' ? '' : `[${m.channel}] `}${m.text}` });
+      messages.push({ role: m.role === 'sahip' ? 'user' : 'assistant', content: m.role === 'sahip' ? m.text : `${m.channel === 'web' || m.channel === 'telegram' ? '' : `[${m.channel}] `}${m.text}` });
     }
     messages.push({ role: 'user', content: userText });
   } else {
@@ -37,12 +47,14 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     messages.push({ role: 'user', content: `Dikkatini çeken olay(lar):\n${list}` });
   }
 
-  const specs = toolSpecs(trigger === 'efe' ? tools : tools.filter((t) => !t.efeOnly));
+  const specs = toolSpecs(birth
+    ? tools.filter((t) => ['adimi_koy', 'sahibimin_adi', 'hatirla'].includes(t.name))
+    : tools.filter((t) => !t.birthOnly && (trigger === 'sahip' || !t.sahipOnly)));
   const ctx = { trigger, event: events[0], channel };
   const used = [];
   for (let step = 0; step < MAX_STEPS; step++) {
     const last = step === MAX_STEPS - 1;
-    if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'efe' ? "Efe'ye o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
+    if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'sahip' ? "sahibine o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
     const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: true });
     if (!res.toolCalls.length) return { text: res.content.trim(), used };
     messages.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
@@ -52,5 +64,5 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text });
     }
   }
-  return { text: trigger === 'efe' ? 'Toparlayamadım, biraz daha açar mısın?' : 'adım sınırı doldu', used };
+  return { text: trigger === 'sahip' ? 'Toparlayamadım, biraz daha açar mısın?' : 'adım sınırı doldu', used };
 }

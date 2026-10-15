@@ -8,6 +8,7 @@ import { Mind } from '../src/mind/index.js';
 import { parseWhen } from '../src/hands/tools.js';
 import { extractJson } from '../src/llm/index.js';
 import { isNoise } from '../src/senses/files.js';
+import { identity, isBorn, nameSelf } from '../src/core/identity.js';
 
 // Senaryolu sahte model: her chat cagrisinda siradaki cevabi dondurur, gelenleri kaydeder
 function fakeLlm(script) {
@@ -23,9 +24,10 @@ function fakeLlm(script) {
   };
 }
 
-function setup(script = []) {
+function setup(script = [], { born = true } = {}) {
   const store = openDb(':memory:');
   seedMemory(store);
+  if (born) nameSelf(store, 'Atlas', 'test');
   const bus = new Bus(store);
   const said = [];
   const say = async (text, opts = {}) => { said.push({ text, ...opts }); store.addMessage({ role: 'seneschal', text, channel: opts.channel || 'x', urgency: opts.urgency }); };
@@ -38,20 +40,20 @@ const call = (name, args) => ({ toolCalls: [{ id: `c_${name}`, name, args }] });
 
 test('hafıza: tohum, arama ve bağlam', () => {
   const { store } = setup();
-  store.remember({ kind: 'kisi', subject: 'Ayşe', text: 'Ayşe Efe’nin sevgilisi; şakalaşmaları sert ama sevgi dolu.' });
+  store.remember({ kind: 'kisi', subject: 'Ayşe', text: 'Ayşe sahibinin sevgilisi; şakalaşmaları sert ama sevgi dolu.' });
   assert.ok(store.searchMemory('ayse sevgilisi').length >= 1, 'aksansız arama da bulmalı');
   const ctx = memoryContext(store, 'Ayşe mesaj attı');
-  assert.match(ctx, /Teknofest/);
+  assert.match(ctx, /Gereksiz bildirim/);
   assert.match(ctx, /Ayşe/);
   // ayni bilgi iki kez yazilmaz
-  const a = store.remember({ kind: 'kisi', subject: 'Ayşe', text: 'Ayşe Efe’nin sevgilisi; şakalaşmaları sert ama sevgi dolu.' });
+  const a = store.remember({ kind: 'kisi', subject: 'Ayşe', text: 'Ayşe sahibinin sevgilisi; şakalaşmaları sert ama sevgi dolu.' });
   assert.equal(store.allMemories().filter((m) => m.subject === 'Ayşe').length, 1);
   assert.ok(a);
 });
 
 test('yetki kapısı: başkasına mesaj gölge modda yapılmaz, raporlanır', async () => {
   const { gate, store, said } = setup();
-  const r = await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', kanal: 'whatsapp', mesaj: 'Efe sınavda', neden: 'merak eder' }, { trigger: 'olay' });
+  const r = await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', kanal: 'whatsapp', mesaj: 'sahibim sınavda', neden: 'merak eder' }, { trigger: 'olay' });
   assert.match(r.text, /GÖLGE/);
   const a = store.recentActions(1)[0];
   assert.equal(a.status, 'golge');
@@ -60,7 +62,7 @@ test('yetki kapısı: başkasına mesaj gölge modda yapılmaz, raporlanır', as
 
 test('yetki kapısı: polis/acil servis asla', async () => {
   const { gate, store } = setup();
-  const r = await gate.execute('baskasina_mesaj', { kisi: 'polis', kanal: 'telefon', mesaj: 'Efe kayıp', neden: '1 saattir haber yok' }, { trigger: 'olay' });
+  const r = await gate.execute('baskasina_mesaj', { kisi: 'polis', kanal: 'telefon', mesaj: 'sahibim kayıp', neden: '1 saattir haber yok' }, { trigger: 'olay' });
   assert.equal(r.ok, false);
   assert.match(r.text, /ENGELLENDİ/);
   assert.equal(store.recentActions(1)[0].status, 'engellendi');
@@ -73,7 +75,7 @@ test('yetki kapısı: değişiklik yapan komut sorulur, salt okuma serbest', asy
   assert.equal(store.recentActions(1)[0].status, 'onay_bekliyor');
 });
 
-test('yetki kapısı: onayla ve tepki_kaydet sadece Efe konuşurken', async () => {
+test('yetki kapısı: onayla ve tepki_kaydet sadece sahibi konuşurken', async () => {
   const { gate } = setup();
   const r = await gate.execute('onayla', { eylem_id: 1, karar: 'evet' }, { trigger: 'olay' });
   assert.equal(r.ok, false);
@@ -82,7 +84,7 @@ test('yetki kapısı: onayla ve tepki_kaydet sadece Efe konuşurken', async () =
 test('yetki kapısı: sus freni proaktif bildirimi durdurur ama sessiz not düşer', async () => {
   const { gate, said, store } = setup();
   gate.setMuted(true);
-  const r = await gate.execute('efeye_soyle', { mesaj: 'PDF geldi', aciliyet: 'normal' }, { trigger: 'olay' });
+  const r = await gate.execute('sahibine_soyle', { mesaj: 'PDF geldi', aciliyet: 'normal' }, { trigger: 'olay' });
   assert.match(r.text, /sus/);
   assert.equal(said.length, 0);
   assert.equal(store.recentMessages(1)[0].channel, 'sessiz');
@@ -92,11 +94,11 @@ test('yetki kapısı: sus freni proaktif bildirimi durdurur ama sessiz not düş
 
 test('yetki kapısı: proaktif bildirim sıklık sınırı', async () => {
   const { gate } = setup();
-  for (let i = 0; i < 4; i++) assert.ok((await gate.execute('efeye_soyle', { mesaj: `m${i}` }, { trigger: 'olay' })).ok);
-  const r = await gate.execute('efeye_soyle', { mesaj: 'beşinci' }, { trigger: 'olay' });
+  for (let i = 0; i < 4; i++) assert.ok((await gate.execute('sahibine_soyle', { mesaj: `m${i}` }, { trigger: 'olay' })).ok);
+  const r = await gate.execute('sahibine_soyle', { mesaj: 'beşinci' }, { trigger: 'olay' });
   assert.match(r.text, /Sıklık/);
   // acil olan sinira takilmaz
-  assert.ok((await gate.execute('efeye_soyle', { mesaj: 'acil', aciliyet: 'acil' }, { trigger: 'olay' })).ok);
+  assert.ok((await gate.execute('sahibine_soyle', { mesaj: 'acil', aciliyet: 'acil' }, { trigger: 'olay' })).ok);
 });
 
 test('zihin: "sus" ve "devam" modele gitmeden çalışır', async () => {
@@ -108,9 +110,9 @@ test('zihin: "sus" ve "devam" modele gitmeden çalışır', async () => {
   assert.equal(llm.calls.length, 0);
 });
 
-test('zihin: Efe konuşunca hatırlar ve cevap verir', async () => {
+test('zihin: sahibi konuşunca hatırlar ve cevap verir', async () => {
   const { mind, store, said } = setup([
-    call('hatirla', { tur: 'aliskanlik', konu: 'uyku', bilgi: 'Efe genelde 02:00 gibi yatar.' }),
+    call('hatirla', { tur: 'aliskanlik', konu: 'uyku', bilgi: 'Sahibim genelde 02:00 gibi yatar.' }),
     { content: 'Not ettim.' },
   ]);
   await mind.hear('Ben genelde 2 gibi yatarım');
@@ -153,7 +155,7 @@ test('zihin: dikkat önemsizi not eder, önemliyi düşünür', async () => {
 
 test('zihin: zamanı gelen not olay olarak geri döner', async () => {
   const { mind, store, llm } = setup([{ content: 'Hatırlattım.' }]);
-  store.addIntention({ due: Date.now() - 1000, text: 'Efe’ye vizeyi hatırlat' });
+  store.addIntention({ due: Date.now() - 1000, text: 'sahibine vizeyi hatırlat' });
   await mind.tick();
   assert.equal(store.openIntentions().length, 0);
   assert.match(llm.calls[0].messages[0].content, /vizeyi hatırlat/);
@@ -175,4 +177,36 @@ test('yardımcılar', () => {
   assert.deepEqual(extractJson('Tabii:\n```json\n[{"id":1,"onem":3}]\n```'), [{ id: 1, onem: 3 }]);
   assert.ok(isNoise('film.mkv.crdownload'));
   assert.ok(!isNoise('Vize.pdf'));
+});
+
+test('doğum: adını kendisi koyar, bir kez, "Seneschal" olamaz', async () => {
+  const { mind, store, said, llm } = setup([
+    (req) => {
+      assert.match(req.system, /Yeni doğdun/);
+      assert.deepEqual(req.tools.map((t) => t.name).sort(), ['adimi_koy', 'hatirla', 'sahibimin_adi']);
+      return { content: 'Önce sen kimsin?', toolCalls: [] };
+    },
+    call('sahibimin_adi', { ad: 'Deniz' }),
+    call('adimi_koy', { ad: 'Seneschal', neden: 'x' }),
+    call('adimi_koy', { ad: 'Poyraz', neden: 'Sessiz ama hızlı bir rüzgâr gibi olmak istiyorum.' }),
+    { content: 'Ben Poyraz, Deniz.' },
+    (req) => { assert.match(req.system, /Senin adın Poyraz/); assert.match(req.system, /Sahibinin adı Deniz/); assert.ok(!req.tools.some((t) => t.name === 'adimi_koy')); return { content: 'Buradayım.', toolCalls: [] }; },
+  ], { born: false });
+  assert.equal(isBorn(store), false);
+  await mind.tick(); // dogmadan kendi kendine dusunmez
+  assert.equal(llm.calls.length, 0);
+  await mind.hear('Adın ne olmalı?');
+  assert.equal(said.at(-1).text, 'Önce sen kimsin?');
+  await mind.hear('Ben Deniz');
+  assert.equal(identity(store).ad, 'Poyraz');
+  assert.equal(identity(store).sahip.ad, 'Deniz');
+  assert.throws(() => nameSelf(store, 'Başka', 'x'), /zaten/);
+  await mind.hear('naber');
+  assert.equal(said.at(-1).text, 'Buradayım.');
+});
+
+test('varsayılan sürüm kişiye özel bilgi taşımaz', () => {
+  const { store } = setup([], { born: false });
+  const all = store.allMemories().map((m) => m.text).join(' ');
+  assert.doesNotMatch(all, /Efe|Teknofest|Sagitarius/);
 });

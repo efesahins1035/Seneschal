@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { identity } from '../core/identity.js';
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -20,6 +21,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', store, bus, mind, ga
   });
 
   const state = () => ({
+    kimlik: identity(store),
     sus: gate.muted,
     model: info.model,
     dirs: info.dirs,
@@ -60,7 +62,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', store, bus, mind, ga
         return json(res, 200, { ok: true, text: out });
       }
       if (req.method === 'POST' && (m = p.match(/^\/api\/feedback\/(\d+)$/))) {
-        // Tepkiyi zihne Efe'nin sozu olarak ver: dersi kendisi cikarsin
+        // Tepkiyi zihne sahibinin sozu olarak ver: dersi kendisi cikarsin
         const { tepki, not } = await readBody(req);
         const a = store.action(Number(m[1]));
         if (!a) return json(res, 404, { error: 'yok' });
