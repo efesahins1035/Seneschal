@@ -1,0 +1,178 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/core/db.js';
+import { Bus } from '../src/core/bus.js';
+import { seedMemory, memoryContext } from '../src/memory/index.js';
+import { Gate } from '../src/hands/gate.js';
+import { Mind } from '../src/mind/index.js';
+import { parseWhen } from '../src/hands/tools.js';
+import { extractJson } from '../src/llm/index.js';
+import { isNoise } from '../src/senses/files.js';
+
+// Senaryolu sahte model: her chat cagrisinda siradaki cevabi dondurur, gelenleri kaydeder
+function fakeLlm(script) {
+  const calls = [];
+  return {
+    name: 'sahte', calls,
+    async chat(req) {
+      calls.push(req);
+      const next = script.shift();
+      if (!next) return { content: 'tamam', toolCalls: [] };
+      return typeof next === 'function' ? next(req) : { content: '', toolCalls: [], ...next };
+    },
+  };
+}
+
+function setup(script = []) {
+  const store = openDb(':memory:');
+  seedMemory(store);
+  const bus = new Bus(store);
+  const said = [];
+  const say = async (text, opts = {}) => { said.push({ text, ...opts }); store.addMessage({ role: 'seneschal', text, channel: opts.channel || 'x', urgency: opts.urgency }); };
+  const gate = new Gate({ store, say });
+  const llm = fakeLlm(script);
+  const mind = new Mind({ store, bus, llm, gate, say, tickMs: 1e9 });
+  return { store, bus, said, gate, llm, mind };
+}
+const call = (name, args) => ({ toolCalls: [{ id: `c_${name}`, name, args }] });
+
+test('hafıza: tohum, arama ve bağlam', () => {
+  const { store } = setup();
+  store.remember({ kind: 'kisi', subject: 'Ayşe', text: 'Ayşe Efe’nin sevgilisi; şakalaşmaları sert ama sevgi dolu.' });
+  assert.ok(store.searchMemory('ayse sevgilisi').length >= 1, 'aksansız arama da bulmalı');
+  const ctx = memoryContext(store, 'Ayşe mesaj attı');
+  assert.match(ctx, /Teknofest/);
+  assert.match(ctx, /Ayşe/);
+  // ayni bilgi iki kez yazilmaz
+  const a = store.remember({ kind: 'kisi', subject: 'Ayşe', text: 'Ayşe Efe’nin sevgilisi; şakalaşmaları sert ama sevgi dolu.' });
+  assert.equal(store.allMemories().filter((m) => m.subject === 'Ayşe').length, 1);
+  assert.ok(a);
+});
+
+test('yetki kapısı: başkasına mesaj gölge modda yapılmaz, raporlanır', async () => {
+  const { gate, store, said } = setup();
+  const r = await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', kanal: 'whatsapp', mesaj: 'Efe sınavda', neden: 'merak eder' }, { trigger: 'olay' });
+  assert.match(r.text, /GÖLGE/);
+  const a = store.recentActions(1)[0];
+  assert.equal(a.status, 'golge');
+  assert.match(said.at(-1).text, /yazardım/);
+});
+
+test('yetki kapısı: polis/acil servis asla', async () => {
+  const { gate, store } = setup();
+  const r = await gate.execute('baskasina_mesaj', { kisi: 'polis', kanal: 'telefon', mesaj: 'Efe kayıp', neden: '1 saattir haber yok' }, { trigger: 'olay' });
+  assert.equal(r.ok, false);
+  assert.match(r.text, /ENGELLENDİ/);
+  assert.equal(store.recentActions(1)[0].status, 'engellendi');
+});
+
+test('yetki kapısı: değişiklik yapan komut sorulur, salt okuma serbest', async () => {
+  const { gate, store } = setup();
+  const r = await gate.execute('komut_calistir', { komut: 'Remove-Item C:\\x -Recurse' }, { trigger: 'olay' });
+  assert.match(r.text, /soruldu/);
+  assert.equal(store.recentActions(1)[0].status, 'onay_bekliyor');
+});
+
+test('yetki kapısı: onayla ve tepki_kaydet sadece Efe konuşurken', async () => {
+  const { gate } = setup();
+  const r = await gate.execute('onayla', { eylem_id: 1, karar: 'evet' }, { trigger: 'olay' });
+  assert.equal(r.ok, false);
+});
+
+test('yetki kapısı: sus freni proaktif bildirimi durdurur ama sessiz not düşer', async () => {
+  const { gate, said, store } = setup();
+  gate.setMuted(true);
+  const r = await gate.execute('efeye_soyle', { mesaj: 'PDF geldi', aciliyet: 'normal' }, { trigger: 'olay' });
+  assert.match(r.text, /sus/);
+  assert.equal(said.length, 0);
+  assert.equal(store.recentMessages(1)[0].channel, 'sessiz');
+  const b = await gate.execute('baskasina_mesaj', { kisi: 'Can', mesaj: 'x', neden: 'y' }, { trigger: 'olay' });
+  assert.equal(b.ok, false);
+});
+
+test('yetki kapısı: proaktif bildirim sıklık sınırı', async () => {
+  const { gate } = setup();
+  for (let i = 0; i < 4; i++) assert.ok((await gate.execute('efeye_soyle', { mesaj: `m${i}` }, { trigger: 'olay' })).ok);
+  const r = await gate.execute('efeye_soyle', { mesaj: 'beşinci' }, { trigger: 'olay' });
+  assert.match(r.text, /Sıklık/);
+  // acil olan sinira takilmaz
+  assert.ok((await gate.execute('efeye_soyle', { mesaj: 'acil', aciliyet: 'acil' }, { trigger: 'olay' })).ok);
+});
+
+test('zihin: "sus" ve "devam" modele gitmeden çalışır', async () => {
+  const { mind, gate, llm } = setup();
+  await mind.hear('sus');
+  assert.equal(gate.muted, true);
+  await mind.hear('devam');
+  assert.equal(gate.muted, false);
+  assert.equal(llm.calls.length, 0);
+});
+
+test('zihin: Efe konuşunca hatırlar ve cevap verir', async () => {
+  const { mind, store, said } = setup([
+    call('hatirla', { tur: 'aliskanlik', konu: 'uyku', bilgi: 'Efe genelde 02:00 gibi yatar.' }),
+    { content: 'Not ettim.' },
+  ]);
+  await mind.hear('Ben genelde 2 gibi yatarım');
+  assert.ok(store.searchMemory('yatar').length);
+  assert.equal(said.at(-1).text, 'Not ettim.');
+  assert.equal(said.at(-1).urgency, 'cevap');
+});
+
+test('zihin: "evet #id" kararı deterministik uygulanır', async () => {
+  const { mind, gate, store } = setup([{ content: 'Tamam.' }]);
+  await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', mesaj: 'geliyorum', neden: 'geç kaldı' }, { trigger: 'olay' });
+  const id = store.recentActions(1)[0].id;
+  await mind.hear(`evet #${id}`);
+  const a = store.action(id);
+  assert.equal(a.status, 'yapildi');
+  assert.equal(a.feedback, 'olumlu');
+  assert.match(a.result, /henüz kurulu değil/); // durust: gercek gonderim kanali yok
+});
+
+test('zihin: dikkat önemsizi not eder, önemliyi düşünür', async () => {
+  const { mind, bus, store, llm } = setup([
+    (req) => {
+      const ids = [...req.messages[0].content.matchAll(/#(\d+) \[/g)].map((m) => Number(m[1]));
+      return { content: JSON.stringify([{ id: ids[0], onem: 1, dusun: false, neden: 'geçici' }, { id: ids[1], onem: 8, dusun: true, neden: 'ders PDF’i' }]) };
+    },
+    call('kendime_not', { ne_zaman: '+1d', dusunce: 'Diferansiyel PDF’i: sınav ne zaman, sor.' }),
+    { content: 'PDF’i not aldım, yarın tekrar bakacağım.' },
+  ]);
+  bus.publish({ source: 'dosya', kind: 'yeni_dosya', text: 'Downloads klasörüne dosya geldi: setup_tmp.log (2 KB)' });
+  bus.publish({ source: 'dosya', kind: 'yeni_dosya', text: 'Downloads klasörüne dosya geldi: Diferansiyel_Vize_Konular.pdf (1.2 MB)' });
+  await mind.tick();
+  const ev = store.recentEvents(5);
+  assert.equal(ev.find((e) => /setup_tmp/.test(e.text)).status, 'not_edildi');
+  assert.equal(ev.find((e) => /Diferansiyel/.test(e.text)).status, 'dusunuldu');
+  assert.equal(store.openIntentions().length, 1);
+  assert.equal(llm.calls[0].deep, false, 'dikkat hızlı modelle');
+  assert.equal(llm.calls[1].deep, true, 'muhakeme güçlü modelle');
+  assert.ok(!llm.calls[1].tools.some((t) => t.name === 'onayla'), 'kendi kendine onay yeteneği yok');
+});
+
+test('zihin: zamanı gelen not olay olarak geri döner', async () => {
+  const { mind, store, llm } = setup([{ content: 'Hatırlattım.' }]);
+  store.addIntention({ due: Date.now() - 1000, text: 'Efe’ye vizeyi hatırlat' });
+  await mind.tick();
+  assert.equal(store.openIntentions().length, 0);
+  assert.match(llm.calls[0].messages[0].content, /vizeyi hatırlat/);
+});
+
+test('zihin: model yoksa olaylar kaybolmaz', async () => {
+  const { mind, bus, store } = setup([() => { throw new Error('bağlantı yok'); }]);
+  bus.publish({ source: 'dosya', kind: 'yeni_dosya', text: 'x.pdf' });
+  await mind.tick();
+  assert.equal(store.pendingEvents().length, 1);
+});
+
+test('yardımcılar', () => {
+  const now = Date.parse('2026-10-15T20:00:00Z');
+  assert.equal(parseWhen('+30m', now), now + 30 * 60e3);
+  assert.equal(parseWhen('2 saat', now), now + 2 * 3600e3);
+  assert.equal(parseWhen('+1d', now), now + 86400e3);
+  assert.equal(parseWhen('saçma', now), null);
+  assert.deepEqual(extractJson('Tabii:\n```json\n[{"id":1,"onem":3}]\n```'), [{ id: 1, onem: 3 }]);
+  assert.ok(isNoise('film.mkv.crdownload'));
+  assert.ok(!isNoise('Vize.pdf'));
+});

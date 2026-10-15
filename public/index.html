@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seneschal</title>
+<style>
+  :root {
+    --bg: #0e0f12; --panel: #15171c; --line: #262a33; --ink: #e8e6e1; --muted: #8b8f99;
+    --gold: #c9a45c; --green: #5fb38a; --red: #d26a5c; --blue: #6c9bd2; --me: #1f2530;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header h1 { font: 600 18px/1 Georgia, serif; letter-spacing: .08em; margin: 0; color: var(--gold); }
+  header .meta { color: var(--muted); font-size: 12px; flex: 1; }
+  button { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+  button:hover { border-color: var(--gold); }
+  button.on { background: var(--red); border-color: var(--red); color: #fff; }
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); min-height: 0; }
+  #chat { display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; }
+  #msgs { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .m { max-width: 82%; padding: 9px 12px; border-radius: 12px; white-space: pre-wrap; word-wrap: break-word; }
+  .m.efe { align-self: flex-end; background: var(--me); }
+  .m.sen { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+  .m.sen.pro { border-left: 3px solid var(--gold); }
+  .m.sen.acil { border-left: 3px solid var(--red); }
+  .m.sen.sessiz { opacity: .7; font-size: 13px; }
+  .m small { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .m .acts { margin-top: 6px; display: flex; gap: 6px; }
+  form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  textarea { flex: 1; resize: none; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; height: 46px; }
+  textarea:focus { outline: none; border-color: var(--gold); }
+  #side { display: flex; flex-direction: column; min-height: 0; }
+  nav { display: flex; gap: 4px; padding: 10px 12px 0; flex-wrap: wrap; }
+  nav button.sel { border-color: var(--gold); color: var(--gold); }
+  #pane { flex: 1; overflow-y: auto; padding: 12px; }
+  .row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: var(--panel); font-size: 13px; }
+  .row .h { display: flex; gap: 8px; align-items: baseline; color: var(--muted); font-size: 12px; }
+  .row .h b { color: var(--ink); font-weight: 600; }
+  .row .why { color: var(--muted); margin-top: 3px; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 99px; border: 1px solid var(--line); }
+  .t-yapildi { color: var(--green); } .t-golge { color: var(--gold); } .t-onay_bekliyor { color: var(--blue); }
+  .t-engellendi, .t-hata, .t-reddedildi { color: var(--red); }
+  .t-dusunuldu { color: var(--gold); } .t-not_edildi { color: var(--muted); } .t-yeni { color: var(--blue); }
+  #banner { display: none; padding: 8px 16px; background: #2a2414; color: var(--gold); font-size: 13px; }
+  .empty { color: var(--muted); text-align: center; margin-top: 30px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } #chat { border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>SENESCHAL</h1>
+  <div class="meta" id="meta">…</div>
+  <button id="pulse" title="Şimdi etrafa bir bak">Nabız</button>
+  <button id="sus" title="Bütün bildirimleri ve dışa dönük eylemleri durdur">Sus</button>
+</header>
+<div id="banner"></div>
+<main>
+  <section id="chat">
+    <div id="msgs"></div>
+    <form id="f"><textarea id="t" placeholder="Seneschal'a yaz… (Enter gönderir)"></textarea><button>Gönder</button></form>
+  </section>
+  <section id="side">
+    <nav id="tabs"></nav>
+    <div id="pane"></div>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tm = (ts) => new Date(ts).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify(b || {}) }).then((r) => r.json());
+let S = null;
+let tab = 'akis';
+try { tab = localStorage.getItem('tab') || 'akis'; } catch {}
+const TABS = [['akis', 'Gördükleri'], ['eylem', 'Yaptıkları'], ['hafiza', 'Hafıza'], ['not', 'Notları']];
+
+async function load() { S = await fetch('/api/state').then((r) => r.json()); render(); }
+
+function render() {
+  $('#meta').textContent = `${S.model} · izlenen: ${(S.dirs || []).map((d) => d.split(/[\\/]/).pop()).join(', ')}${S.telegram.configured ? (S.telegram.owner ? ' · Telegram bağlı' : ' · Telegram sahipsiz') : ''}`;
+  $('#sus').className = S.sus ? 'on' : '';
+  $('#sus').textContent = S.sus ? 'Susuyor (aç)' : 'Sus';
+  const c = S.telegram.claim;
+  $('#banner').style.display = c ? 'block' : 'none';
+  if (c) $('#banner').innerHTML = `Telegram'da <b>${esc(c.name)}</b> Seneschal ile konuşmak istiyor. Bu sen misin? <button onclick="claim()">Evet, benim</button>`;
+  const acts = new Map(S.actions.map((a) => [a.id, a]));
+  $('#msgs').innerHTML = S.messages.map((m) => {
+    if (m.role === 'efe') return `<div class="m efe">${esc(m.text)}<small>${tm(m.ts)}${m.channel !== 'web' ? ' · ' + esc(m.channel) : ''}</small></div>`;
+    const cls = ['m', 'sen', m.urgency === 'cevap' ? '' : 'pro', m.urgency === 'acil' ? 'acil' : '', m.channel === 'sessiz' ? 'sessiz' : ''].join(' ');
+    const id = (m.text.match(/#(\d+)/) || [])[1];
+    const a = id && (m.channel === 'rapor' || m.channel === 'onay') ? acts.get(Number(id)) : null;
+    const btns = a && ['golge', 'onay_bekliyor'].includes(a.status) && !a.feedback
+      ? `<div class="acts"><button onclick="decide(${a.id},'evet')">${a.status === 'golge' ? '👍 Doğru, yap' : '✔ Evet'}</button><button onclick="decide(${a.id},'hayir')">${a.status === 'golge' ? '👎 Saçmalama' : '✖ Hayır'}</button></div>` : '';
+    const label = m.urgency === 'cevap' ? '' : m.channel === 'sessiz' ? ' · sessiz not' : ' · kendiliğinden';
+    return `<div class="${cls}">${esc(m.text)}${btns}<small>${tm(m.ts)}${label}</small></div>`;
+  }).join('') || '<div class="empty">Henüz konuşmadık.</div>';
+  $('#msgs').scrollTop = 1e9;
+  $('#tabs').innerHTML = TABS.map(([k, t]) => `<button class="${k === tab ? 'sel' : ''}" onclick="setTab('${k}')">${t}</button>`).join('');
+  $('#pane').innerHTML = pane();
+}
+
+function pane() {
+  if (tab === 'akis') return S.events.map((e) => `<div class="row"><div class="h"><b>${esc(e.source)}</b><span>${tm(e.ts)}</span><span class="tag t-${e.status}">${esc(e.status)}</span>${e.salience != null ? `<span>önem ${e.salience}</span>` : ''}</div>${esc(e.text)}${e.why ? `<div class="why">→ ${esc(e.why)}</div>` : ''}</div>`).join('') || '<div class="empty">Henüz bir şey görmedi.</div>';
+  if (tab === 'eylem') return S.actions.map((a) => `<div class="row"><div class="h"><b>#${a.id} ${esc(a.tool)}</b><span>${tm(a.ts)}</span><span class="tag t-${a.status}">${esc(a.status)}</span><span>${esc(a.tier)}</span>${a.feedback ? `<span>${a.feedback === 'olumlu' ? '👍' : '👎'}</span>` : ''}</div><div>${esc(JSON.stringify(a.args)).slice(0, 300)}</div>${a.result || a.reason ? `<div class="why">${esc(a.result || a.reason).slice(0, 300)}</div>` : ''}${!a.feedback && a.status === 'yapildi' ? `<div class="acts" style="margin-top:6px;display:flex;gap:6px"><button onclick="fb(${a.id},'olumlu')">👍</button><button onclick="fb(${a.id},'olumsuz')">👎</button></div>` : ''}</div>`).join('') || '<div class="empty">Henüz bir şey yapmadı.</div>';
+  if (tab === 'hafiza') return S.memories.map((m) => `<div class="row"><div class="h"><b>#${m.id} ${esc(m.kind)}${m.subject ? ' / ' + esc(m.subject) : ''}</b>${m.core ? '<span class="tag">çekirdek</span>' : ''}<span style="flex:1"></span><button onclick="forget(${m.id})">unut</button></div>${esc(m.text)}</div>`).join('') || '<div class="empty">Hafıza boş.</div>';
+  return S.intentions.map((i) => `<div class="row"><div class="h"><b>#${i.id}</b><span>${tm(i.due)}</span></div>${esc(i.text)}</div>`).join('') || '<div class="empty">Kendine bıraktığı not yok.</div>';
+}
+
+function setTab(k) { tab = k; try { localStorage.setItem('tab', k); } catch {} render(); }
+async function decide(id, karar) { await post(`/api/action/${id}`, { karar }); load(); }
+async function fb(id, tepki) { await post(`/api/feedback/${id}`, { tepki }); load(); }
+async function forget(id) { if (confirm(`#${id} unutulsun mu?`)) { await post(`/api/memory/${id}/forget`); load(); } }
+async function claim() { await post('/api/telegram/claim'); load(); }
+$('#sus').onclick = async () => { await post('/api/sus', { on: !S.sus }); load(); };
+$('#pulse').onclick = async () => { await post('/api/pulse'); };
+$('#f').onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $('#t').value.trim();
+  if (!text) return;
+  $('#t').value = '';
+  await post('/api/say', { text });
+};
+$('#t').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#f').requestSubmit(); } };
+
+let timer = null;
+const soon = () => { clearTimeout(timer); timer = setTimeout(load, 150); };
+function stream() {
+  const es = new EventSource('/api/stream');
+  es.onmessage = (e) => {
+    const p = JSON.parse(e.data);
+    if (p.type === 'message' && p.role === 'efe') {
+      $('#msgs').insertAdjacentHTML('beforeend', `<div class="m efe">${esc(p.text)}</div><div class="m sen sessiz" id="dots">düşünüyor…</div>`);
+      $('#msgs').scrollTop = 1e9;
+      return;
+    }
+    if (p.type === 'error') console.warn(p.text);
+    soon();
+  };
+  es.onerror = () => { es.close(); setTimeout(stream, 3000); };
+}
+load();
+stream();
+</script>
+</body>
+</html>

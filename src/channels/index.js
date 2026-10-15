@@ -1,0 +1,22 @@
+// Efe'ye ulasma: tek bir "soyle" fonksiyonu, kanal secimi aciliyete gore.
+//   cevap  -> Efe'nin yazdigi kanala (web/telegram)
+//   sessiz -> sadece akisa not
+//   normal -> akis + Windows bildirimi + Telegram
+//   acil   -> akis + sesli bildirim + Telegram (telefon aramasi kanali ileride)
+import { toast } from '../hands/system.js';
+
+export function createSay({ store, bus, telegram = null, notify = toast }) {
+  return async function say(text, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null } = {}) {
+    const ch = urgency === 'cevap' ? (channel || 'web') : urgency === 'sessiz' ? 'sessiz' : kind;
+    const msg = store.addMessage({ role: 'seneschal', text, channel: ch, urgency });
+    bus.ui({ type: 'message', role: 'seneschal', text, channel: ch, urgency, actionId, id: msg.id });
+    const tasks = [];
+    if (urgency === 'cevap') {
+      if (channel === 'telegram' && telegram) tasks.push(telegram.send(text));
+    } else if (urgency !== 'sessiz') {
+      tasks.push(notify('Seneschal', text, { loud: urgency === 'acil' }));
+      if (telegram) tasks.push(telegram.send(urgency === 'acil' ? `🚨 ${text}` : text));
+    }
+    await Promise.allSettled(tasks);
+  };
+}

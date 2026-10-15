@@ -1,0 +1,112 @@
+// Zihin dongusu: olaylari dikkatten gecirir, onemlileri dusunur, kendine biraktigi notlari zamaninda geri getirir.
+// Efe'nin mesajlari sira beklemez; dogrudan konusma moduna gider.
+import { triage } from './attention.js';
+import { think } from './think.js';
+
+const CMD = {
+  sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
+  devam: /^\s*(devam|konuşabilirsin|konusabilirsin|sesini aç|sesini ac)\s*[.!]*\s*$/i,
+  karar: /^\s*(evet|onay(la)?|yap|olur|hayır|hayir|yapma|iptal|saçmalama|sacmalama)\b[^#\d]*#?\s*(\d+)\b/i,
+};
+
+export class Mind {
+  constructor({ store, bus, llm, gate, say, tickMs = 20000 }) {
+    Object.assign(this, { store, bus, llm, gate, say, tickMs });
+    this.queue = Promise.resolve();
+    this.backoff = 0;
+    this.busy = false;
+  }
+
+  start() {
+    this.timer = setInterval(() => this.tick(), this.tickMs);
+    this.timer.unref?.();
+    this.bus.on('event', (ev, { urgent }) => { if (urgent) this.tick(); });
+    setTimeout(() => this.tick(), 1500).unref?.();
+  }
+  stop() { clearInterval(this.timer); }
+
+  // Tek seferde tek dusunce (siraya koy)
+  serial(fn) {
+    const p = this.queue.then(fn, fn);
+    this.queue = p.catch(() => {});
+    return p;
+  }
+
+  // ---------- Efe konusuyor ----------
+  hear(text, channel = 'web') {
+    this.store.addMessage({ role: 'efe', text, channel });
+    this.bus.ui({ type: 'message', role: 'efe', text, channel });
+    return this.serial(() => this.respond(text, channel));
+  }
+
+  async respond(text, channel) {
+    const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel }); return t; };
+    if (CMD.sus.test(text)) {
+      this.gate.setMuted(true);
+      this.bus.ui({ type: 'state', sus: true });
+      return reply("Tamam, sustum. Bildirim ve dışa dönük eylem yok; sadece sessizce not alıyorum. 'devam' dersen açılırım.");
+    }
+    if (CMD.devam.test(text)) {
+      this.gate.setMuted(false);
+      this.bus.ui({ type: 'state', sus: false });
+      return reply('Buradayım.');
+    }
+    let note = '';
+    const k = text.match(CMD.karar);
+    if (k) {
+      const yes = /^(evet|onay|yap|olur)/i.test(k[1]);
+      const out = await this.gate.decide(Number(k[3]), yes ? 'evet' : 'hayir');
+      note = `\n\n[Sistem: Efe'nin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
+    }
+    const ev = this.bus.publish({ source: channel, kind: 'efe_mesaji', text: text.slice(0, 500) });
+    this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Efe konuştu' });
+    try {
+      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'efe', userText: text + note, channel });
+      return reply(r.text || '👍');
+    } catch (e) {
+      return reply(`Şu an düşünemiyorum (${e.message.slice(0, 120)}). Model bağlantısını kontrol et.`);
+    }
+  }
+
+  // ---------- kendi kendine ----------
+  async tick() {
+    if (this.busy || Date.now() < this.backoff) return;
+    this.busy = true;
+    try {
+      for (const it of this.store.dueIntentions()) {
+        this.store.finishIntention(it.id);
+        this.bus.publish({ source: 'kendim', kind: 'not_zamani', text: `Kendine bıraktığın notun zamanı geldi (#${it.id}): ${it.text}` });
+      }
+      const pending = this.store.pendingEvents(25);
+      if (!pending.length) return;
+      await this.serial(() => this.process(pending));
+      this.backoff = 0;
+      this.backoffMs = 0;
+    } catch (e) {
+      // Model yoksa olaylar kaybolmaz: 'yeni' kalir, sonra tekrar denenir
+      this.backoffMs = Math.min((this.backoffMs || 30000) * 2, 15 * 60e3);
+      this.backoff = Date.now() + this.backoffMs;
+      this.bus.ui({ type: 'error', text: `Zihin hatası: ${e.message}` });
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  async process(events) {
+    // Kendine biraktigi notlar dikkatten gecmez: zaten onemli oldugunu kendisi soylemis
+    const own = events.filter((e) => e.source === 'kendim');
+    const rest = events.filter((e) => e.source !== 'kendim');
+    const judged = rest.length ? await triage({ llm: this.llm, store: this.store, events: rest }) : [];
+    for (const j of judged) if (!j.think) this.store.markEvent(j.event.id, { status: 'not_edildi', salience: j.salience, why: j.why });
+    const hot = [...own, ...judged.filter((j) => j.think).map((j) => j.event)];
+    for (const j of judged.filter((x) => x.think)) this.store.markEvent(j.event.id, { status: 'yeni', salience: j.salience, why: j.why });
+    if (!hot.length) return;
+    // Iliskili olaylar birlikte dusunulur (ayni anda inen bir grup dosya gibi); en fazla 8
+    for (let i = 0; i < hot.length; i += 8) {
+      const group = hot.slice(i, i + 8);
+      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: group, trigger: 'olay' });
+      for (const e of group) this.store.markEvent(e.id, { status: 'dusunuldu', why: (r.text || '').slice(0, 400) });
+      this.bus.ui({ type: 'thought', events: group.map((e) => e.id), text: r.text, used: r.used });
+    }
+  }
+}

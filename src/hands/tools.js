@@ -1,0 +1,261 @@
+// Seneschal'in elleri: onceden tanimli gorev yok, genel yetenekler var.
+// Her yetenek bir kademe tasir (SENESCHAL.md 4.1):
+//   serbest  -> sadece Efe'ye donuk ve geri alinabilir
+//   sorarak  -> baskasina dokunur ya da sistemi degistirir; yetki kapisindan gecer
+//   asla     -> kendi karariyla asla (acil servis/polis)
+// outward: true ise "sus" freni bu yetenegi durdurur.
+import fs from 'node:fs/promises';
+import fss from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { classifyCommand } from './safety.js';
+import { powershell, expandPath, htmlToText, clip, fmtSize } from './system.js';
+
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
+const EMERGENCY = /\b(polis|155|112|110|jandarma|itfaiye|ambulans|acil\s*servis|emniyet|911)\b/i;
+
+// "+30m", "+2h", "+1d", "yarın 09:00" degil; ISO ya da goreli sure. Doner: ms zaman damgasi
+export function parseWhen(s, now = Date.now()) {
+  const t = String(s || '').trim();
+  const rel = t.match(/^\+?\s*(\d+(?:[.,]\d+)?)\s*(m|dk|dakika|h|sa|saat|d|g|gün|gun)$/i);
+  if (rel) {
+    const n = Number(rel[1].replace(',', '.'));
+    const u = rel[2].toLowerCase();
+    const mult = /^(m|dk|dakika)$/.test(u) ? 60e3 : /^(h|sa|saat)$/.test(u) ? 3600e3 : 86400e3;
+    return now + n * mult;
+  }
+  const d = Date.parse(t);
+  return Number.isFinite(d) ? d : null;
+}
+
+export const tools = [
+  // ---------------- hafiza ----------------
+  {
+    name: 'hatirla',
+    description: "Efe, hayatı, insanları, ilişkileri, alışkanlıkları ya da tercihleri hakkında kalıcı bir şey öğrendiğinde hafızana yaz. tur: gercek | kisi | iliski | aliskanlik | tercih | olay. konu: kısa başlık (kişi adı, proje adı...). cekirdek: sadece Efe’nin kimliği gibi her kararda gereken kalıcı ve çok temel bilgiler için true (sınav, plan gibi geçici şeyler çekirdek değildir).",
+    parameters: { type: 'object', properties: { tur: { type: 'string' }, konu: { type: 'string' }, bilgi: { type: 'string' }, cekirdek: { type: 'boolean' } }, required: ['bilgi'] },
+    tier: 'serbest',
+    run({ tur = 'gercek', konu = '', bilgi, cekirdek = false }, { store }) {
+      const id = store.remember({ kind: tur, subject: konu, text: bilgi, core: cekirdek });
+      return `Hafızaya yazıldı (#${id}).`;
+    },
+  },
+  {
+    name: 'hafizayi_guncelle',
+    description: 'Hafızadaki bir bilgiyi düzelt ya da güncelle (id ile).',
+    parameters: { type: 'object', properties: { id: { type: 'number' }, bilgi: { type: 'string' } }, required: ['id', 'bilgi'] },
+    tier: 'serbest',
+    run({ id, bilgi }, { store }) { store.updateMemory(Number(id), bilgi); return `#${id} güncellendi.`; },
+  },
+  {
+    name: 'unut',
+    description: 'Hafızadan yanlış ya da artık geçersiz bir bilgiyi sil (id ile). Efe bir şeyi unutmanı isterse de kullan.',
+    parameters: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
+    tier: 'serbest',
+    run({ id }, { store }) { return store.forget(Number(id)) ? `#${id} unutuldu.` : `#${id} bulunamadı.`; },
+  },
+  {
+    name: 'hafizada_ara',
+    description: 'Hafızanda serbest metinle ara.',
+    parameters: { type: 'object', properties: { sorgu: { type: 'string' } }, required: ['sorgu'] },
+    tier: 'serbest', log: false,
+    run({ sorgu }, { store }) {
+      const r = store.searchMemory(sorgu, 15);
+      return r.length ? r.map((m) => `#${m.id} [${m.kind}/${m.subject}] ${m.text}`).join('\n') : 'Hafızada bir şey yok.';
+    },
+  },
+  {
+    name: 'tepki_kaydet',
+    description: "Efe bir eylemine ya da önerine tepki verdiğinde (\"iyi ki söyledin\", \"saçmalama\", \"bunu bana sorma\") bundan çıkardığın dersi yaz. Sadece Efe'nin kendi mesajına cevap verirken kullanılabilir.",
+    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, tepki: { type: 'string', enum: ['olumlu', 'olumsuz'] }, ders: { type: 'string', description: 'Bundan sonra ne yapacaksın? Genel bir ders olarak yaz.' } }, required: ['tepki', 'ders'] },
+    tier: 'serbest', efeOnly: true,
+    run({ eylem_id, tepki, ders }, { store }) {
+      if (eylem_id) store.updateAction(Number(eylem_id), { feedback: tepki });
+      store.remember({ kind: 'tepki', subject: tepki, text: ders, weight: tepki === 'olumsuz' ? 2 : 1.5 });
+      return 'Ders kaydedildi.';
+    },
+  },
+
+  // ---------------- Efe ile iletisim ----------------
+  {
+    name: 'efeye_soyle',
+    description: "Efe'ye bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). Kısa yaz. Efe'nin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
+    parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] } }, required: ['mesaj'] },
+    tier: 'serbest', outward: 'efe',
+    async run({ mesaj, aciliyet = 'normal' }, { say }) {
+      await say(mesaj, { urgency: aciliyet });
+      return aciliyet === 'acil' ? "Efe'ye acil bildirim gitti. (Telefon araması kanalı henüz kurulu değil.)" : "Efe'ye iletildi.";
+    },
+  },
+  {
+    name: 'kendime_not',
+    description: "Bir şeyi şimdi değil daha sonra düşünmen ya da kontrol etmen gerekiyorsa kendine not bırak. Zamanı gelince bu not sana bir olay olarak döner. ne_zaman: '+30m', '+2h', '+1d' ya da ISO tarih (2026-10-20T09:00).",
+    parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' } }, required: ['ne_zaman', 'dusunce'] },
+    tier: 'serbest',
+    run({ ne_zaman, dusunce }, { store }) {
+      const due = parseWhen(ne_zaman, store.now());
+      if (!due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
+      const id = store.addIntention({ due, text: dusunce });
+      return `Not #${id}: ${new Date(due).toLocaleString('tr-TR')} için.`;
+    },
+  },
+  {
+    name: 'onayla',
+    description: "Efe bekleyen bir eylem için açıkça 'evet/yap' ya da 'hayır' dediğinde bu kararı uygula. Sadece Efe'nin kendi mesajına cevap verirken kullanılabilir; kendi kendine onay veremezsin.",
+    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, karar: { type: 'string', enum: ['evet', 'hayir'] } }, required: ['eylem_id', 'karar'] },
+    tier: 'serbest', efeOnly: true, log: false,
+    async run({ eylem_id, karar }, { gate }) { return gate.decide(Number(eylem_id), karar); },
+  },
+
+  // ---------------- dosyalar ----------------
+  {
+    name: 'klasor_listele',
+    description: 'Klasör içeriği (ad, boyut, tarih). "Desktop", "Downloads", "~/..." gibi yollar olur.',
+    parameters: { type: 'object', properties: { yol: { type: 'string' } }, required: ['yol'] },
+    tier: 'serbest', log: false,
+    async run({ yol }) {
+      const dir = expandPath(yol);
+      const ents = await fs.readdir(dir, { withFileTypes: true });
+      const rows = await Promise.all(ents.slice(0, 200).map(async (e) => {
+        let st = null;
+        try { st = await fs.stat(path.join(dir, e.name)); } catch { /* erisim yok */ }
+        return `${e.isDirectory() ? '📁' : '📄'} ${e.name}${e.isDirectory() ? '' : ` (${fmtSize(st?.size)})`} ${st ? st.mtime.toISOString().slice(0, 16) : ''}`;
+      }));
+      return `${dir} (${ents.length})\n${rows.join('\n')}`;
+    },
+  },
+  {
+    name: 'dosya_oku',
+    description: 'Metin dosyasını okur (PDF/Word için metin çıkarmayı dener).',
+    parameters: { type: 'object', properties: { yol: { type: 'string' }, max: { type: 'number' } }, required: ['yol'] },
+    tier: 'serbest', log: false,
+    async run({ yol, max = 6000 }) {
+      const f = expandPath(yol);
+      const ext = path.extname(f).toLowerCase();
+      if (ext === '.pdf' || ext === '.docx') return clip(await extractDocText(f), Math.min(max, 20000));
+      return clip(await fs.readFile(f, 'utf8'), Math.min(max, 20000));
+    },
+  },
+  {
+    name: 'dosyala',
+    description: "Bir dosyayı düzenli bir yere KOPYALAR (orijinali yerinde kalır, üzerine yazmaz; geri alınabilir). Örn. derse ait bir PDF'i ders klasörüne. hedef_klasor kullanıcı klasörü içinde olmalı; yoksa oluşturulur.",
+    parameters: { type: 'object', properties: { kaynak: { type: 'string' }, hedef_klasor: { type: 'string' }, yeni_ad: { type: 'string' } }, required: ['kaynak', 'hedef_klasor'] },
+    tier: 'serbest',
+    async run({ kaynak, hedef_klasor, yeni_ad }) {
+      const src = expandPath(kaynak);
+      const dir = expandPath(hedef_klasor);
+      if (!isUnderHome(dir)) throw new Error('Hedef kullanıcı klasörünün dışında; bunu Efe yapmalı.');
+      await fs.mkdir(dir, { recursive: true });
+      let dest = path.join(dir, path.basename(yeni_ad || path.basename(src)));
+      if (fss.existsSync(dest)) {
+        const p = path.parse(dest);
+        dest = path.join(p.dir, `${p.name} (${Date.now().toString(36)})${p.ext}`);
+      }
+      await fs.copyFile(src, dest, fss.constants.COPYFILE_EXCL);
+      return `Kopyalandı: ${dest}`;
+    },
+  },
+
+  // ---------------- internet ----------------
+  {
+    name: 'web_ara',
+    description: 'İnternette ara (başlık, adres, özet).',
+    parameters: { type: 'object', properties: { sorgu: { type: 'string' } }, required: ['sorgu'] },
+    tier: 'serbest', log: false,
+    async run({ sorgu }) {
+      const res = await fetch('https://html.duckduckgo.com/html/', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
+        body: new URLSearchParams({ q: sorgu, kl: 'tr-tr' }), signal: AbortSignal.timeout(20000),
+      });
+      const html = await res.text();
+      const out = [];
+      for (const block of html.split(/class="result results_links|class="result__body/).slice(1)) {
+        if (out.length >= 8) break;
+        const a = block.match(/class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+        if (!a) continue;
+        let url = a[1].replace(/&amp;/g, '&');
+        const ud = url.match(/[?&]uddg=([^&]+)/);
+        if (ud) url = decodeURIComponent(ud[1]);
+        if (/duckduckgo\.com\/y\.js/.test(url)) continue;
+        const sn = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/(a|div)>/);
+        out.push(`- ${htmlToText(a[2])}\n  ${url}\n  ${htmlToText(sn?.[1] || '').slice(0, 240)}`);
+      }
+      return out.join('\n') || 'Sonuç yok.';
+    },
+  },
+  {
+    name: 'sayfa_oku',
+    description: 'Bir web sayfasını okunabilir metin olarak getirir.',
+    parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
+    tier: 'serbest', log: false,
+    async run({ url }) {
+      if (!/^https?:\/\//i.test(url)) throw new Error('Sadece http(s)');
+      const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'tr,en;q=0.8' }, signal: AbortSignal.timeout(25000) });
+      const body = await res.text();
+      return clip(`HTTP ${res.status}\n${/html/.test(res.headers.get('content-type') || '') ? htmlToText(body) : body}`, 8000);
+    },
+  },
+
+  // ---------------- bilgisayar ----------------
+  {
+    name: 'komut_calistir',
+    description: "Bilgisayarda PowerShell komutu çalıştırır. Salt okuma komutları (Get-*, dir...) hemen çalışır; değişiklik yapanlar yetki kapısından geçer (Efe'ye sorulur).",
+    parameters: { type: 'object', properties: { komut: { type: 'string' }, neden: { type: 'string' } }, required: ['komut'] },
+    tier: ({ komut }) => (classifyCommand(komut).level === 'safe' ? 'serbest' : 'sorarak'),
+    risk: ({ komut }) => classifyCommand(komut),
+    async run({ komut }) {
+      const r = await powershell(komut, { timeoutMs: 60000 });
+      return clip(`çıkış ${r.code}\n${r.stdout}${r.stderr ? `\n[hata] ${r.stderr}` : ''}`, 6000);
+    },
+  },
+  {
+    name: 'sistem_durumu',
+    description: 'Bilgisayarın durumu: pil, disk, açık uygulamalar, çalışma süresi.',
+    parameters: { type: 'object', properties: {} },
+    tier: 'serbest', log: false,
+    async run() {
+      const r = await powershell(`
+        $b=Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue
+        $os=Get-CimInstance Win32_OperatingSystem
+        "Açık kalma: {0:N1} saat" -f ((Get-Date)-$os.LastBootUpTime).TotalHours
+        if($b){"Pil: %$($b.EstimatedChargeRemaining) (durum $($b.BatteryStatus))"}
+        Get-PSDrive -PSProvider FileSystem | ? { $_.Used -ne $null } | % { "{0}: {1:N0} GB boş" -f $_.Name, ($_.Free/1GB) }
+        "Pencereler: " + ((Get-Process | ? { $_.MainWindowTitle } | % { $_.ProcessName + ': ' + $_.MainWindowTitle }) -join ' | ')`, { timeoutMs: 20000 });
+      return clip(r.stdout.trim(), 3000);
+    },
+  },
+
+  // ---------------- baskalari ----------------
+  {
+    name: 'baskasina_mesaj',
+    description: "Efe adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, Efe'ye 'şunu yazardım' diye raporlanır). Acil servis ya da polis için asla kullanılamaz.",
+    parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },
+    tier: ({ kisi, kanal }) => (EMERGENCY.test(`${kisi} ${kanal || ''}`) ? 'asla' : 'sorarak'),
+    outward: 'baska',
+    async run({ kisi, kanal }) {
+      // Henuz gercek bir gonderim kanali yok: durust ol
+      return `Onaylandı ama ${kanal || 'bu'} kanalı üzerinden gönderim henüz kurulu değil; mesajı ${kisi} kişisine Efe'nin kendisi göndermeli.`;
+    },
+  },
+];
+
+function isUnderHome(p) {
+  const rel = path.relative(os.homedir(), p);
+  return rel && !rel.startsWith('..') && !path.isAbsolute(rel) && !/^appdata[\\/]/i.test(rel);
+}
+
+async function extractDocText(file) {
+  if (file.toLowerCase().endsWith('.docx')) {
+    const r = await powershell(`Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead($env:F); $e=$z.GetEntry('word/document.xml'); $s=(New-Object IO.StreamReader($e.Open())).ReadToEnd(); $z.Dispose(); ($s -replace '</w:p>',"\`n" -replace '<[^>]+>','')`, { env: { F: file } });
+    return r.stdout.trim() || '(metin çıkarılamadı)';
+  }
+  // PDF: ham akislardan okunabilir metni dene; olmazsa dosya bilgisi don
+  const buf = await fs.readFile(file);
+  const raw = buf.toString('latin1');
+  const parts = [...raw.matchAll(/\(([^()]{2,200})\)\s*Tj/g)].map((m) => m[1]);
+  const st = await fs.stat(file);
+  return parts.length > 20 ? parts.join(' ') : `(PDF, ${fmtSize(st.size)}; sıkıştırılmış metin okunamadı. Ad ve konuma göre değerlendir.)`;
+}
+
+export const toolMap = new Map(tools.map((t) => [t.name, t]));
+export const toolSpecs = (list = tools) => list.map(({ name, description, parameters }) => ({ name, description, parameters }));

@@ -1,0 +1,13 @@
+{
+  "name": "seneschal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Efe'nin ikinci kişiliği: algı, dikkat, muhakeme, yetki kapısı.",
+  "type": "module",
+  "main": "src/main.js",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  }
+}

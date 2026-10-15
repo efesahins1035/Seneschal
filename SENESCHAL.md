@@ -92,4 +92,4 @@ Proaktif bir sistemi değerli yapan, ne zaman **yapmayacağını** bilmesidir. Y
 
 ---
 
-*Durum (2026-10-15): Vizyon yazıldı, kod yok. Geliştirme ayrı ve temiz bir oturumda bu dokümanla başlayacak.*
+*Durum (2026-10-15): Çekirdek v0 yazıldı (cekirdek-v0 dalı): olay akışı, dikkat katmanı, muhakeme, hafıza, yetki kapısı (gölge mod, sus, sıklık sınırı), dosya ve zaman duyuları, web arayüzü, Telegram kanalı. Ayrıntı: docs/MIMARI.md.*

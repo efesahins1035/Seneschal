@@ -1,0 +1,157 @@
+// Seneschal'in tek kalici deposu: olaylar, hafiza, eylemler, niyetler, konusma, durum.
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL,
+  text TEXT NOT NULL, data TEXT, salience REAL, why TEXT,
+  status TEXT NOT NULL DEFAULT 'yeni'            -- yeni | not_edildi | dusunuldu | hata
+);
+CREATE INDEX IF NOT EXISTS events_status ON events(status, ts);
+
+CREATE TABLE IF NOT EXISTS memories (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, updated INTEGER NOT NULL,
+  kind TEXT NOT NULL,                            -- gercek | kisi | iliski | aliskanlik | tercih | tepki | olay
+  subject TEXT NOT NULL DEFAULT '', text TEXT NOT NULL,
+  weight REAL NOT NULL DEFAULT 1, core INTEGER NOT NULL DEFAULT 0
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(subject, text, content='memories', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER IF NOT EXISTS mem_ai AFTER INSERT ON memories BEGIN
+  INSERT INTO memories_fts(rowid, subject, text) VALUES (new.id, new.subject, new.text); END;
+CREATE TRIGGER IF NOT EXISTS mem_ad AFTER DELETE ON memories BEGIN
+  INSERT INTO memories_fts(memories_fts, rowid, subject, text) VALUES ('delete', old.id, old.subject, old.text); END;
+CREATE TRIGGER IF NOT EXISTS mem_au AFTER UPDATE ON memories BEGIN
+  INSERT INTO memories_fts(memories_fts, rowid, subject, text) VALUES ('delete', old.id, old.subject, old.text);
+  INSERT INTO memories_fts(rowid, subject, text) VALUES (new.id, new.subject, new.text); END;
+
+CREATE TABLE IF NOT EXISTS actions (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, event_id INTEGER, tool TEXT NOT NULL, args TEXT NOT NULL,
+  tier TEXT NOT NULL, status TEXT NOT NULL,      -- yapildi | golge | onay_bekliyor | reddedildi | engellendi | hata
+  reason TEXT, result TEXT, feedback TEXT
+);
+CREATE INDEX IF NOT EXISTS actions_ts ON actions(ts);
+
+CREATE TABLE IF NOT EXISTS intentions (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, due INTEGER NOT NULL, text TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'web', urgency TEXT
+);
+
+CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+`;
+
+export function openDb(file) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  db.exec(SCHEMA);
+  return new Store(db);
+}
+
+const J = (v) => (v == null ? null : JSON.stringify(v));
+const P = (s) => { try { return s == null ? null : JSON.parse(s); } catch { return s; } };
+
+export class Store {
+  constructor(db) { this.db = db; this.now = () => Date.now(); }
+
+  // ---------- durum ----------
+  get(key, def = null) {
+    const r = this.db.prepare('SELECT value FROM state WHERE key = ?').get(key);
+    return r ? P(r.value) : def;
+  }
+  set(key, value) {
+    this.db.prepare('INSERT INTO state(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, J(value));
+  }
+
+  // ---------- olaylar ----------
+  addEvent({ source, kind, text, data = null, ts = this.now() }) {
+    const r = this.db.prepare('INSERT INTO events(ts, source, kind, text, data) VALUES (?, ?, ?, ?, ?)').run(ts, source, kind, text, J(data));
+    return this.event(Number(r.lastInsertRowid));
+  }
+  event(id) { return rowEvent(this.db.prepare('SELECT * FROM events WHERE id = ?').get(id)); }
+  pendingEvents(limit = 30) {
+    return this.db.prepare("SELECT * FROM events WHERE status = 'yeni' ORDER BY ts LIMIT ?").all(limit).map(rowEvent);
+  }
+  markEvent(id, { status, salience, why }) {
+    this.db.prepare('UPDATE events SET status = ?, salience = COALESCE(?, salience), why = COALESCE(?, why) WHERE id = ?')
+      .run(status, salience ?? null, why ?? null, id);
+  }
+  recentEvents(limit = 20) {
+    return this.db.prepare('SELECT * FROM events ORDER BY ts DESC, id DESC LIMIT ?').all(limit).map(rowEvent);
+  }
+
+  // ---------- hafiza ----------
+  remember({ kind = 'gercek', subject = '', text, weight = 1, core = false }) {
+    const t = this.now();
+    // Ayni konu+metin varsa tekrar yazma, sadece guncelle
+    const dup = this.db.prepare('SELECT id FROM memories WHERE kind = ? AND subject = ? AND text = ?').get(kind, subject, text);
+    if (dup) { this.db.prepare('UPDATE memories SET updated = ?, weight = weight + 0.2 WHERE id = ?').run(t, dup.id); return dup.id; }
+    const r = this.db.prepare('INSERT INTO memories(ts, updated, kind, subject, text, weight, core) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(t, t, kind, subject, text, weight, core ? 1 : 0);
+    return Number(r.lastInsertRowid);
+  }
+  updateMemory(id, text) {
+    this.db.prepare('UPDATE memories SET text = ?, updated = ? WHERE id = ?').run(text, this.now(), id);
+  }
+  forget(id) { return this.db.prepare('DELETE FROM memories WHERE id = ?').run(id).changes > 0; }
+  coreMemories() { return this.db.prepare('SELECT * FROM memories WHERE core = 1 ORDER BY id').all(); }
+  memoriesByKind(kind, limit = 20) {
+    return this.db.prepare('SELECT * FROM memories WHERE kind = ? ORDER BY updated DESC LIMIT ?').all(kind, limit);
+  }
+  allMemories() { return this.db.prepare('SELECT * FROM memories ORDER BY core DESC, updated DESC').all(); }
+  // Serbest metinle hafiza arama: kelimeler OR ile, en alakali + agir olanlar once
+  searchMemory(query, limit = 12) {
+    const words = String(query || '').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
+    if (!words.length) return [];
+    const q = [...new Set(words)].slice(0, 24).map((w) => `"${w}"*`).join(' OR ');
+    try {
+      return this.db.prepare(`SELECT m.*, bm25(memories_fts) AS score FROM memories_fts JOIN memories m ON m.id = memories_fts.rowid
+        WHERE memories_fts MATCH ? ORDER BY score - m.weight * 0.5 LIMIT ?`).all(q, limit);
+    } catch { return []; }
+  }
+
+  // ---------- eylemler ----------
+  addAction({ event_id = null, tool, args, tier, status, reason = null, result = null }) {
+    const r = this.db.prepare('INSERT INTO actions(ts, event_id, tool, args, tier, status, reason, result) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(this.now(), event_id, tool, J(args), tier, status, reason, result == null ? null : String(result));
+    return Number(r.lastInsertRowid);
+  }
+  action(id) { return rowAction(this.db.prepare('SELECT * FROM actions WHERE id = ?').get(id)); }
+  updateAction(id, fields) {
+    const keys = Object.keys(fields);
+    this.db.prepare(`UPDATE actions SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
+      .run(...keys.map((k) => (fields[k] == null ? null : String(fields[k]))), id);
+  }
+  recentActions(limit = 30) { return this.db.prepare('SELECT * FROM actions ORDER BY id DESC LIMIT ?').all(limit).map(rowAction); }
+  openActions() {
+    return this.db.prepare("SELECT * FROM actions WHERE status IN ('onay_bekliyor', 'golge') AND feedback IS NULL ORDER BY id DESC LIMIT 20").all().map(rowAction);
+  }
+  countActions({ tool, since, statuses = ['yapildi'] }) {
+    const q = `SELECT COUNT(*) AS n FROM actions WHERE ts >= ? AND status IN (${statuses.map(() => '?').join(',')})${tool ? ' AND tool = ?' : ''}`;
+    return this.db.prepare(q).get(since, ...statuses, ...(tool ? [tool] : [])).n;
+  }
+
+  // ---------- niyetler (kendine not: "su zaman bunu tekrar dusun") ----------
+  addIntention({ due, text }) {
+    return Number(this.db.prepare('INSERT INTO intentions(ts, due, text) VALUES (?, ?, ?)').run(this.now(), due, text).lastInsertRowid);
+  }
+  dueIntentions(at = this.now()) { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 AND due <= ? ORDER BY due').all(at); }
+  openIntentions() { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 ORDER BY due LIMIT 30').all(); }
+  finishIntention(id) { this.db.prepare('UPDATE intentions SET done = 1 WHERE id = ?').run(id); }
+
+  // ---------- konusma ----------
+  addMessage({ role, text, channel = 'web', urgency = null }) {
+    const r = this.db.prepare('INSERT INTO messages(ts, role, text, channel, urgency) VALUES (?, ?, ?, ?, ?)').run(this.now(), role, text, channel, urgency);
+    return { id: Number(r.lastInsertRowid), ts: this.now(), role, text, channel, urgency };
+  }
+  recentMessages(limit = 20) { return this.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?').all(limit).reverse(); }
+}
+
+function rowEvent(r) { return r ? { ...r, data: P(r.data) } : null; }
+function rowAction(r) { return r ? { ...r, args: P(r.args) } : null; }
