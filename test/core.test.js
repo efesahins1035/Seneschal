@@ -215,3 +215,31 @@ test('varsayılan sürüm kişiye özel bilgi taşımaz', () => {
   const all = store.allMemories().map((m) => m.text).join(' ');
   assert.doesNotMatch(all, /Efe|Teknofest|Sagitarius/);
 });
+
+test('iç düşünce: hafızayı düzenler, özet tutar, sahibine bir şey söylemez', async () => {
+  const { mind, store, said, llm } = setup([
+    (req) => {
+      assert.match(req.messages[0].content, /Hafızan/);
+      assert.deepEqual(req.tools.map((t) => t.name).sort(), ['hafizada_ara', 'hafizayi_guncelle', 'hatirla', 'kendime_not', 'unut']);
+      const ids = [...req.messages[0].content.matchAll(/#(\d+) \[kisi\/Can\]/g)].map((m) => Number(m[1]));
+      return { content: '', toolCalls: [
+        { id: 'a', name: 'hafizayi_guncelle', args: { id: ids[0], bilgi: 'Can sahibimin üniversiteden yakın arkadaşı.' } },
+        { id: 'b', name: 'unut', args: { id: ids[1] } },
+      ] };
+    },
+    { content: 'Sahibim kısa konuşmayı seviyor; Can yakın arkadaşı.' },
+  ]);
+  store.remember({ kind: 'kisi', subject: 'Can', text: 'Can arkadaşı.' });
+  store.remember({ kind: 'kisi', subject: 'Can', text: 'Can üniversiteden.' });
+  for (let i = 0; i < 20; i++) store.addMessage({ role: 'sahip', text: `mesaj ${i}` });
+  assert.equal((await import('../src/mind/reflect.js')).shouldReflect(store), true);
+  await mind.tick();
+  const can = store.allMemories().filter((m) => m.subject === 'Can');
+  assert.equal(can.length, 1);
+  assert.match(can[0].text, /yakın arkadaşı/);
+  assert.match(store.get('ozet'), /kısa konuşmayı/);
+  assert.equal(said.length, 0);
+  assert.equal(llm.calls.length, 2);
+  // hemen tekrar dusunmez
+  assert.equal((await import('../src/mind/reflect.js')).shouldReflect(store), false);
+});

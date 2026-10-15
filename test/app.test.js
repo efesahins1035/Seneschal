@@ -42,9 +42,10 @@ test('ayarlar: Windows şifrelemesiyle saklanır', { skip: process.platform !== 
   assert.equal(new Settings({ file, env: {} }).get().telegram.token, '123:gizli-token');
 });
 
+let nextPort = 0;
 async function startTestApp() {
   const dir = tmp();
-  const port = 7950 + Math.floor(Math.random() * 40);
+  const port = 7950 + (process.pid % 20) * 2 + (nextPort++);
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir }, notify: async () => {} });
   await app.start();
   const base = `http://127.0.0.1:${port}`;
@@ -92,4 +93,36 @@ test('veri: dışa aktar ve yedekleyerek sıfırla', async () => {
     assert.ok(!st.memories.some((m) => m.subject === 'Can'));
     assert.ok(r.yedek.startsWith(dir));
   } finally { await app.stop(); }
+});
+
+test('telegram: sadece sahibi; dosyayı indirip kaydeder ve zihne söyler', async () => {
+  const { Telegram } = await import('../src/channels/telegram.js');
+  const { openDb } = await import('../src/core/db.js');
+  const store = openDb(':memory:');
+  const heard = [];
+  const sent = [];
+  const inbox = tmp();
+  const tg = new Telegram({ token: 'T', store, bus: { ui() {} }, inbox, onMessage: (t) => heard.push(t) });
+  tg.call = async (method, body) => {
+    if (method === 'sendMessage') { sent.push(body); return {}; }
+    if (method === 'getFile') return { file_path: 'documents/file_1.pdf' };
+    throw new Error(method);
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('PDF-ICERIK');
+  try {
+    // sahipsizken ilk yazan aday olur, mesaji islenmez
+    await tg.handle({ chat: { id: 5, type: 'private' }, from: { first_name: 'Deniz' }, text: 'selam' });
+    assert.equal(heard.length, 0);
+    assert.equal(store.get('telegram_claim').id, 5);
+    assert.ok(tg.approveClaim());
+    await tg.handle({ chat: { id: 9, type: 'private' }, text: 'yabancı' });
+    assert.equal(heard.length, 0, 'yabancı yok sayılır');
+    await tg.handle({ chat: { id: 5, type: 'private' }, document: { file_id: 'f', file_name: 'Vize: konular.pdf', file_size: 10 }, caption: 'çalışmam lazım' });
+    assert.equal(heard.length, 1);
+    assert.match(heard[0], /Vize_ konular\.pdf/);
+    assert.match(heard[0], /çalışmam lazım/);
+    const saved = heard[0].match(/Kaydedildi: (.+)\.\]$/)[1];
+    assert.equal(fs.readFileSync(saved, 'utf8'), 'PDF-ICERIK');
+  } finally { globalThis.fetch = realFetch; }
 });

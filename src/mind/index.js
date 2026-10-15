@@ -3,6 +3,7 @@
 import { triage } from './attention.js';
 import { think } from './think.js';
 import { isBorn } from '../core/identity.js';
+import { reflect, shouldReflect } from './reflect.js';
 
 const CMD = {
   sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
@@ -63,7 +64,12 @@ export class Mind {
     this.bus.ui({ type: 'thinking', on: true, mode: 'cevap' });
     this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Sahibin konuştu' });
     try {
-      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel });
+      const r = await think({
+        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel,
+        // Cevap yazilirken arayuze parca parca akar; yetenek kullanilan her adimda bastan baslar
+        onText: (d) => this.bus.ui({ type: 'partial', delta: d }),
+        onStep: () => this.bus.ui({ type: 'partial', reset: true }),
+      });
       return await reply(r.text || '👍');
     } catch (e) {
       return reply(`Şu an düşünemiyorum: ${e.message.slice(0, 160)}`);
@@ -83,7 +89,10 @@ export class Mind {
         this.bus.publish({ source: 'kendim', kind: 'not_zamani', text: `Kendine bıraktığın notun zamanı geldi (#${it.id}): ${it.text}` });
       }
       const pending = this.store.pendingEvents(25);
-      if (!pending.length) return;
+      if (!pending.length) {
+        if (shouldReflect(this.store)) await this.reflectNow();
+        return;
+      }
       await this.serial(() => this.process(pending));
       this.backoff = 0;
       this.backoffMs = 0;
@@ -95,6 +104,18 @@ export class Mind {
     } finally {
       this.busy = false;
     }
+  }
+
+  // Kendi kendine dusunme (hafizayi duzenleme + ozet); arayuzden elle de tetiklenebilir
+  reflectNow() {
+    return this.serial(async () => {
+      this.bus.ui({ type: 'thinking', on: true, mode: 'olay' });
+      try {
+        const r = await reflect({ llm: this.llm, store: this.store, gate: this.gate });
+        this.bus.ui({ type: 'refresh' });
+        return r;
+      } finally { this.bus.ui({ type: 'thinking', on: false }); }
+    });
   }
 
   async process(events) {

@@ -26,7 +26,7 @@ Adın karakterini ya da işini anlatan bir kelime, benzetme ya da sıfat olması
 Adını seçince adimi_koy ile koy ve kendini o adla kısaca tanıt. Sahibinin adını öğrenirsen sahibimin_adi ile kaydet.
 Sahibin bir ad önerirse dinle, ama karar senin. Bunu bir form doldurur gibi değil, bir tanışma gibi yaşa. Kısa konuş.`;
 
-export async function think({ llm, store, gate, events, trigger, userText, channel = 'web' }) {
+export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', onText = null, onStep = null }) {
   const query = [userText, ...events.map((e) => e.text)].filter(Boolean).join(' ');
   const born = isBorn(store);
   const birth = trigger === 'sahip' && !born;
@@ -58,7 +58,8 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
   for (let step = 0; step < MAX_STEPS; step++) {
     const last = step === MAX_STEPS - 1;
     if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'sahip' ? "sahibine o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
-    const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: true });
+    onStep?.(step);
+    const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: true, ...(onText ? { onText } : {}) });
     if (!res.toolCalls.length) return { text: res.content.trim(), used };
     messages.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
     for (const call of res.toolCalls) {

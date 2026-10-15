@@ -1,8 +1,11 @@
 // Telegram kanali (resmi Bot API, uzun yoklama). Sadece sahibiyle konusur.
 // Sahiplik: ilk yazan sohbet "aday" olur; Sahip web arayuzunden onaylamadan hicbir mesaj islenmez.
+import fs from 'node:fs';
+import path from 'node:path';
+
 export class Telegram {
-  constructor({ token, store, bus, onMessage }) {
-    Object.assign(this, { token, store, bus, onMessage });
+  constructor({ token, store, bus, onMessage, inbox = null }) {
+    Object.assign(this, { token, store, bus, onMessage, inbox });
     this.api = `https://api.telegram.org/bot${token}`;
     this.offset = store.get('telegram_offset', 0);
     this.running = false;
@@ -63,6 +66,23 @@ export class Telegram {
 
   stop() { this.running = false; }
 
+  // Bot API en fazla 20 MB dosya indirmeye izin verir
+  async download(file, m) {
+    if (!this.inbox) throw new Error('gelen klasörü yok');
+    if (file.file_size > 20 * 1024 * 1024) throw new Error('20 MB sınırını aşıyor');
+    const info = await this.call('getFile', { file_id: file.file_id });
+    const r = await fetch(`https://api.telegram.org/file/bot${this.token}/${info.file_path}`, { signal: AbortSignal.timeout(120000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const ext = path.extname(info.file_path) || '';
+    const base = (m.document?.file_name || `${m.photo ? 'foto' : m.voice ? 'ses' : 'dosya'}${ext}`).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120);
+    const day = new Date().toISOString().slice(0, 10);
+    fs.mkdirSync(path.join(this.inbox, day), { recursive: true });
+    let dest = path.join(this.inbox, day, base);
+    if (fs.existsSync(dest)) dest = path.join(this.inbox, day, `${Date.now().toString(36)}-${base}`);
+    fs.writeFileSync(dest, Buffer.from(await r.arrayBuffer()));
+    return dest;
+  }
+
   async handle(m) {
     if (!m || m.chat?.type !== 'private') return;
     const id = m.chat.id;
@@ -75,9 +95,13 @@ export class Telegram {
     }
     if (id !== this.owner) return; // yabancilar yok sayilir
     if (m.text) return this.onMessage(m.text);
-    if (m.document || m.photo || m.voice) {
-      const what = m.document ? `dosya: ${m.document.file_name}` : m.photo ? 'fotoğraf' : 'sesli mesaj';
-      return this.onMessage(`[Telegram'dan ${what} gönderdi${m.caption ? `, not: ${m.caption}` : ''}. Dosya alma henüz kurulu değil.]`);
+    const file = m.document || m.photo?.at(-1) || m.voice || m.audio || m.video;
+    if (file) {
+      const kind = m.document ? 'dosya' : m.photo ? 'fotoğraf' : m.voice ? 'sesli mesaj' : m.audio ? 'ses dosyası' : 'video';
+      let where = '';
+      try { where = await this.download(file, m); } catch (e) { where = `(indirilemedi: ${e.message})`; }
+      const note = m.voice ? ' Sesli mesajı yazıya çeviremiyorsun; içeriğini bilmediğini söyle.' : '';
+      return this.onMessage(`[Telegram'dan ${kind} gönderdi${m.document ? `: ${m.document.file_name}` : ''}${m.caption ? `. Notu: "${m.caption}"` : ''}. Kaydedildi: ${where}.${note}]`);
     }
   }
 }

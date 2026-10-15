@@ -38,6 +38,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       actions: store.recentActions(60),
       events: store.recentEvents(80),
       intentions: store.openIntentions(),
+      ozet: store.get('ozet', ''),
+      reflectAt: store.get('reflect_at', 0),
       memories: store.allMemories(),
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };
@@ -59,6 +61,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'POST /api/sus': async ({ on }) => { gate.setMuted(Boolean(on)); bus.ui({ type: 'state', sus: Boolean(on) }); return { ok: true, sus: gate.muted }; },
     'POST /api/telegram/claim': async () => ({ ok: Boolean(app.telegram?.approveClaim()) }),
     'POST /api/pulse': async () => { app.pulse(); return { ok: true }; },
+    'POST /api/reflect': async () => { const r = await mind.reflectNow(); return { ok: true, ozet: r.ozet, used: r.used }; },
     'POST /api/event': async ({ source = 'dis', kind = 'olay', text, data = null }) => {
       // Genel algi girisi: herhangi bir yerel kaynak (telefondan iletilen bildirimler, betikler) olay atabilir
       if (!text) throw Object.assign(new Error('text gerekli'), { code: 400 });

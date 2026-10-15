@@ -70,6 +70,8 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(3
 .day { align-self: center; font-size: 11px; color: var(--faint); padding: 2px 10px; border: 1px solid var(--line); border-radius: 99px; margin: 6px 0; }
 .typing { align-self: flex-start; display: none; gap: 4px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .typing.show { display: inline-flex; }
+.typing.streaming { display: block; max-width: min(78%, 640px); color: var(--ink); }
+.typing.streaming p { margin: 0 0 6px; } .typing.streaming p:last-child { margin: 0; }
 .typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: bounce 1.2s infinite; }
 .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
 @keyframes bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }

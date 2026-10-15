@@ -110,7 +110,7 @@ function renderMessages() {
     const label = m.urgency === 'cevap' ? '' : quiet ? ' · sessiz not' : m.urgency === 'acil' ? ' · acil' : ' · kendiliğinden';
     html.push(`<div class="${cls}">${md(m.text)}${btns}<span class="meta">${hm(m.ts)}${label}</span></div>`);
   }
-  html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}" id="typing"><i></i><i></i><i></i></div>`);
+  html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}${partial ? ' streaming' : ''}" id="typing">${partial ? md(stripThink(partial)) : '<i></i><i></i><i></i>'}</div>`);
   box.innerHTML = html.join('');
   if (nearBottom || thinking.cevap) box.scrollTop = box.scrollHeight;
 }
@@ -128,7 +128,8 @@ function renderSide() {
       || '<div class="empty">Henüz bir şey yapmadı.</div>';
   } else if (tab === 'hafiza') {
     const list = S.memories.filter((m) => !q || `${m.subject} ${m.text} ${m.kind}`.toLocaleLowerCase('tr-TR').includes(q));
-    pane.innerHTML = list.map((m) => `<div class="row"><div class="h"><b>${esc(m.subject || m.kind)}</b><span class="tag">${esc(m.kind)}</span>${m.core ? '<span class="tag">çekirdek</span>' : ''}<span class="spacer"></span><button class="ghost" data-forget="${m.id}">Unut</button></div>${esc(m.text)}</div>`).join('')
+    const head = `<div class="row"><div class="h"><b>Kendi özeti</b><span>${S.reflectAt ? `son düşünme: ${dt(S.reflectAt)}` : 'henüz düşünmedi'}</span><span class="spacer"></span><button class="ghost" id="reflectBtn" title="Hafızasını şimdi gözden geçirsin">Şimdi düşün</button></div>${S.ozet ? md(S.ozet) : '<span class="why">Yeterince yaşayınca kendi kendine hafızasını düzenleyip burada bir özet tutar.</span>'}</div>`;
+    pane.innerHTML = (q ? '' : head) + list.map((m) => `<div class="row"><div class="h"><b>${esc(m.subject || m.kind)}</b><span class="tag">${esc(m.kind)}</span>${m.core ? '<span class="tag">çekirdek</span>' : ''}<span class="spacer"></span><button class="ghost" data-forget="${m.id}">Unut</button></div>${esc(m.text)}</div>`).join('')
       || `<div class="empty">${q ? 'Eşleşen bir şey yok.' : 'Hafıza boş.'}</div>`;
   } else {
     pane.innerHTML = S.intentions.map((i) => `<div class="row"><div class="h"><b>${dt(i.due)}</b></div>${esc(i.text)}</div>`).join('')
@@ -150,6 +151,7 @@ document.addEventListener('click', async (e) => {
     if (b.dataset.tab) { tab = b.dataset.tab; store.set('tab', tab); renderSide(); }
     else if (b.dataset.decide) { b.disabled = true; const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(r.text.slice(0, 120)); load(); }
     else if (b.dataset.fb) { await api(`/api/feedback/${b.dataset.fb}`, { tepki: b.dataset.k }); toast('Tepkin iletildi'); load(); }
+    else if (b.id === 'reflectBtn') { b.disabled = true; b.textContent = 'Düşünüyor…'; const r = await api('/api/reflect', {}); toast(r.used.length ? `Hafızasını düzenledi (${r.used.length} işlem)` : 'Düşündü'); load(); }
     else if (b.dataset.forget) { if (confirm('Bu bilgi unutulsun mu?')) { await api(`/api/memory/${b.dataset.forget}/forget`, {}); load(); } }
   } catch (err) { toast(err.message); }
 });
@@ -361,6 +363,8 @@ $('#micBtn').onclick = () => {
 };
 
 // ---------- canli akis ----------
+let partial = '';
+const stripThink = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, '');
 let timer = null;
 const soon = () => { clearTimeout(timer); timer = setTimeout(load, 120); };
 function stream() {
@@ -369,10 +373,20 @@ function stream() {
   es.onmessage = (e) => {
     const p = JSON.parse(e.data);
     if (p.type === 'thinking') {
-      if (p.on) thinking[p.mode] = true; else thinking = { cevap: false, olay: false };
+      if (p.on) thinking[p.mode] = true; else { thinking = { cevap: false, olay: false }; partial = ''; }
       $('#typing')?.classList.toggle('show', thinking.cevap);
       if (thinking.cevap) $('#msgs').scrollTop = $('#msgs').scrollHeight;
       if (S) renderStatus();
+      return;
+    }
+    if (p.type === 'partial') {
+      const el = $('#typing');
+      if (!el) return;
+      if (p.reset) { partial = ''; el.innerHTML = '<i></i><i></i><i></i>'; return; }
+      partial += p.delta;
+      el.classList.add('show', 'streaming');
+      el.innerHTML = md(stripThink(partial));
+      $('#msgs').scrollTop = $('#msgs').scrollHeight;
       return;
     }
     if (p.type === 'status' && S) { S.status = p.status; renderStatus(); return; }

@@ -21,7 +21,8 @@ export class OllamaProvider {
     } catch { return { ok: false, error: `Ollama'ya ulaşılamıyor (${this.url}). Ollama açık mı?` }; }
   }
 
-  async chat({ system, messages, tools = [], deep = true, signal }) {
+  // onText verilirse cevap parca parca akar (sahibi beklemesin)
+  async chat({ system, messages, tools = [], deep = true, signal, onText }) {
     const msgs = [{ role: 'system', content: system }];
     for (const m of messages) {
       if (m.role === 'tool') msgs.push({ role: 'tool', content: m.content, tool_name: m.name });
@@ -29,6 +30,7 @@ export class OllamaProvider {
         msgs.push({ role: 'assistant', content: m.content || '', tool_calls: (m.toolCalls || []).map((t) => ({ function: { name: t.name, arguments: t.args } })) });
       } else msgs.push({ role: 'user', content: m.content });
     }
+    const stream = typeof onText === 'function';
     const res = await fetch(`${this.url}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -36,7 +38,7 @@ export class OllamaProvider {
         model: deep ? this.model : this.fastModel,
         messages: msgs,
         tools: tools.map((t) => ({ type: 'function', function: t })),
-        stream: false,
+        stream,
         // glm-5.3: think kapaliyken dusuncesini cevaba karistiriyor
         think: true,
         options: { temperature: deep ? 0.4 : 0.1, num_ctx: 32768 },
@@ -44,14 +46,38 @@ export class OllamaProvider {
       signal: signal || AbortSignal.timeout(180000),
     });
     if (!res.ok) throw new Error(`Ollama HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    const j = await res.json();
-    const m = j.message || {};
-    const toolCalls = (m.tool_calls || []).map((tc, i) => {
+    const calls = [];
+    let content = '';
+    const take = (m = {}) => {
+      if (m.content) { content += m.content; if (stream) onText(m.content); }
+      for (const tc of m.tool_calls || []) calls.push(tc);
+    };
+    if (!stream) take((await res.json()).message);
+    else {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          const j = JSON.parse(line);
+          if (j.error) throw new Error(j.error);
+          take(j.message);
+        }
+      }
+    }
+    const toolCalls = calls.map((tc, i) => {
       let args = tc.function?.arguments ?? {};
       if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = { _raw: args }; } }
       return { id: `c${Date.now()}_${i}`, name: tc.function?.name, args };
     });
-    return { content: stripThink(m.content || ''), toolCalls };
+    return { content: stripThink(content), toolCalls };
   }
 }
 

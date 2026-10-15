@@ -5,6 +5,9 @@ export function nowText(d = new Date()) {
 
 export function situation(store) {
   const parts = [];
+  const ozet = store.get('ozet', '');
+  if (ozet) parts.push(`Sahibinle ilişkinizin ve son konuşmalarınızın özeti (kendi notun):
+${ozet}`);
   const intents = store.openIntentions();
   if (intents.length) parts.push(`Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR')}: ${i.text}`).join('\n')}`);
   const open = store.openActions();
