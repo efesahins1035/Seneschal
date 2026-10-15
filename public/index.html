@@ -4,47 +4,92 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0c0d10">
 <title>Seneschal</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="app.css">
 </head>
-<body data-view="chat">
-<header>
-  <div class="brand"><div class="mark" aria-hidden="true"></div><h1 id="name">Seneschal</h1></div>
-  <div class="spacer"></div>
-  <button class="pill" id="statusPill" title="Bağlantı durumu"><span class="dot" id="statusDot"></span><span class="label" id="statusText">Bağlanıyor…</span></button>
-  <button class="ghost mobile-switch" id="viewBtn" title="Sohbet / İç dünya">İç dünya</button>
-  <button class="ghost" id="pulse" title="Şimdi etrafa bir bak">Nabız</button>
-  <button id="sus" title="Bütün bildirimleri ve dışa dönük eylemleri durdurur">Sus</button>
-  <button class="ghost" id="openSettings" title="Ayarlar" aria-label="Ayarlar"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-</header>
-<div class="banner warn" id="modelBanner"><span id="modelBannerText"></span><button id="modelFix">Ayarları aç</button></div>
-<div class="banner info" id="claimBanner"><span id="claimText"></span><button class="primary" id="claimBtn">Evet, benim</button></div>
-<div class="banner info" id="susBanner"><span>Susuyor: bildirim ve dışa dönük eylem yok, sadece sessizce not alıyor.</span><button id="susOff">Konuşabilirsin</button></div>
+<body data-view="sohbet">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--brass-hi)"/><stop offset="1" style="stop-color:var(--brass)"/></linearGradient>
+    <symbol id="sigil" viewBox="0 0 64 64"><circle cx="32" cy="32" r="27" fill="none" stroke="url(#brass)" stroke-width="2"/><circle cx="32" cy="32" r="22.5" fill="none" stroke="url(#brass)" stroke-width=".8" opacity=".5"/><circle cx="32" cy="26.5" r="6.6" fill="url(#brass)"/><path d="M28.7 30.4h6.6l2.6 16H26.1z" fill="url(#brass)"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-hand" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mem" viewBox="0 0 24 24"><path d="M6 4h9l3 3v13H6z M15 4v3h3 M9 11h6 M9 15h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6.5 9H3.5v6h3L11 19z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-speak" viewBox="0 0 24 24"><path d="M11 5 6.5 9H3.5v6h3L11 19z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<aside id="sidebar">
+  <div class="brand">
+    <svg class="sigil"><use href="#sigil"/></svg>
+    <div><div class="name" id="name">Seneschal</div><div class="kind" id="kind">henüz doğmadı</div></div>
+  </div>
+  <button class="status" id="statusPill" title="Bağlantı durumu"><span class="dot" id="statusDot"></span><span id="statusText">Bağlanıyor…</span></button>
+  <nav id="nav">
+    <button data-view="sohbet" class="sel"><svg><use href="#i-chat"/></svg><span>Sohbet</span></button>
+    <div class="navlabel">İç dünya</div>
+    <button data-view="akis"><svg><use href="#i-eye"/></svg><span>Gördükleri</span><em id="n-akis"></em></button>
+    <button data-view="eylem"><svg><use href="#i-hand"/></svg><span>Yaptıkları</span><em id="n-eylem"></em></button>
+    <button data-view="hafiza"><svg><use href="#i-mem"/></svg><span>Hafıza</span><em id="n-hafiza"></em></button>
+    <button data-view="not"><svg><use href="#i-clock"/></svg><span>Notları</span><em id="n-not"></em></button>
+  </nav>
+  <div class="foot">
+    <button id="pulse" class="item" title="Şimdi etrafa bir bak"><svg><use href="#i-pulse"/></svg><span>Nabız</span></button>
+    <button id="sus" class="item" title="Bütün bildirimleri ve dışa dönük eylemleri durdurur"><svg><use href="#i-mute"/></svg><span>Sus</span><i class="switch" id="susSwitch"></i></button>
+    <button id="openSettings" class="item"><svg><use href="#i-gear"/></svg><span>Ayarlar</span></button>
+  </div>
+</aside>
+<div id="scrim"></div>
+
 <main>
-  <section id="chat" aria-label="Sohbet">
+  <header class="mobilebar">
+    <button class="icon-btn" id="menuBtn" aria-label="Menü"><svg><use href="#i-menu"/></svg></button>
+    <svg class="sigil sm"><use href="#sigil"/></svg><span id="mName">Seneschal</span>
+    <span class="dot" id="mDot"></span>
+  </header>
+  <div class="banners">
+    <div class="banner warn" id="modelBanner"><span id="modelBannerText"></span><button class="btn" id="modelFix">Ayarları aç</button></div>
+    <div class="banner" id="claimBanner"><span id="claimText"></span><button class="btn primary" id="claimBtn">Evet, benim</button></div>
+    <div class="banner" id="susBanner"><span>Susuyor. Bildirim ve dışa dönük eylem yok; yalnızca sessizce not alıyor.</span><button class="btn" id="susOff">Konuşabilirsin</button></div>
+  </div>
+
+  <section id="v-sohbet" class="view">
     <div id="msgs" aria-live="polite"></div>
     <form class="composer" id="composer">
-      <textarea id="t" rows="1" placeholder="Yaz… (Enter gönderir, Shift+Enter yeni satır)" aria-label="Mesaj"></textarea>
-      <button type="button" class="ghost" id="speakBtn" title="Yanıtları sesli oku" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
-      <button type="button" class="ghost" id="micBtn" title="Konuşarak yaz" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-      <button class="primary" type="submit">Gönder</button>
+      <div class="box">
+        <textarea id="t" rows="1" placeholder="Yaz…" aria-label="Mesaj"></textarea>
+        <div class="tools">
+          <button type="button" class="icon-btn" id="micBtn" title="Konuşarak yaz" aria-pressed="false"><svg><use href="#i-mic"/></svg></button>
+          <button type="button" class="icon-btn" id="speakBtn" title="Yanıtları sesli oku" aria-pressed="false"><svg><use href="#i-speak"/></svg></button>
+          <span class="hint">Enter gönderir · Shift+Enter yeni satır</span>
+          <button class="send" type="submit" aria-label="Gönder"><svg><use href="#i-send"/></svg></button>
+        </div>
+      </div>
     </form>
   </section>
-  <section id="side" aria-label="İç dünya">
-    <div class="tabs" id="tabs" role="tablist"></div>
-    <div class="tools" id="tools"><input id="q" type="search" placeholder="Hafızada ara…"></div>
+  <section id="v-list" class="view">
+    <div class="list-head"><h2 id="listTitle"></h2><p id="listLead"></p><input id="q" type="search" placeholder="Ara…"></div>
     <div id="pane"></div>
   </section>
 </main>
 
 <dialog id="settings">
   <div class="dlg">
-    <nav id="setNav"></nav>
+    <nav id="setNav"><div class="dlg-title">Ayarlar</div></nav>
     <div class="body" id="setBody"></div>
   </div>
-  <button class="ghost close" id="closeSettings" aria-label="Kapat">✕</button>
+  <button class="icon-btn close" id="closeSettings" aria-label="Kapat">✕</button>
 </dialog>
 <div id="toast" role="status"></div>
 <script src="app.js"></script>

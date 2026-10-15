@@ -126,3 +126,29 @@ test('telegram: sadece sahibi; dosyayı indirip kaydeder ve zihne söyler', asyn
     assert.equal(fs.readFileSync(saved, 'utf8'), 'PDF-ICERIK');
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('e-posta: postayı çözümler; göndermek gölge modda yapılmaz', async () => {
+  const { describe } = await import('../src/senses/email.js');
+  const source = Buffer.from('From: Hoca <hoca@uni.edu.tr>\r\nTo: ben@x.com\r\nSubject: =?UTF-8?B?Vml6ZSB0YXJpaGk=?=\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nVize 22 Ekim saat 10:00, B201.\r\n--b\r\nContent-Type: application/pdf; name=konular.pdf\r\nContent-Disposition: attachment; filename=konular.pdf\r\n\r\nJVBERi0=\r\n--b--\r\n');
+  const m = await describe({ envelope: { from: [{ name: 'Hoca', address: 'hoca@uni.edu.tr' }], subject: 'Vize tarihi', date: new Date('2026-10-15') }, source });
+  assert.equal(m.kimden, 'Hoca <hoca@uni.edu.tr>');
+  assert.match(m.ozet, /22 Ekim/);
+  assert.deepEqual(m.ekler, ['konular.pdf']);
+
+  const { app } = await startTestApp();
+  try {
+    let sent = 0;
+    app.gate.services.email = { send: async () => { sent++; return 'gönderildi'; } };
+    const r = await app.gate.execute('eposta_gonder', { kime: 'hoca@uni.edu.tr', konu: 'Soru', metin: 'Merhaba', neden: 'sınav' }, { trigger: 'olay' });
+    assert.match(r.text, /GÖLGE/);
+    assert.equal(sent, 0);
+    const id = app.store.recentActions(1)[0].id;
+    await app.gate.decide(id, 'evet');
+    assert.equal(sent, 1, 'sahibi onaylayınca gönderilir');
+    const p = await app.gate.execute('eposta_gonder', { kime: '112 acil', konu: 'x', metin: 'x', neden: 'x' }, { trigger: 'olay' });
+    assert.match(p.text, /ENGELLENDİ/);
+    app.settings.update({ email: { password: 'uygulama-sifresi', checkMinutes: 999 } });
+    assert.equal(app.settings.get().email.checkMinutes, 120);
+    assert.ok(!JSON.stringify(app.settings.view()).includes('uygulama-sifresi'));
+  } finally { await app.stop(); }
+});

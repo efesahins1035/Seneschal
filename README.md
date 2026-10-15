@@ -10,24 +10,27 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 2. Model için birini seç:
    - **Ollama** (ücretsiz): [ollama.com](https://ollama.com) kur, açık kalsın. Varsayılan model `glm-5.3:cloud`.
    - **Claude** (ücretli, daha hızlı): console.anthropic.com'dan bir API anahtarı al.
-3. `Seneschal.cmd`'ye çift tıkla. Tarayıcıda http://127.0.0.1:7900 açılır.
+3. `Seneschal.cmd`'ye çift tıkla (ilk açılışta gerekli paketleri kendisi kurar). Tarayıcıda http://127.0.0.1:7900 açılır.
+   Terminali seviyorsan: `Seneschal-Terminal.cmd` (ya da `npm run tui`). Aynı Seneschal'a bağlanır, çalışmıyorsa arka planda başlatır.
 4. **"Adın ne olmalı?"** düğmesine bas. Gerisini tanışırken öğrenir.
 
-Bütün ayarlar arayüzden yapılır (sağ üstteki dişli): model ve anahtar, Telegram, izlenen klasörler, nabız, ses, yetkiler, veri ve Windows açılışında başlatma. `.env` dosyası isteğe bağlıdır; orada tanımlanan değerler arayüzde kilitli görünür (bkz. `.env.example`).
+Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model ve anahtar, Telegram, e-posta (Gmail/Outlook/Yandex/iCloud, uygulama şifresiyle), izlenen klasörler, nabız, ses, yetkiler, veri ve Windows açılışında başlatma. `.env` dosyası isteğe bağlıdır; orada tanımlanan değerler arayüzde kilitli görünür (bkz. `.env.example`).
 
 ## Kullanım
 
 - **Sus**: Üstteki düğme ya da "sus" yazmak her şeyi susturur; "devam" ile açılır.
 - **Onay ve tepki**: Mesajlardaki düğmeler ya da `evet #12`, `hayır #12`, `saçmalama #12`.
 - **Ses**: Mesaj kutusundaki mikrofonla konuşarak yaz; hoparlörle yanıtları sesli dinle.
-- **İç dünya**: Sağ panelde ne gördüğü, ne yaptığı, ne hatırladığı ve kendine bıraktığı notlar.
+- **Sıfırlama**: Geliştirme sırasında `Sıfırla.cmd` (veri silinmez, yedeğe taşınır).
+- **İç dünya**: Kenar çubuğunda ne gördüğü, ne yaptığı, ne hatırladığı ve kendine bıraktığı notlar.
 
 ## Güvenlik ve gizlilik
 
 - Her şey bu bilgisayarda durur (`data/`). Sadece seçilen model sağlayıcısına düşünmesi için gereken metin gider.
 - Anahtarlar Windows şifrelemesiyle (DPAPI) saklanır; arayüze asla tam halleri gönderilmez.
 - Arayüz sadece `127.0.0.1`'den erişilebilir; yerel olmayan `Host` ve özel başlığı olmayan `POST` istekleri reddedilir.
-- Dışa dönük eylemler varsayılan olarak **gölge modda**dır: yapmaz, "şunu yapardım" diye raporlar. Polis ve acil servis hiçbir ayarla açılmaz.
+- E-postalara dokunmaz: okundu işaretlemez, silmez, taşımaz. İlk bağlantıda eski postaları değil, o andan sonra gelenleri görür.
+- Dışa dönük eylemler (başkasına mesaj, e-posta gönderme) varsayılan olarak **gölge modda**dır: yapmaz, "şunu yapardım" diye raporlar. Polis ve acil servis hiçbir ayarla açılmaz.
 - **Ayarlar → Veri**: bütün veriyi JSON olarak indir ya da yedekleyerek sıfırla (veri silinmez, `data/yedekler/` altına taşınır).
 - Kayıtlar: `data/logs/seneschal.log`.
 

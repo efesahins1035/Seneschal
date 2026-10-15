@@ -1,5 +1,6 @@
 'use strict';
 const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hm = (ts) => new Date(ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 const dt = (ts) => new Date(ts).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -20,8 +21,9 @@ const store = {
 };
 function toast(text) {
   const el = $('#toast'); el.textContent = text; el.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600);
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2800);
 }
+const SIGIL = '<svg class="av" aria-hidden="true"><use href="#sigil"/></svg>';
 
 // ---------- kucuk markdown ----------
 function md(src) {
@@ -41,12 +43,19 @@ function md(src) {
   }
   return out.join('').replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[i]);
 }
+const stripThink = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, '');
 
 // ---------- durum ----------
 let S = null;
-let tab = store.get('tab', 'akis');
+let view = store.get('view', 'sohbet');
 let thinking = { cevap: false, olay: false };
-const TABS = [['akis', 'Gördükleri', () => S.events.length], ['eylem', 'Yaptıkları', () => S.actions.length], ['hafiza', 'Hafıza', () => S.memories.length], ['not', 'Notları', () => S.intentions.length]];
+let partial = '';
+const VIEWS = {
+  akis: ['Gördükleri', 'Hayatına akan her şey. Neyin önemli olduğuna kendisi karar verir.'],
+  eylem: ['Yaptıkları', 'Kendi kararıyla ya da senin onayınla yaptığı her şey. Her eylem kayıtlıdır.'],
+  hafiza: ['Hafıza', 'Senin, insanların ve alışkanlıkların hakkında öğrendikleri.'],
+  not: ['Notları', 'Sonra tekrar düşünmek için kendine bıraktığı notlar.'],
+};
 
 async function load() {
   try {
@@ -54,51 +63,75 @@ async function load() {
     S = await api('/api/state');
     speakNew(S.messages, first);
     render();
-  } catch (e) { setStatus('err', 'Seneschal kapalı'); }
+  } catch { setStatus('err', 'Seneschal kapalı'); }
 }
 
-function setStatus(kind, text) { $('#statusDot').className = `dot ${kind}`; $('#statusText').textContent = text; }
+function setStatus(kind, text) {
+  for (const id of ['#statusDot', '#mDot']) $(id).className = `dot ${kind}`;
+  $('#statusText').textContent = text;
+}
 
 function renderStatus() {
   const m = S.status.model;
-  if (thinking.cevap || thinking.olay) setStatus('busy', 'Düşünüyor…');
+  if (thinking.cevap || thinking.olay) setStatus('busy', thinking.cevap ? 'Yazıyor…' : 'Düşünüyor…');
   else if (m.ok === false) setStatus('err', 'Model bağlı değil');
-  else if (m.ok) setStatus('ok', 'Hazır');
+  else if (m.ok) setStatus('ok', `Hazır · ${m.name?.split(':').slice(1).join(':') || m.name}`);
   else setStatus('', 'Kontrol ediliyor…');
   $('#modelBanner').classList.toggle('show', m.ok === false);
-  $('#modelBannerText').textContent = m.error ? `Düşünemiyor: ${m.error}` : '';
+  $('#modelBannerText').textContent = m.error ? `Şu an düşünemiyor: ${m.error}` : '';
 }
 
 function render() {
   const ad = S.kimlik?.ad;
-  $('#name').innerHTML = ad ? `${esc(ad)}<small>bir Seneschal</small>` : 'Seneschal<small>henüz doğmadı</small>';
-  document.title = ad || 'Seneschal';
-  $('#t').placeholder = ad ? `${ad} dinliyor… (Enter gönderir)` : 'Yaz… (Enter gönderir)';
-  $('#sus').className = S.sus ? 'on' : '';
-  $('#sus').textContent = S.sus ? 'Susuyor' : 'Sus';
+  $('#name').textContent = ad || 'Seneschal';
+  $('#kind').textContent = ad ? 'bir Seneschal' : 'henüz doğmadı';
+  $('#mName').textContent = ad || 'Seneschal';
+  document.title = ad ? `${ad} · Seneschal` : 'Seneschal';
+  $('#t').placeholder = ad ? `${ad} dinliyor…` : 'Yaz…';
+  $('#susSwitch').classList.toggle('on', S.sus);
   $('#susBanner').classList.toggle('show', S.sus);
   const c = S.telegram.claim;
   $('#claimBanner').classList.toggle('show', Boolean(c));
   if (c) $('#claimText').innerHTML = `Telegram'da <b>${esc(c.name)}</b> konuşmak istiyor. Bu sen misin?`;
+  $('#n-akis').textContent = S.events.length || '';
+  $('#n-eylem').textContent = S.actions.length || '';
+  $('#n-hafiza').textContent = S.memories.length || '';
+  $('#n-not').textContent = S.intentions.length || '';
+  $$('#nav button').forEach((b) => b.classList.toggle('sel', b.dataset.view === view));
+  document.body.dataset.view = view;
   renderStatus();
-  renderMessages();
-  renderSide();
+  if (view === 'sohbet') renderMessages(); else renderList();
+}
+
+function setupCard() {
+  const st = S.status;
+  const steps = [
+    ['Düşünebiliyor', st.model.ok === true, 'model', 'Model'],
+    ['Telegram ile telefonuna ulaşabiliyor', S.telegram.owner, 'telegram', 'Telegram'],
+    ['E-postanı görebiliyor', Boolean(st.email?.ok), 'eposta', 'E-posta'],
+    ['Dosyalarını görebiliyor', (S.dirs || []).length > 0, 'algi', 'Algı'],
+  ];
+  if (steps.every((s) => s[1]) || store.get('setupHidden', '') === '1') return '';
+  return `<div class="setup"><h3>Onu tamamla</h3><p>Ne kadar çok şey görürse o kadar işe yarar. İstediğin zaman Ayarlar'dan değiştirebilirsin.</p>
+    ${steps.map(([t, ok, sec, b]) => `<div class="step ${ok ? 'done' : ''}"><span class="mark">${ok ? '✓' : ''}</span><span>${t}</span>${ok ? '<small>tamam</small>' : `<button class="btn" data-open="${sec}">${b}</button>`}</div>`).join('')}
+    <div class="actions" style="margin-top:12px"><button class="btn" id="hideSetup">Şimdilik gizle</button></div></div>`;
 }
 
 function renderMessages() {
   const box = $('#msgs');
-  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
   const acts = new Map(S.actions.map((a) => [a.id, a]));
-  if (!S.messages.length) {
-    box.innerHTML = S.kimlik?.ad ? '<div class="empty">Henüz konuşmadınız. Bir şey yaz.</div>'
-      : '<div class="birth"><div class="kind">SENESCHAL</div><div class="seed"></div><button id="bornBtn">Adın ne olmalı?</button><p>Yeni doğdu, henüz bir adı yok. Adını kendisi koyacak.</p></div>';
-    $('#bornBtn')?.addEventListener('click', () => send('Adın ne olmalı?'));
-    return;
-  }
-  let lastDay = '';
+  const ad = S.kimlik?.ad;
   const html = [];
-  // Adi konmamissa (eski bir kurulumdan mesaj kalmis olsa bile) dogum her zaman ilk sirada
-  if (!S.kimlik?.ad) html.push('<div class="birth"><div class="kind">SENESCHAL</div><div class="seed"></div><button id="bornBtn">Adın ne olmalı?</button><p>Henüz bir adı yok. Adını kendisi koyacak.</p></div>');
+  if (!ad) {
+    html.push(`<div class="birth"><div class="kindlabel">SENESCHAL</div><svg class="seed" aria-hidden="true"><use href="#sigil"/></svg>
+      <h2>Henüz bir adı yok.</h2><p>Görünmez bir sağ kol, ikinci bir kişilik. Adını sen değil, kendisi koyacak.</p>
+      <button class="btn primary" id="bornBtn">Adın ne olmalı?</button></div>`);
+  } else if (!S.messages.length) {
+    html.push(`<div class="birth"><svg class="seed" aria-hidden="true"><use href="#sigil"/></svg><h2>${esc(ad)} burada.</h2><p>Ona bir şey yaz ya da hayatına akanları izlemesine izin ver.</p></div>`);
+  }
+  if (ad) { const sc = setupCard(); if (sc) html.push(sc); }
+  let lastDay = '';
   for (const m of S.messages) {
     const day = dayLabel(m.ts);
     if (day !== lastDay) { html.push(`<div class="day">${esc(day)}</div>`); lastDay = day; }
@@ -108,40 +141,48 @@ function renderMessages() {
     const id = Number((m.text.match(/#(\d+)/) || [])[1]);
     const a = id && (m.channel === 'rapor' || m.channel === 'onay') ? acts.get(id) : null;
     const open = a && ['golge', 'onay_bekliyor'].includes(a.status) && !a.feedback;
-    const btns = open ? `<div class="acts"><button class="primary" data-decide="${a.id}" data-k="evet">${a.status === 'golge' ? 'Doğru, yap' : 'Evet'}</button><button data-decide="${a.id}" data-k="hayir">${a.status === 'golge' ? 'Saçmalama' : 'Hayır'}</button></div>` : '';
-    const label = m.urgency === 'cevap' ? '' : quiet ? ' · sessiz not' : m.urgency === 'acil' ? ' · acil' : ' · kendiliğinden';
-    html.push(`<div class="${cls}">${md(m.text)}${btns}<span class="meta">${hm(m.ts)}${label}</span></div>`);
+    const btns = open ? `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="evet">${a.status === 'golge' ? 'Doğru, yap' : 'Evet'}</button><button class="btn" data-decide="${a.id}" data-k="hayir">${a.status === 'golge' ? 'Saçmalama' : 'Hayır'}</button></div>` : '';
+    const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : '<span class="chip gold">kendiliğinden</span>';
+    html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span></div><div class="content">${md(m.text)}</div>${btns}</div></div>`);
   }
-  html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}${partial ? ' streaming' : ''}" id="typing">${partial ? md(stripThink(partial)) : '<i></i><i></i><i></i>'}</div>`);
+  html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}" id="typing">${SIGIL}<div class="content">${partial ? md(stripThink(partial)) : '<span class="dots"><i></i><i></i><i></i></span>'}</div></div>`);
   box.innerHTML = html.join('');
-  $('#bornBtn')?.addEventListener('click', () => send('Adın ne olmalı?'));
   if (nearBottom || thinking.cevap) box.scrollTop = box.scrollHeight;
 }
 
-function renderSide() {
-  $('#tabs').innerHTML = TABS.map(([k, t, n]) => `<button role="tab" class="${k === tab ? 'sel' : ''}" data-tab="${k}">${t}<span class="n">${n()}</span></button>`).join('');
-  $('#tools').classList.toggle('show', tab === 'hafiza');
+const STATUS = { yeni: 'yeni', not_edildi: 'not edildi', dusunuldu: 'düşünüldü', yapildi: 'yapıldı', golge: 'gölge', onay_bekliyor: 'onay bekliyor', reddedildi: 'reddedildi', engellendi: 'engellendi', hata: 'hata' };
+const statusName = (s) => STATUS[s] || s;
+const KIND = { gercek: 'bilgi', kisi: 'kişi', iliski: 'ilişki', aliskanlik: 'alışkanlık', tercih: 'tercih', tepki: 'ders', olay: 'olay' };
+
+function renderList() {
+  const [title, lead] = VIEWS[view];
+  $('#listTitle').textContent = title;
+  $('#listLead').textContent = lead;
   const q = $('#q').value.trim().toLocaleLowerCase('tr-TR');
   const pane = $('#pane');
-  if (tab === 'akis') {
-    pane.innerHTML = S.events.map((e) => `<div class="row"><div class="h"><b>${esc(e.source)}</b><span>${dt(e.ts)}</span><span class="tag t-${e.status}">${esc(statusName(e.status))}</span>${e.salience != null ? `<span>önem ${e.salience}</span>` : ''}</div>${esc(e.text)}${e.why ? `<div class="why">→ ${esc(e.why)}</div>` : ''}</div>`).join('')
+  if (view === 'akis') {
+    pane.innerHTML = S.events.map((e) => `<div class="row"><div class="h"><b>${esc(e.source)}</b><span>${dt(e.ts)}</span><span class="chip t-${e.status}">${esc(statusName(e.status))}</span>${e.salience != null ? `<span>önem ${e.salience}/10</span>` : ''}</div>${esc(e.text)}${e.why ? `<div class="why">→ ${esc(e.why)}</div>` : ''}</div>`).join('')
       || '<div class="empty">Henüz bir şey görmedi.</div>';
-  } else if (tab === 'eylem') {
-    pane.innerHTML = S.actions.map((a) => `<div class="row"><div class="h"><b>#${a.id} ${esc(a.tool)}</b><span>${dt(a.ts)}</span><span class="tag t-${a.status}">${esc(statusName(a.status))}</span><span>${esc(a.tier)}</span>${a.feedback ? `<span>${a.feedback === 'olumlu' ? '👍' : '👎'}</span>` : ''}</div><div>${esc(JSON.stringify(a.args)).slice(0, 300)}</div>${a.result || a.reason ? `<div class="why">${esc(String(a.result || a.reason).slice(0, 300))}</div>` : ''}${!a.feedback && a.status === 'yapildi' ? `<div class="acts"><button data-fb="${a.id}" data-k="olumlu" title="İyi yapmış">👍</button><button data-fb="${a.id}" data-k="olumsuz" title="Yapmamalıydı">👎</button></div>` : ''}</div>`).join('')
+  } else if (view === 'eylem') {
+    pane.innerHTML = S.actions.map((a) => `<div class="row"><div class="h"><b>${esc(a.tool)}</b><span>#${a.id} · ${dt(a.ts)}</span><span class="chip t-${a.status}">${esc(statusName(a.status))}</span><span class="chip">${esc(a.tier)}</span>${a.feedback ? `<span>${a.feedback === 'olumlu' ? '👍' : '👎'}</span>` : ''}</div><div>${esc(JSON.stringify(a.args)).slice(0, 300)}</div>${a.result || a.reason ? `<div class="why">${esc(String(a.result || a.reason).slice(0, 300))}</div>` : ''}${!a.feedback && a.status === 'yapildi' ? `<div class="acts"><button class="btn" data-fb="${a.id}" data-k="olumlu">İyi yapmışsın</button><button class="btn" data-fb="${a.id}" data-k="olumsuz">Yapmamalıydın</button></div>` : ''}</div>`).join('')
       || '<div class="empty">Henüz bir şey yapmadı.</div>';
-  } else if (tab === 'hafiza') {
+  } else if (view === 'hafiza') {
     const list = S.memories.filter((m) => !q || `${m.subject} ${m.text} ${m.kind}`.toLocaleLowerCase('tr-TR').includes(q));
-    const head = `<div class="row"><div class="h"><b>Kendi özeti</b><span>${S.reflectAt ? `son düşünme: ${dt(S.reflectAt)}` : 'henüz düşünmedi'}</span><span class="spacer"></span><button class="ghost" id="reflectBtn" title="Hafızasını şimdi gözden geçirsin">Şimdi düşün</button></div>${S.ozet ? md(S.ozet) : '<span class="why">Yeterince yaşayınca kendi kendine hafızasını düzenleyip burada bir özet tutar.</span>'}</div>`;
-    pane.innerHTML = (q ? '' : head) + list.map((m) => `<div class="row"><div class="h"><b>${esc(m.subject || m.kind)}</b><span class="tag">${esc(m.kind)}</span>${m.core ? '<span class="tag">çekirdek</span>' : ''}<span class="spacer"></span><button class="ghost" data-forget="${m.id}">Unut</button></div>${esc(m.text)}</div>`).join('')
-      || `<div class="empty">${q ? 'Eşleşen bir şey yok.' : 'Hafıza boş.'}</div>`;
+    const head = q ? '' : `<div class="row summary"><div class="h"><b>Kendi özeti</b><span>${S.reflectAt ? `son düşünme ${dt(S.reflectAt)}` : 'henüz düşünmedi'}</span><span class="spacer"></span><button class="btn" id="reflectBtn">Şimdi düşün</button></div>${S.ozet ? md(S.ozet) : '<span class="why">Yeterince yaşayınca kendi kendine hafızasını düzenler ve burada bir özet tutar.</span>'}</div>`;
+    pane.innerHTML = head + (list.map((m) => `<div class="row"><div class="h"><b>${esc(m.subject || KIND[m.kind] || m.kind)}</b><span class="chip">${esc(KIND[m.kind] || m.kind)}</span>${m.core ? '<span class="chip gold">temel</span>' : ''}<span class="spacer"></span><button class="btn" data-forget="${m.id}">Unut</button></div>${esc(m.text)}</div>`).join('')
+      || `<div class="empty">${q ? 'Eşleşen bir şey yok.' : 'Hafıza boş.'}</div>`);
   } else {
     pane.innerHTML = S.intentions.map((i) => `<div class="row"><div class="h"><b>${dt(i.due)}</b></div>${esc(i.text)}</div>`).join('')
       || '<div class="empty">Kendine bıraktığı not yok.</div>';
   }
 }
 
-const STATUS = { yeni: 'yeni', not_edildi: 'not edildi', dusunuldu: 'düşünüldü', yapildi: 'yapıldı', golge: 'gölge', onay_bekliyor: 'onay bekliyor', reddedildi: 'reddedildi', engellendi: 'engellendi', hata: 'hata' };
-const statusName = (s) => STATUS[s] || s;
+function setView(v) {
+  view = v; store.set('view', v);
+  document.body.classList.remove('menu');
+  render();
+  if (v === 'sohbet') setTimeout(() => $('#t').focus(), 0);
+}
 
 // ---------- eylemler ----------
 async function send(text) {
@@ -151,25 +192,25 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   try {
-    if (b.dataset.tab) { tab = b.dataset.tab; store.set('tab', tab); renderSide(); }
-    else if (b.dataset.decide) { b.disabled = true; const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(r.text.slice(0, 120)); load(); }
+    if (b.dataset.view) setView(b.dataset.view);
+    else if (b.dataset.open) openSettings(b.dataset.open);
+    else if (b.id === 'bornBtn') send('Adın ne olmalı?');
+    else if (b.id === 'hideSetup') { store.set('setupHidden', '1'); renderMessages(); }
+    else if (b.dataset.decide) { b.disabled = true; const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(r.text.slice(0, 140)); load(); }
     else if (b.dataset.fb) { await api(`/api/feedback/${b.dataset.fb}`, { tepki: b.dataset.k }); toast('Tepkin iletildi'); load(); }
     else if (b.id === 'reflectBtn') { b.disabled = true; b.textContent = 'Düşünüyor…'; const r = await api('/api/reflect', {}); toast(r.used.length ? `Hafızasını düzenledi (${r.used.length} işlem)` : 'Düşündü'); load(); }
     else if (b.dataset.forget) { if (confirm('Bu bilgi unutulsun mu?')) { await api(`/api/memory/${b.dataset.forget}/forget`, {}); load(); } }
   } catch (err) { toast(err.message); }
 });
-$('#q').addEventListener('input', renderSide);
-$('#sus').onclick = async () => { await api('/api/sus', { on: !S.sus }); load(); };
+$('#q').addEventListener('input', renderList);
+$('#sus').onclick = async () => { await api('/api/sus', { on: !S.sus }); toast(S.sus ? 'Konuşabilir' : 'Susuyor'); load(); };
 $('#susOff').onclick = async () => { await api('/api/sus', { on: false }); load(); };
 $('#pulse').onclick = async () => { await api('/api/pulse', {}); toast('Etrafa bakıyor…'); };
 $('#claimBtn').onclick = async () => { await api('/api/telegram/claim', {}); toast('Telegram bağlandı'); load(); };
-$('#viewBtn').onclick = () => {
-  const v = document.body.dataset.view === 'chat' ? 'side' : 'chat';
-  document.body.dataset.view = v;
-  $('#viewBtn').textContent = v === 'chat' ? 'İç dünya' : 'Sohbet';
-};
+$('#menuBtn').onclick = () => document.body.classList.toggle('menu');
+$('#scrim').onclick = () => document.body.classList.remove('menu');
 const ta = $('#t');
-const grow = () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`; };
+const grow = () => { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`; };
 ta.addEventListener('input', grow);
 ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); } });
 $('#composer').onsubmit = (e) => {
@@ -179,9 +220,13 @@ $('#composer').onsubmit = (e) => {
   ta.value = ''; grow();
   send(text);
 };
+document.addEventListener('keydown', (e) => {
+  if (e.key === ',' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openSettings(); }
+  if (e.key === 'Escape') document.body.classList.remove('menu');
+});
 
 // ---------- ayarlar ----------
-const SECTIONS = [['model', 'Model'], ['telegram', 'Telegram'], ['algi', 'Algı'], ['ses', 'Ses'], ['yetki', 'Yetkiler'], ['veri', 'Veri'], ['hakkinda', 'Hakkında']];
+const SECTIONS = [['model', 'Model'], ['telegram', 'Telegram'], ['eposta', 'E-posta'], ['algi', 'Algı'], ['ses', 'Ses'], ['yetki', 'Yetkiler'], ['veri', 'Veri ve gizlilik'], ['genel', 'Genel']];
 let sec = 'model';
 let CFG = null;
 
@@ -192,116 +237,173 @@ async function openSettings(which) {
   if (!$('#settings').open) $('#settings').showModal();
 }
 const locked = (k) => CFG.settings.locked.includes(k);
-const fieldCls = (k) => `field${locked(k) ? ' locked' : ''}`;
-const lockNote = (k) => (locked(k) ? '<div class="hint">.env dosyasında tanımlı; buradan değiştirilemez.</div>' : '');
-const dis = (k) => (locked(k) ? 'disabled' : '');
+const L = (k) => (locked(k) ? 'disabled title=".env dosyasında tanımlı"' : '');
+const lockCls = (k) => (locked(k) ? ' locked' : '');
+const statusbar = (ok, okText, errText, extra = '') => `<div class="statusbar"><i class="dot ${ok === true ? 'ok' : ok === false ? 'err' : ''}"></i><span>${esc(ok === true ? okText : ok === false ? errText : 'Henüz bağlanmadı')}</span>${extra}</div>`;
+const toggle = (attr, on) => `<button type="button" class="toggle ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${on}"></button>`;
+const secDot = (k) => {
+  const st = S?.status || {};
+  const ok = { model: st.model?.ok, telegram: S?.telegram.configured ? st.telegram?.ok : null, eposta: CFG?.settings.email?.enabled ? st.email?.ok : null }[k];
+  return ok === true ? '<i class="dot ok"></i>' : ok === false ? '<i class="dot err"></i>' : '';
+};
+const EMAIL_PRESETS = {
+  gmail: { imapHost: 'imap.gmail.com', imapPort: 993, smtpHost: 'smtp.gmail.com', smtpPort: 465, hint: 'Google Hesabı → Güvenlik → 2 Adımlı Doğrulama açıkken "Uygulama şifreleri"nden bir şifre oluştur.' },
+  outlook: { imapHost: 'outlook.office365.com', imapPort: 993, smtpHost: 'smtp.office365.com', smtpPort: 587, hint: 'Microsoft hesabında IMAP açık olmalı; iki adımlı doğrulama varsa uygulama şifresi kullan.' },
+  yandex: { imapHost: 'imap.yandex.com', imapPort: 993, smtpHost: 'smtp.yandex.com', smtpPort: 465, hint: 'Yandex Mail ayarlarından IMAP erişimini ve uygulama şifresini aç.' },
+  icloud: { imapHost: 'imap.mail.me.com', imapPort: 993, smtpHost: 'smtp.mail.me.com', smtpPort: 587, hint: 'appleid.apple.com → Uygulamaya özel parolalar.' },
+};
 
 function renderSettings() {
-  $('#setNav').innerHTML = SECTIONS.map(([k, t]) => `<button class="${k === sec ? 'sel' : ''}" data-sec="${k}">${t}</button>`).join('');
+  $('#setNav').innerHTML = `<div class="dlg-title">Ayarlar</div>${SECTIONS.map(([k, t]) => `<button class="${k === sec ? 'sel' : ''}" data-sec="${k}">${t}${secDot(k)}</button>`).join('')}`;
   const c = CFG.settings;
   const st = S?.status || {};
-  const line = (ok, okText, errText) => `<div class="status-line"><span class="dot ${ok === true ? 'ok' : ok === false ? 'err' : ''}"></span>${esc(ok === true ? okText : ok === false ? errText : 'Henüz kontrol edilmedi')}</div>`;
   const body = {
     model: () => {
       const models = st.model?.models || [];
-      return `<h2>Model</h2><p class="lead">Düşünmesini sağlayan yapay zekâ. Ollama bilgisayarında çalışır (ücretsiz); Claude daha hızlı ve güçlüdür (ücretli API anahtarı gerekir).</p>
-      ${line(st.model?.ok, `Bağlı: ${st.model?.name || ''}`, st.model?.error || 'Bağlantı yok')}
-      <div class="${fieldCls('llm.provider')}"><label>Sağlayıcı</label><div class="seg" id="provSeg">${[['ollama', 'Ollama'], ['anthropic', 'Claude']].map(([v, t]) => `<button type="button" data-prov="${v}" class="${c.llm.provider === v ? 'sel' : ''}" ${dis('llm.provider')}>${t}</button>`).join('')}</div>${lockNote('llm.provider')}</div>
-      <div id="provOllama" style="display:${c.llm.provider === 'ollama' ? 'block' : 'none'}">
-        <div class="${fieldCls('llm.ollamaUrl')}"><label>Ollama adresi</label><input id="fOllamaUrl" value="${esc(c.llm.ollamaUrl)}" ${dis('llm.ollamaUrl')}>${lockNote('llm.ollamaUrl')}</div>
-        <div class="${fieldCls('llm.ollamaModel')}"><label>Model</label><input id="fOllamaModel" list="ollamaModels" value="${esc(c.llm.ollamaModel)}" ${dis('llm.ollamaModel')}><datalist id="ollamaModels">${models.map((m) => `<option value="${esc(m)}">`).join('')}</datalist><div class="hint">Araç kullanabilen güçlü bir model seç (örn. glm-5.3:cloud).</div>${lockNote('llm.ollamaModel')}</div>
+      return `<h2>Model</h2><p class="lead">Düşünmesini sağlayan yapay zekâ. Ollama bilgisayarında çalışır ve ücretsizdir; Claude daha hızlı ve güçlüdür, ücretli bir API anahtarı ister.</p>
+      ${statusbar(st.model?.ok, `Bağlı · ${st.model?.name || ''}`, st.model?.error || 'Bağlantı yok', '<button class="btn" id="testModel">Test et</button>')}
+      <div class="card">
+        <div class="row-s${lockCls('llm.provider')}"><div class="lbl"><b>Sağlayıcı</b><small>Nerede düşüneceği</small></div><div class="seg">${[['ollama', 'Ollama'], ['anthropic', 'Claude']].map(([v, t]) => `<button type="button" data-prov="${v}" class="${c.llm.provider === v ? 'sel' : ''}" ${L('llm.provider')}>${t}</button>`).join('')}</div></div>
+        <div data-for="ollama" style="display:${c.llm.provider === 'ollama' ? 'contents' : 'none'}">
+          <div class="row-s${lockCls('llm.ollamaUrl')}"><div class="lbl"><b>Ollama adresi</b><small>Genelde değiştirmen gerekmez</small></div><input id="fOllamaUrl" value="${esc(c.llm.ollamaUrl)}" ${L('llm.ollamaUrl')}></div>
+          <div class="row-s${lockCls('llm.ollamaModel')}"><div class="lbl"><b>Model</b><small>Araç kullanabilen güçlü bir model</small></div><input id="fOllamaModel" list="ollamaModels" value="${esc(c.llm.ollamaModel)}" ${L('llm.ollamaModel')}><datalist id="ollamaModels">${models.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></div>
+        </div>
+        <div data-for="anthropic" style="display:${c.llm.provider === 'anthropic' ? 'contents' : 'none'}">
+          <div class="row-s${lockCls('llm.anthropicKey')}"><div class="lbl"><b>API anahtarı</b><small>${c.llm.anthropicKey.set ? `Kayıtlı: ${esc(c.llm.anthropicKey.hint)}` : 'console.anthropic.com → API Keys'}</small></div><input id="fKey" type="password" autocomplete="off" placeholder="${c.llm.anthropicKey.set ? 'Değiştirmek için yeni anahtar' : 'sk-ant-…'}" ${L('llm.anthropicKey')}></div>
+          <div class="row-s${lockCls('llm.deepModel')}"><div class="lbl"><b>Derin düşünme</b><small>Kararlar ve konuşma</small></div><input id="fDeep" value="${esc(c.llm.deepModel)}" ${L('llm.deepModel')}></div>
+          <div class="row-s${lockCls('llm.fastModel')}"><div class="lbl"><b>Hızlı bakış</b><small>Gelen her şeye ilk bakış</small></div><input id="fFast" value="${esc(c.llm.fastModel)}" ${L('llm.fastModel')}></div>
+        </div>
       </div>
-      <div id="provClaude" style="display:${c.llm.provider === 'anthropic' ? 'block' : 'none'}">
-        <div class="${fieldCls('llm.anthropicKey')}"><label>Claude API anahtarı</label><input id="fKey" type="password" autocomplete="off" placeholder="${c.llm.anthropicKey.set ? `Kayıtlı: ${esc(c.llm.anthropicKey.hint)} (değiştirmek için yeni anahtarı yaz)` : 'sk-ant-…'}" ${dis('llm.anthropicKey')}><div class="hint">console.anthropic.com → API Keys. Bu bilgisayarda Windows şifrelemesiyle saklanır.</div>${lockNote('llm.anthropicKey')}</div>
-        <div class="inline"><div class="${fieldCls('llm.deepModel')}" style="flex:1"><label>Derin düşünme modeli</label><input id="fDeep" value="${esc(c.llm.deepModel)}" ${dis('llm.deepModel')}></div>
-        <div class="${fieldCls('llm.fastModel')}" style="flex:1"><label>Hızlı bakış modeli</label><input id="fFast" value="${esc(c.llm.fastModel)}" ${dis('llm.fastModel')}></div></div>
-      </div>
-      <div class="inline"><button class="primary" id="saveModel">Kaydet</button><button id="testModel">Bağlantıyı test et</button></div>`;
+      <div class="actions"><button class="btn primary" id="saveModel">Kaydet</button></div>
+      <p class="note">Anahtarlar bu bilgisayarda Windows şifrelemesiyle saklanır ve hiçbir yere gösterilmez.</p>`;
     },
-    telegram: () => `<h2>Telegram</h2><p class="lead">Bilgisayarın başında değilken de konuşabilmen ve önemli şeyleri telefonuna bildirebilmesi için.</p>
-      ${line(st.telegram?.ok, `Bağlı: @${st.telegram?.bot || ''}${S?.telegram.owner ? ' · sahibi onaylı' : ' · bota bir mesaj yazıp burada onayla'}`, st.telegram?.error || 'Bağlantı yok')}
-      <ol class="hint" style="font-size:13px;color:var(--muted);padding-left:18px;margin:0 0 14px"><li>Telegram'da <b>@BotFather</b>'a yaz, <code>/newbot</code> de, bir ad ver.</li><li>Verdiği token'ı aşağıya yapıştır ve kaydet.</li><li>Kendi botuna bir mesaj at; burada "Evet, benim" diyerek sahiplen.</li></ol>
-      <div class="${fieldCls('telegram.token')}"><label>Bot token</label><input id="fTg" type="password" autocomplete="off" placeholder="${c.telegram.token.set ? `Kayıtlı: ${esc(c.telegram.token.hint)}` : '123456:ABC…'}" ${dis('telegram.token')}>${lockNote('telegram.token')}</div>
-      <div class="inline"><button class="primary" id="saveTg">Kaydet</button>${c.telegram.token.set && !locked('telegram.token') ? '<button class="danger" id="clearTg">Bağlantıyı kaldır</button>' : ''}</div>`,
+    telegram: () => `<h2>Telegram</h2><p class="lead">Bilgisayarın başında değilken de konuşabilmen, dosya gönderebilmen ve önemli bir şey olduğunda telefonuna haber verebilmesi için.</p>
+      ${statusbar(c.telegram.token.set ? st.telegram?.ok : null, `Bağlı · @${st.telegram?.bot || ''}${S?.telegram.owner ? ' · sahibi onaylı' : ' · bota bir mesaj at ve sahiplen'}`, st.telegram?.error || 'Bağlantı yok')}
+      <ol class="steps"><li>Telegram'da <b>@BotFather</b>'a yaz, <code>/newbot</code> de ve bir ad ver.</li><li>Verdiği token'ı aşağıya yapıştırıp kaydet.</li><li>Kendi botuna bir mesaj at; ekranda çıkan "Evet, benim" ile sahiplen.</li></ol>
+      <div class="card"><div class="row-s${lockCls('telegram.token')}"><div class="lbl"><b>Bot token</b><small>${c.telegram.token.set ? `Kayıtlı: ${esc(c.telegram.token.hint)}` : 'Henüz yok'}</small></div><input id="fTg" type="password" autocomplete="off" placeholder="123456:ABC…" ${L('telegram.token')}></div></div>
+      <div class="actions"><button class="btn primary" id="saveTg">Kaydet</button>${c.telegram.token.set && !locked('telegram.token') ? '<button class="btn danger" id="clearTg">Bağlantıyı kaldır</button>' : ''}</div>`,
+    eposta: () => {
+      const e = c.email;
+      return `<h2>E-posta</h2><p class="lead">Gelen postalarını görür; önemli olanı sana söyler, gerisini sessizce not eder. Senin adına bir şey göndermek her zaman yetki kapısından geçer (varsayılan: gölge).</p>
+      ${statusbar(e.enabled ? st.email?.ok : null, `Bağlı · ${esc(e.user)}${st.email?.last ? ` · son bakış ${hm(st.email.last)}` : ''}`, st.email?.error || 'Bağlantı yok', e.enabled ? '<button class="btn" id="testMail">Şimdi bak</button>' : '')}
+      <div class="card">
+        <div class="row-s"><div class="lbl"><b>E-postayı izle</b><small>Gelen kutusuna belirli aralıklarla bakar</small></div>${toggle('id="mailOn"', e.enabled)}</div>
+        <div class="row-s"><div class="lbl"><b>Hızlı kurulum</b><small id="presetHint">Sağlayıcını seç; sunucu ayarları dolar</small></div><div class="seg">${Object.keys(EMAIL_PRESETS).map((k) => `<button type="button" data-preset="${k}">${{ gmail: 'Gmail', outlook: 'Outlook', yandex: 'Yandex', icloud: 'iCloud' }[k]}</button>`).join('')}</div></div>
+        <div class="row-s"><div class="lbl"><b>E-posta adresi</b></div><input id="fMailUser" type="text" value="${esc(e.user)}" placeholder="ad@ornek.com" autocomplete="off"></div>
+        <div class="row-s"><div class="lbl"><b>Uygulama şifresi</b><small>${e.password.set ? `Kayıtlı: ${esc(e.password.hint)}` : 'Normal şifren değil, uygulama şifresi'}</small></div><input id="fMailPass" type="password" autocomplete="off" placeholder="${e.password.set ? 'Değiştirmek için yeni şifre' : '•••• •••• •••• ••••'}"></div>
+        <div class="row-s"><div class="lbl"><b>Gelen (IMAP)</b></div><input id="fImap" type="text" value="${esc(e.imapHost)}${e.imapHost ? `:${e.imapPort}` : ''}" placeholder="imap.gmail.com:993"></div>
+        <div class="row-s"><div class="lbl"><b>Giden (SMTP)</b></div><input id="fSmtp" type="text" value="${esc(e.smtpHost)}${e.smtpHost ? `:${e.smtpPort}` : ''}" placeholder="smtp.gmail.com:465"></div>
+        <div class="row-s"><div class="lbl"><b>Bakma aralığı</b><small>dakika</small></div><input id="fMailEvery" type="number" min="1" max="120" value="${esc(e.checkMinutes)}" style="width:100px"></div>
+      </div>
+      <div class="actions"><button class="btn primary" id="saveMail">Kaydet ve bağlan</button></div>
+      <p class="note">Şifre bu bilgisayarda şifreli saklanır. Okuduğu postalar yalnızca düşünmesi için modele gider; postaların kendisi kutunda kalır, hiçbir şey silinmez ya da okundu olarak işaretlenmez.</p>`;
+    },
     algi: () => `<h2>Algı</h2><p class="lead">Neleri görebileceği. Ne anlama geldiğine kendisi karar verir.</p>
-      <div class="${fieldCls('watchDirs')}"><label>İzlenen klasörler (her satıra bir tane)</label><textarea id="fDirs" rows="4" placeholder="Boş bırakılırsa: İndirilenler, Masaüstü, Belgeler" ${dis('watchDirs')}>${esc(c.watchDirs.join('\n'))}</textarea><div class="hint">Şu an izlenen: ${esc((S?.dirs || []).join(', ') || '—')}</div>${lockNote('watchDirs')}</div>
-      <div class="${fieldCls('pulseMinutes')}"><label>Nabız (dakika)</label><input id="fPulse" type="number" min="0" max="1440" value="${esc(c.pulseMinutes)}" ${dis('pulseMinutes')}><div class="hint">Kimse bir şey demese de bu aralıkla etrafa bakar. 0 = kapalı.</div>${lockNote('pulseMinutes')}</div>
-      <button class="primary" id="saveAlgi">Kaydet</button>`,
-    ses: () => `<h2>Ses</h2><p class="lead">Konuşarak yazmak için mesaj kutusunun yanındaki mikrofonu, yanıtları dinlemek için hoparlörü kullan.</p>
-      <div class="perm"><div><b>Acil durumda bilgisayardan sesli söyle</b><div class="hint">Tarayıcı kapalı olsa bile acil bir şeyi hoparlörden söyler. Odadaki başkaları da duyabilir.</div></div>
-      <div class="seg">${[[false, 'Kapalı'], [true, 'Açık']].map(([v, t]) => `<button type="button" data-voice="${v}" class="${c.voice.speakUrgent === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>
-      <div class="hint" style="margin-top:12px">Ses tanıma tarayıcının kendi hizmetini kullanır (Edge/Chrome). Microsoft Edge'de daha doğal Türkçe sesler bulunur.</div>`,
-    yetki: () => `<h2>Yetkiler</h2><p class="lead">Fark etmek serbest; dışarıya dokunan işler senin yetkinle olur. Bu ayarları sadece sen değiştirebilirsin.</p>
-      ${CFG.perms.map((p) => `<div class="perm"><div><b>${esc(p.label)}</b><div class="hint">${esc(p.tool)}</div></div><div class="seg">${[['golge', 'Gölge'], ['sor', 'Sorsun'], ['izinli', 'Serbest']].map(([v, t]) => `<button type="button" data-perm="${p.tool}" data-mode="${v}" class="${p.mode === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`).join('')}
-      <div class="hint" style="margin-top:12px"><b>Gölge</b>: yapmaz, "şunu yapardım" diye sana raporlar ve tepkinden öğrenir. <b>Sorsun</b>: her seferinde sana sorar. <b>Serbest</b>: sormadan yapar (riskli komutlar yine de sorulur).<br>Polis ve acil servis hiçbir ayarla açılmaz.</div>`,
-    veri: () => `<h2>Veri</h2><p class="lead">Her şey bu bilgisayarda durur. Hiçbir yere gönderilmez; sadece seçtiğin model sağlayıcısına düşünmesi için gerekenler gider.</p>
-      <div class="field"><label>Dışa aktar</label><a href="/api/export" download><button>Bütün veriyi indir (JSON)</button></a><div class="hint">Hafıza, konuşmalar, olaylar, eylemler ve notlar.</div></div>
-      <div class="field"><label>Yedekle ve sıfırla</label><div class="inline"><input id="fReset" placeholder="Onaylamak için SIFIRLA yaz" style="max-width:260px"><button class="danger" id="doReset">Sıfırla</button></div><div class="hint">Mevcut veri silinmez, data/yedekler altına taşınır. Ardından adsız, yeni bir Seneschal doğar.</div></div>`,
-    hakkinda: () => `<h2>Hakkında</h2><p class="lead">Seneschal: görünmez sağ kol, ikinci kişilik.</p>
-      <div class="field"><label>Ad</label>${esc(S?.kimlik?.ad || 'Henüz doğmadı')}${S?.kimlik?.dogum ? ` · ${dt(S.kimlik.dogum)} doğdu` : ''}</div>
-      ${S?.kimlik?.neden ? `<div class="field"><label>Neden bu ad</label>${esc(S.kimlik.neden)}</div>` : ''}
-      ${CFG.autostart.supported ? `<div class="perm"><div><b>Windows açılınca başlat</b><div class="hint">Pencere açmadan arka planda çalışır; arayüze bu adresten ulaşırsın.</div></div><div class="seg">${[[false, 'Kapalı'], [true, 'Açık']].map(([v, t]) => `<button type="button" data-auto="${v}" class="${CFG.autostart.on === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>` : ''}
-      <div class="field" style="margin-top:14px"><label>Sürüm</label>${esc(S?.version || '')}</div>
-      <div class="field"><label>Tema</label><div class="seg">${[['auto', 'Sistem'], ['dark', 'Koyu'], ['light', 'Açık']].map(([v, t]) => `<button type="button" data-theme="${v}" class="${store.get('theme', 'auto') === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`,
+      <div class="card">
+        <div class="row-s stack${lockCls('watchDirs')}"><div class="lbl"><b>İzlenen klasörler</b><small>Her satıra bir klasör. Boş bırakılırsa İndirilenler, Masaüstü ve Belgeler. Şu an: ${esc((S?.dirs || []).map((d) => d.split(/[\\/]/).pop()).join(', ') || '—')}</small></div><textarea id="fDirs" rows="4" ${L('watchDirs')}>${esc(c.watchDirs.join('\n'))}</textarea></div>
+        <div class="row-s${lockCls('pulseMinutes')}"><div class="lbl"><b>Nabız</b><small>Kimse bir şey demese de bu aralıkla etrafa bakar (dakika, 0 = kapalı)</small></div><input id="fPulse" type="number" min="0" max="1440" value="${esc(c.pulseMinutes)}" style="width:100px" ${L('pulseMinutes')}></div>
+      </div>
+      <div class="actions"><button class="btn primary" id="saveAlgi">Kaydet</button></div>
+      <p class="note">Başka kaynaklar da ona bir şey gösterebilir: <code>POST /api/event</code> (ör. telefondan iletilen bildirimler).</p>`,
+    ses: () => `<h2>Ses</h2><p class="lead">Konuşarak yazmak için mesaj kutusundaki mikrofonu, yanıtları dinlemek için hoparlörü kullan.</p>
+      <div class="card">
+        <div class="row-s"><div class="lbl"><b>Yanıtları sesli oku</b><small>Bu tarayıcıda</small></div>${toggle('id="speakToggle"', speak)}</div>
+        <div class="row-s"><div class="lbl"><b>Acil durumda bilgisayardan söyle</b><small>Tarayıcı kapalı olsa bile acil bir şeyi hoparlörden söyler. Odadaki başkaları da duyabilir.</small></div>${toggle('id="voiceUrgent"', c.voice.speakUrgent)}</div>
+      </div>
+      <p class="note">Ses tanıma tarayıcının kendi hizmetini kullanır. Microsoft Edge'de daha doğal Türkçe sesler bulunur.</p>`,
+    yetki: () => `<h2>Yetkiler</h2><p class="lead">Fark etmek serbest; dışarıya dokunan işler senin yetkinle olur. Bu ayarları yalnızca sen değiştirebilirsin, o değiştiremez.</p>
+      <div class="card">${CFG.perms.map((p) => `<div class="row-s"><div class="lbl"><b>${esc(p.label)}</b><small>${esc(p.tool)}</small></div><div class="seg">${[['golge', 'Gölge'], ['sor', 'Sorsun'], ['izinli', 'Serbest']].map(([v, t]) => `<button type="button" data-perm="${p.tool}" data-mode="${v}" class="${p.mode === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`).join('')}</div>
+      <p class="note"><b>Gölge</b>: yapmaz, "şunu yapardım" diye raporlar ve tepkinden öğrenir. <b>Sorsun</b>: her seferinde sorar. <b>Serbest</b>: sormadan yapar (riskli komutlar yine de sorulur). Polis ve acil servis hiçbir ayarla açılmaz.</p>`,
+    veri: () => `<h2>Veri ve gizlilik</h2><p class="lead">Her şey bu bilgisayarda durur. Yalnızca seçtiğin model sağlayıcısına düşünmesi için gereken metin gider.</p>
+      <div class="card">
+        <div class="row-s"><div class="lbl"><b>Dışa aktar</b><small>Hafıza, konuşmalar, olaylar, eylemler ve notlar (JSON)</small></div><a href="/api/export" download><button class="btn">İndir</button></a></div>
+        <div class="row-s"><div class="lbl"><b>Yedekle ve sıfırla</b><small>Veri silinmez, data/yedekler altına taşınır; ardından adsız, yeni bir Seneschal doğar</small></div><input id="fReset" placeholder="SIFIRLA yaz" style="width:140px"><button class="btn danger" id="doReset">Sıfırla</button></div>
+      </div>`,
+    genel: () => `<h2>Genel</h2><p class="lead">${esc(S?.kimlik?.ad || 'Henüz doğmadı')}${S?.kimlik?.dogum ? ` · ${dt(S.kimlik.dogum)} doğdu` : ''}${S?.kimlik?.neden ? `<br><i>“${esc(S.kimlik.neden)}”</i>` : ''}</p>
+      <div class="card">
+        <div class="row-s"><div class="lbl"><b>Tema</b></div><div class="seg">${[['auto', 'Sistem'], ['dark', 'Koyu'], ['light', 'Açık']].map(([v, t]) => `<button type="button" data-theme="${v}" class="${store.get('theme', 'auto') === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>
+        ${CFG.autostart.supported ? `<div class="row-s"><div class="lbl"><b>Windows açılınca başlat</b><small>Pencere açmadan arka planda çalışır</small></div>${toggle('id="autoToggle"', CFG.autostart.on)}</div>` : ''}
+        <div class="row-s"><div class="lbl"><b>Terminal</b><small>Terminali seviyorsan: <code>Seneschal-Terminal.cmd</code> ya da <code>npm run tui</code></small></div></div>
+        <div class="row-s"><div class="lbl"><b>Sürüm</b><small>Seneschal ${esc(S?.version || '')} · kısayol: Ctrl+, ayarlar</small></div></div>
+      </div>`,
   }[sec]();
   $('#setBody').innerHTML = body;
   bindSettings();
 }
 
 function bindSettings() {
-  const on = (id, fn) => { const el = $(id); if (el) el.onclick = async () => { try { await fn(el); } catch (e) { toast(e.message); } }; };
-  document.querySelectorAll('[data-sec]').forEach((b) => { b.onclick = () => { sec = b.dataset.sec; renderSettings(); }; });
-  document.querySelectorAll('[data-prov]').forEach((b) => {
+  const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = async () => { try { await fn(el); } catch (e) { toast(e.message); } }; };
+  const reopen = async () => { await load(); CFG = await api('/api/settings'); renderSettings(); };
+  $$('[data-sec]').forEach((b) => { b.onclick = () => { sec = b.dataset.sec; renderSettings(); }; });
+  $$('[data-prov]').forEach((b) => {
     b.onclick = () => {
-      document.querySelectorAll('[data-prov]').forEach((x) => x.classList.toggle('sel', x === b));
-      $('#provOllama').style.display = b.dataset.prov === 'ollama' ? 'block' : 'none';
-      $('#provClaude').style.display = b.dataset.prov === 'anthropic' ? 'block' : 'none';
+      $$('[data-prov]').forEach((x) => x.classList.toggle('sel', x === b));
+      $$('[data-for]').forEach((x) => { x.style.display = x.dataset.for === b.dataset.prov ? 'contents' : 'none'; });
     };
   });
   on('#saveModel', async (b) => {
-    const prov = document.querySelector('[data-prov].sel')?.dataset.prov;
-    const patch = { llm: { provider: prov, ollamaUrl: $('#fOllamaUrl').value.trim(), ollamaModel: $('#fOllamaModel').value.trim(), deepModel: $('#fDeep').value.trim(), fastModel: $('#fFast').value.trim() } };
-    if ($('#fKey').value.trim()) patch.llm.anthropicKey = $('#fKey').value.trim();
-    for (const k of Object.keys(patch.llm)) if (locked(`llm.${k}`)) delete patch.llm[k];
-    b.disabled = true; b.textContent = 'Kaydediliyor…';
-    await api('/api/settings', patch);
+    const prov = $('[data-prov].sel')?.dataset.prov;
+    const patch = { provider: prov, ollamaUrl: $('#fOllamaUrl').value.trim(), ollamaModel: $('#fOllamaModel').value.trim(), deepModel: $('#fDeep').value.trim(), fastModel: $('#fFast').value.trim() };
+    if ($('#fKey').value.trim()) patch.anthropicKey = $('#fKey').value.trim();
+    for (const k of Object.keys(patch)) if (locked(`llm.${k}`)) delete patch[k];
+    b.disabled = true; b.textContent = 'Bağlanıyor…';
+    await api('/api/settings', { llm: patch });
     const r = await api('/api/settings/test-model', {});
     toast(r.ok ? 'Kaydedildi, bağlantı tamam' : `Kaydedildi ama: ${r.error}`);
-    await load(); openSettings();
+    await reopen();
   });
-  on('#testModel', async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : r.error); await load(); openSettings(); });
+  on('#testModel', async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : r.error); await reopen(); });
   on('#saveTg', async () => {
     const v = $('#fTg').value.trim();
     if (!v) return toast('Token boş');
     await api('/api/settings', { telegram: { token: v } }); toast('Kaydedildi, bağlanıyor…');
-    setTimeout(async () => { await load(); openSettings(); }, 2500);
+    setTimeout(reopen, 2500);
   });
-  on('#clearTg', async () => { if (!confirm('Telegram bağlantısı kaldırılsın mı?')) return; await api('/api/settings', { telegram: { token: '' } }); await load(); openSettings(); });
+  on('#clearTg', async () => { if (!confirm('Telegram bağlantısı kaldırılsın mı?')) return; await api('/api/settings', { telegram: { token: '' } }); await reopen(); });
+  $$('[data-preset]').forEach((b) => {
+    b.onclick = () => {
+      const p = EMAIL_PRESETS[b.dataset.preset];
+      $('#fImap').value = `${p.imapHost}:${p.imapPort}`; $('#fSmtp').value = `${p.smtpHost}:${p.smtpPort}`;
+      $('#presetHint').textContent = p.hint;
+      $$('[data-preset]').forEach((x) => x.classList.toggle('sel', x === b));
+    };
+  });
+  const hostPort = (v, def) => { const [h, p] = String(v).trim().split(':'); return { host: h || '', port: Number(p) || def }; };
+  const saveMail = async (enabled) => {
+    const imap = hostPort($('#fImap').value, 993); const smtp = hostPort($('#fSmtp').value, 465);
+    const email = { enabled, user: $('#fMailUser').value.trim(), imapHost: imap.host, imapPort: imap.port, smtpHost: smtp.host, smtpPort: smtp.port, checkMinutes: Number($('#fMailEvery').value) || 5 };
+    if ($('#fMailPass').value.trim()) email.password = $('#fMailPass').value.trim();
+    await api('/api/settings', { email });
+  };
+  on('#saveMail', async (b) => { b.disabled = true; b.textContent = 'Bağlanıyor…'; await saveMail(true); const r = await api('/api/email/check', {}).catch((e) => ({ ok: false, error: e.message })); toast(r.ok ? `Bağlandı · ${r.yeni ?? 0} yeni posta` : `Bağlanamadı: ${r.error}`); await reopen(); });
+  on('#mailOn', async (b) => { await saveMail(!b.classList.contains('on')); await reopen(); });
+  on('#testMail', async (b) => { b.disabled = true; const r = await api('/api/email/check', {}).catch((e) => ({ ok: false, error: e.message })); toast(r.ok ? `${r.yeni ?? 0} yeni posta` : r.error); await reopen(); });
   on('#saveAlgi', async () => {
     const patch = {};
     if (!locked('watchDirs')) patch.watchDirs = $('#fDirs').value.split('\n').map((s) => s.trim()).filter(Boolean);
     if (!locked('pulseMinutes')) patch.pulseMinutes = Number($('#fPulse').value);
-    await api('/api/settings', patch); toast('Kaydedildi'); await load(); openSettings();
+    await api('/api/settings', patch); toast('Kaydedildi'); await reopen();
   });
-  document.querySelectorAll('[data-auto]').forEach((b) => { b.onclick = async () => { try { await api('/api/autostart', { on: b.dataset.auto === 'true' }); CFG = await api('/api/settings'); renderSettings(); toast(CFG.autostart.on ? 'Windows açılınca başlayacak' : 'Otomatik başlatma kapandı'); } catch (e) { toast(e.message); } }; });
-  document.querySelectorAll('[data-voice]').forEach((b) => { b.onclick = async () => { await api('/api/settings', { voice: { speakUrgent: b.dataset.voice === 'true' } }); CFG = await api('/api/settings'); renderSettings(); toast('Kaydedildi'); }; });
-  document.querySelectorAll('[data-perm]').forEach((b) => {
+  on('#speakToggle', async () => { setSpeak(!speak); renderSettings(); });
+  on('#voiceUrgent', async (b) => { await api('/api/settings', { voice: { speakUrgent: !b.classList.contains('on') } }); await reopen(); });
+  on('#autoToggle', async (b) => { await api('/api/autostart', { on: !b.classList.contains('on') }); toast(b.classList.contains('on') ? 'Otomatik başlatma kapandı' : 'Windows açılınca başlayacak'); await reopen(); });
+  $$('[data-perm]').forEach((b) => {
     b.onclick = async () => {
-      if (b.dataset.mode === 'izinli' && !confirm('Bunu sormadan yapabilecek. Emin misin?')) return;
+      if (b.dataset.mode === 'izinli' && !confirm('Bunu sana sormadan yapabilecek. Emin misin?')) return;
       try { CFG.perms = (await api('/api/perms', { tool: b.dataset.perm, mode: b.dataset.mode })).perms; renderSettings(); toast('Yetki güncellendi'); } catch (e) { toast(e.message); }
     };
   });
   on('#doReset', async () => {
     if ($('#fReset').value.trim() !== 'SIFIRLA') return toast('Onay için SIFIRLA yaz');
-    const r = await api('/api/reset', { onay: 'SIFIRLA' });
-    toast('Sıfırlandı. Yedek alındı.'); console.info('Yedek:', r.yedek);
-    $('#settings').close(); load();
+    await api('/api/reset', { onay: 'SIFIRLA' });
+    toast('Sıfırlandı; eski veri yedekte'); $('#settings').close(); store.set('setupHidden', ''); load();
   });
-  document.querySelectorAll('[data-theme]').forEach((b) => { b.onclick = () => { store.set('theme', b.dataset.theme); applyTheme(); renderSettings(); }; });
+  $$('[data-theme]').forEach((b) => { b.onclick = () => { store.set('theme', b.dataset.theme); applyTheme(); renderSettings(); }; });
 }
 function applyTheme() {
   const t = store.get('theme', 'auto');
   if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0c0d10';
 }
 $('#openSettings').onclick = () => openSettings();
 $('#statusPill').onclick = () => openSettings('model');
@@ -317,7 +419,7 @@ const spoken = new Set();
 function setSpeak(v) {
   speak = v; store.set('speak', v ? '1' : '0');
   $('#speakBtn').setAttribute('aria-pressed', String(v));
-  if (!v) speechSynthesis?.cancel();
+  if (!v) window.speechSynthesis?.cancel();
 }
 function voice() {
   const vs = speechSynthesis.getVoices();
@@ -330,7 +432,6 @@ function say(text) {
   u.lang = 'tr-TR'; const v = voice(); if (v) u.voice = v; u.rate = 1.05;
   speechSynthesis.speak(u);
 }
-// Yeni gelen (sessiz olmayan) Seneschal mesajlarini oku; ilk yuklemedekileri okuma
 function speakNew(messages, first) {
   for (const m of messages) {
     if (m.role !== 'seneschal' || spoken.has(m.id)) continue;
@@ -338,7 +439,7 @@ function speakNew(messages, first) {
     if (!first && m.channel !== 'sessiz') say(m.text);
   }
 }
-if ('speechSynthesis' in window) { setSpeak(speak); speechSynthesis.onvoiceschanged = () => {}; } else $('#speakBtn').style.display = 'none';
+if ('speechSynthesis' in window) setSpeak(speak); else $('#speakBtn').style.display = 'none';
 $('#speakBtn').onclick = () => { setSpeak(!speak); toast(speak ? 'Yanıtları sesli okuyacak' : 'Sesli okuma kapalı'); };
 if (!Rec) $('#micBtn').style.display = 'none';
 $('#micBtn').onclick = () => {
@@ -358,16 +459,13 @@ $('#micBtn').onclick = () => {
   rec.onend = () => {
     $('#micBtn').classList.remove('listening'); $('#micBtn').setAttribute('aria-pressed', 'false');
     rec = null;
-    // Konusarak yazildiysa dogrudan gonder: konusma gibi aksin
-    if (finalText.trim()) $('#composer').requestSubmit();
+    if (finalText.trim()) $('#composer').requestSubmit(); // konusma gibi aksin
   };
   rec.start();
   $('#micBtn').classList.add('listening'); $('#micBtn').setAttribute('aria-pressed', 'true');
 };
 
 // ---------- canli akis ----------
-let partial = '';
-const stripThink = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, '');
 let timer = null;
 const soon = () => { clearTimeout(timer); timer = setTimeout(load, 120); };
 function stream() {
@@ -377,25 +475,21 @@ function stream() {
     const p = JSON.parse(e.data);
     if (p.type === 'thinking') {
       if (p.on) thinking[p.mode] = true; else { thinking = { cevap: false, olay: false }; partial = ''; }
-      $('#typing')?.classList.toggle('show', thinking.cevap);
-      if (thinking.cevap) $('#msgs').scrollTop = $('#msgs').scrollHeight;
+      if (S && view === 'sohbet') renderMessages();
       if (S) renderStatus();
       return;
     }
     if (p.type === 'partial') {
-      const el = $('#typing');
-      if (!el) return;
-      if (p.reset) { partial = ''; el.innerHTML = '<i></i><i></i><i></i>'; return; }
+      const el = $('#typing .content');
+      if (p.reset) { partial = ''; if (el) el.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>'; return; }
       partial += p.delta;
-      el.classList.add('show', 'streaming');
-      el.innerHTML = md(stripThink(partial));
-      $('#msgs').scrollTop = $('#msgs').scrollHeight;
+      if (el) { $('#typing').classList.add('show'); el.innerHTML = md(stripThink(partial)); $('#msgs').scrollTop = $('#msgs').scrollHeight; }
       return;
     }
     if (p.type === 'status' && S) { S.status = p.status; renderStatus(); return; }
     if (p.type === 'message' && p.role === 'sahip' && S) {
       S.messages.push({ role: 'sahip', text: p.text, channel: p.channel, ts: Date.now() });
-      renderMessages();
+      if (view === 'sohbet') renderMessages();
       return;
     }
     soon();
@@ -403,5 +497,6 @@ function stream() {
   es.onerror = () => { es.close(); setStatus('err', 'Bağlantı koptu'); setTimeout(stream, 3000); };
 }
 applyTheme();
+document.body.dataset.view = view;
 load();
 stream();

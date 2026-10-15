@@ -23,9 +23,10 @@ export class Mind {
     this.timer = setInterval(() => this.tick(), this.tickMs);
     this.timer.unref?.();
     this.bus.on('event', (ev, { urgent }) => { if (urgent) this.tick(); });
-    setTimeout(() => this.tick(), 1500).unref?.();
+    this.first = setTimeout(() => this.tick(), 1500);
+    this.first.unref?.();
   }
-  stop() { clearInterval(this.timer); }
+  stop() { this.stopped = true; clearInterval(this.timer); clearTimeout(this.first); }
 
   // Tek seferde tek dusunce (siraya koy)
   serial(fn) {
@@ -81,7 +82,7 @@ export class Mind {
   // ---------- kendi kendine ----------
   async tick() {
     // Dogmadan (adini koymadan) kendi kendine dusunmez; duyulardan gelenler bekler
-    if (this.busy || Date.now() < this.backoff || !isBorn(this.store)) return;
+    if (this.stopped || this.busy || Date.now() < this.backoff || !isBorn(this.store)) return;
     this.busy = true;
     try {
       for (const it of this.store.dueIntentions()) {

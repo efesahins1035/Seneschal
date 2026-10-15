@@ -244,6 +244,17 @@ export const tools = [
 
   // ---------------- baskalari ----------------
   {
+    name: 'eposta_gonder',
+    description: "Sahibinin e-posta hesabından birine e-posta gönderir. Her zaman yetki kapısından geçer (başlangıçta gölge: gönderilmez, sahibine raporlanır). Sahibinin açıkça istemediği bir postayı kendi kararınla göndermeye kalkma; gerekirse taslağı öner.",
+    parameters: { type: 'object', properties: { kime: { type: 'string' }, konu: { type: 'string' }, metin: { type: 'string' }, neden: { type: 'string' } }, required: ['kime', 'konu', 'metin', 'neden'] },
+    tier: ({ kime }) => (EMERGENCY.test(String(kime)) ? 'asla' : 'sorarak'),
+    outward: 'baska',
+    async run(args, { gate }) {
+      if (!gate?.services?.email) throw new Error('E-posta bağlı değil (Ayarlar → E-posta).');
+      return gate.services.email.send(args);
+    },
+  },
+  {
     name: 'baskasina_mesaj',
     description: "Sahibin adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, sahibine 'şunu yazardım' diye raporlanır). Acil servis ya da polis için asla kullanılamaz.",
     parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },

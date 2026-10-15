@@ -10,9 +10,10 @@ export const DEFAULTS = {
   watchDirs: [],
   pulseMinutes: 120,
   voice: { speakUrgent: false },
+  email: { enabled: false, user: '', password: '', imapHost: '', imapPort: 993, smtpHost: '', smtpPort: 465, checkMinutes: 5 },
 };
 
-const SECRETS = ['llm.anthropicKey', 'telegram.token'];
+const SECRETS = ['llm.anthropicKey', 'telegram.token', 'email.password'];
 const ENV = {
   'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
   'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
@@ -91,6 +92,9 @@ export class Settings extends EventEmitter {
       let val = v;
       if (k === 'watchDirs') val = (Array.isArray(v) ? v : String(v).split(/[;\n]/)).map((s) => String(s).trim()).filter(Boolean);
       if (k === 'pulseMinutes') val = Math.max(0, Math.min(24 * 60, Number(v) || 0));
+      if (k === 'email.checkMinutes') val = Math.max(1, Math.min(120, Number(v) || 5));
+      if (k === 'email.imapPort' || k === 'email.smtpPort') val = Number(v) || getAt(DEFAULTS, k);
+      if (k === 'email.enabled') val = Boolean(v);
       if (k === 'llm.provider' && !['ollama', 'anthropic'].includes(val)) throw new Error('Bilinmeyen model sağlayıcısı');
       if (SECRETS.includes(k)) {
         val = String(val || '').replace(/[\s​-‍﻿]/g, '');

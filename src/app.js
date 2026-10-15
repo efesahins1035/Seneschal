@@ -16,8 +16,9 @@ import { Telegram } from './channels/telegram.js';
 import { startWeb } from './channels/web.js';
 import { watchFiles, defaultDirs } from './senses/files.js';
 import { startClock } from './senses/clock.js';
+import { Email } from './senses/email.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export async function createApp({ dataDir, env = process.env, port = 7900, host = '127.0.0.1', web = true, notify } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
@@ -27,17 +28,19 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const bus = new Bus(store);
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
-  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, startedAt: Date.now(), version: VERSION };
+  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, email: { ok: null, error: null, last: null }, startedAt: Date.now(), version: VERSION };
   let telegram = null;
   const app = {};
   const say = createSay({ ref: app, bus, notify, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t) => (telegram?.owner ? telegram.send(t) : Promise.resolve()) } });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
   gate.perms();
   const mind = new Mind({ store, bus, llm, gate, say });
+  const email = new Email({ settings, bus, store, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
+  gate.services = { email };
 
   let watcher = null;
   let clock = null;
-  Object.assign(app, { settings, store, bus, llm, gate, mind, status, dataDir, version: VERSION });
+  Object.assign(app, { settings, store, bus, llm, gate, mind, email, status, dataDir, version: VERSION });
   Object.defineProperty(app, 'telegram', { get: () => telegram });
 
   async function checkModel() {
@@ -73,6 +76,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     if (keys.some((k) => k.startsWith('llm.'))) { llm.set(createProvider(settings.get().llm)); checkModel(); }
     if (keys.includes('telegram.token')) startTelegram();
     if (keys.includes('watchDirs') || keys.includes('pulseMinutes')) startSenses();
+    if (keys.some((k) => k.startsWith('email.'))) email.start();
     bus.ui({ type: 'refresh' });
   });
 
@@ -104,7 +108,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     }
     store = openDb(path.join(dataDir, 'seneschal.db'));
     seedMemory(store);
-    for (const o of [bus, gate, mind, app]) o.store = store;
+    for (const o of [bus, gate, mind, app, email]) o.store = store;
     gate.perms();
     startTelegram();
     log.info('Sıfırlandı; yedek:', backup);
@@ -115,6 +119,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   app.start = async () => {
     startSenses();
     startTelegram();
+    email.start();
     mind.start();
     checkModel();
     app.healthTimer = setInterval(checkModel, 5 * 60e3);
@@ -130,6 +135,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     watcher?.close();
     clock?.stop();
     telegram?.stop();
+    email.stop();
     await new Promise((r) => (app.server ? app.server.close(() => r()) : r()));
     try { store.db.close(); } catch { /* zaten kapali */ }
   };

@@ -60,6 +60,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     'POST /api/sus': async ({ on }) => { gate.setMuted(Boolean(on)); bus.ui({ type: 'state', sus: Boolean(on) }); return { ok: true, sus: gate.muted }; },
     'POST /api/telegram/claim': async () => ({ ok: Boolean(app.telegram?.approveClaim()) }),
+    'POST /api/email/check': async () => app.email.check(),
     'POST /api/pulse': async () => { app.pulse(); return { ok: true }; },
     'POST /api/reflect': async () => { const r = await mind.reflectNow(); return { ok: true, ozet: r.ozet, used: r.used }; },
     'POST /api/event': async ({ source = 'dis', kind = 'olay', text, data = null }) => {

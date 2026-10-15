@@ -8,16 +8,19 @@ const DEFAULT_PERMS = {
   aciklama: "Bu dosyayı sadece sahibi değiştirir. Modlar: golge = yapmaz, 'şunu yapardım' diye raporlar; sor = sahibine sorar, onaylarsa yapar; izinli = sormadan yapar.",
   komut_calistir: 'sor',
   baskasina_mesaj: 'golge',
+  eposta_gonder: 'golge',
 };
 
 export const PERM_TOOLS = [
   ['baskasina_mesaj', 'Başkasına mesaj göndermek'],
   ['komut_calistir', 'Bilgisayarda değişiklik yapan komutlar'],
+  ['eposta_gonder', 'Senin adına e-posta göndermek'],
 ];
 
 const LIMITS = {
   sahibine_soyle: { perHour: 4 }, // proaktif bildirim (acil haric); sahibinin mesajina cevap sayilmaz
   baskasina_mesaj: { perDay: 3 },
+  eposta_gonder: { perDay: 5 },
 };
 
 export class Gate {
@@ -149,5 +152,9 @@ export class Gate {
 function describe(name, a) {
   if (name === 'baskasina_mesaj') return `${a.kisi} kişisine${a.kanal ? ` (${a.kanal})` : ''} şunu yazardım: "${a.mesaj}"`;
   if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${a.komut}`;
+  if (name === 'eposta_gonder') return `${a.kime} adresine şu e-postayı gönderirdim:
+Konu: ${a.konu}
+
+${a.metin}`;
   return `${name} ${JSON.stringify(a)}`;
 }
