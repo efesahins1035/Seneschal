@@ -97,6 +97,8 @@ function renderMessages() {
   }
   let lastDay = '';
   const html = [];
+  // Adi konmamissa (eski bir kurulumdan mesaj kalmis olsa bile) dogum her zaman ilk sirada
+  if (!S.kimlik?.ad) html.push('<div class="birth"><div class="kind">SENESCHAL</div><div class="seed"></div><button id="bornBtn">Adın ne olmalı?</button><p>Henüz bir adı yok. Adını kendisi koyacak.</p></div>');
   for (const m of S.messages) {
     const day = dayLabel(m.ts);
     if (day !== lastDay) { html.push(`<div class="day">${esc(day)}</div>`); lastDay = day; }
@@ -112,6 +114,7 @@ function renderMessages() {
   }
   html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}${partial ? ' streaming' : ''}" id="typing">${partial ? md(stripThink(partial)) : '<i></i><i></i><i></i>'}</div>`);
   box.innerHTML = html.join('');
+  $('#bornBtn')?.addEventListener('click', () => send('Adın ne olmalı?'));
   if (nearBottom || thinking.cevap) box.scrollTop = box.scrollHeight;
 }
 
