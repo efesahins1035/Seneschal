@@ -1,26 +1,45 @@
 # Seneschal
 
-Sahibinin ikinci kişiliği. Seneschal türün adıdır; her kurulum ilk açılışta "Adın ne olmalı?" sorusuyla doğar ve adını kendisi koyar. Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
+Sahibinin ikinci kişiliği, görünmez sağ kolu. **Seneschal türün adıdır;** her kurulum ilk açılışta "Adın ne olmalı?" sorusuyla doğar ve adını kendisi koyar.
 
-## Çalıştırma
+Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 
-`Seneschal.cmd`'ye çift tıkla (ya da `npm start`). Arayüz: http://127.0.0.1:7900
+## Kurulum
 
-- Model: varsayılan olarak Ollama `glm-5.3:cloud` (Ollama açık olmalı). `.env` içine `ANTHROPIC_API_KEY` yazılırsa Claude'a geçer.
-- Telegram: `.env` içine `TELEGRAM_BOT_TOKEN`. Bota ilk yazdığında arayüzde "Evet, benim" ile sahiplen.
-- Yetkiler: `data/yetkiler.json` (sadece sahibi değiştirir). `golge` = yapmaz, raporlar · `sor` = sorar · `izinli` = sormadan yapar.
-- **sus**: Arayüzdeki düğme ya da "sus" yazmak her şeyi susturur; "devam" ile açılır.
-- Onay/tepki: `evet #12`, `hayır #12`, `saçmalama #12` ya da mesajdaki düğmeler.
+1. [Node.js 24+](https://nodejs.org) kur.
+2. Model için birini seç:
+   - **Ollama** (ücretsiz): [ollama.com](https://ollama.com) kur, açık kalsın. Varsayılan model `glm-5.3:cloud`.
+   - **Claude** (ücretli, daha hızlı): console.anthropic.com'dan bir API anahtarı al.
+3. `Seneschal.cmd`'ye çift tıkla. Tarayıcıda http://127.0.0.1:7900 açılır.
+4. **"Adın ne olmalı?"** düğmesine bas. Gerisini tanışırken öğrenir.
+
+Bütün ayarlar arayüzden yapılır (sağ üstteki dişli): model ve anahtar, Telegram, izlenen klasörler, nabız, ses, yetkiler, veri ve Windows açılışında başlatma. `.env` dosyası isteğe bağlıdır; orada tanımlanan değerler arayüzde kilitli görünür (bkz. `.env.example`).
+
+## Kullanım
+
+- **Sus**: Üstteki düğme ya da "sus" yazmak her şeyi susturur; "devam" ile açılır.
+- **Onay ve tepki**: Mesajlardaki düğmeler ya da `evet #12`, `hayır #12`, `saçmalama #12`.
+- **Ses**: Mesaj kutusundaki mikrofonla konuşarak yaz; hoparlörle yanıtları sesli dinle.
+- **İç dünya**: Sağ panelde ne gördüğü, ne yaptığı, ne hatırladığı ve kendine bıraktığı notlar.
+
+## Güvenlik ve gizlilik
+
+- Her şey bu bilgisayarda durur (`data/`). Sadece seçilen model sağlayıcısına düşünmesi için gereken metin gider.
+- Anahtarlar Windows şifrelemesiyle (DPAPI) saklanır; arayüze asla tam halleri gönderilmez.
+- Arayüz sadece `127.0.0.1`'den erişilebilir; yerel olmayan `Host` ve özel başlığı olmayan `POST` istekleri reddedilir.
+- Dışa dönük eylemler varsayılan olarak **gölge modda**dır: yapmaz, "şunu yapardım" diye raporlar. Polis ve acil servis hiçbir ayarla açılmaz.
+- **Ayarlar → Veri**: bütün veriyi JSON olarak indir ya da yedekleyerek sıfırla (veri silinmez, `data/yedekler/` altına taşınır).
+- Kayıtlar: `data/logs/seneschal.log`.
 
 ## Dışarıdan olay atmak
 
-Her yerel kaynak Seneschal'a bir şey "gösterebilir" (ör. telefondan iletilen bildirimler):
+Her yerel kaynak bir şey "gösterebilir" (ör. telefondan iletilen bildirimler):
 
 ```
 POST http://127.0.0.1:7900/api/event   (başlık: X-Seneschal: 1)
-{"source":"telefon","kind":"bildirim","text":"WhatsApp — Ayşe: ..."}
+{"source":"telefon","kind":"bildirim","text":"WhatsApp — ...: ..."}
 ```
 
-## Test
+## Geliştirme
 
-`npm test` (sahte modelle; gerçek modele dokunmaz).
+`npm test` (sahte modelle; gerçek modele dokunmaz). `npm start` ile çalışır; `SENESCHAL_DATA` ve `PORT` ile ayrı bir veri klasörü ve port kullanılabilir.

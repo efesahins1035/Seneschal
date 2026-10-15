@@ -1,4 +1,4 @@
-# Seneschal çekirdek mimarisi (v0)
+# Seneschal mimarisi (v0.2)
 
 Bu doküman `SENESCHAL.md`'deki vizyonun koda dökülmüş hâlidir. İlke: **modül yok, döngü var.**
 Seneschal'ın tek bir davranışı vardır ve her şey bunun sonucudur:
@@ -20,7 +20,9 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 | `src/memory/` | Sahibi, insanlar, ilişkiler, alışkanlıklar, geçmiş kararlar ve **sahibinin tepkileri**. | Öğrenme = tepkilerin sonraki kararlara bağlam olması. |
 | `src/hands/` | Yetenekler (dosya, not, sahibine bildirim, kendine hatırlatma, web, komut, başkasına mesaj…). | Her yetenek bir **kademe** taşır. |
 | `src/hands/gate.js` | Yetki kapısı: kademe + gölge mod + "sus" freni + sıklık sınırı + kayıt. | Muhakeme ile yetki ayrıdır (4.1/1). |
-| `src/channels/` | Sahibiyle konuşma: yerel web arayüzü, Windows bildirimi, (token gelince) Telegram. | Kanal da muhakemenin seçtiği bir şey. |
+| `src/channels/` | Sahibiyle konuşma: yerel web arayüzü (yazı + ses), Windows bildirimi, Telegram, acil durumda bilgisayardan sesli söyleme. | Kanal da muhakemenin seçtiği bir şey. |
+| `src/app.js` | Bileşim kökü: parçaları birleştirir, ayar değişince ilgili parçayı yeniden kurar, dışa aktarma ve sıfırlama. | Tek yer, test edilebilir. |
+| `src/core/settings.js` | Ayarlar: varsayılan < `data/ayarlar.json` < ortam. Gizliler DPAPI ile şifreli (`secret.js`). | Kurulum arayüzden, dosya düzenlemeden. |
 
 ## Kimlik ve doğum
 
@@ -39,7 +41,10 @@ Yetkiler `data/yetkiler.json` ile tek tek açılır (sahibi açar, Seneschal aç
 
 **"sus"**: Sahibi "sus" derse bütün proaktif bildirimler ve dışa dönük eylemler durur; "devam" ile açılır.
 
+## Dayanıklılık
+
+Tek kopya çalışır (ikinci açılış var olanı gösterir), düzgün kapanır, yakalanmamış hatalar kayda düşer (`data/logs`, 2 MB'ta döner). Model ve Telegram durumu 5 dakikada bir denetlenip arayüzde gösterilir.
+
 ## Model
 
-`src/llm/` sağlayıcı soyutlaması. Şu an `ollama:glm-5.3:cloud` (çalışıyor, ücretsiz).
-`ANTHROPIC_API_KEY` verildiğinde dikkat katmanı küçük, muhakeme büyük Claude modeline geçer.
+`src/llm/` sağlayıcı soyutlaması, çalışırken değiştirilebilir (`SwitchableLLM`). Varsayılan `ollama:glm-5.3:cloud` (ücretsiz). Ayarlardan Claude seçilince dikkat katmanı hızlı, muhakeme güçlü Claude modeline geçer.

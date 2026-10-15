@@ -3,10 +3,10 @@
 //   sessiz -> sadece akisa not
 //   normal -> akis + Windows bildirimi + Telegram
 //   acil   -> akis + sesli bildirim + Telegram (telefon aramasi kanali ileride)
-import { toast } from '../hands/system.js';
+import { toast, speakAloud } from '../hands/system.js';
 import { identity } from '../core/identity.js';
 
-export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast }) {
+export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
   return async function say(text, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null } = {}) {
     const store = ref?.store || initial;
@@ -19,6 +19,7 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
     } else if (urgency !== 'sessiz') {
       tasks.push(notify(identity(store).ad || 'Seneschal', text, { loud: urgency === 'acil' }));
       if (telegram) tasks.push(telegram.send(urgency === 'acil' ? `🚨 ${text}` : text));
+      if (urgency === 'acil' && speakUrgent()) tasks.push(speak(text));
     }
     await Promise.allSettled(tasks);
   };

@@ -49,7 +49,12 @@ let thinking = { cevap: false, olay: false };
 const TABS = [['akis', 'Gördükleri', () => S.events.length], ['eylem', 'Yaptıkları', () => S.actions.length], ['hafiza', 'Hafıza', () => S.memories.length], ['not', 'Notları', () => S.intentions.length]];
 
 async function load() {
-  try { S = await api('/api/state'); render(); } catch (e) { setStatus('err', 'Seneschal kapalı'); }
+  try {
+    const first = !S;
+    S = await api('/api/state');
+    speakNew(S.messages, first);
+    render();
+  } catch (e) { setStatus('err', 'Seneschal kapalı'); }
 }
 
 function setStatus(kind, text) { $('#statusDot').className = `dot ${kind}`; $('#statusText').textContent = text; }
@@ -171,7 +176,7 @@ $('#composer').onsubmit = (e) => {
 };
 
 // ---------- ayarlar ----------
-const SECTIONS = [['model', 'Model'], ['telegram', 'Telegram'], ['algi', 'Algı'], ['yetki', 'Yetkiler'], ['veri', 'Veri'], ['hakkinda', 'Hakkında']];
+const SECTIONS = [['model', 'Model'], ['telegram', 'Telegram'], ['algi', 'Algı'], ['ses', 'Ses'], ['yetki', 'Yetkiler'], ['veri', 'Veri'], ['hakkinda', 'Hakkında']];
 let sec = 'model';
 let CFG = null;
 
@@ -217,6 +222,10 @@ function renderSettings() {
       <div class="${fieldCls('watchDirs')}"><label>İzlenen klasörler (her satıra bir tane)</label><textarea id="fDirs" rows="4" placeholder="Boş bırakılırsa: İndirilenler, Masaüstü, Belgeler" ${dis('watchDirs')}>${esc(c.watchDirs.join('\n'))}</textarea><div class="hint">Şu an izlenen: ${esc((S?.dirs || []).join(', ') || '—')}</div>${lockNote('watchDirs')}</div>
       <div class="${fieldCls('pulseMinutes')}"><label>Nabız (dakika)</label><input id="fPulse" type="number" min="0" max="1440" value="${esc(c.pulseMinutes)}" ${dis('pulseMinutes')}><div class="hint">Kimse bir şey demese de bu aralıkla etrafa bakar. 0 = kapalı.</div>${lockNote('pulseMinutes')}</div>
       <button class="primary" id="saveAlgi">Kaydet</button>`,
+    ses: () => `<h2>Ses</h2><p class="lead">Konuşarak yazmak için mesaj kutusunun yanındaki mikrofonu, yanıtları dinlemek için hoparlörü kullan.</p>
+      <div class="perm"><div><b>Acil durumda bilgisayardan sesli söyle</b><div class="hint">Tarayıcı kapalı olsa bile acil bir şeyi hoparlörden söyler. Odadaki başkaları da duyabilir.</div></div>
+      <div class="seg">${[[false, 'Kapalı'], [true, 'Açık']].map(([v, t]) => `<button type="button" data-voice="${v}" class="${c.voice.speakUrgent === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>
+      <div class="hint" style="margin-top:12px">Ses tanıma tarayıcının kendi hizmetini kullanır (Edge/Chrome). Microsoft Edge'de daha doğal Türkçe sesler bulunur.</div>`,
     yetki: () => `<h2>Yetkiler</h2><p class="lead">Fark etmek serbest; dışarıya dokunan işler senin yetkinle olur. Bu ayarları sadece sen değiştirebilirsin.</p>
       ${CFG.perms.map((p) => `<div class="perm"><div><b>${esc(p.label)}</b><div class="hint">${esc(p.tool)}</div></div><div class="seg">${[['golge', 'Gölge'], ['sor', 'Sorsun'], ['izinli', 'Serbest']].map(([v, t]) => `<button type="button" data-perm="${p.tool}" data-mode="${v}" class="${p.mode === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`).join('')}
       <div class="hint" style="margin-top:12px"><b>Gölge</b>: yapmaz, "şunu yapardım" diye sana raporlar ve tepkinden öğrenir. <b>Sorsun</b>: her seferinde sana sorar. <b>Serbest</b>: sormadan yapar (riskli komutlar yine de sorulur).<br>Polis ve acil servis hiçbir ayarla açılmaz.</div>`,
@@ -226,7 +235,8 @@ function renderSettings() {
     hakkinda: () => `<h2>Hakkında</h2><p class="lead">Seneschal: görünmez sağ kol, ikinci kişilik.</p>
       <div class="field"><label>Ad</label>${esc(S?.kimlik?.ad || 'Henüz doğmadı')}${S?.kimlik?.dogum ? ` · ${dt(S.kimlik.dogum)} doğdu` : ''}</div>
       ${S?.kimlik?.neden ? `<div class="field"><label>Neden bu ad</label>${esc(S.kimlik.neden)}</div>` : ''}
-      <div class="field"><label>Sürüm</label>${esc(S?.version || '')}</div>
+      ${CFG.autostart.supported ? `<div class="perm"><div><b>Windows açılınca başlat</b><div class="hint">Pencere açmadan arka planda çalışır; arayüze bu adresten ulaşırsın.</div></div><div class="seg">${[[false, 'Kapalı'], [true, 'Açık']].map(([v, t]) => `<button type="button" data-auto="${v}" class="${CFG.autostart.on === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>` : ''}
+      <div class="field" style="margin-top:14px"><label>Sürüm</label>${esc(S?.version || '')}</div>
       <div class="field"><label>Tema</label><div class="seg">${[['auto', 'Sistem'], ['dark', 'Koyu'], ['light', 'Açık']].map(([v, t]) => `<button type="button" data-theme="${v}" class="${store.get('theme', 'auto') === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`,
   }[sec]();
   $('#setBody').innerHTML = body;
@@ -268,6 +278,8 @@ function bindSettings() {
     if (!locked('pulseMinutes')) patch.pulseMinutes = Number($('#fPulse').value);
     await api('/api/settings', patch); toast('Kaydedildi'); await load(); openSettings();
   });
+  document.querySelectorAll('[data-auto]').forEach((b) => { b.onclick = async () => { try { await api('/api/autostart', { on: b.dataset.auto === 'true' }); CFG = await api('/api/settings'); renderSettings(); toast(CFG.autostart.on ? 'Windows açılınca başlayacak' : 'Otomatik başlatma kapandı'); } catch (e) { toast(e.message); } }; });
+  document.querySelectorAll('[data-voice]').forEach((b) => { b.onclick = async () => { await api('/api/settings', { voice: { speakUrgent: b.dataset.voice === 'true' } }); CFG = await api('/api/settings'); renderSettings(); toast('Kaydedildi'); }; });
   document.querySelectorAll('[data-perm]').forEach((b) => {
     b.onclick = async () => {
       if (b.dataset.mode === 'izinli' && !confirm('Bunu sormadan yapabilecek. Emin misin?')) return;
@@ -291,6 +303,62 @@ $('#statusPill').onclick = () => openSettings('model');
 $('#modelFix').onclick = () => openSettings('model');
 $('#closeSettings').onclick = () => $('#settings').close();
 $('#settings').addEventListener('click', (e) => { if (e.target === $('#settings')) $('#settings').close(); });
+
+// ---------- ses: konusarak yaz, sesli oku (tarayicinin kendi motoru) ----------
+const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+let speak = store.get('speak', '0') === '1';
+const spoken = new Set();
+function setSpeak(v) {
+  speak = v; store.set('speak', v ? '1' : '0');
+  $('#speakBtn').setAttribute('aria-pressed', String(v));
+  if (!v) speechSynthesis?.cancel();
+}
+function voice() {
+  const vs = speechSynthesis.getVoices();
+  return vs.find((v) => /^tr/i.test(v.lang) && /natural|online/i.test(v.name)) || vs.find((v) => /^tr/i.test(v.lang)) || null;
+}
+function say(text) {
+  if (!speak || !('speechSynthesis' in window)) return;
+  const plain = String(text).replace(/```[\s\S]*?```/g, ' kod bloğu ').replace(/https?:\/\/\S+/g, 'bağlantı').replace(/[*_`#>]/g, '');
+  const u = new SpeechSynthesisUtterance(plain.slice(0, 600));
+  u.lang = 'tr-TR'; const v = voice(); if (v) u.voice = v; u.rate = 1.05;
+  speechSynthesis.speak(u);
+}
+// Yeni gelen (sessiz olmayan) Seneschal mesajlarini oku; ilk yuklemedekileri okuma
+function speakNew(messages, first) {
+  for (const m of messages) {
+    if (m.role !== 'seneschal' || spoken.has(m.id)) continue;
+    spoken.add(m.id);
+    if (!first && m.channel !== 'sessiz') say(m.text);
+  }
+}
+if ('speechSynthesis' in window) { setSpeak(speak); speechSynthesis.onvoiceschanged = () => {}; } else $('#speakBtn').style.display = 'none';
+$('#speakBtn').onclick = () => { setSpeak(!speak); toast(speak ? 'Yanıtları sesli okuyacak' : 'Sesli okuma kapalı'); };
+if (!Rec) $('#micBtn').style.display = 'none';
+$('#micBtn').onclick = () => {
+  if (rec) { rec.stop(); return; }
+  rec = new Rec();
+  rec.lang = 'tr-TR'; rec.interimResults = true; rec.continuous = false;
+  const before = ta.value ? `${ta.value} ` : '';
+  let finalText = '';
+  rec.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) finalText += e.results[i][0].transcript; else interim += e.results[i][0].transcript;
+    }
+    ta.value = before + finalText + interim; grow();
+  };
+  rec.onerror = (e) => { if (e.error !== 'no-speech' && e.error !== 'aborted') toast(e.error === 'not-allowed' ? 'Mikrofon izni verilmedi' : `Ses tanıma: ${e.error}`); };
+  rec.onend = () => {
+    $('#micBtn').classList.remove('listening'); $('#micBtn').setAttribute('aria-pressed', 'false');
+    rec = null;
+    // Konusarak yazildiysa dogrudan gonder: konusma gibi aksin
+    if (finalText.trim()) $('#composer').requestSubmit();
+  };
+  rec.start();
+  $('#micBtn').classList.add('listening'); $('#micBtn').setAttribute('aria-pressed', 'true');
+};
 
 // ---------- canli akis ----------
 let timer = null;

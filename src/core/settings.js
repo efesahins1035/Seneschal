@@ -9,6 +9,7 @@ export const DEFAULTS = {
   telegram: { token: '' },
   watchDirs: [],
   pulseMinutes: 120,
+  voice: { speakUrgent: false },
 };
 
 const SECRETS = ['llm.anthropicKey', 'telegram.token'];

@@ -30,7 +30,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, startedAt: Date.now(), version: VERSION };
   let telegram = null;
   const app = {};
-  const say = createSay({ ref: app, bus, notify, telegram: { send: (t) => (telegram?.owner ? telegram.send(t) : Promise.resolve()) } });
+  const say = createSay({ ref: app, bus, notify, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t) => (telegram?.owner ? telegram.send(t) : Promise.resolve()) } });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
   gate.perms();
   const mind = new Mind({ store, bus, llm, gate, say });

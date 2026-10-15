@@ -26,6 +26,24 @@ export async function toast(title, message, { loud = false } = {}) {
   { env: { TT: String(title).slice(0, 120), TM: String(message).slice(0, 400) }, timeoutMs: 15000 });
 }
 
+// Bilgisayardan sesli soyleme: Windows'un yeni ses motoru (OneCore; Turkce "Tolga" gibi sesler burada).
+// Turkce ses yoksa sistemin varsayilan sesi kullanilir.
+export async function speakAloud(text) {
+  if (process.platform !== 'win32') return;
+  await powershell(`Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
+    function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
+    $null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
+    $synth = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer
+    $v = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices | ? { $_.Language -like 'tr*' } | Select -First 1
+    if ($v) { $synth.Voice = $v }
+    $stream = Await ($synth.SynthesizeTextToStreamAsync($env:TM)) ([Windows.Media.SpeechSynthesis.SpeechSynthesisStream])
+    $reader = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
+    $f = Join-Path $env:TEMP ('seneschal-' + [guid]::NewGuid() + '.wav'); $fs = [IO.File]::Create($f); $reader.CopyTo($fs); $fs.Close()
+    try { (New-Object System.Media.SoundPlayer $f).PlaySync() } finally { Remove-Item $f -ErrorAction SilentlyContinue }`,
+  { env: { TM: String(text).replace(/[*_`#>]/g, '').replace(/https?:\/\/\S+/g, 'bağlantı').slice(0, 400) }, timeoutMs: 90000 });
+}
+
 export function expandPath(p) {
   let s = String(p || '').trim().replace(/^["']|["']$/g, '');
   const home = os.homedir();

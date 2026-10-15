@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { identity } from '../core/identity.js';
 import { log } from '../core/log.js';
+import * as autostart from '../core/autostart.js';
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
@@ -45,7 +46,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const routes = {
     'GET /api/state': () => state(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
-    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList() }),
+    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), autostart: { supported: autostart.supported(), on: autostart.isEnabled() } }),
+    'POST /api/autostart': async ({ on }) => ({ ok: true, on: await autostart.setEnabled(Boolean(on)) }),
     'POST /api/settings': async (b) => { settings.update(b || {}); return { ok: true, settings: settings.view() }; },
     'POST /api/settings/test-model': async () => app.checkModel(),
     'POST /api/perms': async ({ tool, mode }) => ({ ok: true, perms: (gate.setPerm(tool, mode), gate.permList()) }),
