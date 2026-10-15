@@ -1,48 +1,57 @@
-// Seneschal'i ayaga kaldirir: depo, olay akisi, zihin, yetki kapisi, duyular, kanallar.
+// Giris noktasi: ortami yukler, tek kopya calistigindan emin olur, uygulamayi baslatir ve duzgun kapatir.
 import fs from 'node:fs';
 import path from 'node:path';
+import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { openDb } from './core/db.js';
-import { Bus } from './core/bus.js';
-import { createProvider } from './llm/index.js';
-import { seedMemory } from './memory/index.js';
-import { identity } from './core/identity.js';
-import { Gate } from './hands/gate.js';
-import { Mind } from './mind/index.js';
-import { createSay } from './channels/index.js';
-import { Telegram } from './channels/telegram.js';
-import { startWeb } from './channels/web.js';
-import { watchFiles, defaultDirs } from './senses/files.js';
-import { startClock } from './senses/clock.js';
+import { createApp } from './app.js';
+import { initLog, log } from './core/log.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 loadEnv(path.join(ROOT, '.env'));
 const DATA = process.env.SENESCHAL_DATA || path.join(ROOT, 'data');
+const PORT = Number(process.env.PORT || 7900);
+const URL_ = `http://127.0.0.1:${PORT}`;
+const OPEN = process.argv.includes('--ac');
+initLog(path.join(DATA, 'logs'));
 
-const store = openDb(path.join(DATA, 'seneschal.db'));
-seedMemory(store);
-const bus = new Bus(store);
-const llm = createProvider();
+process.on('unhandledRejection', (e) => log.error('Yakalanmamış hata:', e));
+process.on('uncaughtException', (e) => log.error('Beklenmeyen hata:', e));
 
-let telegram = null;
-const say = createSay({ store, bus, telegram: { send: (t) => telegram?.owner ? telegram.send(t) : Promise.resolve() } });
-const gate = new Gate({ store, say, permsFile: path.join(DATA, 'yetkiler.json') });
-gate.perms(); // dosya yoksa varsayilanla olustur
-const mind = new Mind({ store, bus, llm, gate, say });
+// Zaten calisiyorsa ikinci kopyayi acma; var olani goster
+try {
+  const r = await fetch(`${URL_}/api/health`, { signal: AbortSignal.timeout(1500) });
+  if (r.ok) {
+    log.info('Zaten çalışıyor:', URL_);
+    if (OPEN) openBrowser(URL_);
+    process.exit(0);
+  }
+} catch { /* calismiyor, devam */ }
 
-if (process.env.TELEGRAM_BOT_TOKEN) {
-  telegram = new Telegram({ token: process.env.TELEGRAM_BOT_TOKEN, store, bus, onMessage: (t) => mind.hear(t, 'telegram') });
-  telegram.start();
+let app;
+try {
+  app = await createApp({ dataDir: DATA, port: PORT });
+  await app.start();
+} catch (e) {
+  log.error(e.code === 'EADDRINUSE' ? `${PORT} portu başka bir program tarafından kullanılıyor.` : 'Başlatılamadı:', e);
+  process.exit(1);
+}
+if (OPEN) openBrowser(URL_);
+
+let closing = false;
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) {
+  process.on(sig, async () => {
+    if (closing) return;
+    closing = true;
+    log.info('Kapanıyor…');
+    await app.stop().catch(() => {});
+    process.exit(0);
+  });
 }
 
-const dirs = defaultDirs();
-watchFiles({ bus, dirs });
-const clock = startClock({ bus, store, minutes: Number(process.env.PULSE_MINUTES ?? 120) });
-mind.start();
-
-const port = Number(process.env.PORT || 7900);
-await startWeb({ port, store, bus, mind, gate, telegram, info: { model: llm.name, dirs, pulse: clock.beat } });
-console.log(`${identity(store).ad || 'Yeni bir Seneschal (henüz adı yok)'} uyandı → http://127.0.0.1:${port}  (model: ${llm.name}; izlenen: ${dirs.map((d) => path.basename(d)).join(', ')}${telegram ? '; Telegram açık' : ''})`);
+function openBrowser(u) {
+  const cmd = process.platform === 'win32' ? `start "" "${u}"` : process.platform === 'darwin' ? `open "${u}"` : `xdg-open "${u}"`;
+  exec(cmd);
+}
 
 function loadEnv(file) {
   if (!fs.existsSync(file)) return;

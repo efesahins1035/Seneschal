@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Settings } from '../src/core/settings.js';
+import { createApp } from '../src/app.js';
+import { nameSelf } from '../src/core/identity.js';
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sen-test-'));
+
+test('ayarlar: varsayılan < dosya < ortam; gizliler maskeli, ortamdan gelenler kilitli', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'ayarlar.json');
+  const s = new Settings({ file, env: { OLLAMA_MODEL: 'qwen' }, secure: false });
+  assert.equal(s.get().llm.provider, 'ollama');
+  assert.equal(s.get().llm.ollamaModel, 'qwen');
+  const changed = [];
+  s.on('change', (k) => changed.push(...k));
+  s.update({ llm: { anthropicKey: ' sk-ant-1234567890abcd​ ', provider: 'anthropic' }, pulseMinutes: 99999, bilinmeyen: 1 });
+  assert.deepEqual(changed.sort(), ['llm.anthropicKey', 'llm.provider', 'pulseMinutes']);
+  assert.equal(s.get().llm.anthropicKey, 'sk-ant-1234567890abcd', 'boşluk ve görünmez karakter temizlenir');
+  assert.equal(s.get().pulseMinutes, 1440, 'sınırlanır');
+  const v = s.view();
+  assert.deepEqual(v.llm.anthropicKey, { set: true, hint: 'sk-ant…abcd' });
+  assert.ok(!JSON.stringify(v).includes('1234567890'), 'arayüze tam anahtar gitmez');
+  assert.deepEqual(v.locked, ['llm.ollamaModel']);
+  // dosyadan geri okunur
+  const s2 = new Settings({ file, env: {}, secure: false });
+  assert.equal(s2.get().llm.provider, 'anthropic');
+  assert.throws(() => s.update({ llm: { provider: 'openai' } }), /Bilinmeyen/);
+});
+
+test('ayarlar: Windows şifrelemesiyle saklanır', { skip: process.platform !== 'win32' }, () => {
+  const dir = tmp();
+  const file = path.join(dir, 'ayarlar.json');
+  const s = new Settings({ file, env: {} });
+  s.update({ telegram: { token: '123:gizli-token' } });
+  const raw = fs.readFileSync(file, 'utf8');
+  assert.ok(!raw.includes('gizli-token'));
+  assert.match(raw, /dpapi:/);
+  assert.equal(new Settings({ file, env: {} }).get().telegram.token, '123:gizli-token');
+});
+
+async function startTestApp() {
+  const dir = tmp();
+  const port = 7950 + Math.floor(Math.random() * 40);
+  const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir }, notify: async () => {} });
+  await app.start();
+  const base = `http://127.0.0.1:${port}`;
+  const post = (p, body, headers = { 'X-Seneschal': '1' }) => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  return { app, dir, base, post };
+}
+
+test('API: yerel olmayan Host ve başlıksız POST reddedilir; model yoksa durum söylenir', async () => {
+  const { app, base, post } = await startTestApp();
+  try {
+    const http = await import('node:http');
+    const code = await new Promise((resolve) => {
+      http.get(`${base}/api/state`, { headers: { Host: 'kotu-site.com' } }, (r) => { r.resume(); resolve(r.statusCode); });
+    });
+    assert.equal(code, 403);
+    assert.equal((await post('/api/sus', { on: true }, {})).status, 403);
+    assert.equal((await post('/api/sus', { on: true })).status, 200);
+    assert.equal(app.gate.muted, true);
+    const m = await app.checkModel();
+    assert.equal(m.ok, false);
+    assert.match(m.error, /ulaşılamıyor/);
+    const st = await (await fetch(`${base}/api/settings`)).json();
+    assert.ok(st.perms.some((p) => p.tool === 'baskasina_mesaj' && p.mode === 'golge'));
+    assert.equal((await post('/api/perms', { tool: 'baskasina_mesaj', mode: 'saçma' })).status, 400);
+    assert.equal((await post('/api/perms', { tool: 'baskasina_mesaj', mode: 'sor' })).status, 200);
+    assert.equal(app.gate.perms().baskasina_mesaj, 'sor');
+  } finally { await app.stop(); }
+});
+
+test('veri: dışa aktar ve yedekleyerek sıfırla', async () => {
+  const { app, base, post, dir } = await startTestApp();
+  try {
+    nameSelf(app.store, 'Mira', 'test');
+    app.store.remember({ kind: 'kisi', subject: 'Can', text: 'arkadaşı' });
+    const ex = await fetch(`${base}/api/export`);
+    assert.match(ex.headers.get('content-disposition'), /Mira-/);
+    const data = await ex.json();
+    assert.equal(data.kimlik.ad, 'Mira');
+    assert.ok(data.hafiza.some((m) => m.subject === 'Can'));
+    assert.equal((await post('/api/reset', { onay: 'evet' })).status, 400);
+    const r = await (await post('/api/reset', { onay: 'SIFIRLA' })).json();
+    assert.ok(fs.existsSync(path.join(r.yedek, 'seneschal.db')), 'eski veri yedekte');
+    const st = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(st.kimlik.ad, null, 'yeni ve adsız doğar');
+    assert.ok(!st.memories.some((m) => m.subject === 'Can'));
+    assert.ok(r.yedek.startsWith(dir));
+  } finally { await app.stop(); }
+});

@@ -10,6 +10,11 @@ const DEFAULT_PERMS = {
   baskasina_mesaj: 'golge',
 };
 
+export const PERM_TOOLS = [
+  ['baskasina_mesaj', 'Başkasına mesaj göndermek'],
+  ['komut_calistir', 'Bilgisayarda değişiklik yapan komutlar'],
+];
+
 const LIMITS = {
   sahibine_soyle: { perHour: 4 }, // proaktif bildirim (acil haric); sahibinin mesajina cevap sayilmaz
   baskasina_mesaj: { perDay: 3 },
@@ -23,11 +28,26 @@ export class Gate {
   }
 
   perms() {
-    if (!this.permsFile) return DEFAULT_PERMS;
+    if (!this.permsFile) return { ...DEFAULT_PERMS, ...(this.memPerms || {}) };
     try {
       if (!fs.existsSync(this.permsFile)) fs.writeFileSync(this.permsFile, JSON.stringify(DEFAULT_PERMS, null, 2));
       return { ...DEFAULT_PERMS, ...JSON.parse(fs.readFileSync(this.permsFile, 'utf8')) };
     } catch { return DEFAULT_PERMS; }
+  }
+
+  // Arayuzde sahibinin degistirebilecegi yetkiler (sadece sahibi; zihnin bunu yapan bir yetenegi yok)
+  permList() {
+    const p = this.perms();
+    return PERM_TOOLS.map(([tool, label]) => ({ tool, label, mode: p[tool] || 'golge' }));
+  }
+
+  setPerm(tool, mode) {
+    if (!PERM_TOOLS.some(([t]) => t === tool)) throw new Error('Bu yetenek için yetki ayarı yok');
+    if (!['golge', 'sor', 'izinli'].includes(mode)) throw new Error('Geçersiz mod');
+    const next = { ...this.perms(), [tool]: mode };
+    if (this.permsFile) fs.writeFileSync(this.permsFile, JSON.stringify(next, null, 2));
+    else this.memPerms = next;
+    return next;
   }
 
   get muted() { return Boolean(this.store.get('sus', false)); }

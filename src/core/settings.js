@@ -1,0 +1,106 @@
+// Ayarlar: varsayilan < data/ayarlar.json < ortam degiskenleri (.env). Ortamdan gelenler arayuzde kilitli gorunur.
+// Gizli degerler dosyada sifreli durur, arayuze asla tam hali gonderilmez.
+import fs from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { protect, unprotect, mask } from './secret.js';
+
+export const DEFAULTS = {
+  llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5' },
+  telegram: { token: '' },
+  watchDirs: [],
+  pulseMinutes: 120,
+};
+
+const SECRETS = ['llm.anthropicKey', 'telegram.token'];
+const ENV = {
+  'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
+  'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
+  'telegram.token': 'TELEGRAM_BOT_TOKEN', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES',
+};
+
+const getAt = (o, k) => k.split('.').reduce((a, p) => a?.[p], o);
+const setAt = (o, k, v) => { const ps = k.split('.'); const last = ps.pop(); ps.reduce((a, p) => (a[p] ??= {}), o)[last] = v; };
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+export class Settings extends EventEmitter {
+  constructor({ file = null, env = process.env, secure = true } = {}) {
+    super();
+    this.file = file;
+    this.secure = secure;
+    this.env = env;
+    this.stored = clone(DEFAULTS);
+    if (file && fs.existsSync(file)) {
+      try { this.merge(this.stored, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch { /* bozuk dosya: varsayilanla devam */ }
+    }
+    this.cache = new Map(); // cozulmus gizli degerler
+  }
+
+  merge(dst, src) {
+    for (const [k, v] of Object.entries(src || {})) {
+      if (v && typeof v === 'object' && !Array.isArray(v) && dst[k] && typeof dst[k] === 'object') this.merge(dst[k], v);
+      else if (k in dst) dst[k] = v;
+    }
+  }
+
+  envValue(key) {
+    const name = ENV[key];
+    const v = name ? this.env[name] : undefined;
+    if (v == null || v === '') return undefined;
+    if (key === 'watchDirs') return v.split(';').map((s) => s.trim()).filter(Boolean);
+    if (key === 'pulseMinutes') return Number(v);
+    return v;
+  }
+
+  // Calisan sistemin kullandigi tam ayarlar (gizliler cozulmus)
+  get() {
+    const out = clone(this.stored);
+    for (const k of SECRETS) {
+      const raw = getAt(this.stored, k);
+      if (!this.cache.has(raw)) this.cache.set(raw, unprotect(raw));
+      setAt(out, k, this.cache.get(raw));
+    }
+    for (const k of Object.keys(ENV)) { const v = this.envValue(k); if (v !== undefined) setAt(out, k, v); }
+    return out;
+  }
+
+  // Arayuze gonderilen hali: gizliler maskeli, ortamdan gelenler kilitli
+  view() {
+    const full = this.get();
+    for (const k of SECRETS) {
+      const v = getAt(full, k);
+      setAt(full, k, { set: Boolean(v), hint: mask(v) });
+    }
+    full.locked = Object.keys(ENV).filter((k) => this.envValue(k) !== undefined);
+    return full;
+  }
+
+  // patch: { 'llm.provider': 'anthropic', 'telegram.token': '...' } ya da ic ice nesne
+  update(patch) {
+    const flat = {};
+    const walk = (o, pre = '') => {
+      for (const [k, v] of Object.entries(o)) {
+        const key = pre ? `${pre}.${k}` : k;
+        if (v && typeof v === 'object' && !Array.isArray(v)) walk(v, key); else flat[key] = v;
+      }
+    };
+    walk(patch);
+    const changed = [];
+    for (const [k, v] of Object.entries(flat)) {
+      if (getAt(DEFAULTS, k) === undefined) continue; // bilinmeyen alan
+      let val = v;
+      if (k === 'watchDirs') val = (Array.isArray(v) ? v : String(v).split(/[;\n]/)).map((s) => String(s).trim()).filter(Boolean);
+      if (k === 'pulseMinutes') val = Math.max(0, Math.min(24 * 60, Number(v) || 0));
+      if (k === 'llm.provider' && !['ollama', 'anthropic'].includes(val)) throw new Error('Bilinmeyen model sağlayıcısı');
+      if (SECRETS.includes(k)) {
+        val = String(val || '').replace(/[\s​-‍﻿]/g, '');
+        this.cache.delete(getAt(this.stored, k));
+        if (this.secure) val = protect(val);
+      }
+      setAt(this.stored, k, val);
+      changed.push(k);
+    }
+    if (this.file) fs.writeFileSync(this.file, JSON.stringify(this.stored, null, 2));
+    if (changed.length) this.emit('change', changed);
+    return changed;
+  }
+}

@@ -1,0 +1,138 @@
+// Bilesim koku: depo, ayarlar, model, zihin, yetki kapisi, duyular ve kanallar burada birlesir.
+// Ayarlar degisince ilgili parca yeniden kurulur; uygulamayi yeniden baslatmak gerekmez.
+import fs from 'node:fs';
+import path from 'node:path';
+import { openDb } from './core/db.js';
+import { Bus } from './core/bus.js';
+import { Settings } from './core/settings.js';
+import { log } from './core/log.js';
+import { createProvider, SwitchableLLM } from './llm/index.js';
+import { seedMemory } from './memory/index.js';
+import { identity } from './core/identity.js';
+import { Gate } from './hands/gate.js';
+import { Mind } from './mind/index.js';
+import { createSay } from './channels/index.js';
+import { Telegram } from './channels/telegram.js';
+import { startWeb } from './channels/web.js';
+import { watchFiles, defaultDirs } from './senses/files.js';
+import { startClock } from './senses/clock.js';
+
+export const VERSION = '0.2.0';
+
+export async function createApp({ dataDir, env = process.env, port = 7900, host = '127.0.0.1', web = true, notify } = {}) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const settings = new Settings({ file: path.join(dataDir, 'ayarlar.json'), env });
+  let store = openDb(path.join(dataDir, 'seneschal.db'));
+  seedMemory(store);
+  const bus = new Bus(store);
+  const llm = new SwitchableLLM(createProvider(settings.get().llm));
+
+  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, startedAt: Date.now(), version: VERSION };
+  let telegram = null;
+  const app = {};
+  const say = createSay({ ref: app, bus, notify, telegram: { send: (t) => (telegram?.owner ? telegram.send(t) : Promise.resolve()) } });
+  const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
+  gate.perms();
+  const mind = new Mind({ store, bus, llm, gate, say });
+
+  let watcher = null;
+  let clock = null;
+  Object.assign(app, { settings, store, bus, llm, gate, mind, status, dataDir, version: VERSION });
+  Object.defineProperty(app, 'telegram', { get: () => telegram });
+
+  async function checkModel() {
+    const h = await llm.health();
+    status.model = { ok: h.ok, error: h.error || null, models: h.models || null, name: llm.name, at: Date.now() };
+    bus.ui({ type: 'status', status });
+    if (!h.ok) log.warn('Model:', h.error);
+    return status.model;
+  }
+
+  function startTelegram() {
+    telegram?.stop();
+    telegram = null;
+    const token = settings.get().telegram.token;
+    status.telegram = { ok: null, error: null, bot: null };
+    if (!token) return;
+    telegram = new Telegram({ token, store: app.store, bus, onMessage: (t) => mind.hear(t, 'telegram') });
+    telegram.onStatus = (s) => { status.telegram = s; bus.ui({ type: 'status', status }); };
+    telegram.start();
+  }
+
+  function startSenses() {
+    watcher?.close();
+    clock?.stop();
+    const cfg = settings.get();
+    const dirs = cfg.watchDirs.length ? cfg.watchDirs.filter((d) => fs.existsSync(d)) : defaultDirs({});
+    watcher = watchFiles({ bus, dirs });
+    clock = startClock({ bus, store, minutes: cfg.pulseMinutes });
+  }
+
+  settings.on('change', (keys) => {
+    log.info('Ayar değişti:', keys.join(', '));
+    if (keys.some((k) => k.startsWith('llm.'))) { llm.set(createProvider(settings.get().llm)); checkModel(); }
+    if (keys.includes('telegram.token')) startTelegram();
+    if (keys.includes('watchDirs') || keys.includes('pulseMinutes')) startSenses();
+    bus.ui({ type: 'refresh' });
+  });
+
+  app.watchedDirs = () => watcher?.dirs || [];
+  app.pulse = () => clock?.beat?.();
+  app.checkModel = checkModel;
+
+  // Disa aktarma: sahibinin butun verisi, okunabilir JSON
+  app.exportData = () => ({
+    seneschal: VERSION,
+    alindi: new Date().toISOString(),
+    kimlik: identity(store),
+    hafiza: store.allMemories(),
+    konusma: store.db.prepare('SELECT * FROM messages ORDER BY id').all(),
+    olaylar: store.db.prepare('SELECT * FROM events ORDER BY id').all(),
+    eylemler: store.db.prepare('SELECT * FROM actions ORDER BY id').all(),
+    notlar: store.db.prepare('SELECT * FROM intentions ORDER BY id').all(),
+  });
+
+  // Sifirlama: veri silinmez, yedege tasinir; yeni ve adsiz bir Seneschal dogar
+  app.reset = () => {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backup = path.join(dataDir, 'yedekler', stamp);
+    fs.mkdirSync(backup, { recursive: true });
+    store.db.close();
+    for (const f of ['seneschal.db', 'seneschal.db-wal', 'seneschal.db-shm', 'yetkiler.json']) {
+      const src = path.join(dataDir, f);
+      if (fs.existsSync(src)) fs.renameSync(src, path.join(backup, f));
+    }
+    store = openDb(path.join(dataDir, 'seneschal.db'));
+    seedMemory(store);
+    for (const o of [bus, gate, mind, app]) o.store = store;
+    gate.perms();
+    startTelegram();
+    log.info('Sıfırlandı; yedek:', backup);
+    bus.ui({ type: 'refresh' });
+    return backup;
+  };
+
+  app.start = async () => {
+    startSenses();
+    startTelegram();
+    mind.start();
+    checkModel();
+    app.healthTimer = setInterval(checkModel, 5 * 60e3);
+    app.healthTimer.unref?.();
+    if (web) app.server = await startWeb({ port, host, app });
+    log.info(`${identity(store).ad || 'Yeni bir Seneschal (henüz adı yok)'} uyandı → http://${host}:${port} (model: ${llm.name})`);
+    return app;
+  };
+
+  app.stop = async () => {
+    mind.stop();
+    clearInterval(app.healthTimer);
+    watcher?.close();
+    clock?.stop();
+    telegram?.stop();
+    await new Promise((r) => (app.server ? app.server.close(() => r()) : r()));
+    try { store.db.close(); } catch { /* zaten kapali */ }
+  };
+
+  return app;
+}

@@ -60,12 +60,15 @@ export class Mind {
       note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
     }
     const ev = this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });
+    this.bus.ui({ type: 'thinking', on: true, mode: 'cevap' });
     this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Sahibin konuştu' });
     try {
       const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel });
-      return reply(r.text || '👍');
+      return await reply(r.text || '👍');
     } catch (e) {
-      return reply(`Şu an düşünemiyorum (${e.message.slice(0, 120)}). Model bağlantısını kontrol et.`);
+      return reply(`Şu an düşünemiyorum: ${e.message.slice(0, 160)}`);
+    } finally {
+      this.bus.ui({ type: 'thinking', on: false });
     }
   }
 
@@ -106,7 +109,8 @@ export class Mind {
     // Iliskili olaylar birlikte dusunulur (ayni anda inen bir grup dosya gibi); en fazla 8
     for (let i = 0; i < hot.length; i += 8) {
       const group = hot.slice(i, i + 8);
-      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: group, trigger: 'olay' });
+      this.bus.ui({ type: 'thinking', on: true, mode: 'olay' });
+      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: group, trigger: 'olay' }).finally(() => this.bus.ui({ type: 'thinking', on: false }));
       for (const e of group) this.store.markEvent(e.id, { status: 'dusunuldu', why: (r.text || '').slice(0, 400) });
       this.bus.ui({ type: 'thought', events: group.map((e) => e.id), text: r.text, used: r.used });
     }

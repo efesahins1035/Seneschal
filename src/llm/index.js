@@ -12,6 +12,15 @@ export class OllamaProvider {
     this.name = `ollama:${model}`;
   }
 
+  async health() {
+    try {
+      const r = await fetch(`${this.url}/api/tags`, { signal: AbortSignal.timeout(5000) });
+      const names = ((await r.json()).models || []).map((m) => m.name);
+      if (!names.includes(this.model)) return { ok: false, error: `Ollama açık ama "${this.model}" modeli yüklü değil.`, models: names };
+      return { ok: true, models: names };
+    } catch { return { ok: false, error: `Ollama'ya ulaşılamıyor (${this.url}). Ollama açık mı?` }; }
+  }
+
   async chat({ system, messages, tools = [], deep = true, signal }) {
     const msgs = [{ role: 'system', content: system }];
     for (const m of messages) {
@@ -54,6 +63,18 @@ export class AnthropicProvider {
     this.name = `anthropic:${deepModel}`;
   }
 
+  async health() {
+    try {
+      const r = await fetch(`https://api.anthropic.com/v1/models/${encodeURIComponent(this.deepModel)}`, {
+        headers: { 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(10000),
+      });
+      if (r.status === 401) return { ok: false, error: 'Claude API anahtarı geçersiz.' };
+      if (r.status === 404) return { ok: false, error: `"${this.deepModel}" modeli bulunamadı.` };
+      if (!r.ok) return { ok: false, error: `Claude API HTTP ${r.status}` };
+      return { ok: true };
+    } catch (e) { return { ok: false, error: `Claude API'ye ulaşılamıyor: ${e.message}` }; }
+  }
+
   async chat({ system, messages, tools = [], deep = true, signal }) {
     const msgs = [];
     const push = (role, block) => {
@@ -94,13 +115,28 @@ export class AnthropicProvider {
 
 function stripThink(s) { return s.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }
 
-export function createProvider(env = process.env) {
-  const p = (env.LLM_PROVIDER || (env.ANTHROPIC_API_KEY ? 'anthropic' : 'ollama')).toLowerCase();
-  if (p === 'anthropic') {
-    if (!env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY yok');
-    return new AnthropicProvider({ apiKey: env.ANTHROPIC_API_KEY, fastModel: env.ANTHROPIC_FAST_MODEL || undefined, deepModel: env.ANTHROPIC_DEEP_MODEL || undefined });
+// cfg: ayarlarin llm bolumu
+export function createProvider(cfg = {}) {
+  if (cfg.provider === 'anthropic') {
+    if (!cfg.anthropicKey) return new MissingProvider('Claude API anahtarı girilmemiş (Ayarlar → Model).');
+    return new AnthropicProvider({ apiKey: cfg.anthropicKey, fastModel: cfg.fastModel || undefined, deepModel: cfg.deepModel || undefined });
   }
-  return new OllamaProvider({ url: env.OLLAMA_URL || undefined, model: env.OLLAMA_MODEL || 'glm-5.3:cloud', fastModel: env.OLLAMA_FAST_MODEL || undefined });
+  return new OllamaProvider({ url: cfg.ollamaUrl || undefined, model: cfg.ollamaModel || 'glm-5.3:cloud', fastModel: cfg.ollamaFastModel || undefined });
+}
+
+class MissingProvider {
+  constructor(reason) { this.reason = reason; this.name = 'yapılandırılmamış'; }
+  async chat() { throw new Error(this.reason); }
+  async health() { return { ok: false, error: this.reason }; }
+}
+
+// Calisirken saglayici degistirilebilsin diye ince bir sarmalayici
+export class SwitchableLLM {
+  constructor(inner) { this.inner = inner; }
+  set(inner) { this.inner = inner; }
+  get name() { return this.inner.name; }
+  chat(req) { return this.inner.chat(req); }
+  health() { return this.inner.health ? this.inner.health() : Promise.resolve({ ok: true }); }
 }
 
 // Modelin cevabindan ilk JSON nesnesini/dizisini cikarir (```json bloklari dahil)

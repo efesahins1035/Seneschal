@@ -6,8 +6,10 @@
 import { toast } from '../hands/system.js';
 import { identity } from '../core/identity.js';
 
-export function createSay({ store, bus, telegram = null, notify = toast }) {
+export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast }) {
+  // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
   return async function say(text, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null } = {}) {
+    const store = ref?.store || initial;
     const ch = urgency === 'cevap' ? (channel || 'web') : urgency === 'sessiz' ? 'sessiz' : kind;
     const msg = store.addMessage({ role: 'seneschal', text, channel: ch, urgency });
     bus.ui({ type: 'message', role: 'seneschal', text, channel: ch, urgency, actionId, id: msg.id });

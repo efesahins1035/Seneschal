@@ -36,7 +36,14 @@ export class Telegram {
 
   async start() {
     this.running = true;
-    try { this.me = await this.call('getMe'); } catch (e) { this.bus.ui({ type: 'error', text: e.message }); this.running = false; return; }
+    try {
+      this.me = await this.call('getMe');
+      this.onStatus?.({ ok: true, error: null, bot: this.me.username });
+    } catch (e) {
+      this.onStatus?.({ ok: false, error: /401|Unauthorized/.test(e.message) ? 'Telegram token geçersiz.' : e.message, bot: null });
+      this.running = false;
+      return;
+    }
     while (this.running) {
       try {
         const ups = await this.call('getUpdates', { offset: this.offset, timeout: 50, allowed_updates: ['message'] });
@@ -44,9 +51,11 @@ export class Telegram {
           this.offset = u.update_id + 1;
           this.store.set('telegram_offset', this.offset);
           await this.handle(u.message);
+          this.onStatus?.({ ok: true, error: null, bot: this.me.username });
         }
       } catch (e) {
-        this.bus.ui({ type: 'error', text: `Telegram: ${e.message}` });
+        if (!this.running) break;
+        this.onStatus?.({ ok: false, error: `Bağlantı sorunu: ${e.message}`, bot: this.me?.username });
         await new Promise((r) => setTimeout(r, 10000));
       }
     }
