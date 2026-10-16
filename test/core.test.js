@@ -132,6 +132,24 @@ test('zihin: "evet #id" kararı deterministik uygulanır', async () => {
   assert.match(a.result, /henüz kurulu değil/); // durust: gercek gonderim kanali yok
 });
 
+test('zihin: "yapma #id" reddeder (yap ile başlasa da)', async () => {
+  for (const [word, status] of [['yapma', 'reddedildi'], ['hayır', 'reddedildi'], ['iptal', 'reddedildi'], ['saçmalama', 'reddedildi'], ['yap', 'yapildi'], ['onayla', 'yapildi'], ['olur', 'yapildi']]) {
+    const { mind, gate, store } = setup([{ content: 'Tamam.' }]);
+    await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', mesaj: 'geliyorum', neden: 'geç kaldı' }, { trigger: 'olay' });
+    const id = store.recentActions(1)[0].id;
+    await mind.hear(`${word} #${id}`);
+    assert.equal(store.action(id).status, status, `"${word} #${id}"`);
+  }
+});
+
+test('zihin: art arda iki mesajda her biri modele bir kez ve sırasıyla gider', async () => {
+  const { mind, llm } = setup([{ content: 'birinci cevap' }, { content: 'ikinci cevap' }]);
+  await Promise.all([mind.hear('ilk soru'), mind.hear('ikinci soru')]);
+  const texts = (call) => call.messages.filter((m) => m.role === 'user').map((m) => m.content);
+  assert.deepEqual(texts(llm.calls[0]), ['ilk soru'], 'ilk cevapta ilk mesaj bir kez, ikincisi henüz yok');
+  assert.deepEqual(texts(llm.calls[1]), ['ilk soru', 'ikinci soru']);
+});
+
 test('zihin: dikkat önemsizi not eder, önemliyi düşünür', async () => {
   const { mind, bus, store, llm } = setup([
     (req) => {

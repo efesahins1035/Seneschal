@@ -26,7 +26,7 @@ Adın karakterini ya da işini anlatan bir kelime, benzetme ya da sıfat olması
 Adını seçince adimi_koy ile koy ve kendini o adla kısaca tanıt. Sahibinin adını öğrenirsen sahibimin_adi ile kaydet.
 Sahibin bir ad önerirse dinle, ama karar senin. Bunu bir form doldurur gibi değil, bir tanışma gibi yaşa. Kısa konuş.`;
 
-export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', onText = null, onStep = null }) {
+export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', messageId = null, onText = null, onStep = null }) {
   const query = [userText, ...events.map((e) => e.text)].filter(Boolean).join(' ');
   const born = isBorn(store);
   const birth = trigger === 'sahip' && !born;
@@ -41,7 +41,9 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
 
   const messages = [];
   if (trigger === 'sahip') {
-    for (const m of store.recentMessages(14).slice(0, -1)) {
+    // Gecmis: bu mesajdan oncekiler. Arka arkaya gelen mesajlarda "son mesaj" bu mesaj olmayabilir.
+    const history = messageId ? store.recentMessages(30).filter((m) => m.id < messageId).slice(-13) : store.recentMessages(14).slice(0, -1);
+    for (const m of history) {
       messages.push({ role: m.role === 'sahip' ? 'user' : 'assistant', content: m.role === 'sahip' ? m.text : `${m.channel === 'web' || m.channel === 'telegram' ? '' : `[${m.channel}] `}${m.text}` });
     }
     messages.push({ role: 'user', content: userText });

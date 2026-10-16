@@ -37,12 +37,12 @@ export class Mind {
 
   // ---------- Sahip konusuyor ----------
   hear(text, channel = 'web') {
-    this.store.addMessage({ role: 'sahip', text, channel });
+    const msg = this.store.addMessage({ role: 'sahip', text, channel });
     this.bus.ui({ type: 'message', role: 'sahip', text, channel });
-    return this.serial(() => this.respond(text, channel));
+    return this.serial(() => this.respond(text, channel, msg.id));
   }
 
-  async respond(text, channel) {
+  async respond(text, channel, messageId = null) {
     const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel }); return t; };
     if (CMD.sus.test(text)) {
       this.gate.setMuted(true);
@@ -57,7 +57,8 @@ export class Mind {
     let note = '';
     const k = text.match(CMD.karar);
     if (k) {
-      const yes = /^(evet|onay|yap|olur)/i.test(k[1]);
+      // Kelimenin tamami: "yapma" da "yap" ile baslar ama hayir demektir
+      const yes = /^(evet|onay|onayla|yap|olur)$/i.test(k[1]);
       const out = await this.gate.decide(Number(k[3]), yes ? 'evet' : 'hayir');
       note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
     }
@@ -66,7 +67,7 @@ export class Mind {
     this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Sahibin konuştu' });
     try {
       const r = await think({
-        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel,
+        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId,
         // Cevap yazilirken arayuze parca parca akar; yetenek kullanilan her adimda bastan baslar
         onText: (d) => this.bus.ui({ type: 'partial', delta: d }),
         onStep: () => this.bus.ui({ type: 'partial', reset: true }),
