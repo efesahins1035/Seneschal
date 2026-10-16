@@ -8,7 +8,7 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 
 1. [Node.js 24+](https://nodejs.org) kur.
 2. Model için birini seç:
-   - **Ollama** (ücretsiz): [ollama.com](https://ollama.com) kur, açık kalsın. Varsayılan model `glm-5.3:cloud`.
+   - **Ollama** (ücretsiz): [ollama.com](https://ollama.com) kur. Varsayılan model `glm-5.3:cloud`. Ollama kapalıysa Seneschal onu kendisi arka planda başlatır.
    - **Claude** (ücretli, daha hızlı): console.anthropic.com'dan bir API anahtarı al.
 3. `Seneschal.cmd`'ye çift tıkla (ilk açılışta gerekli paketleri kendisi kurar). Tarayıcıda http://127.0.0.1:7900 açılır.
    Terminali seviyorsan: `Seneschal-Terminal.cmd` (ya da `npm run tui`). Aynı Seneschal'a bağlanır, çalışmıyorsa arka planda başlatır.

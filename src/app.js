@@ -7,6 +7,7 @@ import { Bus } from './core/bus.js';
 import { Settings } from './core/settings.js';
 import { log } from './core/log.js';
 import { createProvider, SwitchableLLM } from './llm/index.js';
+import { findOllama, startOllama, isLocalUrl } from './llm/ollama-start.js';
 import { seedMemory } from './memory/index.js';
 import { identity } from './core/identity.js';
 import { Gate } from './hands/gate.js';
@@ -43,8 +44,26 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   Object.assign(app, { settings, store, bus, llm, gate, mind, email, status, dataDir, version: VERSION });
   Object.defineProperty(app, 'telegram', { get: () => telegram });
 
+  // Yerel Ollama kapaliysa baslatmayi dene (en fazla 10 dakikada bir)
+  let ollamaTriedAt = 0;
+  async function wakeOllama(h) {
+    const cfg = settings.get().llm;
+    if (h.ok || cfg.provider !== 'ollama' || !/ulaşılamıyor/.test(h.error || '')) return h;
+    if (!isLocalUrl(cfg.ollamaUrl || 'http://127.0.0.1:11434') || Date.now() - ollamaTriedAt < 10 * 60e3) return h;
+    ollamaTriedAt = Date.now();
+    // Sadece uygulamaya verilen ortam: testler kendi ortamlarini verir, gercek Ollama'yi baslatmazlar
+    if (!startOllama({ exe: findOllama(env) })) return h;
+    log.info('Ollama kapalıydı; başlatıldı, bekleniyor…');
+    for (let i = 0; i < 15; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const again = await llm.health();
+      if (again.ok || !/ulaşılamıyor/.test(again.error || '')) return again;
+    }
+    return { ...h, error: `${h.error} (Başlatmayı denedim ama açılmadı.)` };
+  }
+
   async function checkModel() {
-    const h = await llm.health();
+    const h = await wakeOllama(await llm.health());
     status.model = { ok: h.ok, error: h.error || null, models: h.models || null, name: llm.name, at: Date.now() };
     bus.ui({ type: 'status', status });
     if (!h.ok) log.warn('Model:', h.error);
