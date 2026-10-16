@@ -13,8 +13,8 @@ const CMD = {
 };
 
 export class Mind {
-  constructor({ store, bus, llm, gate, say, tickMs = 20000 }) {
-    Object.assign(this, { store, bus, llm, gate, say, tickMs });
+  constructor({ store, bus, llm, gate, say, tickMs = 20000, settleMs = 3000 }) {
+    Object.assign(this, { store, bus, llm, gate, say, tickMs, settleMs });
     this.queue = Promise.resolve();
     this.backoff = 0;
     this.busy = false;
@@ -23,11 +23,18 @@ export class Mind {
   start() {
     this.timer = setInterval(() => this.tick(), this.tickMs);
     this.timer.unref?.();
-    this.bus.on('event', (ev, { urgent }) => { if (urgent) this.tick(); });
+    // Acil olay hemen; digerleri kisa bir bekleyisten sonra (ayni anda inen dosyalar birlikte dusunulsun).
+    // Duzenli tik sadece yedek ve zamani gelen notlar icin.
+    this.bus.on('event', (ev, { urgent }) => {
+      if (urgent) return this.tick();
+      clearTimeout(this.soon);
+      this.soon = setTimeout(() => this.tick(), this.settleMs);
+      this.soon.unref?.();
+    });
     this.first = setTimeout(() => this.tick(), 1500);
     this.first.unref?.();
   }
-  stop() { this.stopped = true; clearInterval(this.timer); clearTimeout(this.first); }
+  stop() { this.stopped = true; clearInterval(this.timer); clearTimeout(this.first); clearTimeout(this.soon); }
 
   // Tek seferde tek dusunce (siraya koy)
   serial(fn) {

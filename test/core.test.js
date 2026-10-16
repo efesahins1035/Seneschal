@@ -174,6 +174,22 @@ test('zihin: art arda iki mesajda her biri modele bir kez ve sırasıyla gider',
   assert.deepEqual(texts(llm.calls[1]), ['ilk soru', 'ikinci soru']);
 });
 
+test('zihin: yeni olayı düzenli tiki beklemeden kısa sürede ele alır', async () => {
+  const store = openDb(':memory:');
+  seedMemory(store);
+  nameSelf(store, 'Atlas', 'test');
+  const bus = new Bus(store);
+  const gate = new Gate({ store, say: async () => {} });
+  const llm = fakeLlm([{ content: '[{"id":1,"onem":1,"dusun":false,"neden":"önemsiz"}]' }]);
+  const mind = new Mind({ store, bus, llm, gate, say: async () => {}, tickMs: 1e9, settleMs: 30 });
+  mind.start();
+  try {
+    bus.publish({ source: 'dosya', kind: 'yeni_dosya', text: 'Downloads klasörüne dosya geldi: a.tmp' });
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(store.event(1).status, 'not_edildi', 'düzenli tik (1e9 ms) beklenmeden işlendi');
+  } finally { mind.stop(); }
+});
+
 test('zihin: dikkat önemsizi not eder, önemliyi düşünür', async () => {
   const { mind, bus, store, llm } = setup([
     (req) => {
