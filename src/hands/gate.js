@@ -108,7 +108,7 @@ export class Gate {
     const id = this.store.addAction({ ...base, status, reason: args.neden || risk?.reason || null });
     const what = describe(name, args);
     if (status === 'golge') {
-      await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Doğru mu düşünmüşüm? #${id} — "evet #${id}" ya da "saçmalama #${id}")`, { urgency: 'normal', kind: 'rapor', actionId: id });
+      await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Doğru düşündüysem ve yapmamı istersen "evet #${id}"; gereksizse "saçmalama #${id}")`, { urgency: 'normal', kind: 'rapor', actionId: id });
       return { ok: true, text: `GÖLGE MOD: eylem #${id} yapılmadı, sahibine "şunu yapardım" diye raporlandı. Onun tepkisini bekle.` };
     }
     await this.say(`❓ İzin: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}${risk?.level === 'danger' ? '\n⚠️ Riskli bir işlem.' : ''}\n("evet #${id}" / "hayır #${id}")`, { urgency: 'normal', kind: 'onay', actionId: id });

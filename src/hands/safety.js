@@ -23,12 +23,25 @@ const DANGER = [
 const SAFE_VERBS = /^(Get-[A-Za-z]+|Test-Path|Test-Connection|Select-Object|Select-String|Where-Object|Sort-Object|Measure-Object|Format-(Table|List|Wide)|Out-String|ConvertTo-Json|ConvertFrom-Json|Group-Object|ForEach-Object|Resolve-Path|Split-Path|Join-Path|dir|ls|gci|cat|type|gc|echo|Write-Output|whoami|hostname|ipconfig|systeminfo|tasklist|where(\.exe)?|nslookup|ping|tree|ver|date|\$PSVersionTable)\b/i;
 const WRITE_HINT = /\b(Set-|New-|Remove-|Add-|Clear-|Move-|Copy-|Rename-|Start-|Stop-|Restart-|Install-|Uninstall-|Out-File|Export-|Invoke-)|>>?|\bdel\b|\bcopy\b|\bmove\b/i;
 
+// Salt okuma fiilleriyle baslayan bir komut da nesne uzerinden is yapabilir:
+// (Get-Item x).Delete(), $_.Kill(), & $_.FullName, . betik.ps1, ForEach-Object Kill
+const READ_METHODS = new Set(['tostring', 'toupper', 'tolower', 'toupperinvariant', 'tolowerinvariant', 'trim', 'trimstart', 'trimend', 'split', 'substring', 'replace', 'contains', 'startswith', 'endswith', 'indexof', 'lastindexof', 'padleft', 'padright', 'gettype', 'equals', 'compareto', 'getvalue', 'getenvironmentvariable', 'adddays', 'addhours', 'addminutes', 'tolocaltime', 'touniversaltime']);
+function objectActions(c) {
+  for (const m of c.matchAll(/\.\s*([A-Za-z_]\w*)\s*\(/g)) if (!READ_METHODS.has(m[1].toLowerCase())) return `nesne metodu: ${m[1]}()`;
+  if (/(^|[\s;|{(])&\s*[^&\s]/.test(c)) return 'çağrı operatörü (&)';
+  if (/(^|[;|{(])\s*\.\s+[^\s.]/.test(c)) return 'betik yükleme (.)';
+  if (/\b(ForEach-Object|foreach|%)\s+(-MemberName\s+)?[A-Za-z_]/i.test(c)) return 'ForEach-Object ile üye çağrısı';
+  return null;
+}
+
 export function classifyCommand(cmd) {
   const c = String(cmd || '').trim();
   if (!c) return { level: 'safe', reason: 'boş' };
   for (const re of DANGER) if (re.test(c)) return { level: 'danger', reason: `riskli kalıp: ${re.source.slice(0, 40)}` };
   // ForEach-Object icinde yazma yapilabilir; o yuzden yazma ipucu varsa onay iste
   if (WRITE_HINT.test(c)) return { level: 'confirm', reason: 'değişiklik yapabilir' };
+  const obj = objectActions(c);
+  if (obj) return { level: 'confirm', reason: `değişiklik yapabilir (${obj})` };
   const parts = splitPipeline(c);
   if (parts.every((p) => SAFE_VERBS.test(p.replace(/^\(+/, '')))) return { level: 'safe', reason: 'salt okuma' };
   return { level: 'confirm', reason: 'bilinmeyen komut' };
