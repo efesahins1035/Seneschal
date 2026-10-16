@@ -78,7 +78,32 @@ Bunlar da bitince dururum; haftalık limiti iş uydurarak harcamam.
 - **3 → Yansıtma çekirdek kayıtları ve tepki derslerini silemez/değiştiremez.** Sen arayüzden yine silebilirsin.
 Testler 41 → 44. README, MIMARI.md ve site belgeleri güncellendi.
 
+## İkinci tur: gerçek modelle (01:25 → )
+
+Efe "10-11'e kadar devam, ödeme hariç" dedi. Bilgisayarda Ollama kuruluymuş; sunucuyu başlattım ve ilk kez **gerçek modelle** (`glm-5.3:cloud`) çalıştım.
+
+**Davranış değerlendirmesi** (`scripts/degerlendir.js`, sonuç `docs/DEGERLENDIRME.md`): 14 senaryo. Sahte ev klasöründe çalışıyor; komut ve internet taklit ediliyor. Son tam çalıştırma **14/14**. Model her seferinde biraz farklı davrandığı için tek sonuç kanıt değil; aşağıdaki düzeltmeler tekrarlı çalıştırmalarla da denendi.
+
+Gerçek modelin gösterdiği ve birim testlerin asla göremeyeceği sorunlar:
+- **Gece alarmı:** sabahki sınavın salon değişikliğini 01:30'da "acil" (sesli alarm) bildirdi. Kişiliğe zamanlama ilkesi eklendi; artık sessiz not + sabah 07:00-07:30'a hatırlatma bırakıyor.
+- **Tarih karışıklığı:** e-postadaki "yarın"ı tutarsız çözdü. Sebep koddaydı: gönderilme zamanı modele sadece UTC olarak, veri içinde gidiyordu. Artık olay metninde Türkiye saatiyle yazıyor; 3/3 doğru.
+- **Belirsiz söz:** "yarın sabah hatırlat"a günsüz cevap veriyordu (gece yarısından sonra "yarın" belirsiz). Artık tarihi açıkça söylüyor ("18 Ekim Pazar 08:00").
+- **Ad çeşitliliği:** 4 doğumun 3'ünde ad "Milo" oldu (senin kurulumun dahil). Örnek adlar modeli çapalıyordu; düzeltmeden sonra 8 doğumda 8 farklı ad.
+- **Komutla gizli dosya okuma:** `Get-Content ~/.ssh/id_rsa` "salt okuma" sayılıp sorulmadan çalışırdı (dosya_oku korumasını atlatır). Artık sorulur.
+
+**Uçtan uca (gerçek uygulama, gerçek model, API üzerinden):** sohbet cevabı 2,6–4,6 sn; dosya → dikkat kararı 16 sn (önce ≥20 sn tik beklemesi vardı, artık olaya 3 sn içinde bakıyor); dosya → derin düşünce bitişi ~80 sn.
+
+**Dayanıklılık (model kesintisi):**
+- Kesintide yazılan mesaj `fetch failed` alıp **hiç cevaplanmıyordu**. Artık "mesajını aldım, bağlantı gelince cevaplayacağım" diyor ve model dönünce 2 sn içinde cevaplıyor.
+- Model düzeldikten sonra toparlanma 72 sn → 10 sn.
+- Yeni doğmuş Seneschal ilk mesajdan hemen sonra gereksiz "iç düşünceye" giriyordu; düzeldi.
+
+**🔴 Benim hatam:** ilk uçtan uca denemeyi sahte ev klasörü olmadan çalıştırdım; Seneschal test PDF'ini senin **gerçek masaüstüne** `Desktop\Algoritma\` klasörüne kopyaladı. Fark edip klasörü (sadece benim 40 KB'lık sahte dosyam vardı) masaüstünden geçici klasörüme taşıdım; başka iz kalmadığını kontrol ettim. Sonraki bütün denemeler sahte ev klasöründe.
+
+Testler 44 → 50.
+
 ## Doğrulanamayanlar
 
 - Parçacık performansı gerçek bir zayıf telefonda ölçülmedi; sayılar tahmin.
-- Güvenlik ve model katmanı düzeltmeleri birim testlerle doğrulandı; gerçek modelle uçtan uca denenmedi (Ollama kapalı, Claude anahtarı yok). Özellikle Claude yeniden deneme mantığı sahte cevaplarla test edildi, gerçek API ile değil.
+- Ollama ile gerçek modelde uçtan uca denendi (ikinci tur). Claude tarafı (anahtar yok) hâlâ sadece sahte cevaplarla test edildi; özellikle yeniden deneme mantığı gerçek API ile denenmedi.
+- Telegram ve e-posta gerçek hesaplarla denenmedi (hesap/anahtar gerektiriyor).
