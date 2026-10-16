@@ -13,7 +13,17 @@ import { powershell, expandPath, htmlToText, clip, fmtSize } from './system.js';
 import { nameSelf, setOwnerName } from '../core/identity.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
-const EMERGENCY = /\b(polis|155|112|110|jandarma|itfaiye|ambulans|acil\s*servis|emniyet|911)\b/i;
+// Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
+const EMERGENCY = /\b(polis|jandarma|itfaiye|ambulans|acil\s*servis|emniyet|ihbar)|\b(155|156|112|110|911)\b|\b(egm|jandarma|112)\.gov\.tr\b/;
+// /i bayragi Turkce "İ"yi "i" saymaz; once Turkce kurallarla kucult
+const isEmergency = (s) => EMERGENCY.test(String(s).toLocaleLowerCase('tr'));
+// Gizli anahtar, sifre ve oturum dosyalari: sahibi acikca isterse kendisi acar
+const SENSITIVE = /[\\/]\.(ssh|gnupg|aws|azure|kube|docker)([\\/]|$)|[\\/]id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$|[\\/](Login Data|Cookies|Web Data|key[34]\.db|logins\.json|cookies\.sqlite)$|\.(kdbx|pem|pfx|p12|key)$|[\\/]\.env(?!\.(example|sample|template)\b)(\.[\w.-]+)?$|[\\/]Seneschal[\\/]data[\\/]/i;
+export const isSensitivePath = (f) => SENSITIVE.test(String(f));
+function guardRead(f) {
+  if (isSensitivePath(f)) throw new Error('Bu hassas bir dosya (anahtar, şifre ya da oturum bilgisi); okumam. Gerekirse sahibin kendisi açmalı.');
+  return f;
+}
 
 // "+30m", "+2h", "+1d", "yarın 09:00" degil; ISO ya da goreli sure. Doner: ms zaman damgasi
 export function parseWhen(s, now = Date.now()) {
@@ -131,7 +141,7 @@ export const tools = [
     parameters: { type: 'object', properties: { yol: { type: 'string' } }, required: ['yol'] },
     tier: 'serbest', log: false,
     async run({ yol }) {
-      const dir = expandPath(yol);
+      const dir = guardRead(expandPath(yol));
       const ents = await fs.readdir(dir, { withFileTypes: true });
       const rows = await Promise.all(ents.slice(0, 200).map(async (e) => {
         let st = null;
@@ -147,7 +157,7 @@ export const tools = [
     parameters: { type: 'object', properties: { yol: { type: 'string' }, max: { type: 'number' } }, required: ['yol'] },
     tier: 'serbest', log: false,
     async run({ yol, max = 6000 }) {
-      const f = expandPath(yol);
+      const f = guardRead(expandPath(yol));
       const ext = path.extname(f).toLowerCase();
       if (ext === '.pdf' || ext === '.docx') return clip(await extractDocText(f), Math.min(max, 20000));
       return clip(await fs.readFile(f, 'utf8'), Math.min(max, 20000));
@@ -178,7 +188,7 @@ export const tools = [
     name: 'web_ara',
     description: 'İnternette ara (başlık, adres, özet).',
     parameters: { type: 'object', properties: { sorgu: { type: 'string' } }, required: ['sorgu'] },
-    tier: 'serbest', log: false,
+    tier: 'serbest', // disari istek atar: kayda gecer
     async run({ sorgu }) {
       const res = await fetch('https://html.duckduckgo.com/html/', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
@@ -204,7 +214,7 @@ export const tools = [
     name: 'sayfa_oku',
     description: 'Bir web sayfasını okunabilir metin olarak getirir.',
     parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
-    tier: 'serbest', log: false,
+    tier: 'serbest', // disari istek atar: kayda gecer
     async run({ url }) {
       if (!/^https?:\/\//i.test(url)) throw new Error('Sadece http(s)');
       const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'tr,en;q=0.8' }, signal: AbortSignal.timeout(25000) });
@@ -247,7 +257,7 @@ export const tools = [
     name: 'eposta_gonder',
     description: "Sahibinin e-posta hesabından birine e-posta gönderir. Her zaman yetki kapısından geçer (başlangıçta gölge: gönderilmez, sahibine raporlanır). Sahibinin açıkça istemediği bir postayı kendi kararınla göndermeye kalkma; gerekirse taslağı öner.",
     parameters: { type: 'object', properties: { kime: { type: 'string' }, konu: { type: 'string' }, metin: { type: 'string' }, neden: { type: 'string' } }, required: ['kime', 'konu', 'metin', 'neden'] },
-    tier: ({ kime }) => (EMERGENCY.test(String(kime)) ? 'asla' : 'sorarak'),
+    tier: ({ kime }) => (isEmergency(kime) ? 'asla' : 'sorarak'),
     outward: 'baska',
     async run(args, { gate }) {
       if (!gate?.services?.email) throw new Error('E-posta bağlı değil (Ayarlar → E-posta).');
@@ -258,7 +268,7 @@ export const tools = [
     name: 'baskasina_mesaj',
     description: "Sahibin adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, sahibine 'şunu yazardım' diye raporlanır). Acil servis ya da polis için asla kullanılamaz.",
     parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },
-    tier: ({ kisi, kanal }) => (EMERGENCY.test(`${kisi} ${kanal || ''}`) ? 'asla' : 'sorarak'),
+    tier: ({ kisi, kanal }) => (isEmergency(`${kisi} ${kanal || ''}`) ? 'asla' : 'sorarak'),
     outward: 'baska',
     async run({ kisi, kanal }) {
       // Henuz gercek bir gonderim kanali yok: durust ol
