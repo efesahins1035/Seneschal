@@ -191,7 +191,7 @@ export function mountFigure(canvas, { count, state, look, still = false }) {
   scene.add(dustPts);
 
   function resize() {
-    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 1.75);
+    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, w < 900 ? 1.5 : 1.75); // telefonda daha az piksel
     renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
     u.uPixel.value = dpr * Math.min(1, h / 900 + .2);

@@ -21,6 +21,7 @@
 <canvas id="stage" aria-hidden="true"></canvas>
 <div class="vignette" aria-hidden="true"></div>
 
+<a class="skip" href="#icerik">İçeriğe geç</a>
 <header class="nav">
   <a class="brand" href="index.html"><img src="assets/mark.svg" alt="" width="26" height="26">Seneschal</a>
   <a class="link" href="belgeler.html">Belgeler</a>
@@ -28,7 +29,7 @@
   <a class="btn small" href="fiyat.html#liste">Bekleme listesi</a>
 </header>
 
-<main>
+<main id="icerik">
   <section class="hero" data-pose="hero">
     <h1>Proaktif kişisel asistan.</h1>
     <p class="tagline">Bilgisayarınızda, kontrolünüzde.</p>
@@ -108,7 +109,9 @@ const look = { x: 0, y: 0 };
 
 let fig = null;
 try {
-  fig = mountFigure(document.getElementById("stage"), { count: wide ? 30000 : 14000, state, look, still: reduce });
+  // Parcacik sayisi cihaza gore: zayif cihazlarda (az cekirdek ya da bellek) daha az
+  const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+  fig = mountFigure(document.getElementById("stage"), { count: wide ? (weak ? 16000 : 30000) : (weak ? 8000 : 14000), state, look, still: reduce });
 } catch (e) {
   console.warn("WebGL açılamadı, figürsüz devam", e);
   document.getElementById("stage").remove();

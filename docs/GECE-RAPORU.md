@@ -16,7 +16,7 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - [x] Çekirdek: hata avı (src/ tamamı okundu), bulunanlara test + düzeltme. Testler 28 → 38.
 - [x] Site: figür kalitesi (omuz, pelerin, kukuleta derinliği)
 - [x] Site: mobil düzen (320 ve 375 piksel, üç sayfa)
-- [ ] Site: erişilebilirlik (odak, azaltılmış hareket, WebGL yoksa) ve performans
+- [x] Site: erişilebilirlik ve performans
 
 ## Günlük
 
@@ -38,6 +38,7 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - 00:57 Çekirdek hata avı bitti. Sorunsuz bulunanlar: dosya duyusu, PowerShell çağrıları (dış metin ortam değişkeniyle geçiyor, komuta gömülmüyor), kimlik, uygulama çekirdeği, sıfırlama. 5 saatlik %21, haftalık %34.
 - 00:59 **Figür:** şişe/hayalet görüntüsü giderildi. Pelerin artık bele kadar iniyor ve önü açık, etek A biçiminde, kukuletanın ucu öne düşüyor, pelerin eteği ve yüz kenarı parlak. Dürüst değerlendirme: belirgin biçimde daha iyi ama biraz rahibe giysisini andırıyor; daha ileri gitmenin sağlam yolu gerçek bir 3D model (.glb).
 - 01:00 **Mobil taşma:** belgeler sayfası telefonda 375 yerine 668 piksel genişliğe taşıyordu (uzun kod blokları ızgara sütununu genişletiyordu), fiyat sayfası 488 piksele (açılır listedeki uzun seçenek formu itiyordu). İkisi de düzeldi; üç sayfa 320 ve 375 pikselde taşmıyor.
+- 01:01 **Site erişilebilirlik/performans:** üç sayfaya klavye için "İçeriğe geç" bağlantısı eklendi (Tab ile görünüyor, denendi). Parçacık sayısı cihaza göre: zayıf cihazlarda (≤4 çekirdek ya da ≤4 GB bellek) masaüstünde 16 bin, telefonda 8 bin; telefonda piksel yoğunluğu 1.5 ile sınırlı. Zaten doğru olanlar: JS/WebGL yoksa içerik görünür, azaltılmış hareket tercihine uyuluyor, sekme gizliyken çizim duruyor.
 
 ## Senin kararın gereken öneriler
 
@@ -49,4 +50,5 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 
 ## Doğrulanamayanlar
 
+- Parçacık performansı gerçek bir zayıf telefonda ölçülmedi; sayılar tahmin.
 - Güvenlik ve model katmanı düzeltmeleri birim testlerle doğrulandı; gerçek modelle uçtan uca denenmedi (Ollama kapalı, Claude anahtarı yok). Özellikle Claude yeniden deneme mantığı sahte cevaplarla test edildi, gerçek API ile değil.
