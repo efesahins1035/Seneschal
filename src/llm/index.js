@@ -71,6 +71,9 @@ export class OllamaProvider {
           take(j.message);
         }
       }
+      // Son satir yeni satirla bitmeyebilir
+      const rest = (buf + dec.decode()).trim();
+      if (rest) { const j = JSON.parse(rest); if (j.error) throw new Error(j.error); take(j.message); }
     }
     const toolCalls = calls.map((tc, i) => {
       let args = tc.function?.arguments ?? {};
@@ -82,7 +85,8 @@ export class OllamaProvider {
 }
 
 export class AnthropicProvider {
-  constructor({ apiKey, fastModel = 'claude-haiku-5-5', deepModel = 'claude-sonnet-5-5' }) {
+  constructor({ apiKey, fastModel = 'claude-haiku-5-5', deepModel = 'claude-sonnet-5-5', fetchImpl = (...a) => fetch(...a) }) {
+    this.fetch = fetchImpl;
     this.apiKey = apiKey;
     this.fastModel = fastModel;
     this.deepModel = deepModel;
@@ -115,18 +119,28 @@ export class AnthropicProvider {
         for (const t of m.toolCalls || []) push('assistant', { type: 'tool_use', id: t.id, name: t.name, input: t.args || {} });
       } else push('user', { type: 'text', text: m.content });
     }
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: deep ? this.deepModel : this.fastModel,
-        max_tokens: deep ? 4096 : 1500,
-        system,
-        messages: msgs,
-        tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
-      }),
-      signal: signal || AbortSignal.timeout(120000),
+    // Gecmis Seneschal'in kendiliginden yazdigi bir mesajla baslayabilir; API ilk mesajin kullanicidan olmasini ister
+    if (msgs[0]?.role === 'assistant') msgs.unshift({ role: 'user', content: [{ type: 'text', text: '(Önceki konuşmanın devamı.)' }] });
+    const body = JSON.stringify({
+      model: deep ? this.deepModel : this.fastModel,
+      max_tokens: deep ? 4096 : 1500,
+      system,
+      messages: msgs,
+      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
     });
+    // Gecici hatalarda (asiri yuk, hiz siniri) kisa bekleyip tekrar dene
+    let res;
+    for (let attempt = 0; ; attempt++) {
+      res = await this.fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
+        body,
+        signal: signal || AbortSignal.timeout(120000),
+      });
+      if (res.ok || attempt >= RETRY_WAITS.length || !RETRYABLE.has(res.status)) break;
+      const after = Number(res.headers.get('retry-after'));
+      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 20) * 1000 : RETRY_WAITS[attempt]);
+    }
     if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const j = await res.json();
     let content = '';
@@ -140,6 +154,10 @@ export class AnthropicProvider {
 }
 
 function stripThink(s) { return s.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }
+
+const RETRYABLE = new Set([429, 500, 502, 503, 529]);
+export const RETRY_WAITS = [2000, 6000];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // cfg: ayarlarin llm bolumu
 export function createProvider(cfg = {}) {

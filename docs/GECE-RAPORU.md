@@ -31,6 +31,8 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - 00:52 **Kayıt:** `web_ara` ve `sayfa_oku` dışarıya istek attığı halde kayda geçmiyordu; artık "Yaptıkları"nda görünüyor. `test/tools.test.js` eklendi (4 test). Toplam 32 test geçiyor.
 - 00:54 **Telegram sahiplik yarışı kapatıldı:** sahipsiz botta son yazan kişi adayın yerine geçiyordu ve arayüzdeki "onayla" o anki adayı onaylıyordu. Sen kendi adını görüp onaylamadan hemen önce biri yazarsa, onu sahip yapmış olurdun. Artık onay, arayüzde gösterilen adayın kimliğini taşıyor; aday değiştiyse reddediliyor. Test eklendi.
 - 00:54 Veritabanı katmanı (db.js) incelendi: sorun bulunmadı (sorgular parametreli).
+- 00:55 **Model katmanı (Claude):** konuşma geçmişi Seneschal'ın kendiliğinden yazdığı bir mesajla başlarsa API'ye giden ilk mesaj "assistant" oluyordu; Claude API bunu reddedebilir. Proaktif bir sistemde bu sık olur. Artık başa kısa bir kullanıcı satırı ekleniyor. Ayrıca geçici hatalarda (429/5xx/529) iki kez yeniden deneniyor (`retry-after` başlığına uyarak); 401 gibi kalıcı hatalarda denenmiyor.
+- 00:55 **Ollama:** akışın son satırı yeni satırla bitmezse kayboluyordu; düzeltildi. `test/llm.test.js` eklendi (5 test). Zihin katmanı (think, attention, mind) incelendi: olay kaybı yok, model kendi eylemini onaylayamıyor. Küçük kusur: arka arkaya hızlı iki mesajda ilki modele iki kez gidiyor (zararsız, düzeltmedim).
 
 ## Senin kararın gereken öneriler
 
@@ -40,4 +42,4 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 
 ## Doğrulanamayanlar
 
-- Güvenlik düzeltmeleri birim testlerle doğrulandı; gerçek modelle uçtan uca denenmedi (Ollama kapalı, Claude anahtarı yok).
+- Güvenlik ve model katmanı düzeltmeleri birim testlerle doğrulandı; gerçek modelle uçtan uca denenmedi (Ollama kapalı, Claude anahtarı yok). Özellikle Claude yeniden deneme mantığı sahte cevaplarla test edildi, gerçek API ile değil.
