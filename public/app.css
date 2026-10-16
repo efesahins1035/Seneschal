@@ -1,29 +1,29 @@
-/* Seneschal — mürekkep, fildişi, pirinç */
+/* Seneschal — gece, ayaz, kor (site ile aynı tema) */
 :root {
-  --bg: #0c0d10; --side: #101115; --panel: #15161b; --raise: #1b1d23; --line: #24262d; --line-2: #2e3139;
-  --ink: #ece6da; --ink-2: #c9c3b7; --muted: #8b8778; --faint: #5f5c54;
-  --brass: #a8823f; --brass-hi: #dcc08a; --accent: #c9a45c; --accent-ink: #15110a; --accent-soft: rgba(201, 164, 92, .12);
-  --green: #6fae8c; --red: #d77a66; --blue: #7ea3cf;
-  --me: #1c1f26;
-  --serif: "Sitka Display", "Sitka Heading", "Iowan Old Style", "Palatino Linotype", Cambria, Georgia, serif;
-  --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
-  --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
-  --r: 14px; --shadow: 0 24px 60px rgba(0, 0, 0, .45);
+  --bg: #060912; --side: #090d19; --panel: #0e1322; --raise: #141a2c; --line: #1d2438; --line-2: #283049;
+  --ink: #e9edf5; --ink-2: #c3cadb; --muted: #7b859b; --faint: #555e73;
+  --brass: #c98a4f; --brass-hi: #ffc58a; --accent: #f0a35e; --accent-ink: #1c1006; --accent-soft: rgba(240, 163, 94, .12);
+  --frost: #a9bce2; --green: #6fbf9a; --red: #f08a7a; --blue: #a9bce2;
+  --me: #151c2e;
+  --serif: "Cormorant Garamond", "Sitka Display", "Sitka Heading", "Palatino Linotype", Georgia, serif;
+  --sans: "Geist", "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
+  --mono: "Geist Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --r: 14px; --shadow: 0 24px 60px rgba(0, 0, 0, .5);
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: #f6f3ec; --side: #efebe2; --panel: #fbf9f4; --raise: #ffffff; --line: #e3ddd0; --line-2: #d6cfbf;
-  --ink: #1d1b17; --ink-2: #3b372f; --muted: #6f695c; --faint: #a49d8e;
-  --brass: #8d6a2e; --brass-hi: #b8924d; --accent: #8d6a2e; --accent-ink: #fff; --accent-soft: rgba(141, 106, 46, .1);
-  --me: #ebe5d8; --shadow: 0 24px 60px rgba(70, 55, 25, .14);
+  --bg: #f4f5f8; --side: #eceef3; --panel: #fafbfc; --raise: #ffffff; --line: #dfe2ea; --line-2: #cdd2de;
+  --ink: #121624; --ink-2: #323a4e; --muted: #626b80; --faint: #9aa2b4;
+  --brass: #a85a22; --brass-hi: #d98a45; --accent: #a85a22; --accent-ink: #fff; --accent-soft: rgba(168, 90, 34, .1);
+  --frost: #4d628c; --me: #e7eaf1; --shadow: 0 24px 60px rgba(20, 30, 60, .14);
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
-    --bg: #f6f3ec; --side: #efebe2; --panel: #fbf9f4; --raise: #ffffff; --line: #e3ddd0; --line-2: #d6cfbf;
-    --ink: #1d1b17; --ink-2: #3b372f; --muted: #6f695c; --faint: #a49d8e;
-    --brass: #8d6a2e; --brass-hi: #b8924d; --accent: #8d6a2e; --accent-ink: #fff; --accent-soft: rgba(141, 106, 46, .1);
-    --me: #ebe5d8; --shadow: 0 24px 60px rgba(70, 55, 25, .14);
+    --bg: #f4f5f8; --side: #eceef3; --panel: #fafbfc; --raise: #ffffff; --line: #dfe2ea; --line-2: #cdd2de;
+    --ink: #121624; --ink-2: #323a4e; --muted: #626b80; --faint: #9aa2b4;
+    --brass: #a85a22; --brass-hi: #d98a45; --accent: #a85a22; --accent-ink: #fff; --accent-soft: rgba(168, 90, 34, .1);
+    --frost: #4d628c; --me: #e7eaf1; --shadow: 0 24px 60px rgba(20, 30, 60, .14);
     color-scheme: light;
   }
 }
@@ -142,7 +142,7 @@ body[data-view="sohbet"] #v-sohbet, body:not([data-view="sohbet"]) #v-list { dis
 .setup p { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
 .setup .step { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .setup .step .mark { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line-2); display: grid; place-items: center; font-size: 11px; flex: none; }
-.setup .step.done .mark { background: var(--green); border-color: var(--green); color: #0c0d10; }
+.setup .step.done .mark { background: var(--green); border-color: var(--green); color: var(--bg); }
 .setup .step span { flex: 1; } .setup .step small { color: var(--faint); }
 
 /* ---------- listeler (ic dunya) ---------- */
@@ -165,7 +165,7 @@ body[data-view="hafiza"] .list-head input { display: block; }
 
 /* ---------- ayarlar ---------- */
 dialog { border: 1px solid var(--line-2); border-radius: 20px; padding: 0; background: var(--panel); color: var(--ink); width: min(860px, calc(100vw - 24px)); height: min(640px, calc(100vh - 40px)); box-shadow: var(--shadow); overflow: hidden; }
-dialog::backdrop { background: rgba(5, 5, 7, .55); backdrop-filter: blur(3px); }
+dialog::backdrop { background: rgba(4, 6, 14, .6); backdrop-filter: blur(3px); }
 dialog[open] { animation: rise .18s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.99); } }
 .dlg { display: grid; grid-template-columns: 210px 1fr; height: 100%; }

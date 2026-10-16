@@ -403,7 +403,7 @@ function bindSettings() {
 function applyTheme() {
   const t = store.get('theme', 'auto');
   if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#0c0d10';
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#060912';
 }
 $('#openSettings').onclick = () => openSettings();
 $('#statusPill').onclick = () => openSettings('model');

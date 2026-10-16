@@ -11,7 +11,7 @@ const PORT = Number(process.env.PORT || 7900);
 const BASE = `http://127.0.0.1:${PORT}`;
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 const c = (code) => (s) => (tty ? `\x1b[${code}m${s}\x1b[0m` : String(s));
-const gold = c('38;5;179'); const dim = c('2'); const bold = c('1'); const red = c('38;5;167'); const green = c('38;5;72'); const blue = c('38;5;110');
+const gold = c('38;5;215'); const dim = c('2'); const bold = c('1'); const red = c('38;5;167'); const green = c('38;5;72'); const blue = c('38;5;153');
 
 const api = async (p, body) => {
   const r = await fetch(BASE + p, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify(body) });
