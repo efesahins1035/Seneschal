@@ -98,7 +98,7 @@ Gerçek modelin gösterdiği ve birim testlerin asla göremeyeceği sorunlar:
 - Model düzeldikten sonra toparlanma 72 sn → 10 sn.
 - Yeni doğmuş Seneschal ilk mesajdan hemen sonra gereksiz "iç düşünceye" giriyordu; düzeldi.
 
-**🔴 Benim hatam:** ilk uçtan uca denemeyi sahte ev klasörü olmadan çalıştırdım; Seneschal test PDF'ini senin **gerçek masaüstüne** `Desktop\Algoritma\` klasörüne kopyaladı. Fark edip klasörü (sadece benim 40 KB'lık sahte dosyam vardı) masaüstünden geçici klasörüme taşıdım; başka iz kalmadığını kontrol ettim. Sonraki bütün denemeler sahte ev klasöründe.
+**🔴 Benim hatam:** ilk uçtan uca denemeyi sahte ev klasörü olmadan çalıştırdım; Seneschal test PDF'ini senin **gerçek masaüstüne** `Desktop\Algoritma` klasörüne kopyaladı. Fark edip klasörü (sadece benim 40 KB'lık sahte dosyam vardı) masaüstünden geçici klasörüme taşıdım; başka iz kalmadığını kontrol ettim. Sonraki bütün denemeler sahte ev klasöründe.
 
 Testler 44 → 50.
 
