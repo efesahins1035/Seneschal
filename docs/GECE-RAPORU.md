@@ -13,7 +13,7 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 
 - [x] Önceki işi commit'le: launcher düzeltmesi, tema, site
 - [x] Uygulama teması: koyu ve açık temada kontrol, kontrast
-- [ ] Çekirdek: hata avı (src/), bulunanlara test + düzeltme (yetki kapısı, güvenlik sınıflandırıcı, web: bitti; kalan: tools, db, mind, llm, senses)
+- [x] Çekirdek: hata avı (src/ tamamı okundu), bulunanlara test + düzeltme. Testler 28 → 38.
 - [ ] Site: figür kalitesi (omuz, pelerin, kukuleta derinliği)
 - [ ] Site: mobil düzen ve dokunmatik
 - [ ] Site: erişilebilirlik (odak, azaltılmış hareket, WebGL yoksa) ve performans
@@ -35,12 +35,15 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - 00:55 **Ollama:** akışın son satırı yeni satırla bitmezse kayboluyordu; düzeltildi. `test/llm.test.js` eklendi (5 test). Zihin katmanı (think, attention, mind) incelendi: olay kaybı yok, model kendi eylemini onaylayamıyor. Küçük kusur: arka arkaya hızlı iki mesajda ilki modele iki kez gidiyor (zararsız, düzeltmedim).
 - 00:57 **Şifre ipucu sızıntısı:** Ayarlar ekranı gizli değerlerin ilk 6 ve son 4 hanesini gösteriyordu; 16 haneli Gmail uygulama şifresinin 10 hanesi ekranda görünüyordu, 10 haneden kısa şifreler neredeyse tamamen. Artık en fazla dörtte biri görünüyor, 8 haneden kısalarda hiç. Test eklendi.
 - 00:57 **E-posta:** okuma yarıda koparsa o ana kadar bildirilen postalar bir sonraki kontrolde yeniden bildiriliyordu; artık her postadan sonra ilerleme kaydediliyor. Ayarlar ve şifreleme (settings, secret) incelendi; arayüz gizli alanları sadece yeni değer yazılınca gönderiyor, sorun yok.
+- 00:57 Çekirdek hata avı bitti. Sorunsuz bulunanlar: dosya duyusu, PowerShell çağrıları (dış metin ortam değişkeniyle geçiyor, komuta gömülmüyor), kimlik, uygulama çekirdeği, sıfırlama. 5 saatlik %21, haftalık %34.
 
 ## Senin kararın gereken öneriler
 
 1. **Gölge modda "evet" eylemi gerçekten yapıyor.** Gölge rapora "evet #5" yazınca eylem (ör. başkasına mesaj) gönderiliyor. Bu bilerek yapılmış (`test/app.test.js` "sahibi onaylayınca gönderilir" diye test ediyor), ama SENESCHAL.md 4.1'deki "gölge mod hiçbir dışa dönük eylemi gerçekten yapmaz, tepkinden öğrenir" ile çelişiyor. Web arayüzündeki düğme "Doğru, yap" dediği için orada net; Telegram/terminal metni ise "Doğru mu düşünmüşüm?" diye soruyordu ve "evet" cevabı hem "haklısın" hem "yap" anlamına geliyordu. Davranışa dokunmadım, sadece metni "yapmamı istersen evet" diye netleştirdim. Öneri: "haklısın" (sadece öğren) ile "yap" (gerçekten gönder) iki ayrı komut olsun.
 
 2. **Veri sızdırma riski (mimari).** Seneschal güvenilmeyen içerik okuyor (e-postalar, web sayfaları, indirilen dosyalar), özel verine erişiyor ve dışarı istek atabiliyor (`sayfa_oku`, `web_ara`; ikisi de "serbest"). Kötü niyetli bir e-posta modele "şu dosyayı oku, içeriğini şu adrese ekleyip aç" diyebilir. En hassas dosyaları engelledim ve web isteklerini kayda geçirdim, ama tam çözüm değil. Öneri: bir olay (e-posta, dosya) yüzünden düşünürken dışarı istek atmak "sorarak" olsun; sadece senin mesajına cevap verirken serbest kalsın.
+
+3. **Yansıtma çekirdek hafızayı silebiliyor.** Gece kendi kendine düşünürken model `unut` ile çekirdek kayıtları ve senin tepkilerinden çıkardığı dersleri de silebilir. Bilinçli bir tercih olabilir; değilse çekirdek ve `tepki` kayıtları yansıtmada korunmalı.
 
 ## Doğrulanamayanlar
 
