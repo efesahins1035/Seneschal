@@ -8,7 +8,8 @@ import { reflect, shouldReflect } from './reflect.js';
 const CMD = {
   sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
   devam: /^\s*(devam|konuşabilirsin|konusabilirsin|sesini aç|sesini ac)\s*[.!]*\s*$/i,
-  karar: /^\s*(evet|onay(la)?|yap|olur|hayır|hayir|yapma|iptal|saçmalama|sacmalama)\b[^#\d]*#?\s*(\d+)\b/i,
+  // Kelime sonu Turkce harfleri de tanimali: \b "yapılmasın"i "yap" + "ılmasın" diye boler
+  karar: /^\s*(evet|onay(la)?|yap|olur|hayır|hayir|yapma|iptal|saçmalama|sacmalama)(?![\p{L}\p{N}])[^#\d]*#?\s*(\d+)\b/iu,
 };
 
 export class Mind {

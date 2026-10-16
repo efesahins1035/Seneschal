@@ -47,6 +47,7 @@ Bunlar da bitince dururum; haftalık limiti iş uydurarak harcamam.
 - 01:02 **Web API testleri:** Host/POST başlığı testleri zaten varmış (listeye yanlış yazmıştım). Eksik olanlar eklendi: arayüz klasöründen dışarı çıkma denemeleri (5 farklı kodlama; hepsi engelleniyor), başka porta ait Host, Telegram onayının aday istemesi. Sorun bulunmadı. 39 test.
 - 01:04 **🔴 Gecenin en ciddi hatası: "yapma #12" eylemi ONAYLIYORDU.** Onay kontrolü kelimenin başına bakıyordu (`/^(evet|onay|yap|olur)/`); "yapma" da "yap" ile başladığı için "evet" sayılıyordu. Sen "yapma" deyince bekleyen eylem (e-posta, komut, mesaj) yapılıyordu. Artık kelimenin tamamı karşılaştırılıyor. Test, düzeltme olmadan başarısız oluyor; düzeltmeyle geçiyor.
 - 01:04 **Çift mesaj:** art arda iki mesajda ilki modele iki kez gidiyordu (test önce `['ilk soru','ilk soru']` gösterdi). Geçmiş artık mesajın kendi kimliğine göre kesiliyor. Terminal arayüzü incelendi: sorun yok. 41 test.
+- 01:04 **Aynı türden ikinci hata: "yapılmasın #12" de onaylıyordu.** JavaScript'te `` Türkçe harfleri kelime harfi saymadığı için "yapılmasın" "yap" + "ılmasın" diye bölünüyordu. Kelime sonu kontrolü Unicode'a çevrildi; ekli/belirsiz ifadeler ("yapılmasın", "yapın", "onaylama") artık kesin karar sayılmıyor, modele gidiyor. Test eklendi.
 
 ## Senin kararın gereken öneriler
 

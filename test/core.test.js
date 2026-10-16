@@ -140,6 +140,14 @@ test('zihin: "yapma #id" reddeder (yap ile başlasa da)', async () => {
     await mind.hear(`${word} #${id}`);
     assert.equal(store.action(id).status, status, `"${word} #${id}"`);
   }
+  // Ekli ya da belirsiz ifadeler kesin karar sayilmaz; modele gider (sahte model bir sey yapmaz)
+  for (const word of ['yapılmasın', 'yapın', 'onaylama', 'evetmiş']) {
+    const { mind, gate, store } = setup([{ content: 'Anladım.' }]);
+    await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', mesaj: 'geliyorum', neden: 'geç kaldı' }, { trigger: 'olay' });
+    const id = store.recentActions(1)[0].id;
+    await mind.hear(`${word} #${id}`);
+    assert.equal(store.action(id).status, 'golge', `"${word} #${id}" kendiliğinden onaylanmamalı`);
+  }
 });
 
 test('zihin: art arda iki mesajda her biri modele bir kez ve sırasıyla gider', async () => {
