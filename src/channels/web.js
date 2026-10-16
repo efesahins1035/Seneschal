@@ -59,7 +59,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: true };
     },
     'POST /api/sus': async ({ on }) => { gate.setMuted(Boolean(on)); bus.ui({ type: 'state', sus: Boolean(on) }); return { ok: true, sus: gate.muted }; },
-    'POST /api/telegram/claim': async () => ({ ok: Boolean(app.telegram?.approveClaim()) }),
+    'POST /api/telegram/claim': async ({ id }) => {
+      if (id == null) throw Object.assign(new Error('Onaylanan sohbet belirtilmedi'), { code: 400 });
+      return { ok: Boolean(app.telegram?.approveClaim(id)) };
+    },
     'POST /api/email/check': async () => app.email.check(),
     'POST /api/pulse': async () => { app.pulse(); return { ok: true }; },
     'POST /api/reflect': async () => { const r = await mind.reflectNow(); return { ok: true, ozet: r.ozet, used: r.used }; },

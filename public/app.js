@@ -206,7 +206,11 @@ $('#q').addEventListener('input', renderList);
 $('#sus').onclick = async () => { await api('/api/sus', { on: !S.sus }); toast(S.sus ? 'Konuşabilir' : 'Susuyor'); load(); };
 $('#susOff').onclick = async () => { await api('/api/sus', { on: false }); load(); };
 $('#pulse').onclick = async () => { await api('/api/pulse', {}); toast('Etrafa bakıyor…'); };
-$('#claimBtn').onclick = async () => { await api('/api/telegram/claim', {}); toast('Telegram bağlandı'); load(); };
+$('#claimBtn').onclick = async () => {
+  const r = await api('/api/telegram/claim', { id: S.telegram.claim?.id });
+  toast(r.ok ? 'Telegram bağlandı' : 'Bu arada başka biri yazdı; yeni isteği kontrol et');
+  load();
+};
 $('#menuBtn').onclick = () => document.body.classList.toggle('menu');
 $('#scrim').onclick = () => document.body.classList.remove('menu');
 const ta = $('#t');

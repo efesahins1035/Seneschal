@@ -115,7 +115,12 @@ test('telegram: sadece sahibi; dosyayı indirip kaydeder ve zihne söyler', asyn
     await tg.handle({ chat: { id: 5, type: 'private' }, from: { first_name: 'Deniz' }, text: 'selam' });
     assert.equal(heard.length, 0);
     assert.equal(store.get('telegram_claim').id, 5);
-    assert.ok(tg.approveClaim());
+    // sahibi Deniz'i gorurken arada bir yabanci yazarsa, onay yabanciyi baglamamali
+    await tg.handle({ chat: { id: 7, type: 'private' }, from: { first_name: 'Yabancı' }, text: 'ben de' });
+    assert.equal(tg.approveClaim(5), false, 'gösterilen aday değişti; onaylanmaz');
+    assert.equal(store.get('telegram_owner'), null);
+    await tg.handle({ chat: { id: 5, type: 'private' }, from: { first_name: 'Deniz' }, text: 'selam' });
+    assert.ok(tg.approveClaim(5));
     await tg.handle({ chat: { id: 9, type: 'private' }, text: 'yabancı' });
     assert.equal(heard.length, 0, 'yabancı yok sayılır');
     await tg.handle({ chat: { id: 5, type: 'private' }, document: { file_id: 'f', file_name: 'Vize: konular.pdf', file_size: 10 }, caption: 'çalışmam lazım' });

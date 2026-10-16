@@ -29,6 +29,8 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - 00:52 **Acil servis kontrolü sağlamlaştırıldı:** "polise", "ambulansa", "emniyete", "İtfaiyeye" gibi Türkçe ekli ve büyük İ'li yazımlar "asla" kademesine düşmüyordu (gölge mod yüzünden gerçekten bir şey gönderilmiyordu, ama kural kırılgandı). `ihbar@egm.gov.tr` gibi adresler de artık yakalanıyor.
 - 00:52 **Hassas dosyalar:** `dosya_oku` ve `klasor_listele` artık SSH anahtarlarını, tarayıcı şifre/çerez dosyalarını, `.env` dosyalarını, şifre kasalarını ve Seneschal'ın kendi veri klasörünü okumuyor.
 - 00:52 **Kayıt:** `web_ara` ve `sayfa_oku` dışarıya istek attığı halde kayda geçmiyordu; artık "Yaptıkları"nda görünüyor. `test/tools.test.js` eklendi (4 test). Toplam 32 test geçiyor.
+- 00:54 **Telegram sahiplik yarışı kapatıldı:** sahipsiz botta son yazan kişi adayın yerine geçiyordu ve arayüzdeki "onayla" o anki adayı onaylıyordu. Sen kendi adını görüp onaylamadan hemen önce biri yazarsa, onu sahip yapmış olurdun. Artık onay, arayüzde gösterilen adayın kimliğini taşıyor; aday değiştiyse reddediliyor. Test eklendi.
+- 00:54 Veritabanı katmanı (db.js) incelendi: sorun bulunmadı (sorgular parametreli).
 
 ## Senin kararın gereken öneriler
 

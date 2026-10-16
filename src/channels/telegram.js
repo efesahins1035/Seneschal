@@ -28,9 +28,12 @@ export class Telegram {
     for (let i = 0; i < text.length; i += 3900) await this.call('sendMessage', { chat_id: chatId, text: text.slice(i, i + 3900) });
   }
 
-  approveClaim() {
+  // expectedId: arayuzde gosterilen adayin sohbet kimligi. Aday arada degistiyse (baskasi yazdiysa)
+  // sahibi gormedigi birini onaylamis olmasin.
+  approveClaim(expectedId) {
     const c = this.store.get('telegram_claim', null);
     if (!c) return false;
+    if (expectedId !== undefined && Number(expectedId) !== c.id) return false;
     this.store.set('telegram_owner', c.id);
     this.store.set('telegram_claim', null);
     this.send('Tamam, artık buradan da konuşabiliriz.').catch(() => {});
