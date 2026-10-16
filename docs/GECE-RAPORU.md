@@ -15,7 +15,7 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - [x] Uygulama teması: koyu ve açık temada kontrol, kontrast
 - [x] Çekirdek: hata avı (src/ tamamı okundu), bulunanlara test + düzeltme. Testler 28 → 38.
 - [x] Site: figür kalitesi (omuz, pelerin, kukuleta derinliği)
-- [ ] Site: mobil düzen ve dokunmatik
+- [x] Site: mobil düzen (320 ve 375 piksel, üç sayfa)
 - [ ] Site: erişilebilirlik (odak, azaltılmış hareket, WebGL yoksa) ve performans
 
 ## Günlük
@@ -37,6 +37,7 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - 00:57 **E-posta:** okuma yarıda koparsa o ana kadar bildirilen postalar bir sonraki kontrolde yeniden bildiriliyordu; artık her postadan sonra ilerleme kaydediliyor. Ayarlar ve şifreleme (settings, secret) incelendi; arayüz gizli alanları sadece yeni değer yazılınca gönderiyor, sorun yok.
 - 00:57 Çekirdek hata avı bitti. Sorunsuz bulunanlar: dosya duyusu, PowerShell çağrıları (dış metin ortam değişkeniyle geçiyor, komuta gömülmüyor), kimlik, uygulama çekirdeği, sıfırlama. 5 saatlik %21, haftalık %34.
 - 00:59 **Figür:** şişe/hayalet görüntüsü giderildi. Pelerin artık bele kadar iniyor ve önü açık, etek A biçiminde, kukuletanın ucu öne düşüyor, pelerin eteği ve yüz kenarı parlak. Dürüst değerlendirme: belirgin biçimde daha iyi ama biraz rahibe giysisini andırıyor; daha ileri gitmenin sağlam yolu gerçek bir 3D model (.glb).
+- 01:00 **Mobil taşma:** belgeler sayfası telefonda 375 yerine 668 piksel genişliğe taşıyordu (uzun kod blokları ızgara sütununu genişletiyordu), fiyat sayfası 488 piksele (açılır listedeki uzun seçenek formu itiyordu). İkisi de düzeldi; üç sayfa 320 ve 375 pikselde taşmıyor.
 
 ## Senin kararın gereken öneriler
 

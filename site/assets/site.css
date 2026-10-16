@@ -103,7 +103,7 @@ footer.foot a:hover { color: var(--ink); }
 .waitlist { margin-top: 110px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); align-items: start; scroll-margin-top: 110px; }
 .waitlist form { display: grid; gap: 16px; padding: 30px; border: 1px solid var(--line); border-radius: 22px; background: rgba(15, 21, 38, .6); }
 label { display: grid; gap: 7px; font-size: 14px; color: var(--ink-2); }
-input, select { font: 400 16px var(--sans); color: var(--ink); background: var(--deep); border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 14px; outline: none; transition: border-color .2s; }
+input, select { width: 100%; min-width: 0; font: 400 16px var(--sans); color: var(--ink); background: var(--deep); border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 14px; outline: none; transition: border-color .2s; }
 input:focus, select:focus { border-color: var(--ember); }
 .form-msg { min-height: 1.5em; margin: 0; font-size: 14px; color: var(--ink-2); }
 .form-msg.err { color: #f08a7a; }
@@ -147,9 +147,11 @@ input:focus, select:focus { border-color: var(--ember); }
   .nav .btn { display: none; }
   .panel.right { justify-self: start; }
   .home section:not(.hero) .panel { background: linear-gradient(180deg, transparent, rgba(6, 9, 18, .82) 10%, rgba(6, 9, 18, .82) 90%, transparent); padding: 24px 0; }
-  .plans, .waitlist { grid-template-columns: 1fr; }
-  .docs { grid-template-columns: 1fr; }
-  .toc { position: static; max-height: none; grid-template-columns: 1fr 1fr; }
+  /* minmax(0, 1fr): uzun kod bloklari ve tablolar sutunu genisletip sayfayi tasirmasin */
+  .plans, .waitlist { grid-template-columns: minmax(0, 1fr); }
+  .docs { grid-template-columns: minmax(0, 1fr); }
+  .toc { position: static; max-height: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .prose table { display: block; overflow-x: auto; }
   .tiers div { grid-template-columns: 1fr; gap: 2px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
