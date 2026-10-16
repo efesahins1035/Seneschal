@@ -3,6 +3,20 @@
 Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye devam.
 Çalışma dalı: `gece` (push yok; `cekirdek-v0` dalına dokunulmadı). Beğenmezsen `git branch -D gece`.
 
+## Sabah özeti
+
+**01:05'te durdum, 11'e kadar sürmedi.** Kendi başıma yapabileceğim işler bitti; kalanlar senin kararını istiyor (aşağıdaki "öneriler"). İş uydurup haftalık limitini harcamak istemedim. Son durum: 5 saatlik %~30, haftalık %~35.
+
+En önemlisi, **iki ciddi onay hatası** buldum ve düzelttim:
+1. **"yapma #12" eylemi onaylıyordu** ("yap" ile başladığı için). Sen "yapma" deyince e-posta/komut/mesaj yapılıyordu.
+2. **"yapılmasın #12" de onaylıyordu** (JavaScript `\b` Türkçe harfleri tanımıyor).
+
+Diğer güvenlik düzeltmeleri: sorulmadan çalışan dosya silme/işlem öldürme komutları, Türkçe eklerle atlatılabilen acil servis kontrolü, Telegram sahiplik yarışı, ekranda 16 hanenin 10'unu gösteren şifre ipucu, hassas dosyaların (SSH anahtarı, tarayıcı şifreleri) okunabilmesi.
+
+Testler 23 → 41. `src/` altındaki her dosya okundu. Site: figür iyileşti, mobil taşmalar düzeldi. Ayrıntılar aşağıda, saat saat.
+
+**Senden istediğim:** aşağıdaki 3 öneriye karar ver, sonra `gece` dalını incele ve beğenirsen `cekirdek-v0`'a birleştir.
+
 ## Kurallar
 
 - 5 saatlik limit %85'i geçerse sıfırlanana kadar mola.
@@ -48,6 +62,7 @@ Bunlar da bitince dururum; haftalık limiti iş uydurarak harcamam.
 - 01:04 **🔴 Gecenin en ciddi hatası: "yapma #12" eylemi ONAYLIYORDU.** Onay kontrolü kelimenin başına bakıyordu (`/^(evet|onay|yap|olur)/`); "yapma" da "yap" ile başladığı için "evet" sayılıyordu. Sen "yapma" deyince bekleyen eylem (e-posta, komut, mesaj) yapılıyordu. Artık kelimenin tamamı karşılaştırılıyor. Test, düzeltme olmadan başarısız oluyor; düzeltmeyle geçiyor.
 - 01:04 **Çift mesaj:** art arda iki mesajda ilki modele iki kez gidiyordu (test önce `['ilk soru','ilk soru']` gösterdi). Geçmiş artık mesajın kendi kimliğine göre kesiliyor. Terminal arayüzü incelendi: sorun yok. 41 test.
 - 01:04 **Aynı türden ikinci hata: "yapılmasın #12" de onaylıyordu.** JavaScript'te `` Türkçe harfleri kelime harfi saymadığı için "yapılmasın" "yap" + "ılmasın" diye bölünüyordu. Kelime sonu kontrolü Unicode'a çevrildi; ekli/belirsiz ifadeler ("yapılmasın", "yapın", "onaylama") artık kesin karar sayılmıyor, modele gidiyor. Test eklendi.
+- 01:06 Son okuma: arayüz (app.js) model metnini güvenli işliyor (önce kaçışlıyor, bağlantılar sadece http/https), ayar alanları kaçışlı; hafıza, bağlam, saat, otomatik başlatma sorunsuz. Durdum.
 
 ## Senin kararın gereken öneriler
 
