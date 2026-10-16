@@ -22,13 +22,23 @@ test('ayarlar: varsayılan < dosya < ortam; gizliler maskeli, ortamdan gelenler 
   assert.equal(s.get().llm.anthropicKey, 'sk-ant-1234567890abcd', 'boşluk ve görünmez karakter temizlenir');
   assert.equal(s.get().pulseMinutes, 1440, 'sınırlanır');
   const v = s.view();
-  assert.deepEqual(v.llm.anthropicKey, { set: true, hint: 'sk-ant…abcd' });
+  assert.deepEqual(v.llm.anthropicKey, { set: true, hint: 'sk-…cd' });
   assert.ok(!JSON.stringify(v).includes('1234567890'), 'arayüze tam anahtar gitmez');
   assert.deepEqual(v.locked, ['llm.ollamaModel']);
   // dosyadan geri okunur
   const s2 = new Settings({ file, env: {}, secure: false });
   assert.equal(s2.get().llm.provider, 'anthropic');
   assert.throws(() => s.update({ llm: { provider: 'openai' } }), /Bilinmeyen/);
+});
+
+test('ayarlar: ipucu gizli değerin en fazla dörtte birini gösterir', async () => {
+  const { mask } = await import('../src/core/secret.js');
+  const shown = (h) => h.replace('…', '').replace(/•/g, '').length;
+  for (const s of ['abcd efgh ijkl mnop'.replace(/ /g, ''), 'sk-ant-api03-' + 'x'.repeat(80), '123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw']) {
+    assert.ok(shown(mask(s)) <= s.length / 4, `${s.length} haneden ${shown(mask(s))} görünüyor`);
+  }
+  assert.equal(mask('kisa1'), '••••', 'kısa şifrenin hiçbir hanesi görünmez');
+  assert.equal(mask(''), '');
 });
 
 test('ayarlar: Windows şifrelemesiyle saklanır', { skip: process.platform !== 'win32' }, () => {

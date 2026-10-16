@@ -33,6 +33,8 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - 00:54 Veritabanı katmanı (db.js) incelendi: sorun bulunmadı (sorgular parametreli).
 - 00:55 **Model katmanı (Claude):** konuşma geçmişi Seneschal'ın kendiliğinden yazdığı bir mesajla başlarsa API'ye giden ilk mesaj "assistant" oluyordu; Claude API bunu reddedebilir. Proaktif bir sistemde bu sık olur. Artık başa kısa bir kullanıcı satırı ekleniyor. Ayrıca geçici hatalarda (429/5xx/529) iki kez yeniden deneniyor (`retry-after` başlığına uyarak); 401 gibi kalıcı hatalarda denenmiyor.
 - 00:55 **Ollama:** akışın son satırı yeni satırla bitmezse kayboluyordu; düzeltildi. `test/llm.test.js` eklendi (5 test). Zihin katmanı (think, attention, mind) incelendi: olay kaybı yok, model kendi eylemini onaylayamıyor. Küçük kusur: arka arkaya hızlı iki mesajda ilki modele iki kez gidiyor (zararsız, düzeltmedim).
+- 00:57 **Şifre ipucu sızıntısı:** Ayarlar ekranı gizli değerlerin ilk 6 ve son 4 hanesini gösteriyordu; 16 haneli Gmail uygulama şifresinin 10 hanesi ekranda görünüyordu, 10 haneden kısa şifreler neredeyse tamamen. Artık en fazla dörtte biri görünüyor, 8 haneden kısalarda hiç. Test eklendi.
+- 00:57 **E-posta:** okuma yarıda koparsa o ana kadar bildirilen postalar bir sonraki kontrolde yeniden bildiriliyordu; artık her postadan sonra ilerleme kaydediliyor. Ayarlar ve şifreleme (settings, secret) incelendi; arayüz gizli alanları sadece yeni değer yazılınca gönderiyor, sorun yok.
 
 ## Senin kararın gereken öneriler
 

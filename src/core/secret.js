@@ -20,4 +20,12 @@ export function unprotect(stored) {
   } catch { return ''; }
 }
 
-export const mask = (s) => (s ? `${s.slice(0, 6)}…${s.slice(-4)}` : '');
+// Arayuzde tanimak icin ipucu: degerin en fazla dortte biri gorunur (16 haneli uygulama sifresinde 4 hane)
+export function mask(s) {
+  if (!s) return '';
+  if (s.length < 8) return '••••';
+  const n = Math.floor(s.length / 4);
+  const head = Math.min(6, Math.ceil(n / 2));
+  const tail = Math.min(4, n - head);
+  return `${s.slice(0, head)}…${tail > 0 ? s.slice(-tail) : ''}`;
+}

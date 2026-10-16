@@ -52,12 +52,12 @@ export class Email {
           let max = last;
           for await (const msg of imap.fetch(`${last + 1}:*`, { uid: true, envelope: true, size: true, source: { maxLength: 300000 } }, { uid: true })) {
             if (msg.uid <= last) continue;
-            max = Math.max(max, msg.uid);
             yeni++;
             this.publish(await describe(msg));
+            // Her postadan sonra kaydet: baglanti yarida koparsa bildirilenler tekrar bildirilmez
+            if (msg.uid > max) this.store.set(key, (max = msg.uid));
             if (yeni >= 20) break; // bir seferde en fazla 20
           }
-          this.store.set(key, max);
         }
       } finally { lock.release(); }
       await imap.logout();
