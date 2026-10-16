@@ -18,6 +18,14 @@ const MODE = `Şu an kimse seninle konuşmuyor; kendi kendine düşünüyorsun. 
 Bitirince son mesajın SADECE şu olsun: sahibinin kim olduğu, hayatındaki önemli insanlar ve şeyler, ilişkiniz ve son konuşmalarınızdan akılda kalması gerekenler; en fazla 8 cümle, kendi notun olarak.
 Ne yaptığını, hangi kaydı neden değiştirdiğini anlatma; o özet sonraki konuşmalarda senin bağlamın olacak.`;
 
+// Temel bilgiler ve sahibinin tepkilerinden cikan dersler uykuda silinmez ya da degistirilmez;
+// bunlari sadece sahibi (arayuzden) ya da sahibiyle konusurken Seneschal degistirir.
+function isProtected(store, call) {
+  if (!['unut', 'hafizayi_guncelle'].includes(call.name)) return false;
+  const m = store.db.prepare('SELECT core, kind FROM memories WHERE id = ?').get(Number(call.args?.id));
+  return Boolean(m && (m.core || m.kind === 'tepki'));
+}
+
 export function shouldReflect(store, now = Date.now()) {
   const last = store.get('reflect_at', 0);
   if (now - last < 6 * 3600e3) return false;
@@ -55,9 +63,9 @@ export async function reflect({ llm, store, gate }) {
     }
     messages.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
     for (const call of res.toolCalls) {
-      const out = ALLOWED.includes(call.name)
-        ? await gate.execute(call.name, call.args, { trigger: 'icsel' })
-        : { ok: false, text: 'Kendi kendine düşünürken bu yetenek kullanılmaz.' };
+      const out = !ALLOWED.includes(call.name) ? { ok: false, text: 'Kendi kendine düşünürken bu yetenek kullanılmaz.' }
+        : isProtected(store, call) ? { ok: false, text: 'Bu kayıt korunuyor (temel bilgi ya da sahibinin tepkisinden ders); kendi kendine değiştirilmez.' }
+        : await gate.execute(call.name, call.args, { trigger: 'icsel' });
       used.push(call.name);
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text });
     }

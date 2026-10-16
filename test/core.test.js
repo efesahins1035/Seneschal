@@ -285,3 +285,26 @@ test('iç düşünce: hafızayı düzenler, özet tutar, sahibine bir şey söyl
   // hemen tekrar dusunmez
   assert.equal((await import('../src/mind/reflect.js')).shouldReflect(store), false);
 });
+
+test('iç düşünce: temel bilgileri ve tepki derslerini silemez', async () => {
+  const { store, gate, llm } = setup();
+  const core = store.coreMemories()[0];
+  const lesson = store.remember({ kind: 'tepki', subject: 'olumsuz', text: 'Gece 1den sonra bildirim gönderme.' });
+  const plain = store.remember({ kind: 'gercek', subject: 'x', text: 'eski bilgi' });
+  llm.calls.length = 0;
+  const { reflect } = await import('../src/mind/reflect.js');
+  const script = [
+    { toolCalls: [
+      { id: 'a', name: 'unut', args: { id: core.id } },
+      { id: 'b', name: 'hafizayi_guncelle', args: { id: lesson, bilgi: 'boş ver' } },
+      { id: 'c', name: 'unut', args: { id: plain } },
+    ] },
+    { content: 'özet' },
+  ];
+  const fake = { name: 'sahte', async chat() { return { content: '', toolCalls: [], ...script.shift() }; } };
+  await reflect({ llm: fake, store, gate });
+  const ids = store.allMemories().map((m) => m.id);
+  assert.ok(ids.includes(core.id), 'temel bilgi duruyor');
+  assert.equal(store.allMemories().find((m) => m.id === lesson).text, 'Gece 1den sonra bildirim gönderme.', 'ders değişmedi');
+  assert.ok(!ids.includes(plain), 'sıradan eski bilgi silinebilir');
+});
