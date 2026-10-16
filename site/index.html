@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seneschal</title>
+<meta name="description" content="Bilgisayarınızda çalışan, önemli olanı ayırt eden proaktif kişisel asistan.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300..600;1,300..600&family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="home">
+<canvas id="stage" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="nav">
+  <a class="brand" href="index.html"><img src="assets/mark.svg" alt="" width="26" height="26">Seneschal</a>
+  <a class="link" href="belgeler.html">Belgeler</a>
+  <a class="link" href="fiyat.html">Fiyat</a>
+  <a class="btn small" href="fiyat.html#liste">Bekleme listesi</a>
+</header>
+
+<main>
+  <section class="hero" data-pose="hero">
+    <h1>Proaktif kişisel asistan.</h1>
+    <p class="tagline">Bilgisayarınızda, kontrolünüzde.</p>
+    <p class="lede">Seneschal bildirimlerinizi, dosyalarınızı, e-postanızı ve takviminizi takip eder. Neyin önemli olduğunu değerlendirir ve yalnızca gerektiğinde sizi bilgilendirir.</p>
+    <div class="actions">
+      <a class="btn primary" href="fiyat.html#liste">Bekleme listesine katılın</a>
+      <a class="btn" href="belgeler.html">Belgeleri inceleyin</a>
+    </div>
+  </section>
+
+  <section data-pose="attention">
+    <div class="panel">
+      <h2>Akıllı önceliklendirme</h2>
+      <p class="lede">Gelen her olay iki aşamada değerlendirilir: hızlı bir model ön eleme yapar, önemli olanları daha güçlü bir model ayrıntılı inceler. Kural tanımlamanız gerekmez; Seneschal tercihlerinizi zamanla öğrenir.</p>
+      <ul class="events">
+        <li><span>Kargo bildirimi: paket dağıtımda</span><b>Yok sayıldı</b></li>
+        <li><span>Bültenlerden 3 yeni e-posta</span><b>Yok sayıldı</b></li>
+        <li><span>PDF ekli fatura e-postası</span><b class="on">Arşivlendi</b></li>
+        <li><span>Toplantı 14:00'ten 15:30'a alındı</span><b class="on">Bildirildi</b></li>
+        <li><span>Aynı numaradan 3 cevapsız arama</span><b class="on">Onay istendi</b></li>
+      </ul>
+    </div>
+  </section>
+
+  <section data-pose="trust">
+    <div class="panel right">
+      <h2>Onayınız olmadan işlem yapmaz</h2>
+      <p class="lede">Dışa dönük her eylem sizin yetkinize bağlıdır. Seneschal varsayılan olarak gölge modda çalışır: bir işlemi uygulamak yerine size raporlar. Yetkileri ihtiyacınıza göre tek tek açarsınız.</p>
+      <dl class="tiers">
+        <div><dt>Serbest</dt><dd>Yalnızca size yönelik, geri alınabilir işlemler: not alma, dosyalama, bildirim.</dd></div>
+        <div><dt>Sorarak</dt><dd>Başkasına mesaj gönderme, komut çalıştırma, dosya taşıma. Her seferinde onayınız istenir.</dd></div>
+        <div><dt>Asla</dt><dd>Acil servis ve kolluk kuvvetleri. Hiçbir ayarla otomatik olarak etkinleştirilemez.</dd></div>
+      </dl>
+      <p class="hint"><kbd>sus</kbd> komutu tüm dışa dönük eylemleri anında durdurur.</p>
+    </div>
+  </section>
+
+  <section class="local" data-pose="local">
+    <div class="panel">
+      <h2>Verileriniz bilgisayarınızda kalır</h2>
+      <p class="lede">Seneschal yerel olarak çalışır ve bulut hesabı gerektirmez. Seçtiğiniz model sağlayıcısına yalnızca değerlendirme için gereken metin gönderilir.</p>
+      <ul>
+        <li>Hafıza, kayıtlar ve ayarlar yerel <code>data/</code> klasöründe tutulur.</li>
+        <li>API anahtarları Windows şifrelemesi (DPAPI) ile saklanır.</li>
+        <li>Arayüze yalnızca bu bilgisayardan erişilebilir.</li>
+        <li>E-postalarınız salt okunur: işaretlenmez, silinmez, taşınmaz.</li>
+      </ul>
+      <div class="actions"><a class="btn primary" href="fiyat.html#liste">Bekleme listesine katılın</a></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <span>Seneschal geliştirme aşamasında (v0.3).</span>
+  <nav><a href="index.html">Ana sayfa</a><a href="belgeler.html">Belgeler</a><a href="fiyat.html">Fiyat</a></nav>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
+<script type="module">
+import { mountFigure } from "./assets/figure.js";
+gsap.registerPlugin(ScrollTrigger, SplitText);
+
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wide = matchMedia("(min-width: 901px)").matches;
+
+// Her bölümün figür hali. Tek bir scrub zaman çizelgesi bunlar arasında gezer.
+const POSES = {
+  hero:      { form: 1,  heat: .55, dim: 1,   x: wide ? 1.9 : 0,  y: wide ? -.25 : .7, scale: wide ? .86 : .7, rotY: 0,   lock: 0, ask: 0 },
+  attention: { form: .1, heat: .15, dim: .9,  x: wide ? 1.6 : 0,  y: 0,   scale: 1,   rotY: .3,  lock: 0, ask: 0 },
+  trust:     { form: 1,  heat: .9,  dim: .85, x: wide ? -2 : 0,   y: -.1, scale: 1.05, rotY: 0, lock: 0, ask: 1 },  // soru işareti
+  local:     { form: 1,  heat: 1,   dim: .85, x: wide ? 2.4 : 0,  y: .1,  scale: wide ? 1.1 : .9, rotY: -.25, lock: 1, ask: 0 }  // kilit
+};
+const state = { intro: reduce ? 1 : 0, ...POSES.hero };
+const look = { x: 0, y: 0 };
+
+let fig = null;
+try {
+  fig = mountFigure(document.getElementById("stage"), { count: wide ? 30000 : 14000, state, look, still: reduce });
+} catch (e) {
+  console.warn("WebGL açılamadı, figürsüz devam", e);
+  document.getElementById("stage").remove();
+}
+
+// Açılış: olaylar toplanır, figür belirir, başlık yükselir
+document.fonts.ready.then(() => {
+  if (reduce) return;
+  const split = SplitText.create(".hero h1", { type: "lines", mask: "lines" });
+  gsap.timeline()
+    .to(state, { intro: 1, duration: 3.6, ease: "power2.inOut" }, 0)
+    .from(split.lines, { yPercent: 105, duration: 1.2, stagger: .14, ease: "power4.out" }, 1.1)
+    .from(".hero .tagline, .hero .lede, .hero .actions, .nav", { autoAlpha: 0, y: 12, duration: .9, stagger: .12, ease: "power3.out" }, 1.7);
+});
+
+// Scroll: bölümden bölüme tek zaman çizelgesi
+const sections = gsap.utils.toArray("main section");
+const tl = gsap.timeline({ defaults: { ease: "power1.inOut", duration: 1 },
+  scrollTrigger: { trigger: "main", start: "top top", end: "bottom bottom", scrub: reduce ? true : 1.2 } });
+sections.slice(1).forEach(s => tl.to(state, { ...POSES[s.dataset.pose] }));
+
+// Fareye hafif bakış
+if (!reduce && matchMedia("(pointer: fine)").matches) {
+  const lx = gsap.quickTo(look, "x", { duration: 1.4, ease: "power3" }), ly = gsap.quickTo(look, "y", { duration: 1.4, ease: "power3" });
+  addEventListener("pointermove", e => { lx(e.clientX / innerWidth * 2 - 1); ly(e.clientY / innerHeight * 2 - 1); });
+}
+</script>
+</body>
+</html>

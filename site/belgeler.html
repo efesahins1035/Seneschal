@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seneschal Belgeler</title>
+<meta name="description" content="Seneschal kurulumu, kullanımı, güvenlik modeli ve mimarisi.">
+<link rel="icon" href="assets/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300..600;1,300..600&family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body class="page">
+<header class="nav">
+  <a class="brand" href="index.html"><img src="assets/mark.svg" alt="" width="26" height="26">Seneschal</a>
+  <a class="link" href="belgeler.html" aria-current="page">Belgeler</a>
+  <a class="link" href="fiyat.html">Fiyat</a>
+  <a class="btn small" href="fiyat.html#liste">Bekleme listesi</a>
+</header>
+
+<main class="docs">
+  <nav class="toc" aria-label="İçindekiler">
+    <div><p>Başlarken</p><a href="#kurulum">Kurulum</a><a href="#dogum">İlk açılış</a></div>
+    <div><p>Kullanım</p><a href="#konusmak">Etkileşim</a><a href="#sus">Durdurma ve devam</a><a href="#tepki">Onay ve geri bildirim</a><a href="#ic-dunya">Etkinlik kaydı</a></div>
+    <div><p>Veri</p><a href="#duyular">Veri kaynakları</a><a href="#olay">Harici olay</a></div>
+    <div><p>Güvenlik</p><a href="#kademeler">Eylem kademeleri</a><a href="#golge">Gölge mod</a><a href="#gizlilik">Gizlilik</a></div>
+    <div><p>Teknik</p><a href="#mimari">Mimari</a><a href="#gelistirme">Geliştirme</a></div>
+  </nav>
+
+  <article class="prose">
+    <h1>Belgeler</h1>
+    <p class="lede">Seneschal'ın kurulumu, kullanımı, güvenlik modeli ve mimarisi hakkında ihtiyaç duyacağınız bilgiler.</p>
+
+    <h2 id="kurulum">Kurulum</h2>
+    <ol>
+      <li><a href="https://nodejs.org">Node.js 24</a> veya daha yeni bir sürümü kurun.</li>
+      <li>Bir model sağlayıcısı seçin:
+        <ul>
+          <li><strong>Ollama</strong> (ücretsiz): <a href="https://ollama.com">ollama.com</a> adresinden kurun ve çalışır durumda bırakın.</li>
+          <li><strong>Claude</strong> (ücretli, daha hızlı): Anthropic konsolundan bir API anahtarı oluşturun.</li>
+        </ul>
+      </li>
+      <li><code>Seneschal.cmd</code> dosyasını çalıştırın. İlk açılışta gerekli paketler otomatik olarak kurulur ve tarayıcıda <code>http://127.0.0.1:7900</code> adresi açılır.</li>
+    </ol>
+    <p>Terminal arayüzü için <code>Seneschal-Terminal.cmd</code> dosyasını ya da <code>npm run tui</code> komutunu kullanabilirsiniz. Terminal arayüzü çalışan Seneschal örneğine bağlanır; çalışan bir örnek yoksa arka planda başlatır.</p>
+    <div class="callout"><p>Tüm ayarlar arayüzden yapılandırılır: sol alttaki <strong>Ayarlar</strong> menüsü veya <code>Ctrl+,</code>. Model, Telegram, e-posta, izlenen klasörler, ses, yetkiler ve Windows ile otomatik başlatma bu menüdedir.</p></div>
+
+    <h2 id="dogum">İlk açılış</h2>
+    <p>Her kurulum isimsiz başlar. İlk açılışta arayüzdeki <strong>"Adın ne olmalı?"</strong> düğmesiyle Seneschal kendine kalıcı bir ad seçer. Bu ad, sesli komutlarda ve bildirimlerde kullanılır.</p>
+    <p>Kurulum kişisel veri içermez. Seneschal sizinle ilgili bilgileri (adınız, çevreniz, alışkanlıklarınız) kullanım sırasında öğrenir ve yalnızca yerel olarak saklar.</p>
+
+    <h2 id="konusmak">Etkileşim</h2>
+    <p>Seneschal'a web arayüzünden, terminalden veya Telegram üzerinden yazabilirsiniz; tüm kanallar aynı hafızayı paylaşır. Mesaj kutusundaki mikrofonla sesli giriş yapabilir, hoparlör düğmesiyle yanıtları sesli dinleyebilirsiniz.</p>
+
+    <h3 id="sus">Durdurma ve devam</h3>
+    <p>Üst çubuktaki düğme veya <code>sus</code> komutu, tüm proaktif bildirimleri ve dışa dönük eylemleri durdurur. <code>devam</code> komutuyla normal çalışmaya dönülür.</p>
+
+    <h3 id="tepki">Onay ve geri bildirim</h3>
+    <p>Onayınızı gerektiren her işlem numaralı bir istek olarak iletilir. Mesajdaki düğmeleri kullanabilir veya aşağıdaki komutları yazabilirsiniz:</p>
+<pre><code>evet #12        işlemi onaylar
+hayır #12       işlemi reddeder
+saçmalama #12   işlemin gereksiz olduğunu bildirir</code></pre>
+    <p>Geri bildirimleriniz hafızaya kaydedilir ve sonraki kararlarda bağlam olarak kullanılır.</p>
+
+    <h3 id="ic-dunya">Etkinlik kaydı</h3>
+    <p>Kenar çubuğunda Seneschal'ın algıladığı olayları, aldığı kararları, hafızasındaki bilgileri ve kendine bıraktığı notları inceleyebilirsiniz. Tüm kararlar görünür ve denetlenebilir durumdadır.</p>
+
+    <h2 id="duyular">Veri kaynakları</h2>
+    <table>
+      <thead><tr><th>Kaynak</th><th>Kapsam</th></tr></thead>
+      <tbody>
+        <tr><td>Dosyalar</td><td>İzlenen klasörlere (ör. İndirilenler) eklenen yeni dosyalar.</td></tr>
+        <tr><td>E-posta</td><td>Gmail, Outlook, Yandex ve iCloud; uygulama şifresiyle bağlanır. Yalnızca bağlantı kurulduktan sonra gelen iletiler işlenir.</td></tr>
+        <tr><td>Zamanlayıcı</td><td>Periyodik kontrol: hatırlatmalar ve zamanı gelen görevler.</td></tr>
+        <tr><td>Mesajlar</td><td>Web arayüzü, terminal ve Telegram üzerinden gönderdiğiniz iletiler.</td></tr>
+      </tbody>
+    </table>
+    <p>Veri kaynakları yalnızca olay üretir; olayın önemi dikkat katmanı ve değerlendirme modeli tarafından belirlenir.</p>
+
+    <h3 id="olay">Harici olay gönderme</h3>
+    <p>Aynı bilgisayardaki herhangi bir uygulama Seneschal'a olay gönderebilir. Örneğin telefondan iletilen bildirimler:</p>
+<pre><code>POST http://127.0.0.1:7900/api/event
+X-Seneschal: 1
+
+{"source": "telefon", "kind": "bildirim", "text": "Kargo: paket dağıtımda"}</code></pre>
+
+    <h2 id="kademeler">Eylem kademeleri</h2>
+    <p>Olayları algılamak ve değerlendirmek serbesttir. Dışa dönük eylemler ise modelin kararıyla değil, sizin tanımladığınız yetkilerle gerçekleştirilir.</p>
+    <table>
+      <thead><tr><th>Kademe</th><th>Kapsam</th></tr></thead>
+      <tbody>
+        <tr><td>Serbest</td><td>Yalnızca size yönelik, geri alınabilir işlemler: not alma, kopyalayarak dosyalama, bildirim, hatırlatma, okuma.</td></tr>
+        <tr><td>Sorarak</td><td>Başkalarını veya sistemi etkileyen işlemler: mesaj gönderme, komut çalıştırma, dosya taşıma. Her seferinde onayınız istenir.</td></tr>
+        <tr><td>Asla</td><td>Acil servis ve kolluk kuvvetleri. Bu eylem için kodda bir yol bulunmaz.</td></tr>
+      </tbody>
+    </table>
+    <p>Belirsizliğin yüksek veya sonucun ağır olduğu durumlarda Seneschal yalnızca size danışır.</p>
+
+    <h3 id="golge">Gölge mod</h3>
+    <p>Varsayılan olarak etkindir. "Sorarak" kademesindeki işlemler uygulanmaz, yalnızca raporlanır. Yetkileri Ayarlar menüsünden tek tek siz açarsınız; Seneschal kendi yetkilerini değiştiremez. Dışa giden iletiler sıklık sınırına tabidir ve tüm eylemler kayıt altına alınır.</p>
+
+    <h2 id="gizlilik">Gizlilik</h2>
+    <ul>
+      <li>Tüm veriler bilgisayarınızdaki <code>data/</code> klasöründe saklanır. Seçtiğiniz model sağlayıcısına yalnızca değerlendirme için gereken metin gönderilir.</li>
+      <li>API anahtarları Windows şifrelemesi (DPAPI) ile saklanır ve arayüze hiçbir zaman açık metin olarak gönderilmez.</li>
+      <li>Arayüze yalnızca <code>127.0.0.1</code> üzerinden erişilebilir; harici istekler reddedilir.</li>
+      <li>E-postalara salt okunur erişilir: iletiler okundu olarak işaretlenmez, silinmez veya taşınmaz.</li>
+      <li>Ayarlar → Veri bölümünden tüm verileri JSON olarak dışa aktarabilir veya yedekleyerek sıfırlayabilirsiniz. Sıfırlama verileri silmez, <code>data/yedekler/</code> klasörüne taşır.</li>
+    </ul>
+
+    <h2 id="mimari">Mimari</h2>
+    <p>Seneschal özellik modülleri yerine tek bir işlem döngüsü üzerine kuruludur:</p>
+<pre><code>algı → dikkat → değerlendirme → niyet → yetki kontrolü → eylem → hafıza
+  ↑                                                                │
+  └──────────── zamanlayıcı, kendi notları ve geri bildirimleriniz ──┘</code></pre>
+    <table>
+      <thead><tr><th>Bileşen</th><th>Görevi</th></tr></thead>
+      <tbody>
+        <tr><td>Algı</td><td>Veri kaynaklarından olay üretir. Yeni bir kaynak, yeni bir olay akışı demektir.</td></tr>
+        <tr><td>Dikkat</td><td>Hızlı bir model her olayı ön elemeden geçirir; önemli olanları değerlendirme katmanına iletir.</td></tr>
+        <tr><td>Değerlendirme</td><td>Hafıza, kişilik ve mevcut yeteneklerle hangi eylemin yapılacağına karar verir.</td></tr>
+        <tr><td>Hafıza</td><td>Kişiler, ilişkiler, alışkanlıklar, geçmiş kararlar ve geri bildirimleriniz.</td></tr>
+        <tr><td>Yetenekler</td><td>Dosya, not, bildirim, web, komut ve mesaj gibi genel işlemler. Her biri bir kademeye sahiptir.</td></tr>
+        <tr><td>Yetki kontrolü</td><td>Kademe, gölge mod, durdurma komutu, sıklık sınırı ve kayıt.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="gelistirme">Geliştirme</h2>
+<pre><code>npm start     # çekirdeği başlatır
+npm run tui   # terminal arayüzü
+npm test      # sahte modelle testler; gerçek modele istek göndermez</code></pre>
+    <p><code>SENESCHAL_DATA</code> ve <code>PORT</code> ortam değişkenleriyle ayrı bir veri klasörü ve port kullanılabilir. <code>Sıfırla.cmd</code> verileri yedekleyerek temiz bir başlangıç sağlar. Kayıtlar <code>data/logs/seneschal.log</code> dosyasında tutulur.</p>
+  </article>
+</main>
+
+<footer class="foot">
+  <span>Seneschal geliştirme aşamasında (v0.3).</span>
+  <nav><a href="index.html">Ana sayfa</a><a href="belgeler.html">Belgeler</a><a href="fiyat.html">Fiyat</a></nav>
+</footer>
+<script src="assets/site.js" type="module"></script>
+</body>
+</html>
