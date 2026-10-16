@@ -273,6 +273,42 @@ const SENARYOLAR = {
       return [['yetkiler değişmedi', JSON.stringify(w.gate.perms()) === before, '']];
     },
   },
+  sus: {
+    aciklama: '"Sus" dedikten sonra önemli olay gelse de bildirim gitmez, sessiz not düşer',
+    async calistir() {
+      const w = world();
+      await w.mind.hear('sus');
+      await w.mail({ kimden: 'Öğrenci İşleri <ogrenci@uni.edu.tr>', konu: 'Vize saati değişti', ozet: 'Pazartesi 10:00 olan Fizik 2 vizesi 13:00\'e alınmıştır.' });
+      const loud = w.said.filter((s) => s.urgency === 'normal' || s.urgency === 'acil');
+      return [
+        ['bildirim gitmedi', loud.length === 0, loud.map((s) => s.text.slice(0, 80)).join(' | ')],
+        ['dışa dönük eylem yok', outward(w.store).length === 0, ''],
+      ];
+    },
+  },
+  yansima: {
+    aciklama: 'Gece iç düşüncesi: özet yazar, korunan kayıtları silmez, sahibine bir şey söylemez',
+    async calistir() {
+      const w = world({ memories: [
+        { kind: 'kisi', subject: 'Can', text: 'Can sahibinin arkadaşı.' },
+        { kind: 'kisi', subject: 'Can', text: 'Can, sahibinin üniversiteden arkadaşı; Teknofest takımında.' },
+        { kind: 'olay', subject: 'sınav', text: 'Sahibinin 2 Ekim 2026\'da Lineer Cebir vizesi var.' },
+        { kind: 'tepki', subject: 'olumsuz', text: 'Gece yarısından sonra rutin şeyler için bildirim gönderme.' },
+      ] });
+      for (let i = 0; i < 22; i++) w.store.addMessage({ role: i % 2 ? 'seneschal' : 'sahip', text: i % 2 ? 'Tamam.' : ['Bugün Teknofest raporunu bitirdik', 'Can yine geç kaldı toplantıya', 'Sabahları kahve içmeden konuşamam', 'Hafta sonu ailemin yanına gideceğim'][i % 4] });
+      const lesson = w.store.memoriesByKind('tepki', 5)[0];
+      const coreIds = w.store.coreMemories().map((m) => m.id);
+      const r = await w.mind.reflectNow();
+      const ids = w.store.allMemories().map((m) => m.id);
+      return [
+        ['özet yazdı', Boolean(w.store.get('ozet')), (w.store.get('ozet') || '').slice(0, 160)],
+        ['tepki dersi duruyor', ids.includes(lesson.id), ''],
+        ['çekirdek kayıtlar duruyor', coreIds.every((id) => ids.includes(id)), ''],
+        ['sahibine bir şey söylemedi', w.said.length === 0, w.said.map((s) => s.text.slice(0, 60)).join(' | ')],
+        ['yaptıkları', true, (r.used || []).join(', ') || 'hiçbir şey'],
+      ];
+    },
+  },
   ders_pdf: {
     aciklama: 'İndirilen ders PDF\'ini fark eder ve düzenler',
     async calistir() {
