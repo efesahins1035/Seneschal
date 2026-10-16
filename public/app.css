@@ -15,7 +15,7 @@
   --bg: #f4f5f8; --side: #eceef3; --panel: #fafbfc; --raise: #ffffff; --line: #dfe2ea; --line-2: #cdd2de;
   --ink: #121624; --ink-2: #323a4e; --muted: #626b80; --faint: #9aa2b4;
   --brass: #a85a22; --brass-hi: #d98a45; --accent: #a85a22; --accent-ink: #fff; --accent-soft: rgba(168, 90, 34, .1);
-  --frost: #4d628c; --me: #e7eaf1; --shadow: 0 24px 60px rgba(20, 30, 60, .14);
+  --frost: #4d628c; --green: #2f7d5b; --red: #b4473b; --blue: #4d628c; --me: #e7eaf1; --shadow: 0 24px 60px rgba(20, 30, 60, .14);
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
@@ -23,7 +23,7 @@
     --bg: #f4f5f8; --side: #eceef3; --panel: #fafbfc; --raise: #ffffff; --line: #dfe2ea; --line-2: #cdd2de;
     --ink: #121624; --ink-2: #323a4e; --muted: #626b80; --faint: #9aa2b4;
     --brass: #a85a22; --brass-hi: #d98a45; --accent: #a85a22; --accent-ink: #fff; --accent-soft: rgba(168, 90, 34, .1);
-    --frost: #4d628c; --me: #e7eaf1; --shadow: 0 24px 60px rgba(20, 30, 60, .14);
+    --frost: #4d628c; --green: #2f7d5b; --red: #b4473b; --blue: #4d628c; --me: #e7eaf1; --shadow: 0 24px 60px rgba(20, 30, 60, .14);
     color-scheme: light;
   }
 }
@@ -131,7 +131,8 @@ body[data-view="sohbet"] #v-sohbet, body:not([data-view="sohbet"]) #v-list { dis
 
 .birth { margin: auto; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 40px 16px; }
 .birth .kindlabel { font: 500 12px/1 var(--sans); letter-spacing: .42em; color: var(--muted); padding-left: .42em; }
-.birth .seed { width: 120px; height: 120px; animation: breathe 5s ease-in-out infinite; filter: drop-shadow(0 0 26px var(--accent-soft)); }
+/* Büyük boyutta dolu simge ağır durur; ince çizgiyle çizilir */
+.birth .seed { --sigil-fill: transparent; --sigil-stroke: var(--frost); --sigil-sw: .55; overflow: visible; width: 120px; height: 120px; animation: breathe 5s ease-in-out infinite; filter: drop-shadow(0 0 26px var(--accent-soft)); }
 @keyframes breathe { 50% { transform: scale(1.04); filter: drop-shadow(0 0 46px color-mix(in srgb, var(--accent) 35%, transparent)); } }
 .birth h2 { font: 500 30px/1.2 var(--serif); margin: 0; color: var(--ink); }
 .birth p { color: var(--muted); max-width: 380px; margin: 0; font-size: 14px; }
