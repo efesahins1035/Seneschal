@@ -188,7 +188,7 @@ export const tools = [
     name: 'web_ara',
     description: 'İnternette ara (başlık, adres, özet).',
     parameters: { type: 'object', properties: { sorgu: { type: 'string' } }, required: ['sorgu'] },
-    tier: 'serbest', // disari istek atar: kayda gecer
+    tier: (_a, ctx) => (ctx?.trigger === 'sahip' ? 'serbest' : 'sorarak'), // olay yuzunden internete cikmak sorulur
     async run({ sorgu }) {
       const res = await fetch('https://html.duckduckgo.com/html/', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
@@ -214,7 +214,7 @@ export const tools = [
     name: 'sayfa_oku',
     description: 'Bir web sayfasını okunabilir metin olarak getirir.',
     parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
-    tier: 'serbest', // disari istek atar: kayda gecer
+    tier: (_a, ctx) => (ctx?.trigger === 'sahip' ? 'serbest' : 'sorarak'), // olay yuzunden internete cikmak sorulur
     async run({ url }) {
       if (!/^https?:\/\//i.test(url)) throw new Error('Sadece http(s)');
       const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'tr,en;q=0.8' }, signal: AbortSignal.timeout(25000) });

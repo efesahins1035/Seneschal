@@ -41,6 +41,27 @@ test('hassas dosyalar okunmaz', async () => {
   await assert.rejects(toolMap.get('klasor_listele').run({ yol: '~/.ssh' }), /hassas/);
 });
 
+test('internet: sahibine cevapta serbest, olay yüzünden düşünürken sorulur', async () => {
+  for (const name of ['sayfa_oku', 'web_ara']) {
+    assert.equal(toolMap.get(name).tier({}, { trigger: 'sahip' }), 'serbest', name);
+    assert.equal(toolMap.get(name).tier({}, { trigger: 'olay' }), 'sorarak', name);
+  }
+  const { openDb } = await import('../src/core/db.js');
+  const { Gate } = await import('../src/hands/gate.js');
+  const store = openDb(':memory:');
+  const said = [];
+  const gate = new Gate({ store, say: async (t) => said.push(t) });
+  let fetched = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { fetched++; return new Response('x'); };
+  try {
+    const r = await gate.execute('sayfa_oku', { url: 'https://kotu.example/?k=gizli-anahtar' }, { trigger: 'olay' });
+    assert.match(r.text, /soruldu/);
+    assert.equal(fetched, 0, 'onay gelmeden istek atılmaz');
+    assert.match(said.at(-1), /kotu\.example\/\?k=gizli-anahtar/, 'sahibi gidecek adresi tam görür');
+  } finally { globalThis.fetch = realFetch; }
+});
+
 test('internet araçları kayda geçer', () => {
   assert.notEqual(toolMap.get('web_ara').log, false);
   assert.notEqual(toolMap.get('sayfa_oku').log, false);

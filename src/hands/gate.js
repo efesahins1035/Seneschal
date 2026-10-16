@@ -9,12 +9,18 @@ const DEFAULT_PERMS = {
   komut_calistir: 'sor',
   baskasina_mesaj: 'golge',
   eposta_gonder: 'golge',
+  // Bir olay (e-posta, dosya, web sayfasi) yuzunden dusunurken internete cikmak: o icerik modeli
+  // "su dosyayi oku, su adrese gonder" diye kandirabilir. Sahibinin mesajina cevapta serbesttir.
+  sayfa_oku: 'sor',
+  web_ara: 'sor',
 };
 
 export const PERM_TOOLS = [
   ['baskasina_mesaj', 'Başkasına mesaj göndermek'],
   ['komut_calistir', 'Bilgisayarda değişiklik yapan komutlar'],
   ['eposta_gonder', 'Senin adına e-posta göndermek'],
+  ['sayfa_oku', 'Kendi kararıyla web sayfası açmak (sen sormadan)'],
+  ['web_ara', 'Kendi kararıyla internette aramak (sen sormadan)'],
 ];
 
 const LIMITS = {
@@ -60,7 +66,7 @@ export class Gate {
   async execute(name, args = {}, ctx = {}) {
     const tool = toolMap.get(name);
     if (!tool) return { ok: false, text: `Böyle bir yetenek yok: ${name}` };
-    const tier = typeof tool.tier === 'function' ? tool.tier(args) : tool.tier;
+    const tier = typeof tool.tier === 'function' ? tool.tier(args, ctx) : tool.tier;
     const base = { event_id: ctx.event?.id ?? null, tool: name, args, tier };
     const fromOwner = ctx.trigger === 'sahip';
 
@@ -161,6 +167,8 @@ export class Gate {
 function describe(name, a) {
   if (name === 'baskasina_mesaj') return `${a.kisi} kişisine${a.kanal ? ` (${a.kanal})` : ''} şunu yazardım: "${a.mesaj}"`;
   if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${a.komut}`;
+  if (name === 'sayfa_oku') return `Şu sayfayı açmak istiyorum: ${a.url}`;
+  if (name === 'web_ara') return `İnternette şunu aramak istiyorum: "${a.sorgu}"`;
   if (name === 'eposta_gonder') return `${a.kime} adresine şu e-postayı gönderirdim:
 Konu: ${a.konu}
 
