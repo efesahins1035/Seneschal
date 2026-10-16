@@ -59,8 +59,10 @@
 
     <h3 id="tepki">Onay ve geri bildirim</h3>
     <p>Onayınızı gerektiren her işlem numaralı bir istek olarak iletilir. Mesajdaki düğmeleri kullanabilir veya aşağıdaki komutları yazabilirsiniz:</p>
-<pre><code>evet #12        işlemi onaylar
+<pre><code>evet #12        izin sorusunu onaylar
 hayır #12       işlemi reddeder
+doğru #12       gölge rapor için: haklısın, ama yapma
+yap #12         gölge rapor için: gerçekten yap
 saçmalama #12   işlemin gereksiz olduğunu bildirir</code></pre>
     <p>Geri bildirimleriniz hafızaya kaydedilir ve sonraki kararlarda bağlam olarak kullanılır.</p>
 
@@ -99,7 +101,7 @@ X-Seneschal: 1
     <p>Belirsizliğin yüksek veya sonucun ağır olduğu durumlarda Seneschal yalnızca size danışır.</p>
 
     <h3 id="golge">Gölge mod</h3>
-    <p>Varsayılan olarak etkindir. "Sorarak" kademesindeki işlemler uygulanmaz, yalnızca raporlanır. Yetkileri Ayarlar menüsünden tek tek siz açarsınız; Seneschal kendi yetkilerini değiştiremez. Dışa giden iletiler sıklık sınırına tabidir ve tüm eylemler kayıt altına alınır.</p>
+    <p>Varsayılan olarak etkindir. "Sorarak" kademesindeki işlemler uygulanmaz, yalnızca raporlanır. Gölge rapora verilen "evet" yalnızca geri bildirim sayılır; bir işlemin gerçekten yapılması için açıkça <code>yap #12</code> yazmanız gerekir. Seneschal bir e-posta veya dosya gibi bir olay nedeniyle internete erişmek isterse de önce size sorar. Yetkileri Ayarlar menüsünden tek tek siz açarsınız; Seneschal kendi yetkilerini değiştiremez. Dışa giden iletiler sıklık sınırına tabidir ve tüm eylemler kayıt altına alınır.</p>
 
     <h2 id="gizlilik">Gizlilik</h2>
     <ul>

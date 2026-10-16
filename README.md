@@ -19,7 +19,7 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 ## Kullanım
 
 - **Sus**: Üstteki düğme ya da "sus" yazmak her şeyi susturur; "devam" ile açılır.
-- **Onay ve tepki**: Mesajlardaki düğmeler ya da `evet #12`, `hayır #12`, `saçmalama #12`.
+- **Onay ve tepki**: Mesajlardaki düğmeler ya da yazarak. İzin sorusuna `evet #12` / `hayır #12`. Gölge rapora `doğru #12` (haklısın, ama yapma), `yap #12` (gerçekten yap) ya da `saçmalama #12`. Gölge raporda `evet` hiçbir şey yapmaz, sadece öğrenir.
 - **Ses**: Mesaj kutusundaki mikrofonla konuşarak yaz; hoparlörle yanıtları sesli dinle.
 - **Sıfırlama**: Geliştirme sırasında `Sıfırla.cmd` (veri silinmez, yedeğe taşınır).
 - **İç dünya**: Kenar çubuğunda ne gördüğü, ne yaptığı, ne hatırladığı ve kendine bıraktığı notlar.

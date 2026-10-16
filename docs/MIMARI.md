@@ -33,10 +33,13 @@ Doğmadan kendi kendine düşünmez. Varsayılan sürümde kişiye özel bilgi y
 
 - `serbest`: sadece sahibine dönük, geri alınabilir (not, kopyalayarak dosyalama, sahibine bildirim, kendine hatırlatma, okuma).
 - `sorarak`: başkasına dokunan ya da sistemi değiştiren (başkasına mesaj, komut çalıştırma, dosya taşıma). Sahibine onay sorusu düşer.
+  Bir olay (e-posta, dosya, web) yüzünden düşünürken internete çıkmak (`web_ara`, `sayfa_oku`) da bu kademededir: o içerik modeli veri sızdırmaya yönlendirebilir. Sahibinin mesajına cevapta serbesttir.
 - `asla`: acil servis / polis. Kod yolu yoktur; sadece sahibinin açıkça tasarlayacağı bir senaryo ileride ekleyebilir.
 
 **Gölge mod** (varsayılan açık): `sorarak` kademesindeki her şey yalnızca "şunu yapardım" diye raporlanır.
-Sahibinin "evet / saçmalama" tepkisi hafızaya `tepki` olarak yazılır ve sonraki muhakemeye bağlam olur.
+Sahibinin cevabı: `doğru #id` (haklısın; yapılmaz, öğrenilir), `yap #id` (açıkça yap; tek yol budur), `saçmalama #id` (gereksiz).
+Gölge raporda `evet` "doğru" sayılır: gölge mod dışarıya hiç dokunmaz. Tepkiler hafızaya `tepki` olarak yazılır ve sonraki muhakemeye bağlam olur.
+İç düşünce (yansıtma) çekirdek kayıtları ve `tepki` derslerini silemez ya da değiştiremez.
 Yetkiler `data/yetkiler.json` ile tek tek açılır (sahibi açar, Seneschal açamaz).
 
 **"sus"**: Sahibi "sus" derse bütün proaktif bildirimler ve dışa dönük eylemler durur; "devam" ile açılır.
