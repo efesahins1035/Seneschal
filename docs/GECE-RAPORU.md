@@ -73,8 +73,8 @@ Bunlar da bitince dururum; haftalık limiti iş uydurarak harcamam.
 3. **Yansıtma çekirdek hafızayı silebiliyor.** Gece kendi kendine düşünürken model `unut` ile çekirdek kayıtları ve senin tepkilerinden çıkardığı dersleri de silebilir. Bilinçli bir tercih olabilir; değilse çekirdek ve `tepki` kayıtları yansıtmada korunmalı.
 
 **Uygulananlar (01:22):**
-- **1 → Gölge modda "doğru" ile "yap" ayrıldı.** \`doğru #12\` = haklısın, yapılmaz, öğrenilir. \`yap #12\` = gerçekten yap. Gölge raporda \`evet\` artık "doğru" sayılıyor, çünkü SENESCHAL.md 4.1 gölge modun dışarıya hiç dokunmamasını söylüyor. İzin sorusunda (sor modu) \`evet\` eskisi gibi yapıyor. Arayüzde gölge rapor için üç düğme var (Doğru düşünmüşsün / Yap / Saçmalama), terminalde \`/yap\` ve \`/dogru\`.
-- **2 → Olay yüzünden internete çıkmak sorulur.** Bir e-posta, dosya ya da sayfa yüzünden düşünürken \`web_ara\`/\`sayfa_oku\` yetki kapısından geçiyor (varsayılan: sor). Sana gidecek adres tam gösteriliyor, sızdırılmak istenen veri görünür olsun diye. Senin mesajına cevapta serbest. Ayarlar → Yetkiler'den değiştirilebilir. Bedeli: Seneschal kendi kararıyla araştırma yapacağında sana soru düşer.
+- **1 → Gölge modda "doğru" ile "yap" ayrıldı.** `doğru #12` = haklısın, yapılmaz, öğrenilir. `yap #12` = gerçekten yap. Gölge raporda `evet` artık "doğru" sayılıyor, çünkü SENESCHAL.md 4.1 gölge modun dışarıya hiç dokunmamasını söylüyor. İzin sorusunda (sor modu) `evet` eskisi gibi yapıyor. Arayüzde gölge rapor için üç düğme var (Doğru düşünmüşsün / Yap / Saçmalama), terminalde `/yap` ve `/dogru`.
+- **2 → Olay yüzünden internete çıkmak sorulur.** Bir e-posta, dosya ya da sayfa yüzünden düşünürken `web_ara`/`sayfa_oku` yetki kapısından geçiyor (varsayılan: sor). Sana gidecek adres tam gösteriliyor, sızdırılmak istenen veri görünür olsun diye. Senin mesajına cevapta serbest. Ayarlar → Yetkiler'den değiştirilebilir. Bedeli: Seneschal kendi kararıyla araştırma yapacağında sana soru düşer.
 - **3 → Yansıtma çekirdek kayıtları ve tepki derslerini silemez/değiştiremez.** Sen arayüzden yine silebilirsin.
 Testler 41 → 44. README, MIMARI.md ve site belgeleri güncellendi.
 
