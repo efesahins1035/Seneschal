@@ -14,7 +14,7 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - [x] Önceki işi commit'le: launcher düzeltmesi, tema, site
 - [x] Uygulama teması: koyu ve açık temada kontrol, kontrast
 - [x] Çekirdek: hata avı (src/ tamamı okundu), bulunanlara test + düzeltme. Testler 28 → 38.
-- [ ] Site: figür kalitesi (omuz, pelerin, kukuleta derinliği)
+- [x] Site: figür kalitesi (omuz, pelerin, kukuleta derinliği)
 - [ ] Site: mobil düzen ve dokunmatik
 - [ ] Site: erişilebilirlik (odak, azaltılmış hareket, WebGL yoksa) ve performans
 
@@ -36,6 +36,7 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - 00:57 **Şifre ipucu sızıntısı:** Ayarlar ekranı gizli değerlerin ilk 6 ve son 4 hanesini gösteriyordu; 16 haneli Gmail uygulama şifresinin 10 hanesi ekranda görünüyordu, 10 haneden kısa şifreler neredeyse tamamen. Artık en fazla dörtte biri görünüyor, 8 haneden kısalarda hiç. Test eklendi.
 - 00:57 **E-posta:** okuma yarıda koparsa o ana kadar bildirilen postalar bir sonraki kontrolde yeniden bildiriliyordu; artık her postadan sonra ilerleme kaydediliyor. Ayarlar ve şifreleme (settings, secret) incelendi; arayüz gizli alanları sadece yeni değer yazılınca gönderiyor, sorun yok.
 - 00:57 Çekirdek hata avı bitti. Sorunsuz bulunanlar: dosya duyusu, PowerShell çağrıları (dış metin ortam değişkeniyle geçiyor, komuta gömülmüyor), kimlik, uygulama çekirdeği, sıfırlama. 5 saatlik %21, haftalık %34.
+- 00:59 **Figür:** şişe/hayalet görüntüsü giderildi. Pelerin artık bele kadar iniyor ve önü açık, etek A biçiminde, kukuletanın ucu öne düşüyor, pelerin eteği ve yüz kenarı parlak. Dürüst değerlendirme: belirgin biçimde daha iyi ama biraz rahibe giysisini andırıyor; daha ileri gitmenin sağlam yolu gerçek bir 3D model (.glb).
 
 ## Senin kararın gereken öneriler
 

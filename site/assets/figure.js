@@ -42,15 +42,17 @@ function lathe(prof, zScale) {
   g.scale(1, 1, zScale);
   return g;
 }
-// Etek: yerden pelerinin altına (yarıçap, y)
-const robe = () => lathe([[0, -2.3], [1.2, -2.3], [1.14, -1.9], [1, -1.3], [.84, -.7], [.74, -.1], [.78, .4], [.86, .7]], .64);
-// Pelerin ve kukuleta tek parça: omuzlara oturur, başı sarar, tepede öne düşer
-const hood = () => lathe([[1.04, .5], [1.02, .8], [.9, 1.02], [.72, 1.18], [.62, 1.4], [.64, 1.72], [.55, 2.02], [.34, 2.22], [0, 2.3]], .78);
-// Yüz boşluğu: kukuletanın önünde hiç parçacık yok; kenarı daha parlak
+// Cubbe: yerden pelerinin altina, belde daralmadan A biciminde (yaricap, y)
+const robe = () => lathe([[0, -2.3], [1.24, -2.3], [1.16, -1.8], [1.03, -1.1], [.94, -.4], [.9, .1], [.86, .4]], .66);
+// Pelerin ve kukuleta tek parca: bele kadar iner, omuzlari yumusakca sarar, basi orter, tepede one duser
+const hood = () => lathe([[1.14, .02], [1.12, .4], [1.02, .76], [.84, 1.0], [.67, 1.18], [.6, 1.4], [.63, 1.72], [.55, 2.02], [.34, 2.22], [0, 2.3]], .78);
+// Yuz boslugu: kukuletanin onunde hic parcacik yok; kenari daha parlak
 function faceOpening(p) {
   if (p.z < .1) return 99;
-  return (p.x / .31) ** 2 + ((p.y - 1.62) / .38) ** 2;
+  return (p.x / .29) ** 2 + ((p.y - 1.62) / .37) ** 2;
 }
+// Pelerinin onu acik: boyundan asagi genisleyen bir yarik; altindaki cubbe ve kor gorunur
+const capeGap = (p) => p.y < .98 && p.z > .3 && Math.abs(p.x) < .1 + (.98 - p.y) * .16;
 
 function build(count) {
   const pos = new Float32Array(count * 3), scatter = new Float32Array(count * 3);
@@ -68,9 +70,10 @@ function build(count) {
       warm[i] = 1;
     } else if (i < nHeart + nHead) {
       let e;
-      do { head.sample(p, n); e = faceOpening(p); } while (e < 1);
-      rim[i] = e < 1.45 ? 1 : 0;
-      p.z += Math.max(0, p.y - 1.85) * .45; // kukuletanın ucu öne düşer
+      do { head.sample(p, n); e = faceOpening(p); } while (e < 1 || capeGap(p));
+      // Yuz kenari ve pelerin yarigi kenari parlak
+      rim[i] = e < 1.45 || p.y < .14 || (p.y < .98 && p.z > .3 && Math.abs(p.x) < .16 + (.98 - p.y) * .16) ? 1 : 0;
+      p.z += Math.max(0, p.y - 1.85) * .55; // kukuletanin ucu one duser
     } else {
       body.sample(p, n);
       if (p.y < .6) { // eteğe kıvrım
@@ -136,7 +139,7 @@ void main() {
   float facing = hasN > 0. ? normalize(normalMatrix * aNormal).z : 1.;
   float shade = (facing < 0. ? .25 : 1.) * (.5 + 1.1 * pow(1. - abs(facing), 2.));
   shade = mix(1., shade, hasN * f * (1. - alt));
-  vAlpha = (.34 + .5 * rim + .7 * heat + .12 * alt) * shade * (.75 + .25 * sin(uTime * 2. + n)) * uDim * (.95 - .2 * f);
+  vAlpha = (.42 + .5 * rim + .7 * heat + .12 * alt) * shade * (.75 + .25 * sin(uTime * 2. + n)) * uDim * (.95 - .2 * f);
 }`;
 const frag = /* glsl */`
 varying vec3 vColor;
