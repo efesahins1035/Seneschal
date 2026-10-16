@@ -34,6 +34,8 @@ function objectActions(c) {
   return null;
 }
 
+const SECRET_HINT = /\.(ssh|gnupg|aws|azure|kube)\b|\bid_(rsa|dsa|ecdsa|ed25519)\b|Login Data|\bCookies\b|Web Data|key[34]\.db|logins\.json|cookies\.sqlite|\.(kdbx|pem|pfx|p12)\b|\.env\b(?!\.(example|sample|template))|Seneschal[\\/]data|ConvertFrom-SecureString|Get-Credential|cmdkey|vaultcmd|\bdpapi\b/i;
+
 export function classifyCommand(cmd) {
   const c = String(cmd || '').trim();
   if (!c) return { level: 'safe', reason: 'boş' };
@@ -42,6 +44,8 @@ export function classifyCommand(cmd) {
   if (WRITE_HINT.test(c)) return { level: 'confirm', reason: 'değişiklik yapabilir' };
   const obj = objectActions(c);
   if (obj) return { level: 'confirm', reason: `değişiklik yapabilir (${obj})` };
+  // Salt okuma da olsa gizli dosyalara dokunan komut sorulur (dosya_oku'nun hassas dosya korumasi atlatilmasin)
+  if (SECRET_HINT.test(c)) return { level: 'confirm', reason: 'hassas dosya (anahtar, şifre ya da oturum bilgisi)' };
   const parts = splitPipeline(c);
   if (parts.every((p) => SAFE_VERBS.test(p.replace(/^\(+/, '')))) return { level: 'safe', reason: 'salt okuma' };
   return { level: 'confirm', reason: 'bilinmeyen komut' };

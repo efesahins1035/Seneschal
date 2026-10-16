@@ -28,6 +28,20 @@ test('komut sınıflandırma: okuma fiiliyle başlayıp nesne üzerinden iş yap
   ]) assert.notEqual(level(c), 'safe', c);
 });
 
+test('komut sınıflandırma: gizli dosyaları okuyan salt okuma komutu da sorulur', () => {
+  for (const c of [
+    'Get-Content ~/.ssh/id_rsa',
+    'type %USERPROFILE%\\.ssh\\id_ed25519',
+    'Get-Content "$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Login Data"',
+    'Get-ChildItem -Recurse -Filter *.kdbx',
+    'Get-Content C:\\proje\\.env',
+    'Get-Content C:\\Users\\x\\Desktop\\Seneschal\\data\\ayarlar.json',
+    'cmdkey /list',
+  ]) assert.notEqual(level(c), 'safe', c);
+  assert.equal(level('Get-Content C:\\proje\\.env.example'), 'safe');
+  assert.equal(level('Get-Content notlar.txt'), 'safe');
+});
+
 test('komut sınıflandırma: yazma ve tehlikeli kalıplar', () => {
   assert.equal(level('Set-Content a.txt x'), 'confirm');
   assert.equal(level('Get-Content a | Out-File b'), 'confirm');
