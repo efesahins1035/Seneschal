@@ -39,6 +39,8 @@ export function watchFiles({ bus, dirs = defaultDirs(), settleMs = 4000 }) {
       const key = `${full}|${st.size}|${st.mtimeMs}`;
       if (seen.get(full) === key) return;
       seen.set(full, key);
+      // Aylarca acik kalan bir sistemde sinirsiz buyumesin: en eskileri birak
+      if (seen.size > 2000) for (const k of [...seen.keys()].slice(0, 500)) seen.delete(k);
       const where = path.basename(dir);
       bus.publish({
         source: 'dosya', kind: 'yeni_dosya',

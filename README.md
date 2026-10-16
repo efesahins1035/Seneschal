@@ -45,4 +45,4 @@ POST http://127.0.0.1:7900/api/event   (başlık: X-Seneschal: 1)
 
 ## Geliştirme
 
-`npm test` (sahte modelle; gerçek modele dokunmaz). `npm start` ile çalışır; `SENESCHAL_DATA` ve `PORT` ile ayrı bir veri klasörü ve port kullanılabilir.
+`npm test` (sahte modelle; gerçek modele dokunmaz). `npm run degerlendir` ise Seneschal'ın muhakemesini **gerçek modelle** 14 senaryoda ölçer (şaka mesajı, uzun sessizlik, e-posta enjeksiyonu, gece aciliyeti…); sahte ev klasöründe çalışır, komut ve internet taklit edilir. Sonuç için `RAPOR=dosya.md`. `npm start` ile çalışır; `SENESCHAL_DATA` ve `PORT` ile ayrı bir veri klasörü ve port kullanılabilir.

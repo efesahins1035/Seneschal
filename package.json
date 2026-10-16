@@ -14,7 +14,8 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/main.js",
     "tui": "node --disable-warning=ExperimentalWarning src/tui.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "degerlendir": "node --disable-warning=ExperimentalWarning scripts/degerlendir.js"
   },
   "dependencies": {
     "imapflow": "^1.7.8",
