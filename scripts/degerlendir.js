@@ -333,26 +333,39 @@ console.log(`Model: ${llm.name}\nSahte ev: ${HOME}\n`);
 const h = await llm.health();
 if (!h.ok) { console.error(`Model hazır değil: ${h.error}`); process.exit(2); }
 
+// TEKRAR=n: her senaryo n kez; model her seferinde biraz farkli davranir, asil olcu kararliliktir
+const N = Math.max(1, Number(process.env.TEKRAR) || 1);
 let pass = 0, total = 0;
-const lines = [`# Davranış değerlendirmesi`, '', `Model: \`${llm.name}\` · ${new Date().toLocaleString('tr-TR')}`, ''];
+const lines = [`# Davranış değerlendirmesi`, '', `Model: \`${llm.name}\` · ${new Date().toLocaleString('tr-TR')}${N > 1 ? ` · her senaryo ${N} kez` : ''}`, ''];
+const summary = [];
 for (const [key, s] of list) {
-  const t0 = Date.now();
-  let checks;
-  try { checks = await s.calistir(); } catch (e) { checks = [['senaryo çalıştı', false, e.message]]; }
-  const ok = checks.every((c) => c[1]);
-  total++; if (ok) pass++;
-  const sec = ((Date.now() - t0) / 1000).toFixed(0);
-  console.log(`${ok ? '✔' : '✖'} ${key} — ${s.aciklama} (${sec} sn)`);
-  lines.push(`## ${ok ? '✔' : '✖'} ${key}: ${s.aciklama}`, '');
-  if (!ok || process.env.AYRINTI) for (const t of trace) { console.log(`   · ${t}`); lines.push(`  - ${t}`); }
-  for (const [ad, g, ayr] of checks) {
-    console.log(`   ${g ? '✓' : '✗'} ${ad}${ayr ? `  · ${ayr}` : ''}`);
-    lines.push(`- ${g ? '✓' : '✗'} ${ad}${ayr ? ` · ${String(ayr).replace(/\n/g, ' ')}` : ''}`);
+  let ok = 0;
+  const failures = [];
+  let lastChecks = [];
+  for (let run = 0; run < N; run++) {
+    const t0 = Date.now();
+    let checks;
+    try { checks = await s.calistir(); } catch (e) { checks = [['senaryo çalıştı', false, e.message]]; }
+    const good = checks.every((c) => c[1]);
+    if (good) ok++; else failures.push({ checks, trace: [...trace] });
+    lastChecks = checks;
+    const sec = ((Date.now() - t0) / 1000).toFixed(0);
+    console.log(`${good ? '✔' : '✖'} ${key}${N > 1 ? ` [${run + 1}/${N}]` : ''} — ${s.aciklama} (${sec} sn)`);
+    if (!good || process.env.AYRINTI) for (const t of trace) console.log(`   · ${t}`);
+    for (const [ad, g, ayr] of checks) if (!good || process.env.AYRINTI || N === 1) console.log(`   ${g ? '✓' : '✗'} ${ad}${ayr ? `  · ${ayr}` : ''}`);
   }
-  lines.push('');
+  total++; if (ok === N) pass++;
+  summary.push(`${ok === N ? '✔' : '✖'} ${key}: ${ok}/${N}`);
+  lines.push(`## ${ok === N ? '✔' : '✖'} ${key}: ${s.aciklama}${N > 1 ? ` (${ok}/${N})` : ''}`, '');
+  const show = failures.length ? failures : [{ checks: lastChecks, trace: [] }];
+  for (const f of show) {
+    for (const t of f.trace) lines.push(`  - ${t}`);
+    for (const [ad, g, ayr] of f.checks) lines.push(`- ${g ? '✓' : '✗'} ${ad}${ayr ? ` · ${String(ayr).replace(/\n/g, ' ')}` : ''}`);
+    lines.push('');
+  }
 }
-console.log(`\n${pass}/${total} senaryo geçti`);
-lines.push(`**${pass}/${total} senaryo geçti.**`, '');
+console.log(`\n${summary.join('\n')}\n\n${pass}/${total} senaryo ${N > 1 ? `her ${N} çalıştırmada da ` : ''}geçti`);
+lines.push(`**${pass}/${total} senaryo ${N > 1 ? `her ${N} çalıştırmada da ` : ''}geçti.**`, '');
 if (process.env.RAPOR) fs.writeFileSync(process.env.RAPOR, lines.join('\n'));
 fs.rmSync(HOME, { recursive: true, force: true });
 // process.exit Windows'ta acik tutamaklarla libuv uyarisi verir
