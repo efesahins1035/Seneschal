@@ -21,14 +21,14 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 ## Günlük
 
 - 00:45 Başladı. 5 saatlik %6, haftalık %32.
-- 00:50 `gece` dalı açıldı; üç commit: launcher yolu, tema, site.
+- 00:46 `gece` dalı açıldı; üç commit: launcher yolu, tema, site.
 
-- 01:05 Tema kontrolü (ayrı veri klasörlü test örneği, port 7911; senin verine dokunulmadı). Açık temada kırmızı/yeşil tanımsızdı, uyarı şeridi okunmuyordu: düzeltildi. Doğum ekranındaki büyük simge dolu blok olarak ağırdı: ince çizgiye çevrildi.
-- 01:30 **Güvenlik açığı kapatıldı:** komut sınıflandırıcı, salt okuma fiiliyle başlayan ama nesne üzerinden iş yapan komutları "güvenli" sayıyordu; bunlar sana sorulmadan çalışıyordu. Örnekler: `(Get-Item x).Delete()` dosya siler, `Get-Process x | ForEach-Object Kill` işlem öldürür, `ForEach-Object { & $_.FullName }` bulduğu betikleri çalıştırır. Artık hepsi onay istiyor. Sınıflandırıcının hiç testi yoktu; `test/safety.test.js` eklendi (5 test).
-- 01:35 Gölge rapor metni netleştirildi (aşağıdaki 1. öneriye bak).
-- 02:00 **Acil servis kontrolü sağlamlaştırıldı:** "polise", "ambulansa", "emniyete", "İtfaiyeye" gibi Türkçe ekli ve büyük İ'li yazımlar "asla" kademesine düşmüyordu (gölge mod yüzünden gerçekten bir şey gönderilmiyordu, ama kural kırılgandı). `ihbar@egm.gov.tr` gibi adresler de artık yakalanıyor.
-- 02:00 **Hassas dosyalar:** `dosya_oku` ve `klasor_listele` artık SSH anahtarlarını, tarayıcı şifre/çerez dosyalarını, `.env` dosyalarını, şifre kasalarını ve Seneschal'ın kendi veri klasörünü okumuyor.
-- 02:00 **Kayıt:** `web_ara` ve `sayfa_oku` dışarıya istek attığı halde kayda geçmiyordu; artık "Yaptıkları"nda görünüyor. `test/tools.test.js` eklendi (4 test). Toplam 32 test geçiyor.
+- 00:48 Tema kontrolü (ayrı veri klasörlü test örneği, port 7911; senin verine dokunulmadı). Açık temada kırmızı/yeşil tanımsızdı, uyarı şeridi okunmuyordu: düzeltildi. Doğum ekranındaki büyük simge dolu blok olarak ağırdı: ince çizgiye çevrildi.
+- 00:50 **Güvenlik açığı kapatıldı:** komut sınıflandırıcı, salt okuma fiiliyle başlayan ama nesne üzerinden iş yapan komutları "güvenli" sayıyordu; bunlar sana sorulmadan çalışıyordu. Örnekler: `(Get-Item x).Delete()` dosya siler, `Get-Process x | ForEach-Object Kill` işlem öldürür, `ForEach-Object { & $_.FullName }` bulduğu betikleri çalıştırır. Artık hepsi onay istiyor. Sınıflandırıcının hiç testi yoktu; `test/safety.test.js` eklendi (5 test).
+- 00:50 Gölge rapor metni netleştirildi (aşağıdaki 1. öneriye bak).
+- 00:52 **Acil servis kontrolü sağlamlaştırıldı:** "polise", "ambulansa", "emniyete", "İtfaiyeye" gibi Türkçe ekli ve büyük İ'li yazımlar "asla" kademesine düşmüyordu (gölge mod yüzünden gerçekten bir şey gönderilmiyordu, ama kural kırılgandı). `ihbar@egm.gov.tr` gibi adresler de artık yakalanıyor.
+- 00:52 **Hassas dosyalar:** `dosya_oku` ve `klasor_listele` artık SSH anahtarlarını, tarayıcı şifre/çerez dosyalarını, `.env` dosyalarını, şifre kasalarını ve Seneschal'ın kendi veri klasörünü okumuyor.
+- 00:52 **Kayıt:** `web_ara` ve `sayfa_oku` dışarıya istek attığı halde kayda geçmiyordu; artık "Yaptıkları"nda görünüyor. `test/tools.test.js` eklendi (4 test). Toplam 32 test geçiyor.
 
 ## Senin kararın gereken öneriler
 
