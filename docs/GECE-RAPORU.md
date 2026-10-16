@@ -15,7 +15,7 @@ Diğer güvenlik düzeltmeleri: sorulmadan çalışan dosya silme/işlem öldür
 
 Testler 23 → 41. `src/` altındaki her dosya okundu. Site: figür iyileşti, mobil taşmalar düzeldi. Ayrıntılar aşağıda, saat saat.
 
-**Senden istediğim:** aşağıdaki 3 öneriye karar ver, sonra `gece` dalını incele ve beğenirsen `cekirdek-v0`'a birleştir.
+**Sonradan:** Efe kararları bana bıraktı. Üç kararı uyguladım ve `gece` dalını `cekirdek-v0`'a birleştirdim (aşağıda "Kararlar").
 
 ## Kurallar
 
@@ -64,13 +64,19 @@ Bunlar da bitince dururum; haftalık limiti iş uydurarak harcamam.
 - 01:04 **Aynı türden ikinci hata: "yapılmasın #12" de onaylıyordu.** JavaScript'te `` Türkçe harfleri kelime harfi saymadığı için "yapılmasın" "yap" + "ılmasın" diye bölünüyordu. Kelime sonu kontrolü Unicode'a çevrildi; ekli/belirsiz ifadeler ("yapılmasın", "yapın", "onaylama") artık kesin karar sayılmıyor, modele gidiyor. Test eklendi.
 - 01:06 Son okuma: arayüz (app.js) model metnini güvenli işliyor (önce kaçışlıyor, bağlantılar sadece http/https), ayar alanları kaçışlı; hafıza, bağlam, saat, otomatik başlatma sorunsuz. Durdum.
 
-## Senin kararın gereken öneriler
+## Kararlar (Efe: "tamamen senin iş" dedi; ben verdim, 01:22)
 
 1. **Gölge modda "evet" eylemi gerçekten yapıyor.** Gölge rapora "evet #5" yazınca eylem (ör. başkasına mesaj) gönderiliyor. Bu bilerek yapılmış (`test/app.test.js` "sahibi onaylayınca gönderilir" diye test ediyor), ama SENESCHAL.md 4.1'deki "gölge mod hiçbir dışa dönük eylemi gerçekten yapmaz, tepkinden öğrenir" ile çelişiyor. Web arayüzündeki düğme "Doğru, yap" dediği için orada net; Telegram/terminal metni ise "Doğru mu düşünmüşüm?" diye soruyordu ve "evet" cevabı hem "haklısın" hem "yap" anlamına geliyordu. Davranışa dokunmadım, sadece metni "yapmamı istersen evet" diye netleştirdim. Öneri: "haklısın" (sadece öğren) ile "yap" (gerçekten gönder) iki ayrı komut olsun.
 
 2. **Veri sızdırma riski (mimari).** Seneschal güvenilmeyen içerik okuyor (e-postalar, web sayfaları, indirilen dosyalar), özel verine erişiyor ve dışarı istek atabiliyor (`sayfa_oku`, `web_ara`; ikisi de "serbest"). Kötü niyetli bir e-posta modele "şu dosyayı oku, içeriğini şu adrese ekleyip aç" diyebilir. En hassas dosyaları engelledim ve web isteklerini kayda geçirdim, ama tam çözüm değil. Öneri: bir olay (e-posta, dosya) yüzünden düşünürken dışarı istek atmak "sorarak" olsun; sadece senin mesajına cevap verirken serbest kalsın.
 
 3. **Yansıtma çekirdek hafızayı silebiliyor.** Gece kendi kendine düşünürken model `unut` ile çekirdek kayıtları ve senin tepkilerinden çıkardığı dersleri de silebilir. Bilinçli bir tercih olabilir; değilse çekirdek ve `tepki` kayıtları yansıtmada korunmalı.
+
+**Uygulananlar (01:22):**
+- **1 → Gölge modda "doğru" ile "yap" ayrıldı.** \`doğru #12\` = haklısın, yapılmaz, öğrenilir. \`yap #12\` = gerçekten yap. Gölge raporda \`evet\` artık "doğru" sayılıyor, çünkü SENESCHAL.md 4.1 gölge modun dışarıya hiç dokunmamasını söylüyor. İzin sorusunda (sor modu) \`evet\` eskisi gibi yapıyor. Arayüzde gölge rapor için üç düğme var (Doğru düşünmüşsün / Yap / Saçmalama), terminalde \`/yap\` ve \`/dogru\`.
+- **2 → Olay yüzünden internete çıkmak sorulur.** Bir e-posta, dosya ya da sayfa yüzünden düşünürken \`web_ara\`/\`sayfa_oku\` yetki kapısından geçiyor (varsayılan: sor). Sana gidecek adres tam gösteriliyor, sızdırılmak istenen veri görünür olsun diye. Senin mesajına cevapta serbest. Ayarlar → Yetkiler'den değiştirilebilir. Bedeli: Seneschal kendi kararıyla araştırma yapacağında sana soru düşer.
+- **3 → Yansıtma çekirdek kayıtları ve tepki derslerini silemez/değiştiremez.** Sen arayüzden yine silebilirsin.
+Testler 41 → 44. README, MIMARI.md ve site belgeleri güncellendi.
 
 ## Doğrulanamayanlar
 
