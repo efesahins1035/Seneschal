@@ -17,7 +17,7 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - [x] Site: figür kalitesi (omuz, pelerin, kukuleta derinliği)
 - [x] Site: mobil düzen (320 ve 375 piksel, üç sayfa)
 - [x] Site: erişilebilirlik ve performans
-- [ ] Web API güvenlik kontrollerine test (Host, POST başlığı, yol kaçışı)
+- [x] Web API güvenlik testleri
 - [ ] Terminal arayüzü (tui.js) incelemesi
 - [ ] Art arda iki mesajda ilk mesajın modele iki kez gitmesi
 
@@ -44,6 +44,7 @@ Bunlar da bitince dururum; haftalık limiti iş uydurarak harcamam.
 - 00:59 **Figür:** şişe/hayalet görüntüsü giderildi. Pelerin artık bele kadar iniyor ve önü açık, etek A biçiminde, kukuletanın ucu öne düşüyor, pelerin eteği ve yüz kenarı parlak. Dürüst değerlendirme: belirgin biçimde daha iyi ama biraz rahibe giysisini andırıyor; daha ileri gitmenin sağlam yolu gerçek bir 3D model (.glb).
 - 01:00 **Mobil taşma:** belgeler sayfası telefonda 375 yerine 668 piksel genişliğe taşıyordu (uzun kod blokları ızgara sütununu genişletiyordu), fiyat sayfası 488 piksele (açılır listedeki uzun seçenek formu itiyordu). İkisi de düzeldi; üç sayfa 320 ve 375 pikselde taşmıyor.
 - 01:01 **Site erişilebilirlik/performans:** üç sayfaya klavye için "İçeriğe geç" bağlantısı eklendi (Tab ile görünüyor, denendi). Parçacık sayısı cihaza göre: zayıf cihazlarda (≤4 çekirdek ya da ≤4 GB bellek) masaüstünde 16 bin, telefonda 8 bin; telefonda piksel yoğunluğu 1.5 ile sınırlı. Zaten doğru olanlar: JS/WebGL yoksa içerik görünür, azaltılmış hareket tercihine uyuluyor, sekme gizliyken çizim duruyor.
+- 01:02 **Web API testleri:** Host/POST başlığı testleri zaten varmış (listeye yanlış yazmıştım). Eksik olanlar eklendi: arayüz klasöründen dışarı çıkma denemeleri (5 farklı kodlama; hepsi engelleniyor), başka porta ait Host, Telegram onayının aday istemesi. Sorun bulunmadı. 39 test.
 
 ## Senin kararın gereken öneriler
 

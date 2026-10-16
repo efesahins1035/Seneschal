@@ -63,6 +63,25 @@ async function startTestApp() {
   return { app, dir, base, post };
 }
 
+test('API: arayüz klasörünün dışına çıkılamaz; başka porta ait Host reddedilir; Telegram onayı aday ister', async () => {
+  const { app, base, post } = await startTestApp();
+  try {
+    const http = await import('node:http');
+    const raw = (p, headers = {}) => new Promise((resolve) => {
+      const u = new URL(base);
+      http.get({ host: u.hostname, port: u.port, path: p, headers }, (r) => { let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => resolve({ code: r.statusCode, body: b })); });
+    });
+    for (const p of ['/../src/app.js', '/..%2f..%2fsrc%2fapp.js', '/%2e%2e/%2e%2e/package.json', '/..\\..\\package.json', '/../data/ayarlar.json']) {
+      const r = await raw(p);
+      assert.ok(!r.body.includes('createApp') && !r.body.includes('"dependencies"'), `${p} dışarı sızdı`);
+    }
+    assert.equal((await raw('/app.css')).code, 200, 'arayüz dosyaları sunulur');
+    // DNS yeniden baglama: dogru adres ama baska port
+    assert.equal((await raw('/api/state', { Host: '127.0.0.1:1' })).code, 403);
+    assert.equal((await post('/api/telegram/claim', {})).status, 400, 'hangi aday onaylandığı belirtilmeli');
+  } finally { await app.stop(); }
+});
+
 test('API: yerel olmayan Host ve başlıksız POST reddedilir; model yoksa durum söylenir', async () => {
   const { app, base, post } = await startTestApp();
   try {
