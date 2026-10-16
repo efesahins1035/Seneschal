@@ -17,6 +17,11 @@ Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye dev
 - [x] Site: figür kalitesi (omuz, pelerin, kukuleta derinliği)
 - [x] Site: mobil düzen (320 ve 375 piksel, üç sayfa)
 - [x] Site: erişilebilirlik ve performans
+- [ ] Web API güvenlik kontrollerine test (Host, POST başlığı, yol kaçışı)
+- [ ] Terminal arayüzü (tui.js) incelemesi
+- [ ] Art arda iki mesajda ilk mesajın modele iki kez gitmesi
+
+Bunlar da bitince dururum; haftalık limiti iş uydurarak harcamam.
 
 ## Günlük
 
