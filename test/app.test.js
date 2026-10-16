@@ -178,7 +178,10 @@ test('e-posta: postayı çözümler; göndermek gölge modda yapılmaz', async (
     assert.equal(sent, 0);
     const id = app.store.recentActions(1)[0].id;
     await app.gate.decide(id, 'evet');
-    assert.equal(sent, 1, 'sahibi onaylayınca gönderilir');
+    assert.equal(sent, 0, 'gölge raporda "evet" sadece "doğru düşünmüşsün" demek; gönderilmez');
+    assert.match(await app.gate.decide(id, 'evet'), /zaten "doğru"/);
+    await app.gate.decide(id, 'yap');
+    assert.equal(sent, 1, 'sahibi açıkça "yap" deyince gönderilir');
     const p = await app.gate.execute('eposta_gonder', { kime: '112 acil', konu: 'x', metin: 'x', neden: 'x' }, { trigger: 'olay' });
     assert.match(p.text, /ENGELLENDİ/);
     app.settings.update({ email: { password: 'uygulama-sifresi', checkMinutes: 999 } });

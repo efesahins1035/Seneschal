@@ -128,8 +128,8 @@ export const tools = [
   },
   {
     name: 'onayla',
-    description: "Sahibin bekleyen bir eylem için açıkça 'evet/yap' ya da 'hayır' dediğinde bu kararı uygula. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir; kendi kendine onay veremezsin.",
-    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, karar: { type: 'string', enum: ['evet', 'hayir'] } }, required: ['eylem_id', 'karar'] },
+    description: "Sahibin bekleyen bir eylem için açıkça karar verdiğinde uygula. karar: 'yap' (açıkça yapmanı istedi; gölge rapor da olsa yapılır), 'dogru' (haklısın dedi ama yapmanı istemedi; sadece öğren), 'evet' (izin sorusuna evet; gölge raporda 'dogru' sayılır), 'hayir'. Emin değilsen 'dogru' seç ya da sahibine sor. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir; kendi kendine onay veremezsin.",
+    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, karar: { type: 'string', enum: ['yap', 'dogru', 'evet', 'hayir'] } }, required: ['eylem_id', 'karar'] },
     tier: 'serbest', sahipOnly: true, log: false,
     async run({ eylem_id, karar }, { gate }) { return gate.decide(Number(eylem_id), karar); },
   },

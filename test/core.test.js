@@ -121,19 +121,35 @@ test('zihin: sahibi konuşunca hatırlar ve cevap verir', async () => {
   assert.equal(said.at(-1).urgency, 'cevap');
 });
 
-test('zihin: "evet #id" kararı deterministik uygulanır', async () => {
-  const { mind, gate, store } = setup([{ content: 'Tamam.' }]);
+test('zihin: "yap #id" kararı deterministik uygulanır; gölgede "evet" sadece öğrenir', async () => {
+  const { mind, gate, store } = setup([{ content: 'Tamam.' }, { content: 'Tamam.' }]);
   await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', mesaj: 'geliyorum', neden: 'geç kaldı' }, { trigger: 'olay' });
   const id = store.recentActions(1)[0].id;
   await mind.hear(`evet #${id}`);
+  assert.equal(store.action(id).status, 'golge', 'gölge mod dışa dokunmaz');
+  assert.equal(store.action(id).feedback, 'olumlu');
+  await mind.hear(`yap #${id}`);
   const a = store.action(id);
   assert.equal(a.status, 'yapildi');
   assert.equal(a.feedback, 'olumlu');
   assert.match(a.result, /henüz kurulu değil/); // durust: gercek gonderim kanali yok
 });
 
+test('yetki kapısı: izin sorusunda (sor modu) "evet" yapar, "doğru" yapmaz', async () => {
+  const { gate, store } = setup();
+  gate.setPerm('baskasina_mesaj', 'sor');
+  for (const [karar, status] of [['evet', 'yapildi'], ['dogru', 'onay_bekliyor']]) {
+    await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', mesaj: 'geliyorum', neden: 'geç kaldı' }, { trigger: 'olay' });
+    const id = store.recentActions(1)[0].id;
+    assert.equal(store.action(id).status, 'onay_bekliyor');
+    await gate.decide(id, karar);
+    assert.equal(store.action(id).status, status, karar);
+  }
+});
+
 test('zihin: "yapma #id" reddeder (yap ile başlasa da)', async () => {
-  for (const [word, status] of [['yapma', 'reddedildi'], ['hayır', 'reddedildi'], ['iptal', 'reddedildi'], ['saçmalama', 'reddedildi'], ['yap', 'yapildi'], ['onayla', 'yapildi'], ['olur', 'yapildi']]) {
+  // golge raporda: yap/gonder yapar; evet/onayla/olur/dogru sadece ogrenir (golge kalir); ret sozleri reddeder
+  for (const [word, status] of [['yapma', 'reddedildi'], ['hayır', 'reddedildi'], ['iptal', 'reddedildi'], ['saçmalama', 'reddedildi'], ['yap', 'yapildi'], ['gönder', 'yapildi'], ['onayla', 'golge'], ['olur', 'golge'], ['doğru', 'golge'], ['haklısın', 'golge']]) {
     const { mind, gate, store } = setup([{ content: 'Tamam.' }]);
     await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', mesaj: 'geliyorum', neden: 'geç kaldı' }, { trigger: 'olay' });
     const id = store.recentActions(1)[0].id;

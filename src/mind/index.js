@@ -9,7 +9,7 @@ const CMD = {
   sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
   devam: /^\s*(devam|konuşabilirsin|konusabilirsin|sesini aç|sesini ac)\s*[.!]*\s*$/i,
   // Kelime sonu Turkce harfleri de tanimali: \b "yapılmasın"i "yap" + "ılmasın" diye boler
-  karar: /^\s*(evet|onay(la)?|yap|olur|hayır|hayir|yapma|iptal|saçmalama|sacmalama)(?![\p{L}\p{N}])[^#\d]*#?\s*(\d+)\b/iu,
+  karar: /^\s*(evet|onay(la)?|olur|yap|gönder|gonder|doğru|dogru|haklısın|haklisin|hayır|hayir|yapma|iptal|saçmalama|sacmalama)(?![\p{L}\p{N}])[^#\d]*#?\s*(\d+)\b/iu,
 };
 
 export class Mind {
@@ -58,9 +58,11 @@ export class Mind {
     let note = '';
     const k = text.match(CMD.karar);
     if (k) {
-      // Kelimenin tamami: "yapma" da "yap" ile baslar ama hayir demektir
-      const yes = /^(evet|onay|onayla|yap|olur)$/i.test(k[1]);
-      const out = await this.gate.decide(Number(k[3]), yes ? 'evet' : 'hayir');
+      // Kelimenin tamami: "yapma" da "yap" ile baslar ama hayir demektir.
+      // yap: gercekten yap | dogru: haklisin, sadece ogren | evet: izin sorusunda yap, golge raporda "dogru"
+      const w = k[1].toLocaleLowerCase('tr');
+      const karar = /^(yap|gönder|gonder)$/.test(w) ? 'yap' : /^(doğru|dogru|haklısın|haklisin)$/.test(w) ? 'dogru' : /^(evet|onay|onayla|olur)$/.test(w) ? 'evet' : 'hayir';
+      const out = await this.gate.decide(Number(k[3]), karar);
       note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
     }
     const ev = this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });

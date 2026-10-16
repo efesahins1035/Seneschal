@@ -141,7 +141,9 @@ function renderMessages() {
     const id = Number((m.text.match(/#(\d+)/) || [])[1]);
     const a = id && (m.channel === 'rapor' || m.channel === 'onay') ? acts.get(id) : null;
     const open = a && ['golge', 'onay_bekliyor'].includes(a.status) && !a.feedback;
-    const btns = open ? `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="evet">${a.status === 'golge' ? 'Doğru, yap' : 'Evet'}</button><button class="btn" data-decide="${a.id}" data-k="hayir">${a.status === 'golge' ? 'Saçmalama' : 'Hayır'}</button></div>` : '';
+    const btns = !open ? '' : a.status === 'golge'
+      ? `<div class="acts"><button class="btn" data-decide="${a.id}" data-k="dogru" title="Haklısın; ama yapma">Doğru düşünmüşsün</button><button class="btn primary" data-decide="${a.id}" data-k="yap">Yap</button><button class="btn" data-decide="${a.id}" data-k="hayir">Saçmalama</button></div>`
+      : `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="evet">Evet</button><button class="btn" data-decide="${a.id}" data-k="hayir">Hayır</button></div>`;
     const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : '<span class="chip gold">kendiliğinden</span>';
     html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span></div><div class="content">${md(m.text)}</div>${btns}</div></div>`);
   }

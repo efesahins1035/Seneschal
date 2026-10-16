@@ -108,7 +108,7 @@ export class Gate {
     const id = this.store.addAction({ ...base, status, reason: args.neden || risk?.reason || null });
     const what = describe(name, args);
     if (status === 'golge') {
-      await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Doğru düşündüysem ve yapmamı istersen "evet #${id}"; gereksizse "saçmalama #${id}")`, { urgency: 'normal', kind: 'rapor', actionId: id });
+      await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Haklıysam "doğru #${id}", yapmamı istersen "yap #${id}", gereksizse "saçmalama #${id}")`, { urgency: 'normal', kind: 'rapor', actionId: id });
       return { ok: true, text: `GÖLGE MOD: eylem #${id} yapılmadı, sahibine "şunu yapardım" diye raporlandı. Onun tepkisini bekle.` };
     }
     await this.say(`❓ İzin: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}${risk?.level === 'danger' ? '\n⚠️ Riskli bir işlem.' : ''}\n("evet #${id}" / "hayır #${id}")`, { urgency: 'normal', kind: 'onay', actionId: id });
@@ -127,15 +127,24 @@ export class Gate {
     }
   }
 
-  // sahibinin karari: arayuzden ya da mesajindan
+  // Sahibinin karari: arayuzden ya da mesajindan.
+  //   hayir -> yapilmaz
+  //   dogru -> "dogru dusunmussun": sadece ogrenir, hicbir sey yapmaz
+  //   evet  -> izin sorusunda (onay_bekliyor) yap; golge raporda "dogru" ile ayni (golge mod disa dokunmaz)
+  //   yap   -> acikca "yap": golge rapor da olsa yapilir
   async decide(id, karar) {
     const a = this.store.action(id);
     if (!a) return `#${id} diye bir eylem yok.`;
     if (!['onay_bekliyor', 'golge'].includes(a.status)) return `#${id} zaten "${a.status}".`;
+    if (a.feedback === 'olumlu' && karar !== 'yap') return `#${id} için zaten "doğru" dedin; yapmamı istersen "yap #${id}".`;
     const tool = toolMap.get(a.tool);
-    if (karar !== 'evet') {
+    if (karar !== 'evet' && karar !== 'yap' && karar !== 'dogru') {
       this.store.updateAction(id, { status: 'reddedildi', feedback: 'olumsuz' });
       return `#${id} reddedildi; yapılmadı.`;
+    }
+    if (karar === 'dogru' || (karar === 'evet' && a.status === 'golge')) {
+      this.store.updateAction(id, { feedback: 'olumlu' });
+      return `#${id}: doğru düşünmüşüm diye not ettim. Gölge moddayım; yapmadım. Yapmamı istersen "yap #${id}".`;
     }
     this.store.updateAction(id, { feedback: 'olumlu' });
     try {

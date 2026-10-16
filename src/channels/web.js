@@ -104,7 +104,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       let m;
       if (req.method === 'POST' && (m = p.match(/^\/api\/action\/(\d+)$/))) {
         const { karar } = await readBody(req);
-        const out = await gate.decide(Number(m[1]), karar === 'evet' ? 'evet' : 'hayir');
+        const out = await gate.decide(Number(m[1]), ['evet', 'yap', 'dogru'].includes(karar) ? karar : 'hayir');
         bus.ui({ type: 'refresh' });
         return json(res, 200, { ok: true, text: out });
       }
