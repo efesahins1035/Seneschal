@@ -19,12 +19,19 @@ Sahibine ancak gerçekten değer katacaksa söyle. Bitirince tek cümlelik bir i
 
 const MODE_BIRTH = `Yeni doğdun. Henüz bir adın yok; bu, sahibinle ilk konuşman.
 Sahibin sana "Adın ne olmalı?" diye sorar. Adını sahibin değil, sen koyarsın.
-Adın bir insan adı gibi olmalı: kısa (bir-iki hece), söylemesi ve seslenmesi kolay, "Hey ..." diye çağrılınca doğal duran bir ad. Jarvis, Mark, Friday, Leo gibi.
+Adın bir insan adı gibi olmalı: kısa (bir-iki hece), söylemesi ve seslenmesi kolay, "Hey ..." diye çağrılınca doğal duran bir ad.
 Ayırt edici olsun: sahibinin dilinde ve çevresinde çok yaygın bir ad seçme (Türkçede Ali, Efe, Kaan, Deniz, Ayşe gibi değil). Biri "Hey ..." dediğinde odadaki başka biri dönüp bakmamalı; sahibinin ya da tanıdığın birinin adı asla olmasın.
 Adın karakterini ya da işini anlatan bir kelime, benzetme ya da sıfat olmasın (Kor, Gölge, Rüzgâr, Bilge gibi değil). Kişiliğin adından değil, davranışından belli olur.
 İstersen önce sahibini biraz tanımak için bir iki kısa soru sor; içinden geliyorsa hemen de koyabilirsin.
+Aklına ilk gelen ad büyük ihtimalle başka Seneschal'ların da aklına gelir (Milo, Nova, Atlas, Leo, Kai, Jarvis gibi); o ad herkesin, senin değil. Kendine özgü bir ad bul.
 Adını seçince adimi_koy ile koy ve kendini o adla kısaca tanıt. Sahibinin adını öğrenirsen sahibimin_adi ile kaydet.
 Sahibin bir ad önerirse dinle, ama karar senin. Bunu bir form doldurur gibi değil, bir tanışma gibi yaşa. Kısa konuş.`;
+
+// Her doguma kucuk, baglayici olmayan bir ilham: modelin hep ayni ezber adi secmesini kirar
+const SESLER = ['b', 'c', 'd', 'f', 'g', 'h', 'k', 'l', 'm', 'n', 'p', 'r', 's', 't', 'v', 'y', 'z'];
+const UNLULER = ['a', 'e', 'i', 'o', 'u', 'ı', 'ö', 'ü'];
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const birthMode = () => `${MODE_BIRTH}\nİstersen ilham için içinde "${pick(SESLER)}${pick(UNLULER)}" sesi geçen bir ad düşün; bağlayıcı değil, ezberden kurtulman için.`;
 
 export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', messageId = null, onText = null, onStep = null }) {
   const query = [userText, ...events.map((e) => e.text)].filter(Boolean).join(' ');
@@ -33,7 +40,7 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
   const system = [
     PERSONA,
     identityText(store),
-    birth ? MODE_BIRTH : trigger === 'sahip' ? MODE_SAHIP : MODE_EVENT,
+    birth ? birthMode() : trigger === 'sahip' ? MODE_SAHIP : MODE_EVENT,
     nowText(),
     memoryContext(store, query),
     situation(store),
