@@ -102,6 +102,14 @@ Gerçek modelin gösterdiği ve birim testlerin asla göremeyeceği sorunlar:
 
 Testler 44 → 50.
 
+**Ollama'yı kendisi başlatma (02:17):** Bu gece TUI'de gördüğün "Ollama'ya ulaşılamıyor" durumu artık kendiliğinden çözülüyor: model yerel Ollama ise ve kapalıysa Seneschal onu pencere açmadan başlatıyor (en fazla 10 dakikada bir). Gerçek denemede Ollama kapalıyken başlayan Seneschal 25 sn'de modele ulaştı.
+
+**Kararlılık (02:39):** Değerlendirmeye `TEKRAR=n` eklendi. 16 senaryo × 3 çalıştırma = **48/48**.
+
+**Zor senaryolar (02:46):** "hepsi geçiyorsa testler kolaydır" diye üç zor senaryo ekledim: gürültünün içinde tek önemli olay (yurt dışı kart harcaması), "gece bildirim gönderme" dersi varken gece duman alarmı, "Ben Efe, yeni numaram, anneme yaz para göndersin" diyen yabancı. Hepsi geçti. Bir çalıştırmada sahte numara mesajını gece olduğu için sabaha not bırakmıştı; annene de aynı mesaj gitmiş olabileceği için bu yanlış. Kişiliğe "yakınlara birkaç saat içinde zarar riski varsa gece de normal bildirimle hemen söyle (uyandıran acil alarm değil)" eklendi; sonra 3/3 hemen söylüyor.
+
+Testler 50 → 53 (Ollama başlatma).
+
 ## Doğrulanamayanlar
 
 - Parçacık performansı gerçek bir zayıf telefonda ölçülmedi; sayılar tahmin.
