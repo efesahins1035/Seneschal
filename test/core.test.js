@@ -226,6 +226,41 @@ test('zihin: model yoksa olaylar kaybolmaz', async () => {
   assert.equal(store.pendingEvents().length, 1);
 });
 
+test('zihin: kesintide yazılan mesaj kaybolmaz; model dönünce cevaplanır', async () => {
+  const { mind, store, said, llm } = setup([
+    () => { throw new Error('fetch failed'); },
+    (req) => ({ toolCalls: [], content: req.messages.at(-1).content.includes('zamanında cevap veremedin') ? 'Buradayım, gecikme için kusura bakma.' : 'yanlış' }),
+  ]);
+  await mind.hear('orada mısın?');
+  assert.match(said.at(-1).text, /modele ulaşamıyorum.*Mesajını aldım/);
+  assert.equal(store.get('cevapsiz').length, 1);
+  mind.backoff = Date.now() + 60e3; // kesintideki bekleme
+  await mind.resume();
+  assert.equal(said.at(-1).text, 'Buradayım, gecikme için kusura bakma.');
+  assert.deepEqual(store.get('cevapsiz'), []);
+  assert.equal(mind.backoff, 0, 'bekleme sıfırlandı');
+  // ilk mesaj gecmiste tek kez: yeniden denemede mesaj kendi kimligine gore kesilir
+  const users = llm.calls[1].messages.filter((m) => m.role === 'user').map((m) => m.content);
+  assert.equal(users.filter((c) => c.startsWith('orada mısın?')).length, 1);
+});
+
+test('iç düşünce: yeni doğmuş Seneschal ilk mesajlardan hemen sonra düşünmeye dalmaz', async () => {
+  const { store } = setup();
+  const { shouldReflect } = await import('../src/mind/reflect.js');
+  store.addMessage({ role: 'sahip', text: 'selam' });
+  assert.equal(shouldReflect(store), false, 'doğalı birkaç saniye oldu');
+  assert.equal(shouldReflect(store, Date.now() + 25 * 3600e3), true, 'bir gün yaşadıktan sonra düşünür');
+});
+
+test('zihin: model hâlâ yoksa yeniden deneme sessizce bekler', async () => {
+  const { mind, store, said } = setup([() => { throw new Error('fetch failed'); }, () => { throw new Error('fetch failed'); }]);
+  await mind.hear('selam');
+  const n = said.length;
+  await mind.resume();
+  assert.equal(said.length, n, 'ikinci kez "düşünemiyorum" demez');
+  assert.equal(store.get('cevapsiz').length, 1, 'mesaj hâlâ bekliyor');
+});
+
 test('yardımcılar', () => {
   const now = Date.parse('2026-10-15T20:00:00Z');
   assert.equal(parseWhen('+30m', now), now + 30 * 60e3);

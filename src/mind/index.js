@@ -50,8 +50,10 @@ export class Mind {
     return this.serial(() => this.respond(text, channel, msg.id));
   }
 
-  async respond(text, channel, messageId = null) {
+  // retry: model kesintisinde cevapsiz kalan bir mesaji, model donunce yeniden cevapliyor
+  async respond(text, channel, messageId = null, { retry = false } = {}) {
     const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel }); return t; };
+    if (retry) return this.answer(text, channel, messageId, '\n\n[Sistem: Bu mesaja model bağlantısı kesik olduğu için zamanında cevap veremedin; şimdi cevapla. Mesajda bir onay kararı varsa o zaten uygulandı.]', { retry });
     if (CMD.sus.test(text)) {
       this.gate.setMuted(true);
       this.bus.ui({ type: 'state', sus: true });
@@ -72,9 +74,16 @@ export class Mind {
       const out = await this.gate.decide(Number(k[3]), karar);
       note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
     }
-    const ev = this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });
+    return this.answer(text, channel, messageId, note);
+  }
+
+  async answer(text, channel, messageId, note, { retry = false } = {}) {
+    const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel }); return t; };
+    const ev = retry
+      ? { id: null, source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) }
+      : this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });
     this.bus.ui({ type: 'thinking', on: true, mode: 'cevap' });
-    this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Sahibin konuştu' });
+    if (ev.id) this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Sahibin konuştu' });
     try {
       const r = await think({
         llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId,
@@ -84,10 +93,31 @@ export class Mind {
       });
       return await reply(r.text || '👍');
     } catch (e) {
-      return reply(`Şu an düşünemiyorum: ${e.message.slice(0, 160)}`);
+      // Mesaj kaybolmasin: model donunce cevaplanir (bkz. resume)
+      const list = this.store.get('cevapsiz', []).filter((m) => m.messageId !== messageId);
+      this.store.set('cevapsiz', [...list, { text, channel, messageId }].slice(-5));
+      if (retry) return null;
+      const why = /fetch failed|ECONNREFUSED|ulaşılamıyor/i.test(e.message) ? 'modele ulaşamıyorum' : e.message.slice(0, 120);
+      return reply(`Şu an düşünemiyorum (${why}). Mesajını aldım; bağlantı gelince cevaplayacağım.`);
     } finally {
       this.bus.ui({ type: 'thinking', on: false });
     }
+  }
+
+  // Model yeniden ulasilabilir oldu: beklemeyi birak, cevapsiz mesajlari cevapla, bekleyen olaylara bak
+  async resume() {
+    if (this.resuming || this.stopped) return;
+    this.resuming = true;
+    try {
+      this.backoff = 0;
+      this.backoffMs = 0;
+      const list = this.store.get('cevapsiz', []);
+      if (list.length) {
+        this.store.set('cevapsiz', []);
+        for (const m of list) await this.serial(() => this.respond(m.text, m.channel, m.messageId, { retry: true }));
+      }
+      await this.tick();
+    } finally { this.resuming = false; }
   }
 
   // ---------- kendi kendine ----------

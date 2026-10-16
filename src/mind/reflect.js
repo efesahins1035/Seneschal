@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { toolSpecs, tools } from '../hands/tools.js';
-import { identityText } from '../core/identity.js';
+import { identity, identityText } from '../core/identity.js';
 import { nowText } from './context.js';
 
 const PERSONA = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
@@ -28,9 +28,11 @@ function isProtected(store, call) {
 
 export function shouldReflect(store, now = Date.now()) {
   const last = store.get('reflect_at', 0);
-  if (now - last < 6 * 3600e3) return false;
-  const fresh = store.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE ts > ? AND role = 'sahip'").get(last).n;
-  return fresh >= 20 || (fresh > 0 && now - last >= 24 * 3600e3);
+  if (last && now - last < 6 * 3600e3) return false;
+  // Hic dusunmediyse baslangic dogum ani: yeni dogmus biri ilk mesajdan hemen sonra "uykuya" dalmasin
+  const since = last || identity(store).dogum || 0;
+  const fresh = store.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE ts >= ? AND role = 'sahip'").get(since).n;
+  return fresh >= 20 || (fresh > 0 && now - since >= 24 * 3600e3);
 }
 
 export async function reflect({ llm, store, gate }) {

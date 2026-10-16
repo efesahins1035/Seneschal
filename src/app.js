@@ -48,6 +48,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     status.model = { ok: h.ok, error: h.error || null, models: h.models || null, name: llm.name, at: Date.now() };
     bus.ui({ type: 'status', status });
     if (!h.ok) log.warn('Model:', h.error);
+    // Model ulasilabilir: kesintide birikenleri beklemeden ele al
+    else if (mind.backoff || store.get('cevapsiz', []).length) mind.resume().catch((e) => log.warn('Devam:', e.message));
     return status.model;
   }
 
