@@ -73,9 +73,11 @@ export class Email {
 
   publish(m) {
     const ekler = m.ekler.length ? ` · ekler: ${m.ekler.join(', ')}` : '';
+    // Gonderilme zamani Turkiye saatiyle metinde: postadaki "yarin/bugun" buna gore cozulur
+    const ne = m.tarih ? ` · gönderildi: ${trTime(m.tarih)}` : '';
     this.bus.publish({
       source: 'eposta', kind: 'yeni_posta',
-      text: `E-posta — ${m.kimden}: "${m.konu}"${ekler}`,
+      text: `E-posta — ${m.kimden}: "${m.konu}"${ekler}${ne}`,
       data: m,
     });
   }
@@ -88,6 +90,8 @@ export class Email {
     return `Gönderildi (${info.messageId}).`;
   }
 }
+
+export const trTime = (iso) => new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 export async function describe(msg) {
   const env = msg.envelope || {};

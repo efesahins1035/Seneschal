@@ -161,6 +161,13 @@ test('telegram: sadece sahibi; dosyayı indirip kaydeder ve zihne söyler', asyn
   } finally { globalThis.fetch = realFetch; }
 });
 
+test('e-posta: olay metninde gönderilme zamanı Türkiye saatiyle yazar', async () => {
+  const { Email } = await import('../src/senses/email.js');
+  const got = [];
+  Email.prototype.publish.call({ bus: { publish: (e) => got.push(e) } }, { kimden: 'a@b.c', konu: 'Vize', ekler: [], tarih: '2026-10-16T19:30:00.000Z' });
+  assert.match(got[0].text, /gönderildi: .*16 Ekim.*22:30/, 'UTC 19:30 = İstanbul 22:30');
+});
+
 test('e-posta: postayı çözümler; göndermek gölge modda yapılmaz', async () => {
   const { describe } = await import('../src/senses/email.js');
   const source = Buffer.from('From: Hoca <hoca@uni.edu.tr>\r\nTo: ben@x.com\r\nSubject: =?UTF-8?B?Vml6ZSB0YXJpaGk=?=\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nVize 22 Ekim saat 10:00, B201.\r\n--b\r\nContent-Type: application/pdf; name=konular.pdf\r\nContent-Disposition: attachment; filename=konular.pdf\r\n\r\nJVBERi0=\r\n--b--\r\n');
