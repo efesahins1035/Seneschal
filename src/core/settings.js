@@ -7,6 +7,7 @@ import { protect, unprotect, mask } from './secret.js';
 export const DEFAULTS = {
   llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5' },
   telegram: { token: '' },
+  whatsapp: { enabled: false },
   watchDirs: [],
   pulseMinutes: 120,
   voice: { speakUrgent: false },
@@ -94,7 +95,7 @@ export class Settings extends EventEmitter {
       if (k === 'pulseMinutes') val = Math.max(0, Math.min(24 * 60, Number(v) || 0));
       if (k === 'email.checkMinutes') val = Math.max(1, Math.min(120, Number(v) || 5));
       if (k === 'email.imapPort' || k === 'email.smtpPort') val = Number(v) || getAt(DEFAULTS, k);
-      if (k === 'email.enabled') val = Boolean(v);
+      if (k === 'email.enabled' || k === 'whatsapp.enabled') val = Boolean(v);
       if (k === 'llm.provider' && !['ollama', 'anthropic'].includes(val)) throw new Error('Bilinmeyen model sağlayıcısı');
       if (SECRETS.includes(k)) {
         val = String(val || '').replace(/[\s​-‍﻿]/g, '');

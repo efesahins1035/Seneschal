@@ -20,6 +20,8 @@
   "dependencies": {
     "imapflow": "^1.7.8",
     "mailparser": "^3.9.39",
-    "nodemailer": "^7.0.13"
+    "nodemailer": "^7.0.13",
+    "qrcode": "1.5.4",
+    "whatsapp-web.js": "1.34.7"
   }
 }

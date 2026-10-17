@@ -65,6 +65,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: Boolean(app.telegram?.approveClaim(id)) };
     },
     'POST /api/email/check': async () => app.email.check(),
+    'POST /api/whatsapp/logout': async () => { await app.whatsappLogout(); return { ok: true }; },
     'POST /api/pulse': async () => { app.pulse(); return { ok: true }; },
     'POST /api/reflect': async () => { const r = await mind.reflectNow(); return { ok: true, ozet: r.ozet, used: r.used }; },
     'POST /api/event': async ({ source = 'dis', kind = 'olay', text, data = null }) => {

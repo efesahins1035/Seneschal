@@ -233,3 +233,9 @@ dialog[open] { animation: rise .18s ease-out; }
   .card > .row-s { flex-wrap: wrap; }
   .row-s input, .row-s textarea, .row-s select { width: 100%; }
 }
+
+/* WhatsApp: risk uyarisi ve QR */
+.warnbox { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); border-radius: 12px; padding: 12px 14px; margin: 0 0 14px; font-size: 13px; color: var(--ink-2); }
+.qr { display: flex; gap: 16px; align-items: center; margin-top: 14px; }
+.qr img { width: 200px; height: 200px; border-radius: 10px; background: #fff; padding: 8px; }
+.qr p { color: var(--muted); font-size: 13px; max-width: 260px; }

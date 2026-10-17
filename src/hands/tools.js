@@ -294,9 +294,11 @@ export const tools = [
     parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },
     tier: ({ kisi, kanal }) => (isEmergency(`${kisi} ${kanal || ''}`) ? 'asla' : 'sorarak'),
     outward: 'baska',
-    async run({ kisi, kanal }) {
-      // Henuz gercek bir gonderim kanali yok: durust ol
-      return `Onaylandı ama ${kanal || 'bu'} kanalı üzerinden gönderim henüz kurulu değil; mesajı ${kisi} kişisine sahibinin kendisi göndermeli.`;
+    async run({ kisi, kanal, mesaj }, { gate } = {}) {
+      // WhatsApp bagliysa ondan (kanal belirtilmediyse de); baska kanal henuz yok: durust ol
+      const wa = gate?.services?.whatsapp;
+      if ((!kanal || /whats/i.test(kanal)) && wa?.state?.ok) return wa.send(kisi, mesaj);
+      return `Onaylandı ama ${kanal || 'bu'} kanalı üzerinden gönderim henüz kurulu değil${/whats/i.test(kanal || '') ? ' (WhatsApp bağlı değil: Ayarlar → WhatsApp)' : ''}; mesajı ${kisi} kişisine sahibinin kendisi göndermeli.`;
     },
   },
 ];

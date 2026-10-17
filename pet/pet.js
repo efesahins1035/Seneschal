@@ -17,6 +17,7 @@ const SOURCE = {
   dosya: 'Yeni bir dosyaya bakıyorum.',
   eposta: 'Bir e-posta geldi, bakıyorum.',
   telefon: 'Bir bildirim geldi.',
+  whatsapp: 'Bir WhatsApp mesajı geldi.',
   saat: 'Etrafa bir göz atıyorum.',
   kendim: 'Kendime bıraktığım nota bakıyorum.',
   ritim: 'Gündemime bir bakayım.',

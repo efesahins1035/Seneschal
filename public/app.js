@@ -234,7 +234,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- ayarlar ----------
-const SECTIONS = [['model', 'Model'], ['telegram', 'Telegram'], ['eposta', 'E-posta'], ['algi', 'Algı'], ['ses', 'Ses'], ['yetki', 'Yetkiler'], ['veri', 'Veri ve gizlilik'], ['genel', 'Genel']];
+const SECTIONS = [['model', 'Model'], ['telegram', 'Telegram'], ['whatsapp', 'WhatsApp'], ['eposta', 'E-posta'], ['algi', 'Algı'], ['ses', 'Ses'], ['yetki', 'Yetkiler'], ['veri', 'Veri ve gizlilik'], ['genel', 'Genel']];
 let sec = 'model';
 let CFG = null;
 
@@ -251,7 +251,7 @@ const statusbar = (ok, okText, errText, extra = '') => `<div class="statusbar"><
 const toggle = (attr, on) => `<button type="button" class="toggle ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${on}"></button>`;
 const secDot = (k) => {
   const st = S?.status || {};
-  const ok = { model: st.model?.ok, telegram: S?.telegram.configured ? st.telegram?.ok : null, eposta: CFG?.settings.email?.enabled ? st.email?.ok : null }[k];
+  const ok = { model: st.model?.ok, telegram: S?.telegram.configured ? st.telegram?.ok : null, eposta: CFG?.settings.email?.enabled ? st.email?.ok : null, whatsapp: CFG?.settings.whatsapp?.enabled ? st.whatsapp?.ok : null }[k];
   return ok === true ? '<i class="dot ok"></i>' : ok === false ? '<i class="dot err"></i>' : '';
 };
 const EMAIL_PRESETS = {
@@ -290,6 +290,12 @@ function renderSettings() {
       <ol class="steps"><li>Telegram'da <b>@BotFather</b>'a yaz, <code>/newbot</code> de ve bir ad ver.</li><li>Verdiği token'ı aşağıya yapıştırıp kaydet.</li><li>Kendi botuna bir mesaj at; ekranda çıkan "Evet, benim" ile sahiplen.</li></ol>
       <div class="card"><div class="row-s${lockCls('telegram.token')}"><div class="lbl"><b>Bot token</b><small>${c.telegram.token.set ? `Kayıtlı: ${esc(c.telegram.token.hint)}` : 'Henüz yok'}</small></div><input id="fTg" type="password" autocomplete="off" placeholder="123456:ABC…" ${L('telegram.token')}></div></div>
       <div class="actions"><button class="btn primary" id="saveTg">Kaydet</button>${c.telegram.token.set && !locked('telegram.token') ? '<button class="btn danger" id="clearTg">Bağlantıyı kaldır</button>' : ''}</div>`,
+    whatsapp: () => `<h2>WhatsApp</h2><p class="lead">Gelen mesajları ve dosyaları görür; senin onayınla mesaj gönderebilir.</p>
+      <div class="warnbox"><b>Dikkat:</b> Bu bağlantı resmi değil (WhatsApp Web üzerinden çalışır). WhatsApp bu tür bağlantıları tespit edip numarayı engelleyebilir. Riski azaltmak için Seneschal mesajları okur; göndermek her zaman yetki kapısından geçer (varsayılan gölge: sen "yap" demedikçe tek mesaj gitmez; günde en fazla 3).</div>
+      ${statusbar(c.whatsapp?.enabled ? st.whatsapp?.ok : null, `Bağlı${st.whatsapp?.me ? ` · ${esc(st.whatsapp.me)}` : ''}`, st.whatsapp?.error || 'Bağlantı yok')}
+      <div class="card"><div class="row-s"><div class="lbl"><b>WhatsApp'ı bağla</b><small>Açınca birkaç saniye içinde aşağıda bir QR kodu çıkar</small></div>${toggle('id="tWa"', c.whatsapp?.enabled)}</div></div>
+      ${c.whatsapp?.enabled && st.whatsapp?.qrImg ? `<div class="qr"><img src="${st.whatsapp.qrImg}" alt="WhatsApp QR kodu"><p>Telefonunda WhatsApp → Ayarlar → Bağlı cihazlar → Cihaz bağla, sonra bu kodu okut.</p></div>` : ''}
+      ${c.whatsapp?.enabled && st.whatsapp?.ok ? '<div class="actions"><button class="btn danger" id="waLogout">Cihaz bağlantısını kaldır</button></div>' : ''}`,
     eposta: () => {
       const e = c.email;
       return `<h2>E-posta</h2><p class="lead">Gelen postalarını görür; önemli olanı sana söyler, gerisini sessizce not eder. Senin adına bir şey göndermek her zaman yetki kapısından geçer (varsayılan: gölge).</p>
@@ -361,6 +367,8 @@ function bindSettings() {
     await reopen();
   });
   on('#testModel', async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : r.error); await reopen(); });
+  on('#tWa', async () => { await api('/api/settings', { whatsapp: { enabled: !c.whatsapp?.enabled } }); toast(c.whatsapp?.enabled ? 'WhatsApp kapatıldı' : 'WhatsApp başlatılıyor…'); await reopen(); });
+  on('#waLogout', async () => { if (!confirm('WhatsApp cihaz bağlantısı kaldırılsın mı? Tekrar bağlamak için QR okutman gerekir.')) return; await api('/api/whatsapp/logout', {}); await reopen(); });
   on('#saveTg', async () => {
     const v = $('#fTg').value.trim();
     if (!v) return toast('Token boş');
@@ -494,7 +502,7 @@ function stream() {
       if (el) { $('#typing').classList.add('show'); el.innerHTML = md(stripThink(partial)); $('#msgs').scrollTop = $('#msgs').scrollHeight; }
       return;
     }
-    if (p.type === 'status' && S) { S.status = p.status; renderStatus(); return; }
+    if (p.type === 'status' && S) { S.status = p.status; renderStatus(); if ($('#settings').open && sec === 'whatsapp' && CFG) renderSettings(); return; }
     if (p.type === 'message' && p.role === 'sahip' && S) {
       S.messages.push({ role: 'sahip', text: p.text, channel: p.channel, ts: Date.now() });
       if (view === 'sohbet') renderMessages();

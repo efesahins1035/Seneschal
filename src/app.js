@@ -14,6 +14,7 @@ import { Gate } from './hands/gate.js';
 import { Mind } from './mind/index.js';
 import { createSay } from './channels/index.js';
 import { Telegram } from './channels/telegram.js';
+import { WhatsApp } from './channels/whatsapp.js';
 import { startWeb } from './channels/web.js';
 import { watchFiles, defaultDirs } from './senses/files.js';
 import { startClock } from './senses/clock.js';
@@ -30,8 +31,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const bus = new Bus(store);
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
-  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, email: { ok: null, error: null, last: null }, startedAt: Date.now(), version: VERSION };
+  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, startedAt: Date.now(), version: VERSION };
   let telegram = null;
+  let whatsapp = null;
   const app = {};
   const say = createSay({ ref: app, bus, notify, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t) => (telegram?.owner ? telegram.send(t) : Promise.resolve()) } });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
@@ -85,6 +87,31 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     telegram.start();
   }
 
+  // WhatsApp (resmi degil; sahibi Ayarlar'dan acar). QR arayuze resim olarak gider.
+  async function startWhatsApp() {
+    const old = whatsapp;
+    whatsapp = null;
+    gate.services.whatsapp = null;
+    await old?.stop();
+    status.whatsapp = { ok: null, error: null };
+    bus.ui({ type: 'status', status });
+    if (!settings.get().whatsapp.enabled) return;
+    const wa = new WhatsApp({
+      dataDir, bus, store: app.store, inbox: path.join(dataDir, 'gelen'), env,
+      onStatus: async (s) => {
+        if (whatsapp !== wa) return;
+        let qrImg = null;
+        if (s.qr) { try { qrImg = await (await import('qrcode')).default.toDataURL(s.qr, { margin: 1, width: 240 }); } catch { /* QR cizilemedi */ } }
+        status.whatsapp = { ok: s.ok, error: s.error, me: s.me, qrImg };
+        bus.ui({ type: 'status', status });
+      },
+    });
+    whatsapp = wa;
+    gate.services.whatsapp = wa;
+    wa.start().catch((e) => log.warn('WhatsApp:', e.message));
+  }
+  app.whatsappLogout = async () => { try { await whatsapp?.client?.logout(); } catch { /* zaten cikmis */ } settings.update({ whatsapp: { enabled: false } }); };
+
   function startSenses() {
     watcher?.close();
     clock?.stop();
@@ -101,6 +128,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     log.info('Ayar değişti:', keys.join(', '));
     if (keys.some((k) => k.startsWith('llm.'))) { llm.set(createProvider(settings.get().llm)); checkModel(); }
     if (keys.includes('telegram.token')) startTelegram();
+    if (keys.includes('whatsapp.enabled')) startWhatsApp();
     if (keys.includes('watchDirs') || keys.includes('pulseMinutes')) startSenses();
     if (keys.some((k) => k.startsWith('email.'))) email.start();
     bus.ui({ type: 'refresh' });
@@ -147,6 +175,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   app.start = async () => {
     startSenses();
     startTelegram();
+    startWhatsApp();
     email.start();
     mind.start();
     checkModel();
@@ -164,6 +193,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     clock?.stop();
     rhythm?.stop();
     telegram?.stop();
+    await whatsapp?.stop();
     email.stop();
     await new Promise((r) => (app.server ? app.server.close(() => r()) : r()));
     try { store.db.close(); } catch { /* zaten kapali */ }
