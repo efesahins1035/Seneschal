@@ -315,6 +315,14 @@ let lookDraft = null;
 let lookTab = 'kapuson';
 // Sahibi giydirip kaydedince fikri: { since, wait, text }. Sohbete gitmeden Gorunum ekraninda gorunur.
 let lookOpinion = null;
+// Taslagin karsilastirildigi kayitli hal: kiyafet + tilsim
+const lookBase = () => ({ ...LOOK.giyili, tilsim: LOOK.tilsim });
+const lookChangeText = (d) => {
+  const base = lookBase();
+  const tilsim = d.tilsim !== base.tilsim;
+  const kiyafet = Object.keys(LOOK.giyili).some((k) => d[k] !== base[k]);
+  return tilsim && kiyafet ? 'Kıyafet ve tılsım' : tilsim ? 'Tılsım rengi' : 'Seçtiğin kıyafet';
+};
 function catchOpinion() {
   if (!lookOpinion?.wait || !S) return;
   const m = S.messages.filter((x) => x.role === 'seneschal' && x.ts >= lookOpinion.since).at(-1);
@@ -338,15 +346,15 @@ function lookSection() {
       <div class="lookgender">${['erkek', 'kadin'].map((g) => `<button data-gender="${g}">${fig(ornek[g], g)}<span>${g === 'kadin' ? 'Kadın' : 'Erkek'}</span></button>`).join('')}</div>`;
   }
   const g = LOOK.cinsiyet;
-  const d = lookDraft || LOOK.giyili;
-  const changed = lookDraft && JSON.stringify(lookDraft) !== JSON.stringify(LOOK.giyili);
+  const d = lookDraft || lookBase();
+  const changed = Boolean(lookDraft) && JSON.stringify(lookDraft) !== JSON.stringify(lookBase());
   const b = LOOK.bugun;
   const who = !b ? 'Henüz bir şey seçmedi.' : b.kim === 'sahip' ? 'Bugün sen giydirdin.' : `${ad} seçti${b.gun ? ` (${b.gun})` : ''}${b.neden ? `: “${esc(b.neden)}”` : '.'}`;
   const items = lookTab === 'kapuson' ? WR.hoods(g) : lookTab === 'ust' ? WR.UST : lookTab === 'aksesuar' ? WR.AKSESUAR : null;
   let grid;
   if (items) grid = items.map((x) => `<button class="lookitem${d[lookTab] === x.id ? ' sel' : ''}" data-pick="${x.id}" title="${esc(x.ad)}">${fig({ ...d, [lookTab]: x.id }, g)}<span>${esc(x.ad)}</span></button>`).join('');
   else if (lookTab === 'tilsim') {
-    const t = LOOK.tilsim;
+    const t = d.tilsim;
     const glow = (c) => `radial-gradient(circle, #fff 0, ${c} 38%, color-mix(in srgb, ${c} 25%, transparent) 72%)`;
     grid = Object.entries(WR.TILSIM).map(([k, c]) => swatch(t === c, c, glow(c), TILSIM_AD[k] || k)).join('') + customSwatch(Object.values(WR.TILSIM).includes(t) ? null : t, !Object.values(WR.TILSIM).includes(t));
   } else {
@@ -362,7 +370,7 @@ function lookSection() {
       <button class="linkbtn" id="lookGender">${g === 'kadin' ? 'Erkek' : 'Kadın'} figüre geç</button></div></div>
     <div class="looktabs">${LOOK_TABS.map(([k, t]) => `<button class="${k === lookTab ? 'sel' : ''}" data-looktab="${k}">${t}</button>`).join('')}</div>
     <div class="lookgrid${items ? '' : ' swatches'}">${grid}</div>
-    ${changed ? `<div class="looksave"><span>Seçtiğin kıyafet henüz kaydedilmedi.</span><button class="btn" id="lookReset">Vazgeç</button><button class="btn primary" id="lookWear">Kaydet ve giydir</button></div>` : ''}`;
+    ${changed ? `<div class="looksave"><span>${lookChangeText(d)} henüz kaydedilmedi.</span><button class="btn" id="lookReset">Vazgeç</button><button class="btn primary" id="lookWear">Kaydet</button></div>` : ''}`;
 }
 
 async function openSettings(which) {
@@ -488,12 +496,26 @@ function bindSettings() {
   $$('[data-gender]').forEach((b) => { b.onclick = () => setLook({ cinsiyet: b.dataset.gender }).catch((e) => toast(e.message)); });
   $$('[data-looktab]').forEach((b) => { b.onclick = () => { lookTab = b.dataset.looktab; renderSettings(); }; });
   // Tilsim kalici tercih: secince hemen kaydolur. Kiyafet parcalari once onizlenir, "Giydir" ile kaydolur.
-  const pick = (v) => (lookTab === 'tilsim' ? setLook({ tilsim: v }).then(applyTilsim).catch((e) => toast(e.message)) : (lookDraft = { ...(lookDraft || LOOK.giyili), [lookTab]: v }, lookOpinion = null, renderSettings()));
+  // Kiyafet de tilsim da once onizlenir; tek "Kaydet" ikisini birlikte kaydeder (biri digerini silmez)
+  const pick = (v) => { lookDraft = { ...(lookDraft || lookBase()), [lookTab]: v }; lookOpinion = null; renderSettings(); };
   $$('[data-pick]').forEach((b) => { b.onclick = () => pick(b.dataset.pick); });
-  $$('[data-custom]').forEach((inp) => { inp.onchange = () => pick(inp.value.toLowerCase()); });
+  // Ozel renk: secici acikken sadece buyuk figur canli degisir (tum ekrani yeniden cizmek seciciyi kapatir)
+  $$('[data-custom]').forEach((inp) => {
+    inp.oninput = () => {
+      lookDraft = { ...(lookDraft || lookBase()), [lookTab]: inp.value.toLowerCase() };
+      const big = $('.lookbig');
+      if (big) big.outerHTML = fig(lookDraft, LOOK.cinsiyet, 'lookbig');
+    };
+    inp.onchange = () => pick(inp.value.toLowerCase());
+  });
   on('#lookWear', async () => {
     const since = Date.now() - 1000;
-    await setLook({ giy: lookDraft });
+    const { tilsim, ...giy } = lookDraft;
+    const body = {};
+    if (tilsim !== LOOK.tilsim) body.tilsim = tilsim;
+    if (JSON.stringify(giy) !== JSON.stringify(LOOK.giyili)) body.giy = giy;
+    await setLook(body);
+    applyTilsim(LOOK);
     lookOpinion = { since, wait: true };
     renderSettings();
   });

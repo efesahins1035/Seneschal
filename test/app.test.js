@@ -208,7 +208,7 @@ test('görünüm: sahibi giydirince Seneschal\'a kendi zevkiyle tepki vermesi i�
     assert.equal(v.bugun?.kim, 'sahip', JSON.stringify(v).slice(0, 300));
     const ev = app.store.recentEvents(5).find((e) => e.source === 'gorunum');
     assert.ok(ev, 'olay yayınlandı');
-    assert.match(ev.text, /Sahibin seni giydirdi.*Kedi kulaklı.*Kendi zevkine göre/s);
+    assert.match(ev.text, /Sahibin görünümünü değiştirdi.*Kedi kulaklı.*Kendi zevkine göre/s);
     const st = await fetch('http://127.0.0.1:7999/api/state').then((r) => r.json());
     assert.equal(st.tilsim, '#b388ff');
     const js = await fetch('http://127.0.0.1:7999/wardrobe.js');

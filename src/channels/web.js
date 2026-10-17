@@ -63,15 +63,20 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'GET /api/gorunum': () => lookView(app.store),
     // Sahibi: cinsiyet, her sabah kendisi secsin mi, elle giydir
     'POST /api/gorunum': async ({ cinsiyet, otomatik, tilsim, giy, begenmedim } = {}) => {
+      const oncekiTilsim = lookState(app.store).tilsim;
       setPrefs(app.store, { cinsiyet, otomatik, tilsim });
       if (Array.isArray(begenmedim)) dislike(app.store, begenmedim);
+      // Kendi zevki var: sahibi giydirince ya da tilsimini degistirince ne dusundugunu kendisi soyler
+      const degisen = [];
       if (giy) {
         const once = outfitText(currentOutfit(app.store));
         const yeni = outfitText(wear(app.store, giy, { kim: 'sahip', neden: 'Sahibin seçti.' }));
-        // Kendi zevki var: sahibi giydirince ne dusundugunu kendisi soyler (begendi mi, begenmedi mi)
-        if (yeni !== once) {
-          bus.publish({ source: 'gorunum', kind: 'sahip_giydirdi', text: `Sahibin seni giydirdi. Önceki: ${once}. Şimdi: ${yeni}. Kendi zevkine göre ne düşünüyorsun? Kısa ve dürüstçe söyle (sahibine_soyle): beğendiysen beğendiğini, beğenmediysen "bu kombini beğenmedim" gibi nedenini de söyleyerek; istersen bir parçayı değiştirmeyi önerebilirsin. Sahibinin seçimini kendi başına geri alma. Zevkinle ilgili kalıcı bir şey fark ettiysen hatirla ile konu "görünüm" olarak kaydet.` });
-        }
+        if (yeni !== once) degisen.push(`kıyafetin: önceki ${once}; şimdi ${yeni}`);
+      }
+      const yeniTilsim = lookState(app.store).tilsim;
+      if (tilsim && yeniTilsim !== oncekiTilsim) degisen.push(`tılsımının (göğsündeki ışığın) rengi: önceki ${oncekiTilsim}; şimdi ${yeniTilsim}`);
+      if (degisen.length) {
+        bus.publish({ source: 'gorunum', kind: 'sahip_giydirdi', text: `Sahibin görünümünü değiştirdi — ${degisen.join(' | ')}. Kendi zevkine göre ne düşünüyorsun? Kısa ve dürüstçe söyle (sahibine_soyle): beğendiysen beğendiğini, beğenmediysen "bunu beğenmedim" gibi nedenini de söyleyerek; istersen bir şeyi değiştirmeyi önerebilirsin. Sahibinin seçimini kendi başına geri alma. Zevkinle ilgili kalıcı bir şey fark ettiysen hatirla ile konu "görünüm" olarak kaydet.` });
       }
       gate.services.look?.changed();
       return lookView(app.store);
