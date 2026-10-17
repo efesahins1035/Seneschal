@@ -1,0 +1,255 @@
+// Seneschal peti: masaustunde seffaf, her zaman ustte, suruklenebilir kucuk bir pencere.
+// Seneschal'in canli akisina (/api/stream) baglanir; ne yaptigini ve dusundugunu balonla gosterir.
+// Seneschal calismiyorsa arka planda baslatir. Ctrl+Alt+S ile aninda gizlenir/gorunur.
+const { app, BrowserWindow, ipcMain, screen, Menu, Tray, globalShortcut, nativeImage, shell } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const zlib = require('node:zlib');
+const { spawn } = require('node:child_process');
+
+const ROOT = path.join(__dirname, '..');
+const PORT = Number(process.env.PORT || 7900);
+const BASE = `http://127.0.0.1:${PORT}`;
+const W = 260;
+const H = 220;
+const HOTKEY = 'Control+Alt+S';
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+let win = null;
+let tray = null;
+let cfgFile = null;
+let cfg = { x: null, y: null, wander: true, detailed: false };
+const live = { thinking: false, sus: false, sleepy: false, connected: false };
+
+function loadCfg() {
+  cfgFile = path.join(app.getPath('userData'), 'pet.json');
+  try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch { /* ilk acilis */ }
+}
+function saveCfg() {
+  if (!win) return;
+  const [x, y] = win.getPosition();
+  cfg.x = x; cfg.y = y;
+  try { fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2)); } catch { /* onemsiz */ }
+}
+
+const send = (p) => win && !win.isDestroyed() && win.webContents.send('event', p);
+const workArea = () => screen.getDisplayMatching(win.getBounds()).workArea;
+
+function corner() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return [wa.x + wa.width - W - 24, wa.y + wa.height - H];
+}
+
+function createWindow() {
+  // Kayitli konum artik bir ekranda degilse (ekran sokuldu) kose
+  let [x, y] = [cfg.x, cfg.y];
+  const visible = x != null && screen.getAllDisplays().some((d) => x >= d.bounds.x - W / 2 && x < d.bounds.x + d.bounds.width - W / 2 && y >= d.bounds.y && y < d.bounds.y + d.bounds.height);
+  if (!visible) [x, y] = corner();
+
+  win = new BrowserWindow({
+    width: W, height: H, x, y,
+    transparent: true, frame: false, resizable: false, movable: true,
+    skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: false, show: false,
+    backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.setAlwaysOnTop(true, 'floating');
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.loadFile(path.join(__dirname, 'pet.html'));
+  win.once('ready-to-show', () => {
+    win.showInactive();
+    send({ type: 'settings', detailed: cfg.detailed });
+    send({ type: 'conn', ok: live.connected });
+    setTimeout(() => send({ type: 'peek', text: 'Buradayım.' }), 600);
+  });
+}
+
+// ---------- surukleme ve tiklanabilirlik ----------
+let drag = null;
+let pauseUntil = Date.now() + 8000;
+ipcMain.on('interactive', (_e, on) => win?.setIgnoreMouseEvents(!on, { forward: true }));
+ipcMain.on('drag', (_e, phase, sx, sy) => {
+  if (!win) return;
+  if (phase === 'start') {
+    const [x, y] = win.getPosition();
+    drag = { dx: sx - x, dy: sy - y };
+    stopWalk();
+  } else if (phase === 'move' && drag) {
+    win.setPosition(Math.round(sx - drag.dx), Math.round(sy - drag.dy));
+  } else if (phase === 'end') {
+    drag = null;
+    pauseUntil = Date.now() + 30000; // birakildigi yerde biraz dursun
+    saveCfg();
+  }
+});
+
+// ---------- dolasma: bulundugu satirda yavasca yurur, arada durur ----------
+let walk = null; // { to, dir }
+function stopWalk() { if (walk) { walk = null; send({ type: 'walk', on: false }); } }
+setInterval(() => {
+  if (!win || !win.isVisible()) return;
+  const busy = drag || live.thinking || live.sleepy || !live.connected || !cfg.wander;
+  if (busy) return stopWalk();
+  const now = Date.now();
+  if (!walk) {
+    if (now < pauseUntil) return;
+    const wa = workArea();
+    const [x] = win.getPosition();
+    const span = Math.min(260, wa.width / 3);
+    const to = Math.round(Math.max(wa.x, Math.min(wa.x + wa.width - W, x + (Math.random() < 0.5 ? -1 : 1) * (60 + Math.random() * span))));
+    if (Math.abs(to - x) < 20) { pauseUntil = now + 5000; return; }
+    walk = { to, dir: Math.sign(to - x) };
+    send({ type: 'walk', on: true, dir: walk.dir });
+    return;
+  }
+  const [x, y] = win.getPosition();
+  const nx = x + walk.dir * 1.5;
+  if ((walk.dir > 0 && nx >= walk.to) || (walk.dir < 0 && nx <= walk.to)) {
+    win.setPosition(walk.to, y);
+    stopWalk();
+    pauseUntil = now + 8000 + Math.random() * 20000;
+    saveCfg();
+  } else win.setPosition(Math.round(nx), y);
+}, 40);
+
+// ---------- gece ve "sus": uyur ----------
+function updateSleepy() {
+  const h = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Istanbul' }));
+  const on = live.sus || h < 7;
+  if (on !== live.sleepy) { live.sleepy = on; send({ type: 'sleepy', on }); }
+}
+setInterval(updateSleepy, 60e3);
+
+// ---------- Seneschal'a baglanti ----------
+let coreStarted = false;
+function startCore() {
+  if (coreStarted) return;
+  coreStarted = true;
+  try {
+    const child = spawn(process.env.SENESCHAL_NODE || 'node', ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'src', 'main.js')], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true });
+    child.on('error', () => {});
+    child.unref();
+  } catch { /* node yoksa pet yine de bekler */ }
+}
+
+function setConnected(ok) {
+  if (ok === live.connected) return;
+  live.connected = ok;
+  send({ type: 'conn', ok });
+}
+
+async function connect() {
+  for (;;) {
+    try {
+      const st = await (await fetch(`${BASE}/api/state`, { signal: AbortSignal.timeout(4000) })).json();
+      live.sus = Boolean(st.sus);
+      updateSleepy();
+      const res = await fetch(`${BASE}/api/stream`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setConnected(true);
+      const rd = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const chunk = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          const data = chunk.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('');
+          if (!data) continue;
+          let p;
+          try { p = JSON.parse(data); } catch { continue; }
+          if (p.type === 'partial' || p.type === 'status' || p.type === 'refresh') continue;
+          if (p.type === 'thinking') live.thinking = p.on;
+          if (p.type === 'state' && 'sus' in p) { live.sus = p.sus; updateSleepy(); }
+          if (p.type === 'thinking' && p.on) stopWalk();
+          send(p);
+        }
+      }
+    } catch {
+      startCore();
+    }
+    setConnected(false);
+    live.thinking = false;
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+
+// ---------- menu, tepsi, kisayol ----------
+function toggle() {
+  if (!win) return;
+  if (win.isVisible()) win.hide(); else win.showInactive();
+  buildTray();
+}
+function menuTemplate() {
+  return [
+    { label: 'Seneschal\'ı aç', click: () => shell.openExternal(BASE) },
+    { type: 'separator' },
+    { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
+    { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
+    { label: 'Köşeye dön', click: () => { stopWalk(); win.setPosition(...corner()); pauseUntil = Date.now() + 30000; saveCfg(); } },
+    { type: 'separator' },
+    { label: win?.isVisible() ? `Gizle (${HOTKEY.replace('Control', 'Ctrl')})` : 'Göster', click: toggle },
+    { label: 'Peti kapat', click: () => app.quit() },
+  ];
+}
+ipcMain.on('menu', () => Menu.buildFromTemplate(menuTemplate()).popup({ window: win }));
+ipcMain.on('open', () => shell.openExternal(BASE));
+
+function buildTray() {
+  if (!tray) {
+    tray = new Tray(trayIcon());
+    tray.setToolTip('Seneschal');
+    tray.on('click', toggle);
+  }
+  tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));
+}
+
+// Tepsi simgesi: bagimlilik olmadan 32x32 PNG (kukuleta ve kor)
+function trayIcon() {
+  const S = 32;
+  const px = Buffer.alloc(S * S * 4);
+  const put = (x, y, [r, g, b, a]) => { const i = (y * S + x) * 4; px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = a; };
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const cx = x - 15.5;
+      const hood = (y < 16 && cx * cx + (y - 15) ** 2 < 12.5 ** 2) || (y >= 15 && y < 30 && Math.abs(cx) < 9 + (y - 15) * 0.25);
+      const face = cx * cx / 25 + (y - 13) ** 2 / 42 < 1;
+      const ember = cx * cx + (y - 23) ** 2 < 6;
+      if (ember) put(x, y, [240, 163, 94, 255]);
+      else if (hood && !face) put(x, y, [169, 188, 226, 255]);
+    }
+  }
+  return nativeImage.createFromBuffer(png(S, S, px));
+}
+function png(w, h, rgba) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const v of b) c = crcTable[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const c = Buffer.alloc(4); c.writeUInt32BE(crc(td));
+    return Buffer.concat([len, td, c]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) rgba.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+app.whenReady().then(() => {
+  loadCfg();
+  createWindow();
+  buildTray();
+  globalShortcut.register(HOTKEY, toggle);
+  updateSleepy();
+  connect();
+});
+app.on('before-quit', saveCfg);
+app.on('will-quit', () => globalShortcut.unregisterAll());
+app.on('window-all-closed', () => app.quit());

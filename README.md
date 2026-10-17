@@ -13,6 +13,7 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 3. `Seneschal.cmd`'ye çift tıkla (ilk açılışta gerekli paketleri kendisi kurar). Tarayıcıda http://127.0.0.1:7900 açılır.
    Terminali seviyorsan: `Seneschal-Terminal.cmd` (ya da `npm run tui`). Aynı Seneschal'a bağlanır, çalışmıyorsa arka planda başlatır.
 4. **"Adın ne olmalı?"** düğmesine bas. Gerisini tanışırken öğrenir.
+5. İstersen **`Seneschal-Pet.cmd`**: masaüstünde, ekranın altında dolaşan küçük bir Seneschal. Düşünürken "…" balonu çıkarır, bir şey yapınca ne yaptığını söyler, gece ve "sus" modunda uyur. Sürükleyerek istediğin yere koyarsın; sağ tık menüsünden dolaşmayı ya da ayrıntılı balonu açıp kapatırsın. **Ctrl+Alt+S** anında gizler (sunum, ekran paylaşımı). Balonlar varsayılan olarak genel ifadeler kullanır ("bir e-posta geldi"); kimden geldiği gibi ayrıntılar ancak "ayrıntılı" açıkken görünür. İlk açılışta Electron'u kurar (yaklaşık 100 MB).
 
 Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model ve anahtar, Telegram, e-posta (Gmail/Outlook/Yandex/iCloud, uygulama şifresiyle), izlenen klasörler, nabız, ses, yetkiler, veri ve Windows açılışında başlatma. `.env` dosyası isteğe bağlıdır; orada tanımlanan değerler arayüzde kilitli görünür (bkz. `.env.example`).
 

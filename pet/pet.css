@@ -1,0 +1,62 @@
+/* Seneschal peti: arka plan seffaf; sadece figur ve balon gorunur */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; font: 500 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+body { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+
+.pet { width: 64px; height: 84px; margin-bottom: 4px; cursor: grab; transform-origin: 50% 100%; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .35)); }
+.pet:active { cursor: grabbing; }
+.pet svg { width: 100%; height: 100%; overflow: visible; }
+.pet.left svg { transform: scaleX(-1); }
+
+.shadow { fill: rgba(0, 0, 0, .28); }
+.robe { fill: #4d5c80; }
+.cape { fill: url(#pelerin); }
+.hood { fill: url(#pelerin); }
+.face { fill: #0b0f1c; }
+.eyes circle { fill: #ffd9a8; opacity: .9; }
+.ember { fill: #ffc58a; }
+.glow { opacity: .75; }
+.zzz { opacity: 0; fill: #b9c8e8; font: 600 9px "Segoe UI", sans-serif; }
+
+/* Bos: hafif nefes */
+.pet .body { transform-origin: 32px 80px; animation: breathe 4.5s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scaleY(1.025); } }
+.pet .eyes { animation: blink 6s infinite; transform-origin: 32px 23.5px; }
+@keyframes blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+
+/* Yuruyor: sallanir */
+.pet.walk .body { animation: walk .7s ease-in-out infinite; }
+@keyframes walk { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-2px) rotate(2deg); } }
+
+/* Dusunuyor: kor nabiz gibi atar, bas hafif egik */
+.pet.think .glow { animation: pulse 1.1s ease-in-out infinite; }
+.pet.think .ember { animation: pulse 1.1s ease-in-out infinite; }
+.pet.think .body { animation: ponder 2.4s ease-in-out infinite; }
+.pet.think .eyes { transform: translateY(-1.5px); animation: none; }
+@keyframes pulse { 50% { opacity: .35; transform: scale(.85); transform-origin: 32px 45px; } }
+@keyframes ponder { 50% { transform: rotate(-4deg); } }
+
+/* Konusuyor: kucuk zipla */
+.pet.talk .body { animation: hop .45s ease-out 2; }
+@keyframes hop { 40% { transform: translateY(-4px); } }
+
+/* Uyuyor (gece ya da "sus"): soluk, gozler kapali, zzz */
+.pet.sleep { filter: saturate(.4) brightness(.75); }
+.pet.sleep .eyes { transform: scaleY(.12); animation: none; }
+.pet.sleep .glow { opacity: .25; }
+.pet.sleep .zzz { animation: zzz 3s ease-in-out infinite; }
+@keyframes zzz { 0% { opacity: 0; transform: translate(0, 4px); } 30% { opacity: .9; } 100% { opacity: 0; transform: translate(4px, -6px); } }
+
+/* Baglanti yok: gri, soru isareti yerine soluk */
+.pet.off { filter: grayscale(1) brightness(.7); opacity: .7; }
+
+/* Konusma balonu */
+.bubble { position: relative; max-width: 236px; margin: 0 10px 8px; padding: 8px 12px; border-radius: 14px; background: rgba(14, 19, 34, .92); color: #e9edf5; border: 1px solid rgba(169, 188, 226, .25); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); opacity: 0; transform: translateY(6px) scale(.96); transition: opacity .2s, transform .2s; pointer-events: none; word-wrap: break-word; }
+.bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -5px; background: inherit; border-right: 1px solid rgba(169, 188, 226, .25); border-bottom: 1px solid rgba(169, 188, 226, .25); transform: rotate(45deg); }
+.bubble.show { opacity: 1; transform: none; pointer-events: auto; }
+.bubble.urgent { border-color: #f0a35e; }
+.bubble .dots i { display: inline-block; width: 5px; height: 5px; margin: 0 2px; border-radius: 50%; background: #a9bce2; animation: dot 1.2s infinite; }
+.bubble .dots i:nth-child(2) { animation-delay: .2s; }
+.bubble .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes dot { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) { .pet *, .bubble { animation: none !important; transition: none !important; } }

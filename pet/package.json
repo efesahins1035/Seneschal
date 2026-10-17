@@ -1,0 +1,13 @@
+{
+  "name": "seneschal-pet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Seneschal masaüstü peti: ne yaptığını ve düşündüğünü gösteren şeffaf pencere",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "44.5.1"
+  }
+}

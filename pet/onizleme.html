@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Pet önizleme</title>
+<link rel="stylesheet" href="pet.css">
+<style>
+  /* Gelistirme: Electron olmadan petin durumlarini tarayicida gormek icin */
+  html, body { background: repeating-conic-gradient(#20263a 0 25%, #2a3148 0 50%) 0 0 / 24px 24px; }
+  body { justify-content: flex-end; }
+  #stage { width: 260px; height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; outline: 1px dashed rgba(255, 255, 255, .25); }
+  #ctl { position: fixed; top: 10px; left: 10px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 520px; }
+  #ctl button { font: 12px system-ui; padding: 6px 10px; border-radius: 8px; border: 1px solid #556; background: #12172a; color: #e9edf5; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div id="ctl"></div>
+  <div id="stage">
+    <div id="bubble" class="bubble" role="status" aria-live="polite"><span id="text"></span></div>
+    <div id="pet" class="pet idle">
+      <svg viewBox="0 0 64 84" aria-hidden="true">
+        <defs>
+          <radialGradient id="kor" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd9a8"/><stop offset=".45" stop-color="#f0a35e"/><stop offset="1" stop-color="#f0a35e" stop-opacity="0"/></radialGradient>
+          <linearGradient id="pelerin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c8e8"/><stop offset="1" stop-color="#6f7fa3"/></linearGradient>
+        </defs>
+        <ellipse class="shadow" cx="32" cy="81" rx="17" ry="2.6"/>
+        <g class="body">
+          <path class="robe" d="M14 80 L18 50 Q20 40 32 38 Q44 40 46 50 L50 80 Z"/>
+          <path class="cape" d="M9 56 Q10 40 20 34 L32 31 L44 34 Q54 40 55 56 Q48 52 44 54 L41 44 L32 46 L23 44 L20 54 Q16 52 9 56 Z"/>
+          <path class="hood" fill-rule="evenodd" d="M32 4 C19 4 14 15 15 25 Q16 33 22 36 L42 36 Q48 33 49 25 C50 15 45 4 32 4 Z M32 13 C26.5 13 23.5 18 23.6 23.5 C23.7 29 27 32.5 32 32.5 C37 32.5 40.3 29 40.4 23.5 C40.5 18 37.5 13 32 13 Z"/>
+          <ellipse class="face" cx="32" cy="23" rx="8.3" ry="9.6"/>
+          <g class="eyes"><circle cx="28.6" cy="23.5" r="1.25"/><circle cx="35.4" cy="23.5" r="1.25"/></g>
+          <circle class="glow" cx="32" cy="45" r="9" fill="url(#kor)"/>
+          <circle class="ember" cx="32" cy="45" r="2.4"/>
+        </g>
+        <g class="zzz"><text x="46" y="14">z</text><text x="52" y="8">z</text></g>
+      </svg>
+    </div>
+  </div>
+  <script>
+    // Electron koprusunun taklidi: dugmeler ana surecin gonderecegi olaylari uretir
+    const handlers = [];
+    window.petApi = { onEvent: (cb) => handlers.push(cb), drag() {}, interactive() {}, menu() {}, open() {} };
+    const fire = (p) => handlers.forEach((h) => h(p));
+    const S = [
+      ['Bağlandı', { type: 'conn', ok: true }],
+      ['Bağlantı yok', { type: 'conn', ok: false }],
+      ['Yürü →', { type: 'walk', on: true, dir: 1 }],
+      ['← Yürü', { type: 'walk', on: true, dir: -1 }],
+      ['Dur', { type: 'walk', on: false }],
+      ['Düşünüyor', { type: 'thinking', on: true }],
+      ['Düşünme bitti', { type: 'thinking', on: false }],
+      ['E-posta geldi', { type: 'event', event: { source: 'eposta', kind: 'yeni_posta', text: 'E-posta — Öğrenci İşleri: "Vize yeri değişti"' } }],
+      ['Dosyaladı', { type: 'thought', text: 'PDF\'i ders klasörüne koydum.', used: [{ name: 'dosyala' }] }],
+      ['Hiçbir şey', { type: 'thought', text: 'Rutin dosya.', used: [] }],
+      ['Acil söyledi', { type: 'message', role: 'seneschal', urgency: 'acil', text: 'Annen yazdı: acil ara.' }],
+      ['Ayrıntılı aç', { type: 'settings', detailed: true }],
+      ['Ayrıntılı kapa', { type: 'settings', detailed: false }],
+      ['Uyu', { type: 'sleepy', on: true }],
+      ['Uyan', { type: 'sleepy', on: false }],
+    ];
+    const ctl = document.getElementById('ctl');
+    for (const [t, p] of S) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => fire(p); ctl.append(b); }
+  </script>
+  <script src="pet.js"></script>
+  <script>fire({ type: 'conn', ok: true });</script>
+</body>
+</html>
