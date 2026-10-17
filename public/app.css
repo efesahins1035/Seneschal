@@ -301,3 +301,9 @@ body.yaziyor #typing .content { border-left: 2px solid color-mix(in srgb, var(--
 }
 .lookswatch.custom { cursor: pointer; }
 .lookswatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+/* Kaydet cubugu: secim yapinca izgaranin altinda, kaydirilinca da gorunur */
+.looksave { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--raise); box-shadow: 0 -8px 24px rgba(0, 0, 0, .35); }
+.looksave span { flex: 1; color: var(--muted); font-size: 13px; }
+.lookopinion { padding: 10px 12px; border-left: 2px solid var(--tilsim); background: var(--raise); border-radius: 0 10px 10px 0; font-size: 13.5px; line-height: 1.5; }
+.lookopinion b { font: 600 13.5px var(--serif); margin-right: 4px; }
+.lookopinion.wait { color: var(--muted); animation: tilsimParla 1.6s ease-in-out infinite; }

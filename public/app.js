@@ -119,6 +119,7 @@ async function load() {
   try {
     const first = !S;
     S = await api('/api/state');
+    catchOpinion();
     applyTilsim(S);
     speakNew(S.messages, first);
     render();
@@ -312,6 +313,14 @@ let WR = null;
 let LOOK = null;
 let lookDraft = null;
 let lookTab = 'kapuson';
+// Sahibi giydirip kaydedince fikri: { since, wait, text }. Sohbete gitmeden Gorunum ekraninda gorunur.
+let lookOpinion = null;
+function catchOpinion() {
+  if (!lookOpinion?.wait || !S) return;
+  const m = S.messages.filter((x) => x.role === 'seneschal' && x.ts >= lookOpinion.since).at(-1);
+  if (m) { lookOpinion = { text: m.text, since: lookOpinion.since }; if ($('#settings').open && sec === 'gorunum') renderSettings(); }
+  else if (Date.now() - lookOpinion.since > 3 * 60e3) lookOpinion = null; // cevap gelmediyse bekleme yazisi kalmasin
+}
 import('/wardrobe.js').then((m) => { WR = m; if ($('#settings').open && sec === 'gorunum') renderSettings(); }).catch(() => {});
 const LOOK_TABS = [['kapuson', 'Kapüşon'], ['kapusonRenk', 'Kapüşon rengi'], ['ust', 'Üst'], ['ustRenk', 'Üst rengi'], ['aksesuar', 'Aksesuar'], ['tilsim', 'Tılsım']];
 const TILSIM_AD = { kor: 'Kor', altin: 'Altın', ay: 'Ay', deniz: 'Deniz', zumrut: 'Zümrüt', mor: 'Mor', gul: 'Gül', kan: 'Kan' };
@@ -345,13 +354,15 @@ function lookSection() {
     grid = Object.entries(WR.RENK).map(([k, r]) => swatch(cur === k, k, `linear-gradient(135deg, ${r.c2}, ${r.c1} 55%, ${r.c3})`, r.ad)).join('') + customSwatch(WR.isHex(cur) ? cur : null, WR.isHex(cur));
   }
   return `<h2>Görünüm</h2><p class="lead">Her sabah ne giyeceğini kendisi seçer. Sen de giydirebilirsin; o zaman ne düşündüğünü, beğenip beğenmediğini kendisi söyler. Tılsımının rengi senin seçimin; panel de düşünürken o renkte nefes alır.</p>
-    <div class="lookhead">${fig(d, g, 'lookbig')}<div><div class="lookwho">${changed ? 'Önizleme (henüz giydirmedin)' : who}</div>
-      <div class="actions">${changed ? '<button class="btn primary" id="lookWear">Giydir</button><button class="btn" id="lookReset">Vazgeç</button>' : '<button class="btn" id="lookChoose">Kendin seç</button>'}</div>
+    <div class="lookhead">${fig(d, g, 'lookbig')}<div><div class="lookwho">${changed ? 'Önizleme: henüz kaydetmedin.' : who}</div>
+      ${lookOpinion ? `<div class="lookopinion${lookOpinion.wait ? ' wait' : ''}"><b>${ad}</b> ${lookOpinion.wait ? 'ne düşündüğünü söylüyor…' : esc(lookOpinion.text)}</div>` : ''}
+      <div class="actions">${changed ? '' : '<button class="btn" id="lookChoose">Kendin seç</button>'}</div>
       <div class="row-s lookauto"><div class="lbl"><b>Her sabah kendisi seçsin</b></div>${toggle('id="tLookAuto"', LOOK.otomatik)}</div>
       <div class="row-s lookauto"><div class="lbl"><b>Panel efektleri</b><small>Düşünürken kenarlar tılsım renginde nefes alır, yazarken parlar</small></div>${toggle('id="tFx"', !fxOff())}</div>
       <button class="linkbtn" id="lookGender">${g === 'kadin' ? 'Erkek' : 'Kadın'} figüre geç</button></div></div>
     <div class="looktabs">${LOOK_TABS.map(([k, t]) => `<button class="${k === lookTab ? 'sel' : ''}" data-looktab="${k}">${t}</button>`).join('')}</div>
-    <div class="lookgrid${items ? '' : ' swatches'}">${grid}</div>`;
+    <div class="lookgrid${items ? '' : ' swatches'}">${grid}</div>
+    ${changed ? `<div class="looksave"><span>Seçtiğin kıyafet henüz kaydedilmedi.</span><button class="btn" id="lookReset">Vazgeç</button><button class="btn primary" id="lookWear">Kaydet ve giydir</button></div>` : ''}`;
 }
 
 async function openSettings(which) {
@@ -477,10 +488,15 @@ function bindSettings() {
   $$('[data-gender]').forEach((b) => { b.onclick = () => setLook({ cinsiyet: b.dataset.gender }).catch((e) => toast(e.message)); });
   $$('[data-looktab]').forEach((b) => { b.onclick = () => { lookTab = b.dataset.looktab; renderSettings(); }; });
   // Tilsim kalici tercih: secince hemen kaydolur. Kiyafet parcalari once onizlenir, "Giydir" ile kaydolur.
-  const pick = (v) => (lookTab === 'tilsim' ? setLook({ tilsim: v }).then(applyTilsim).catch((e) => toast(e.message)) : (lookDraft = { ...(lookDraft || LOOK.giyili), [lookTab]: v }, renderSettings()));
+  const pick = (v) => (lookTab === 'tilsim' ? setLook({ tilsim: v }).then(applyTilsim).catch((e) => toast(e.message)) : (lookDraft = { ...(lookDraft || LOOK.giyili), [lookTab]: v }, lookOpinion = null, renderSettings()));
   $$('[data-pick]').forEach((b) => { b.onclick = () => pick(b.dataset.pick); });
   $$('[data-custom]').forEach((inp) => { inp.onchange = () => pick(inp.value.toLowerCase()); });
-  on('#lookWear', () => setLook({ giy: lookDraft }).then(() => toast(`Giydirdin; ${S?.kimlik?.ad || 'Seneschal'} birazdan ne düşündüğünü söyler.`)));
+  on('#lookWear', async () => {
+    const since = Date.now() - 1000;
+    await setLook({ giy: lookDraft });
+    lookOpinion = { since, wait: true };
+    renderSettings();
+  });
   on('#lookReset', () => { lookDraft = null; renderSettings(); });
   on('#tLookAuto', () => setLook({ otomatik: !LOOK.otomatik }));
   on('#tFx', () => { const off = !fxOff(); try { localStorage.setItem('seneschal-efekt', off ? 'kapali' : 'acik'); } catch { /* gizli pencere */ } fx(); renderSettings(); });
