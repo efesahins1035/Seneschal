@@ -50,6 +50,48 @@ let S = null;
 let view = store.get('view', 'sohbet');
 let thinking = { cevap: false, olay: false, ic: false };
 let partial = '';
+
+// ---------- dusunce kutusu ----------
+// Cevaptan once ne yaptigi (Turkce adimlar) ve modelin ham dusuncesi (modelin kendi dili, cogu zaman Ingilizce)
+const STEP = {
+  hafizada_ara: 'Hafızama baktım', hatirla: 'Hafızama yazdım', hafizayi_guncelle: 'Hafızamı düzelttim', unut: 'Bir şeyi unuttum',
+  whatsapp_oku: "WhatsApp'a baktım", web_ara: 'İnternette aradım', sayfa_oku: 'Bir sayfa okudum', dosya_oku: 'Bir dosya okudum',
+  klasor_listele: 'Bir klasöre baktım', dosyala: 'Bir dosyayı yerleştirdim', komut_calistir: 'Bilgisayarda komut çalıştırdım', sistem_durumu: 'Sisteme baktım',
+  gundem_ekle: 'Gündeme ekledim', gundem_guncelle: 'Gündemi güncelledim', kendime_not: 'Kendime not bıraktım', sahibine_soyle: 'Sana yazdım',
+  baskasina_mesaj: 'Birine mesaj taslağı', eposta_gonder: 'E-posta taslağı', onayla: 'Kararını uyguladım', tepki_kaydet: 'Bir ders çıkardım',
+  sahibimin_adi: 'Adını kaydettim', adimi_koy: 'Adımı koydum',
+};
+const openThoughts = new Set(); // kullanicinin actigi kutular yeniden cizimde kapanmasin
+let liveThink = '';
+let liveSteps = [];
+function thoughtBox({ dusunce = '', adimlar = [] } = {}, key, live = false) {
+  if (!dusunce && !adimlar.length && !live) return '';
+  const n = adimlar.length;
+  const title = live ? 'Düşünüyor…' : n ? `Düşündü · ${n} adım` : 'Düşündü';
+  const steps = adimlar.map((s) => `<li class="${s.ok === false ? 'bad' : ''}">${esc(STEP[s.ad] || s.ad)}${s.ozet ? ` <span>${esc(s.ozet)}</span>` : ''}</li>`).join('');
+  const rawKey = `${key}:ham`;
+  const raw = dusunce ? `<details class="raw" data-tk="${rawKey}"${openThoughts.has(rawKey) ? ' open' : ''}><summary>Ham düşünce <small>modelin kendi dili</small></summary><pre>${esc(dusunce)}</pre></details>` : '';
+  const open = live ? !openThoughts.has(`${key}:kapali`) : openThoughts.has(key);
+  return `<details class="thought${live ? ' live' : ''}" data-tk="${key}"${open ? ' open' : ''}><summary>${title}</summary>${steps ? `<ol>${steps}</ol>` : ''}${raw}${live && !n && !dusunce ? '<div class="why">Henüz bir adım yok.</div>' : ''}</details>`;
+}
+document.addEventListener('toggle', (e) => {
+  const k = e.target?.dataset?.tk;
+  if (!k) return;
+  if (k === 'live') { if (e.target.open) openThoughts.delete('live:kapali'); else openThoughts.add('live:kapali'); return; }
+  if (e.target.open) openThoughts.add(k); else openThoughts.delete(k);
+}, true);
+let liveFrame = 0;
+function renderLive() {
+  if (liveFrame) return; // en fazla 80 ms'de bir ciz (rAF arka plandaki sekmede durur)
+  liveFrame = setTimeout(() => {
+    liveFrame = 0;
+    const el = $('#typing .tlive');
+    if (!el) return;
+    el.innerHTML = thoughtBox({ dusunce: liveThink, adimlar: liveSteps }, 'live', true);
+    const pre = el.querySelector('pre');
+    if (pre) pre.scrollTop = pre.scrollHeight;
+  }, 80);
+}
 const VIEWS = {
   ic: ['Aklından geçenler', 'Sen bilgisayar başındayken kimse konuşmasa da düşünür. Bunlar bildirim değil; kendi iç sesi.'],
   akis: ['Gördükleri', 'Hayatına akan her şey. Neyin önemli olduğuna kendisi karar verir.'],
@@ -136,7 +178,11 @@ function renderMessages() {
   for (const m of S.messages) {
     const day = dayLabel(m.ts);
     if (day !== lastDay) { html.push(`<div class="day">${esc(day)}</div>`); lastDay = day; }
-    if (m.role === 'sahip') { html.push(`<div class="m me">${md(m.text)}<span class="meta">${hm(m.ts)}${m.channel !== 'web' ? ` · ${esc(m.channel)}` : ''}</span></div>`); continue; }
+    if (m.role === 'sahip') {
+      html.push(`<div class="m me">${md(m.text)}<span class="meta">${hm(m.ts)}${m.channel !== 'web' ? ` · ${esc(m.channel)}` : ''}</span></div>`);
+      if (m.meta) html.push(`<div class="tline">${thoughtBox(m.meta, `m${m.id}`)}</div>`);
+      continue;
+    }
     const quiet = m.channel === 'sessiz';
     const cls = ['m', 'it', m.urgency === 'cevap' ? '' : 'pro', m.urgency === 'acil' ? 'acil' : '', quiet ? 'quiet' : ''].join(' ');
     const id = Number((m.text.match(/#(\d+)/) || [])[1]);
@@ -148,7 +194,7 @@ function renderMessages() {
     const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : '<span class="chip gold">kendiliğinden</span>';
     html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span></div><div class="content">${md(m.text)}</div>${btns}</div></div>`);
   }
-  html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}" id="typing">${SIGIL}<div class="content">${partial ? md(stripThink(partial)) : '<span class="dots"><i></i><i></i><i></i></span>'}</div></div>`);
+  html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}" id="typing">${SIGIL}<div><div class="tlive">${thinking.cevap ? thoughtBox({ dusunce: liveThink, adimlar: liveSteps }, 'live', true) : ''}</div><div class="content">${partial ? md(stripThink(partial)) : '<span class="dots"><i></i><i></i><i></i></span>'}</div></div></div>`);
   box.innerHTML = html.join('');
   if (nearBottom || thinking.cevap) box.scrollTop = box.scrollHeight;
 }
@@ -504,11 +550,13 @@ function stream() {
   es.onmessage = (e) => {
     const p = JSON.parse(e.data);
     if (p.type === 'thinking') {
-      if (p.on) thinking[p.mode] = true; else { thinking = { cevap: false, olay: false, ic: false }; partial = ''; }
+      if (p.on) { if (p.mode === 'cevap' && !thinking.cevap) { liveThink = ''; liveSteps = []; openThoughts.delete('live:kapali'); } thinking[p.mode] = true; } else { thinking = { cevap: false, olay: false, ic: false }; partial = ''; liveThink = ''; liveSteps = []; }
       if (S && view === 'sohbet') renderMessages();
       if (S) renderStatus();
       return;
     }
+    if (p.type === 'think') { if (thinking.cevap) { liveThink += p.delta; renderLive(); } return; }
+    if (p.type === 'step') { if (thinking.cevap) { liveSteps.push(p); renderLive(); } return; }
     if (p.type === 'partial') {
       const el = $('#typing .content');
       if (p.reset) { partial = ''; if (el) el.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>'; return; }

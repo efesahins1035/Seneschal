@@ -13,6 +13,12 @@ const CMD = {
   karar: /^\s*(evet|onay(la)?|olur|yap|gönder|gonder|hayır|hayir|yapma|iptal)(?![\p{L}\p{N}])[^#\d]*#?\s*(\d+)\b/iu,
 };
 
+// Adimin kisa ozeti: yetenegin en anlamli argumani (kisi, konu, sorgu...), uzun metinler kirpilir
+function argSummary(args = {}) {
+  const v = args.kisi ?? args.sorgu ?? args.konu ?? args.baslik ?? args.yol ?? args.url ?? args.komut ?? args.bilgi ?? args.mesaj ?? args.dusunce ?? Object.values(args).find((x) => typeof x === 'string');
+  return v == null ? '' : String(v).replace(/\s+/g, ' ').slice(0, 80);
+}
+
 export class Mind {
   constructor({ store, bus, llm, gate, say, tickMs = 20000, settleMs = 3000 }) {
     Object.assign(this, { store, bus, llm, gate, say, tickMs, settleMs });
@@ -85,15 +91,29 @@ export class Mind {
       : this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });
     this.bus.ui({ type: 'thinking', on: true, mode: 'cevap' });
     if (ev.id) this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Sahibin konuştu' });
+    // Dusunce ve adimlar: canli olarak arayuze akar, sonra sahibinin mesajina baglanip saklanir ("Dusundu" kutusu)
+    let dusunce = '';
+    const adimlar = [];
+    const keepMeta = () => {
+      if (messageId && (dusunce.trim() || adimlar.length)) this.store.setMessageMeta(messageId, { dusunce: dusunce.trim().slice(0, 20000), adimlar });
+    };
     try {
       const r = await think({
         llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId,
         // Cevap yazilirken arayuze parca parca akar; yetenek kullanilan her adimda bastan baslar
         onText: (d) => this.bus.ui({ type: 'partial', delta: d }),
-        onStep: () => this.bus.ui({ type: 'partial', reset: true }),
+        onStep: (i) => { if (i > 0 && dusunce) dusunce += '\n\n'; this.bus.ui({ type: 'partial', reset: true }); },
+        onThink: (d) => { dusunce += d; this.bus.ui({ type: 'think', delta: d }); },
+        onTool: (t) => {
+          const step = { ad: t.name, ok: t.ok, ozet: argSummary(t.args) };
+          adimlar.push(step);
+          this.bus.ui({ type: 'step', ...step });
+        },
       });
+      keepMeta();
       return await reply(r.text || '👍');
     } catch (e) {
+      keepMeta();
       // Mesaj kaybolmasin: model donunce cevaplanir (bkz. resume)
       const list = this.store.get('cevapsiz', []).filter((m) => m.messageId !== messageId);
       this.store.set('cevapsiz', [...list, { text, channel, messageId }].slice(-5));

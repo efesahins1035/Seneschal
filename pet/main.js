@@ -170,7 +170,7 @@ async function connect() {
           if (!data) continue;
           let p;
           try { p = JSON.parse(data); } catch { continue; }
-          if (p.type === 'partial' || p.type === 'status' || p.type === 'refresh') continue;
+          if (['partial', 'think', 'step', 'status', 'refresh'].includes(p.type)) continue;
           if (p.type === 'thinking') live.thinking = p.on;
           if (p.type === 'state' && 'sus' in p) { live.sus = p.sus; updateSleepy(); }
           if (p.type === 'thinking' && p.on) stopWalk();

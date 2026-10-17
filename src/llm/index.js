@@ -21,8 +21,8 @@ export class OllamaProvider {
     } catch { return { ok: false, error: `Ollama'ya ulaşılamıyor (${this.url}). Ollama açık mı?` }; }
   }
 
-  // onText verilirse cevap parca parca akar (sahibi beklemesin)
-  async chat({ system, messages, tools = [], deep = true, signal, onText }) {
+  // onText verilirse cevap parca parca akar (sahibi beklemesin); onThink: modelin dusuncesi (glm-5.3 ayri alanda verir)
+  async chat({ system, messages, tools = [], deep = true, signal, onText, onThink }) {
     const msgs = [{ role: 'system', content: system }];
     for (const m of messages) {
       if (m.role === 'tool') msgs.push({ role: 'tool', content: m.content, tool_name: m.name });
@@ -30,7 +30,7 @@ export class OllamaProvider {
         msgs.push({ role: 'assistant', content: m.content || '', tool_calls: (m.toolCalls || []).map((t) => ({ function: { name: t.name, arguments: t.args } })) });
       } else msgs.push({ role: 'user', content: m.content });
     }
-    const stream = typeof onText === 'function';
+    const stream = typeof onText === 'function' || typeof onThink === 'function';
     const body = JSON.stringify({
       model: deep ? this.model : this.fastModel,
       messages: msgs,
@@ -47,8 +47,10 @@ export class OllamaProvider {
     if (!res.ok) throw new Error(`Ollama HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const calls = [];
     let content = '';
+    let thinking = '';
     const take = (m = {}) => {
-      if (m.content) { content += m.content; if (stream) onText(m.content); }
+      if (m.thinking) { thinking += m.thinking; onThink?.(m.thinking); }
+      if (m.content) { content += m.content; onText?.(m.content); }
       for (const tc of m.tool_calls || []) calls.push(tc);
     };
     if (!stream) take((await res.json()).message);
@@ -79,7 +81,9 @@ export class OllamaProvider {
       if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = { _raw: args }; } }
       return { id: `c${Date.now()}_${i}`, name: tc.function?.name, args };
     });
-    return { content: stripThink(content), toolCalls };
+    // Bazi modeller dusunceyi <think> etiketiyle cevabin icine yazar
+    for (const t of content.matchAll(/<think>([\s\S]*?)<\/think>/g)) thinking += t[1];
+    return { content: stripThink(content), toolCalls, thinking: thinking.trim() };
   }
 }
 

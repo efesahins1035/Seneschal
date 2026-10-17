@@ -239,3 +239,19 @@ dialog[open] { animation: rise .18s ease-out; }
 .qr { display: flex; gap: 16px; align-items: center; margin-top: 14px; }
 .qr img { width: 200px; height: 200px; border-radius: 10px; background: #fff; padding: 8px; }
 .qr p { color: var(--muted); font-size: 13px; max-width: 260px; }
+
+/* Dusunce kutusu: cevaptan once ne yaptigi ve ham dusunce */
+.tline { padding-left: 40px; margin: -4px 0 2px; }
+.thought { font-size: 12.5px; color: var(--muted); }
+.thought > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; user-select: none; }
+.thought > summary::-webkit-details-marker, .thought .raw > summary::-webkit-details-marker { display: none; }
+.thought > summary::before { content: "▸"; font-size: 10px; transition: transform .15s; }
+.thought[open] > summary::before { transform: rotate(90deg); }
+.thought.live > summary { color: var(--accent); }
+.thought ol { margin: 4px 0 6px; padding-left: 18px; border-left: 1px solid var(--line); list-style: none; }
+.thought li { padding: 1px 0; } .thought li span { color: var(--faint, var(--muted)); opacity: .75; }
+.thought li.bad { text-decoration: line-through; opacity: .7; }
+.thought .raw { margin: 2px 0 4px 18px; }
+.thought .raw > summary { cursor: pointer; list-style: none; } .thought .raw > summary small { opacity: .6; margin-left: 4px; }
+.thought pre { white-space: pre-wrap; max-height: 260px; overflow: auto; margin: 4px 0 0; padding: 8px 10px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 var(--mono); }
+.typing .tlive { margin-bottom: 4px; }

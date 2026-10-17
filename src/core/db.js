@@ -62,6 +62,8 @@ export function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  // Sonradan eklenen sutunlar (eski veritabanlari icin)
+  try { db.exec('ALTER TABLE messages ADD COLUMN meta TEXT'); } catch { /* zaten var */ }
   return new Store(db);
 }
 
@@ -190,7 +192,9 @@ export class Store {
     const r = this.db.prepare('INSERT INTO messages(ts, role, text, channel, urgency) VALUES (?, ?, ?, ?, ?)').run(this.now(), role, text, channel, urgency);
     return { id: Number(r.lastInsertRowid), ts: this.now(), role, text, channel, urgency };
   }
-  recentMessages(limit = 20) { return this.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?').all(limit).reverse(); }
+  recentMessages(limit = 20) { return this.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?').all(limit).reverse().map((m) => ({ ...m, meta: P(m.meta) })); }
+  // Sahibinin mesajina verilen cevabin dusuncesi ve adimlari (arayuzde "Dusundu" kutusu)
+  setMessageMeta(id, meta) { this.db.prepare('UPDATE messages SET meta = ? WHERE id = ?').run(J(meta), id); }
 }
 
 function rowEvent(r) { return r ? { ...r, data: P(r.data) } : null; }
