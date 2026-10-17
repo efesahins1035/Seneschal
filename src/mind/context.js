@@ -22,8 +22,23 @@ export function relText(due, now = Date.now()) {
   return `${days} gün sonra`;
 }
 
-export function situation(store) {
+// Hangi kanallar gercekten bagli: bilmezse "WhatsApp'ini goremem" der ya da baska yollara sapar
+export function channelsText(services = {}) {
+  const wa = services.whatsapp?.state;
+  const tg = services.telegram;
+  const lines = [
+    wa?.ok ? `- WhatsApp: bağlı${wa.me ? ` (${wa.me} hesabı)` : ''}. Bağlandığından beri gelen mesajlar sana olay olarak gelir (belgeler gelen/whatsapp klasörüne iner). Sahibin isterse whatsapp_oku ile bir sohbetin son mesajlarını ya da son sohbetleri okuyabilirsin. Göndermek baskasina_mesaj ile, yetki kapısından.`
+      : wa ? '- WhatsApp: bağlanıyor ya da bağlantı kesik (Ayarlar → WhatsApp).'
+        : '- WhatsApp: bağlı değil; sahibin Ayarlar → WhatsApp → Bağla ile QR okutarak bağlar.',
+    tg?.owner ? '- Telegram: bağlı; sahibinle oradan da konuşursun.' : '- Telegram: bağlı değil (Ayarlar → Telegram).',
+    services.email?.ready ? '- E-posta: bağlı; gelen postalar olay olarak gelir.' : '- E-posta: bağlı değil.',
+  ];
+  return `Bağlantıların (bunları başka yoldan, örneğin tarayıcı dosyalarını karıştırarak aramazsın):\n${lines.join('\n')}`;
+}
+
+export function situation(store, services = null) {
   const parts = [];
+  if (services) parts.push(channelsText(services));
   const odak = focusText(store.get('odak', null), store.now());
   if (odak) parts.push(`Sahibin bilgisayarda (sadece uygulama adları ve süreler; ne yaptığını içerikten bilmiyorsun):
 ${odak}`);

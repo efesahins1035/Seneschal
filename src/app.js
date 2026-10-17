@@ -83,12 +83,14 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   function startTelegram() {
     telegram?.stop();
     telegram = null;
+    gate.services.telegram = null;
     const token = settings.get().telegram.token;
     status.telegram = { ok: null, error: null, bot: null };
     if (!token) return;
     telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram') });
     telegram.onStatus = (s) => { status.telegram = s; bus.ui({ type: 'status', status }); };
     telegram.start();
+    gate.services.telegram = telegram;
   }
 
   // WhatsApp (resmi degil; sahibi Ayarlar'dan acar). QR arayuze resim olarak gider.

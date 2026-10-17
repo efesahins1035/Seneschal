@@ -36,7 +36,7 @@ export async function muse({ llm, store, gate }) {
   const asked = store.get('tanisma', {})?.sorular || [];
   const system = [
     PERSONA, identityText(store), meet ? `${MODE}\n${MEET}` : MODE, nowText(),
-    memoryContext(store, prev.map((m) => m.text).join(' ')), situation(store),
+    memoryContext(store, prev.map((m) => m.text).join(' ')), situation(store, gate?.services),
   ].filter(Boolean).join('\n\n---\n\n');
   const content = [
     prev.length ? `Bugüne kadar aklından geçenler (tekrarlama):\n${prev.map((m) => `- ${new Date(m.ts).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'short', hour: '2-digit', minute: '2-digit' })} ${m.text}`).join('\n')}` : 'Henüz aklından bir şey geçmedi; bu ilk.',

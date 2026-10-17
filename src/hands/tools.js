@@ -309,6 +309,17 @@ export const tools = [
     },
   },
   {
+    name: 'whatsapp_oku',
+    description: "Sahibin istediğinde WhatsApp'tan okur: kisi verilirse o sohbetin son mesajlarını (adet, en fazla 50), verilmezse son sohbetleri (okunmamış sayısı ve son mesajla). Sadece sahibin sorduğunda; kendi kendine sohbet karıştırmazsın.",
+    parameters: { type: 'object', properties: { kisi: { type: 'string', description: 'sohbet adı, kişi ya da numara; boşsa son sohbetler' }, adet: { type: 'number' } } },
+    tier: 'serbest', sahipOnly: true,
+    async run({ kisi, adet = 20 }, { gate } = {}) {
+      const wa = gate?.services?.whatsapp;
+      if (!wa?.state?.ok) throw new Error('WhatsApp bağlı değil (Ayarlar → WhatsApp → Bağla).');
+      return kisi ? wa.read(kisi, adet) : wa.recentChats(adet);
+    },
+  },
+  {
     name: 'baskasina_mesaj',
     description: "Sahibin adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, sahibine 'şunu yazardım' diye raporlanır). Acil servis ya da polis için asla kullanılamaz.",
     parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },

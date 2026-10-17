@@ -43,7 +43,7 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     birth ? birthMode() : trigger === 'sahip' ? MODE_SAHIP : MODE_EVENT,
     nowText(),
     memoryContext(store, query),
-    situation(store),
+    situation(store, gate?.services),
   ].filter(Boolean).join('\n\n---\n\n');
 
   const messages = [];

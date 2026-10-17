@@ -128,6 +128,29 @@ export class WhatsApp {
     throw new Error(`"${kisi}" birden fazla sohbetle eşleşiyor (${partial.slice(0, 4).map((c) => c.name).join(', ')}); hangisi olduğunu söyle.`);
   }
 
+  // Sahibi isteyince: bir sohbetin son mesajlari / son sohbetler
+  async read(kisi, n = 20) {
+    const id = await this.resolve(kisi);
+    const chat = await this.client.getChatById(id);
+    const msgs = await chat.fetchMessages({ limit: Math.max(1, Math.min(50, Number(n) || 20)) });
+    const fmt = (m) => {
+      const t = new Date(m.timestamp * 1000).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const who = m.fromMe ? 'Sahibin' : chat.isGroup ? (m._data?.notifyName || m.author || '?') : chat.name;
+      const kind = m.type === 'chat' ? '' : ` [${m.type}]`;
+      return `${t} ${who}${kind}: ${String(m.body || '').slice(0, 500)}`;
+    };
+    return msgs.length ? `${chat.name} sohbeti, son ${msgs.length} mesaj:\n${msgs.map(fmt).join('\n')}` : `${chat.name} sohbetinde mesaj yok.`;
+  }
+
+  async recentChats(n = 15) {
+    const chats = (await this.client.getChats()).filter((c) => !c.archived).slice(0, Math.max(1, Math.min(30, Number(n) || 15)));
+    return `Son sohbetler:\n${chats.map((c) => {
+      const last = c.lastMessage;
+      const t = c.timestamp ? new Date(c.timestamp * 1000).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      return `- ${c.name}${c.isGroup ? ' (grup)' : ''} · ${t}${c.unreadCount ? ` · ${c.unreadCount} okunmamış` : ''}${last ? ` · ${last.fromMe ? 'sen' : 'o'}: ${String(last.body || `[${last.type}]`).slice(0, 80)}` : ''}`;
+    }).join('\n')}`;
+  }
+
   async send(kisi, mesaj) {
     const id = await this.resolve(kisi);
     await this.client.sendMessage(id, String(mesaj));
