@@ -62,13 +62,16 @@ export function pollPage(since, skip = SKIP_TYPES) {
     try {
       if (!m.t || m.t <= since || m.id?.fromMe || m.isNotification || skip.includes(m.type)) continue;
       const remote = m.id.remote?._serialized || String(m.id.remote);
-      if (remote === 'status@broadcast') continue;
+      // Durumlar, WhatsApp Kanallari (@newsletter: haber, takim, marka yayinlari) ve yayin listeleri kisisel degil
+      if (remote === 'status@broadcast' || remote.endsWith('@newsletter') || remote.endsWith('@broadcast')) continue;
       const chat = C.Chat.get(remote);
       let chatName = null;
       try { chatName = chat?.formattedTitle || chat?.name || null; } catch { /* ad yok */ }
       let sender = null;
       try { sender = m.senderObj?.name || m.senderObj?.pushname || m.notifyName || null; } catch { /* ad yok */ }
-      msgs.push({ id: m.id._serialized, remote, t: m.t, type: m.type, body: String((m.type === 'chat' ? m.body : m.caption) || ''),
+      // Bazi mesajlarda (or. kanal) _serialized bos: tekrar engeli icin her zaman dolu bir kimlik
+      const id = m.id._serialized || [remote, m.id.id || m.serverId || '', m.t, m.type].join('|');
+      msgs.push({ id, remote, t: m.t, type: m.type, body: String((m.type === 'chat' ? m.body : m.caption) || ''),
         isGroup: Boolean(chat?.isGroup || chat?.groupMetadata || remote.endsWith('@g.us')), chatName, sender, isMedia: Boolean(m.mediaData || m.directPath) });
     } catch { /* bu mesaj okunamadi */ }
   }
@@ -181,7 +184,8 @@ export class WhatsApp {
 
   async handle(m) {
     if (!m || m.fromMe || m.isStatus || m.from === 'status@broadcast') return;
-    const mid = m.id?._serialized;
+    if (/@(newsletter|broadcast)$/.test(m.from || '')) return;
+    const mid = m.id?._serialized || `${m.from}|${m.timestamp || ''}|${m.type}|${String(m.body || '').slice(0, 80)}`;
     if (mid) {
       if (this.seen.has(mid)) return;
       this.seen.add(mid);
@@ -298,7 +302,7 @@ export class WhatsApp {
   }
 
   async recentChats(n = 15) {
-    const chats = (await this.listChats()).filter((c) => !c.archived).slice(0, Math.max(1, Math.min(30, Number(n) || 15)));
+    const chats = (await this.listChats()).filter((c) => !c.archived && !c.id.endsWith('@newsletter')).slice(0, Math.max(1, Math.min(30, Number(n) || 15)));
     return `Son sohbetler:\n${chats.map((c) => `- ${c.name}${c.isGroup ? ' (grup)' : ''} · ${when(c.t)}${c.unread ? ` · ${c.unread} okunmamış` : ''}${c.last ? ` · ${c.last.fromMe ? 'sen' : 'o'}: ${(c.last.body || `[${c.last.type}]`).slice(0, 80)}` : ''}`).join('\n')}`;
   }
 

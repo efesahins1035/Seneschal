@@ -107,6 +107,7 @@ test('WhatsApp: sayfa yoklaması — hazır olmayı ve yeni mesajları kütüpha
     M({ body: 'benim', id: { fromMe: true, remote: { _serialized: 'z@lid' }, _serialized: 'm3' } }),
     M({ type: 'ciphertext', body: '' }),
     M({ body: 'durum', id: { remote: { _serialized: 'status@broadcast' }, _serialized: 'm4' } }),
+    M({ body: 'Asensio ameliyat', id: { remote: { _serialized: '120363@newsletter' }, _serialized: 'm5' } }),
   ];
   globalThis.window = { require: (n) => (n === 'WAWebCollections' ? { Chat: { getModelsArray: () => [...chats.values()], get: (id) => chats.get(id) }, Msg: { getModelsArray: () => msgs } } : { Conn: { pushname: 'Efe' } }) };
   try {
@@ -137,6 +138,12 @@ test('WhatsApp: sayfa yoklaması — hazır olmayı ve yeni mesajları kütüpha
   await wa.handle(msg({ id: { _serialized: 'm1' }, body: 'naber' }));
   assert.equal(events.length, 1, 'aynı mesaj iki kez olay olmaz');
   assert.match(events[0].text, /WhatsApp — Zeynep: "naber"/);
+  // _serialized'i bos gelen mesaj da her yoklamada yeniden olay olmaz; kanal mesaji hic olmaz
+  const noId = { ...raw, id: 'z@lid|abc|300|chat', body: 'kimliksiz' };
+  await wa.handle(wa.fromRaw(noId, c));
+  await wa.handle(wa.fromRaw(noId, c));
+  await wa.handle(msg({ id: {}, from: 'x@newsletter', body: 'haber' }));
+  assert.equal(events.length, 2);
 });
 
 test('WhatsApp: kişi çözümleme; belirsizse göndermez', async () => {
