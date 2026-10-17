@@ -255,3 +255,27 @@ dialog[open] { animation: rise .18s ease-out; }
 .thought .raw > summary { cursor: pointer; list-style: none; } .thought .raw > summary small { opacity: .6; margin-left: 4px; }
 .thought pre { white-space: pre-wrap; max-height: 260px; overflow: auto; margin: 4px 0 0; padding: 8px 10px; background: var(--raise); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 var(--mono); }
 .typing .tlive { margin-bottom: 4px; }
+
+/* Gorunum (gardirop) */
+.lookgender { display: flex; gap: 16px; flex-wrap: wrap; }
+.lookgender button { display: grid; justify-items: center; gap: 6px; width: 150px; padding: 14px 10px 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; }
+.lookgender button:hover { border-color: var(--accent); }
+.lookgender svg { width: 100px; height: 128px; }
+.lookhead { display: flex; gap: 22px; align-items: flex-start; margin-bottom: 18px; flex-wrap: wrap; }
+.lookbig { width: 120px; height: 154px; flex: none; background: var(--raise); border: 1px solid var(--line); border-radius: var(--r); padding: 6px; }
+.lookhead > div { flex: 1; min-width: 220px; display: grid; gap: 10px; }
+.lookwho { color: var(--muted); font-size: 13.5px; }
+.lookauto { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.linkbtn { justify-self: start; background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.looktabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.looktabs button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.looktabs button.sel { color: var(--ink); border-color: var(--accent); }
+.lookgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.lookitem, .lookswatch { display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; position: relative; }
+.lookitem svg { width: 64px; height: 82px; }
+.lookitem.sel, .lookswatch.sel { border-color: var(--accent); color: var(--ink); }
+.lookitem.bad::after, .lookswatch.bad::after { content: "beğenmedin"; position: absolute; top: 4px; right: 4px; font-size: 9.5px; padding: 1px 5px; border-radius: 6px; background: var(--raise); color: var(--muted); }
+.lookswatch i { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); }
+.lookbad { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
+.lookbad .chip-btn { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; }
+.lookbad .chip-btn:hover { border-color: var(--accent); }

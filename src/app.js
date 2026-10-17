@@ -20,6 +20,7 @@ import { watchFiles, defaultDirs } from './senses/files.js';
 import { startClock } from './senses/clock.js';
 import { startRhythm } from './senses/rhythm.js';
 import { Email } from './senses/email.js';
+import { lookView } from './look/index.js';
 
 export const VERSION = '0.3.0';
 
@@ -45,6 +46,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
   mind.presence = () => rhythm?.presence ?? null;
   mind.museMinutes = () => settings.get().museMinutes;
+  // Gorunum degisince arayuz ve pet yeni cizimi alir
+  gate.services.look = { changed: () => bus.ui({ type: 'look', ...lookView(app.store) }) };
 
   let watcher = null;
   let clock = null;

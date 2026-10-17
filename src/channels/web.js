@@ -8,9 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { identity } from '../core/identity.js';
 import { log } from '../core/log.js';
 import { focusText } from '../senses/rhythm.js';
+import { lookView, setPrefs, wear, dislike } from '../look/index.js';
 import * as autostart from '../core/autostart.js';
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
+const WARDROBE = fileURLToPath(new URL('../look/wardrobe.js', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 
 export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
@@ -57,6 +59,15 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'POST /api/autostart': async ({ on }) => ({ ok: true, on: await autostart.setEnabled(Boolean(on)) }),
     'POST /api/settings': async (b) => { settings.update(b || {}); return { ok: true, settings: settings.view() }; },
     'POST /api/settings/test-model': async () => app.checkModel(),
+    'GET /api/gorunum': () => lookView(app.store),
+    // Sahibi: cinsiyet, her sabah kendisi secsin mi, elle giydir
+    'POST /api/gorunum': async ({ cinsiyet, otomatik, giy, begenmedim } = {}) => {
+      setPrefs(app.store, { cinsiyet, otomatik });
+      if (Array.isArray(begenmedim)) dislike(app.store, begenmedim);
+      if (giy) wear(app.store, giy, { kim: 'sahip', neden: 'Sahibin seçti.' });
+      gate.services.look?.changed();
+      return lookView(app.store);
+    },
     'POST /api/perms': async ({ tool, mode }) => ({ ok: true, perms: (gate.setPerm(tool, mode), gate.permList()) }),
     'POST /api/say': async ({ text }) => {
       if (!text || !String(text).trim()) throw Object.assign(new Error('boş'), { code: 400 });
@@ -119,6 +130,12 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
         const ok = app.store.forget(Number(m[1]));
         bus.ui({ type: 'refresh' });
         return json(res, 200, { ok });
+      }
+
+      // Gardirop cizimi sunucu, pet ve arayuz icin ortak: tek kaynak src/look/wardrobe.js
+      if (req.method === 'GET' && p === '/wardrobe.js') {
+        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+        return fs.createReadStream(WARDROBE).pipe(res);
       }
 
       if (req.method === 'GET' && !p.startsWith('/api/')) {

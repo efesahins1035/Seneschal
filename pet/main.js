@@ -155,6 +155,8 @@ async function connect() {
       const res = await fetch(`${BASE}/api/stream`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setConnected(true);
+      // Gunun kiyafeti: baglaninca guncel cizim; sonra degisince akistan "look" gelir
+      fetch(`${BASE}/api/gorunum`).then((r) => r.json()).then((l) => send({ type: 'look', svg: l.svg })).catch(() => {});
       const rd = res.body.getReader();
       const dec = new TextDecoder();
       let buf = '';

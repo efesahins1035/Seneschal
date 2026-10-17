@@ -98,6 +98,10 @@ api.onEvent((p) => {
       talk();
       break;
     }
+    case 'look':
+      // Gunun kiyafeti: cizim sunucudan (src/look/wardrobe.js), animasyon siniflari ayni
+      if (p.svg) pet.querySelector('svg').innerHTML = p.svg;
+      break;
     case 'muse':
       // Ic sesi: zaten sahibine donuk bir dusunce; balonda ince, dusunce bulutu gibi
       say(clip(p.text, 180), { ms: 11000, muse: true });

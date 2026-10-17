@@ -286,13 +286,63 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- ayarlar ----------
-const SECTIONS = [['model', 'Model'], ['telegram', 'Telegram'], ['whatsapp', 'WhatsApp'], ['eposta', 'E-posta'], ['algi', 'Algı'], ['ses', 'Ses'], ['yetki', 'Yetkiler'], ['veri', 'Veri ve gizlilik'], ['genel', 'Genel']];
+const SECTIONS = [['gorunum', 'Görünüm'], ['model', 'Model'], ['telegram', 'Telegram'], ['whatsapp', 'WhatsApp'], ['eposta', 'E-posta'], ['algi', 'Algı'], ['ses', 'Ses'], ['yetki', 'Yetkiler'], ['veri', 'Veri ve gizlilik'], ['genel', 'Genel']];
 let sec = 'model';
 let CFG = null;
 
+// ---------- gorunum (gardirop) ----------
+// Cizim sunucuyla ayni modulden gelir (/wardrobe.js). LOOK: sunucudaki durum; lookDraft: sahibin denedigi
+let WR = null;
+let LOOK = null;
+let lookDraft = null;
+let lookTab = 'kapuson';
+let lookDislikeOpen = false;
+// "Beğenmedim" secenekleri: su an giydigi parcalar; "Hepsi" butun kombini kaydeder
+const lookParts = (d) => {
+  const ad = (list, id) => list.find((x) => x.id === id)?.ad || id;
+  return [
+    [`kapuson:${d.kapuson}`, `${ad(WR.hoods(LOOK.cinsiyet), d.kapuson)} kapüşon`],
+    [`renk:${d.kapusonRenk}`, `${WR.RENK[d.kapusonRenk]?.ad} renk`],
+    [`ust:${d.ust}`, ad(WR.UST, d.ust)],
+    ...(d.ustRenk !== d.kapusonRenk ? [[`renk:${d.ustRenk}`, `${WR.RENK[d.ustRenk]?.ad} renk`]] : []),
+    ...(d.aksesuar !== 'yok' ? [[`aksesuar:${d.aksesuar}`, ad(WR.AKSESUAR, d.aksesuar)]] : []),
+    ['kombin', 'Hepsi birlikte'],
+  ];
+};
+import('/wardrobe.js').then((m) => { WR = m; if ($('#settings').open && sec === 'gorunum') renderSettings(); }).catch(() => {});
+const LOOK_TABS = [['kapuson', 'Kapüşon'], ['kapusonRenk', 'Kapüşon rengi'], ['ust', 'Üst'], ['ustRenk', 'Üst rengi'], ['aksesuar', 'Aksesuar']];
+let figN = 0;
+const fig = (o, g, cls = '') => `<svg class="${cls}" viewBox="-4 -6 72 92" aria-hidden="true">${WR.renderFigure(o, g, `f${++figN}`)}</svg>`;
+function lookSection() {
+  if (!WR || !LOOK) return '<h2>Görünüm</h2><p class="lead">Yükleniyor…</p>';
+  const ad = esc(S?.kimlik?.ad || 'Seneschal');
+  if (!LOOK.cinsiyet) {
+    const ornek = { erkek: WR.VARSAYILAN, kadin: { kapuson: 'fiyonk', kapusonRenk: 'lavanta', ust: 'hirka', ustRenk: 'krem', aksesuar: 'yok' } };
+    return `<h2>Görünüm</h2><p class="lead">${ad}'un görünümü. Cinsiyetini sen seçersin; ne giyeceğine her sabah kendisi karar verir. Beğenmezsen söylersin, bir daha giymez.</p>
+      <div class="lookgender">${['erkek', 'kadin'].map((g) => `<button data-gender="${g}">${fig(ornek[g], g)}<span>${g === 'kadin' ? 'Kadın' : 'Erkek'}</span></button>`).join('')}</div>`;
+  }
+  const g = LOOK.cinsiyet;
+  const d = lookDraft || LOOK.giyili;
+  const changed = lookDraft && JSON.stringify(lookDraft) !== JSON.stringify(LOOK.giyili);
+  const b = LOOK.bugun;
+  const who = !b ? 'Henüz bir şey seçmedi.' : b.kim === 'sahip' ? 'Bugün sen giydirdin.' : `${ad} seçti${b.gun ? ` (${b.gun})` : ''}${b.neden ? `: “${esc(b.neden)}”` : '.'}`;
+  const items = lookTab === 'kapuson' ? WR.hoods(g) : lookTab === 'ust' ? WR.UST : lookTab === 'aksesuar' ? WR.AKSESUAR : null;
+  const grid = items
+    ? items.map((x) => `<button class="lookitem${d[lookTab] === x.id ? ' sel' : ''}${LOOK.begenilmeyen.includes(`${lookTab}:${x.id}`) ? ' bad' : ''}" data-pick="${x.id}" title="${esc(x.ad)}">${fig({ ...d, [lookTab]: x.id }, g)}<span>${esc(x.ad)}</span></button>`).join('')
+    : Object.entries(WR.RENK).map(([k, r]) => `<button class="lookswatch${d[lookTab] === k ? ' sel' : ''}${LOOK.begenilmeyen.includes(`renk:${k}`) ? ' bad' : ''}" data-pick="${k}" title="${esc(r.ad)}"><i style="background:linear-gradient(135deg, ${r.c2}, ${r.c1} 55%, ${r.c3})"></i><span>${esc(r.ad)}</span></button>`).join('');
+  return `<h2>Görünüm</h2><p class="lead">Her sabah ne giyeceğini kendisi seçer. Beğenmezsen “Beğenmedim” de; o parçayı bir daha kendiliğinden giymez. İstersen sen de giydirebilirsin.</p>
+    <div class="lookhead">${fig(d, g, 'lookbig')}<div><div class="lookwho">${changed ? 'Önizleme (henüz giydirmedin)' : who}</div>
+      <div class="actions">${changed ? '<button class="btn primary" id="lookWear">Giydir</button><button class="btn" id="lookReset">Vazgeç</button>' : '<button class="btn" id="lookDislike">Beğenmedim</button><button class="btn" id="lookChoose">Kendin seç</button>'}</div>
+      ${lookDislikeOpen && !changed ? `<div class="lookbad"><span>Neyi beğenmedin?</span>${lookParts(d).map(([id, t]) => `<button class="chip-btn" data-bad="${esc(id)}" data-badname="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+      <div class="row-s lookauto"><div class="lbl"><b>Her sabah kendisi seçsin</b></div>${toggle('id="tLookAuto"', LOOK.otomatik)}</div>
+      <button class="linkbtn" id="lookGender">${g === 'kadin' ? 'Erkek' : 'Kadın'} figüre geç</button></div></div>
+    <div class="looktabs">${LOOK_TABS.map(([k, t]) => `<button class="${k === lookTab ? 'sel' : ''}" data-looktab="${k}">${t}</button>`).join('')}</div>
+    <div class="lookgrid${items ? '' : ' swatches'}">${grid}</div>`;
+}
+
 async function openSettings(which) {
   if (which) sec = which;
-  CFG = await api('/api/settings');
+  [CFG, LOOK] = await Promise.all([api('/api/settings'), api('/api/gorunum').catch(() => null)]);
   renderSettings();
   if (!$('#settings').open) $('#settings').showModal();
 }
@@ -318,6 +368,7 @@ function renderSettings() {
   const c = CFG.settings;
   const st = S?.status || {};
   const body = {
+    gorunum: lookSection,
     model: () => {
       const models = st.model?.models || [];
       return `<h2>Model</h2><p class="lead">Düşünmesini sağlayan yapay zekâ. Ollama bilgisayarında çalışır ve ücretsizdir; Claude daha hızlı ve güçlüdür, ücretli bir API anahtarı ister.</p>
@@ -407,6 +458,31 @@ function bindSettings() {
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = async () => { try { await fn(el); } catch (e) { toast(e.message); } }; };
   const reopen = async () => { await load(); CFG = await api('/api/settings'); renderSettings(); };
   $$('[data-sec]').forEach((b) => { b.onclick = () => { sec = b.dataset.sec; renderSettings(); }; });
+  // Gorunum
+  const setLook = async (body) => { LOOK = await api('/api/gorunum', body); lookDraft = null; renderSettings(); };
+  $$('[data-gender]').forEach((b) => { b.onclick = () => setLook({ cinsiyet: b.dataset.gender }).catch((e) => toast(e.message)); });
+  $$('[data-looktab]').forEach((b) => { b.onclick = () => { lookTab = b.dataset.looktab; renderSettings(); }; });
+  $$('[data-pick]').forEach((b) => { b.onclick = () => { lookDraft = { ...(lookDraft || LOOK.giyili), [lookTab]: b.dataset.pick }; renderSettings(); }; });
+  on('#lookWear', () => setLook({ giy: lookDraft }).then(() => toast('Giydirdin.')));
+  on('#lookReset', () => { lookDraft = null; renderSettings(); });
+  on('#tLookAuto', () => setLook({ otomatik: !LOOK.otomatik }));
+  on('#lookGender', () => setLook({ cinsiyet: LOOK.cinsiyet === 'kadin' ? 'erkek' : 'kadin' }));
+  // Begenmedim / kendin sec: konusmanin parcasi olsun diye ona soylenir; kiyafet_sec ile kendisi halleder
+  const ask = (text, note) => api('/api/say', { text }).then(() => toast(note));
+  on('#lookDislike', () => { lookDislikeOpen = !lookDislikeOpen; renderSettings(); });
+  // Secilen parca dogrudan kaydedilir (tahmin yok); sonra ona yenisini secmesi soylenir
+  $$('[data-bad]').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        LOOK = await api('/api/gorunum', { begenmedim: [b.dataset.bad] });
+        lookDislikeOpen = false;
+        renderSettings();
+        const what = b.dataset.bad === 'kombin' ? 'kıyafetini' : `${b.dataset.badname.toLocaleLowerCase('tr-TR')} kısmını`;
+        await ask(`Bugünkü ${what} beğenmedim, başka bir şey giy.`, `${S?.kimlik?.ad || 'Seneschal'}'a söyledim; yenisini seçiyor.`);
+      } catch (e) { toast(e.message); }
+    };
+  });
+  on('#lookChoose', () => ask('Bugün ne giymek istersin? Kendin seç.', `${S?.kimlik?.ad || 'Seneschal'} seçiyor…`));
   $$('[data-prov]').forEach((b) => {
     b.onclick = () => {
       $$('[data-prov]').forEach((x) => x.classList.toggle('sel', x === b));
@@ -555,6 +631,7 @@ function stream() {
       if (S) renderStatus();
       return;
     }
+    if (p.type === 'look') { LOOK = p; if ($('#settings').open && sec === 'gorunum' && !lookDraft) renderSettings(); return; }
     if (p.type === 'think') { if (thinking.cevap) { liveThink += p.delta; renderLive(); } return; }
     if (p.type === 'step') { if (thinking.cevap) { liveSteps.push(p); renderLive(); } return; }
     if (p.type === 'partial') {

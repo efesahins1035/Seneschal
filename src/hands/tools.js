@@ -12,6 +12,8 @@ import zlib from 'node:zlib';
 import { classifyCommand } from './safety.js';
 import { powershell, expandPath, htmlToText, clip, fmtSize } from './system.js';
 import { nameSelf, setOwnerName, identity } from '../core/identity.js';
+import { KAPUSON, UST, AKSESUAR, RENK } from '../look/wardrobe.js';
+import { lookState, wear, dislike, outfitText } from '../look/index.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
@@ -168,6 +170,20 @@ export const tools = [
       const due = ne_zaman ? parseWhen(ne_zaman, store.now()) : undefined;
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
       return store.updateAgenda(Number(id), { status: durum, due, note: not }) ? `Gündem #${id} güncellendi.` : `Gündemde #${id} yok.`;
+    },
+  },
+  {
+    // Gorunum: sabah kendisi secer; sahibi begenmezse begenmedigi ile kaydedip yenisini secer
+    name: 'kiyafet_sec',
+    description: `Bugün ne giyeceğini seç (petteki ve arayüzdeki görünümün). Her sabah bir kez kendin seçersin. Sahibin beğenmediğini söylerse bunu MUTLAKA begenmedigi'ne yaz ve yenisini seç: hangi parçayı beğenmediğini söylediyse o parçayı ("ust:kazak", "renk:pembe", "kapuson:sivri", "aksesuar:atki"); sadece "beğenmedim" dediyse "kombin" yaz (bugünkü kombinin bütünü kaydedilir, parçaları tahmin etme). Verilmeyen parça aynı kalır. Kapüşon şarttır; kadın figürde kadın kapüşonları, erkekte erkek kapüşonları geçerlidir.\nKapüşon (erkek): ${KAPUSON.erkek.map((x) => x.id).join(', ')}\nKapüşon (kadın): ${KAPUSON.kadin.map((x) => x.id).join(', ')}\nÜst: ${UST.map((x) => x.id).join(', ')}\nAksesuar: ${AKSESUAR.map((x) => x.id).join(', ')}\nRenk: ${Object.keys(RENK).join(', ')}`,
+    parameters: { type: 'object', properties: { kapuson: { type: 'string' }, kapuson_renk: { type: 'string' }, ust: { type: 'string' }, ust_renk: { type: 'string' }, aksesuar: { type: 'string' }, neden: { type: 'string', description: 'kısa, kendi ağzından' }, begenmedigi: { type: 'array', items: { type: 'string' } } } },
+    tier: 'serbest',
+    run({ kapuson, kapuson_renk, ust, ust_renk, aksesuar, neden, begenmedigi }, { store, gate }) {
+      if (!lookState(store).cinsiyet) throw new Error('Sahibin henüz görünümünü (cinsiyetini) seçmedi; Ayarlar → Görünüm.');
+      const bad = begenmedigi?.length ? dislike(store, begenmedigi) : [];
+      const rec = wear(store, { kapuson, kapusonRenk: kapuson_renk, ust, ustRenk: ust_renk, aksesuar }, { kim: 'kendisi', neden });
+      gate?.services?.look?.changed();
+      return `Giydin: ${outfitText(rec)}.${bad.length ? ` Beğenilmeyenlere eklendi: ${bad.join(', ')}.` : ''}`;
     },
   },
   {
