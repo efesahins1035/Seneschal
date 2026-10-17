@@ -162,8 +162,10 @@ export class Mind {
 
   async process(events) {
     // Kendine biraktigi notlar dikkatten gecmez: zaten onemli oldugunu kendisi soylemis
-    const own = events.filter((e) => e.source === 'kendim');
-    const rest = events.filter((e) => e.source !== 'kendim');
+    // Kendine biraktigi notlar ve gunun ritmi (gune baslama, donus, aksam) dikkatten gecmez: zaten 'simdi dusun' demekler
+    const direct = (e) => e.source === 'kendim' || e.source === 'ritim';
+    const own = events.filter(direct);
+    const rest = events.filter((e) => !direct(e));
     const judged = rest.length ? await triage({ llm: this.llm, store: this.store, events: rest }) : [];
     for (const j of judged) if (!j.think) this.store.markEvent(j.event.id, { status: 'not_edildi', salience: j.salience, why: j.why });
     const hot = [...own, ...judged.filter((j) => j.think).map((j) => j.event)];

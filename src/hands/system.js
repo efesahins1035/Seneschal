@@ -12,6 +12,21 @@ export function powershell(command, { timeoutMs = 60000, env = {} } = {}) {
   });
 }
 
+// Sahibi kac saniyedir klavye/fareye dokunmadi (Windows GetLastInputInfo). Ne yaptigi degil, sadece boslukta gecen sure.
+// Windows disinda ya da okunamazsa null.
+export async function idleSeconds() {
+  if (process.platform !== 'win32') return null;
+  const r = await powershell(`Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class SenIdle { [StructLayout(LayoutKind.Sequential)] struct L { public uint s; public uint t; }
+[DllImport("user32.dll")] static extern bool GetLastInputInfo(ref L l);
+public static uint Ms() { L l = new L(); l.s = 8; GetLastInputInfo(ref l); return (uint)Environment.TickCount - l.t; } }
+'@
+[SenIdle]::Ms()`, { timeoutMs: 15000 });
+  const ms = Number(r.stdout.trim().split(/\s+/).pop());
+  return Number.isFinite(ms) ? Math.round(ms / 1000) : null;
+}
+
 export async function toast(title, message, { loud = false } = {}) {
   if (process.platform !== 'win32') return;
   const audio = loud ? 'ms-winsoundevent:Notification.Looping.Alarm2' : 'ms-winsoundevent:Notification.Default';

@@ -17,6 +17,7 @@ import { Telegram } from './channels/telegram.js';
 import { startWeb } from './channels/web.js';
 import { watchFiles, defaultDirs } from './senses/files.js';
 import { startClock } from './senses/clock.js';
+import { startRhythm } from './senses/rhythm.js';
 import { Email } from './senses/email.js';
 
 export const VERSION = '0.3.0';
@@ -41,6 +42,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
 
   let watcher = null;
   let clock = null;
+  let rhythm = null;
   Object.assign(app, { settings, store, bus, llm, gate, mind, email, status, dataDir, version: VERSION });
   Object.defineProperty(app, 'telegram', { get: () => telegram });
 
@@ -86,10 +88,13 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   function startSenses() {
     watcher?.close();
     clock?.stop();
+    rhythm?.stop();
     const cfg = settings.get();
     const dirs = cfg.watchDirs.length ? cfg.watchDirs.filter((d) => fs.existsSync(d)) : defaultDirs({});
     watcher = watchFiles({ bus, dirs });
-    clock = startClock({ bus, store, minutes: cfg.pulseMinutes });
+    // Ritim: gune baslama, uzun aradan donus, aksam (Windows; testlerde kapali)
+    rhythm = env.SENESCHAL_RITIM === '0' ? null : startRhythm({ bus, store });
+    clock = startClock({ bus, store, minutes: cfg.pulseMinutes, idle: () => rhythm?.idle ?? null });
   }
 
   settings.on('change', (keys) => {
@@ -132,6 +137,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     seedMemory(store);
     for (const o of [bus, gate, mind, app, email]) o.store = store;
     gate.perms();
+    startSenses();
     startTelegram();
     log.info('Sıfırlandı; yedek:', backup);
     bus.ui({ type: 'refresh' });
@@ -156,6 +162,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     clearInterval(app.healthTimer);
     watcher?.close();
     clock?.stop();
+    rhythm?.stop();
     telegram?.stop();
     email.stop();
     await new Promise((r) => (app.server ? app.server.close(() => r()) : r()));

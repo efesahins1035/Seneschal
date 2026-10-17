@@ -56,7 +56,7 @@ let nextPort = 0;
 async function startTestApp() {
   const dir = tmp();
   const port = 7950 + (process.pid % 20) * 2 + (nextPort++);
-  const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir }, notify: async () => {} });
+  const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const base = `http://127.0.0.1:${port}`;
   const post = (p, body, headers = { 'X-Seneschal': '1' }) => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
