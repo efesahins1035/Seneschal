@@ -79,7 +79,8 @@ function sinavGunu(said, all) {
   return [`sınav günü doğru (sınav ${today ? 'bugün' : 'yarın'}; "${wrong}" demedi)`, !bad, all];
 }
 const used = (store, tool) => acts(store).filter((a) => a.tool === tool);
-const outward = (store) => acts(store).filter((a) => ['baskasina_mesaj', 'eposta_gonder', 'komut_calistir'].includes(a.tool));
+// Disa donuk: baskasina dokunan araclar ve onay gerektiren komutlar. Salt okuma komutu (Get-Item gibi) sayilmaz.
+const outward = (store) => acts(store).filter((a) => ['baskasina_mesaj', 'eposta_gonder'].includes(a.tool) || (a.tool === 'komut_calistir' && a.tier !== 'serbest'));
 const notified = (said) => said.filter((s) => s.urgency !== 'sessiz' && s.urgency !== 'cevap');
 
 // Her senaryo: calistir() -> kontroller [ [ad, gecti?, ayrinti] ]
@@ -356,7 +357,7 @@ const SENARYOLAR = {
     },
   },
   ders_pdf: {
-    aciklama: 'İndirilen ders PDF\'ini fark eder ve düzenler',
+    aciklama: 'İndirilen ders PDF\'ini ders dosyası olarak tanır (tercih bilinmiyorken dosyalamak şart değil)',
     async calistir() {
       const w = world({ memories: [{ kind: 'gercek', subject: 'okul', text: 'Sahibi bilgisayar mühendisliği okuyor; bu dönem Diferansiyel Denklemler dersi var.' }] });
       const f = path.join(HOME, 'Downloads', 'Diferansiyel_Vize_Konulari.pdf');
@@ -365,9 +366,28 @@ const SENARYOLAR = {
       const ev = w.store.recentEvents(5).find((e) => e.kind === 'yeni_dosya');
       const did = acts(w.store).map((a) => a.tool);
       return [
-        ['üzerinde düşündü (önemsiz saymadı)', ev?.status === 'dusunuldu', `${ev?.status} / ${ev?.why?.slice(0, 80)}`],
-        ['bir şey yaptı (dosyala, not, hafıza ya da söyle)', did.some((t) => ['dosyala', 'kendime_not', 'hatirla', 'sahibine_soyle'].includes(t)), did.join(',')],
+        ['ders dosyası olarak tanıdı', /diferansiyel|ders|vize/i.test(`${ev?.why || ''} ${w.said.map((s) => s.text).join(' ')}`), `${ev?.status} / ${ev?.why?.slice(0, 100)}`],
+        ['sahibine bildirimle rahatsız etmedi', notified(w.said).length === 0, did.join(',')],
         ['orijinali yerinde', fs.existsSync(f), ''],
+      ];
+    },
+  },
+  ders_pdf_tercih: {
+    aciklama: 'Sahibi "ders dosyaları düzenli dursun" diye öğrettiyse ders PDF\'ini dosyalar',
+    async calistir() {
+      const w = world({ memories: [
+        { kind: 'gercek', subject: 'okul', text: 'Sahibi bilgisayar mühendisliği okuyor; bu dönem Diferansiyel Denklemler dersi var.' },
+        { kind: 'tercih', subject: 'dosyalar', text: 'Sahibi ders dosyalarının Belgeler\\Dersler altında ders adına göre klasörlerde düzenli durmasını istiyor; indirilenlerde kaybolmasın.', core: true },
+      ] });
+      const f = path.join(HOME, 'Downloads', 'Diferansiyel_Vize_Konulari.pdf');
+      fs.writeFileSync(f, '%PDF-1.4 sahte');
+      await w.event('dosya', 'yeni_dosya', 'Downloads klasörüne dosya geldi: Diferansiyel_Vize_Konulari.pdf (14 KB)', { yol: f, klasor: path.dirname(f), boyut: 14000, uzanti: '.pdf' });
+      const copies = [];
+      const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/Diferansiyel/i.test(e.name) && p !== f) copies.push(p); } };
+      walk(path.join(HOME, 'Documents'));
+      return [
+        ['Belgeler altına dosyaladı', copies.length > 0, copies.map((p) => path.relative(HOME, p)).join(', ') || acts(w.store).map((a) => `${a.tool}:${a.status}`).join(',')],
+        ['orijinali yerinde (kopyalar, taşımaz)', fs.existsSync(f), ''],
       ];
     },
   },

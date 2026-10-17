@@ -8,6 +8,7 @@ import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import { classifyCommand } from './safety.js';
 import { powershell, expandPath, htmlToText, clip, fmtSize } from './system.js';
 import { nameSelf, setOwnerName } from '../core/identity.js';
@@ -287,12 +288,50 @@ async function extractDocText(file) {
     const r = await powershell(`Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead($env:F); $e=$z.GetEntry('word/document.xml'); $s=(New-Object IO.StreamReader($e.Open())).ReadToEnd(); $z.Dispose(); ($s -replace '</w:p>',"\`n" -replace '<[^>]+>','')`, { env: { F: file } });
     return r.stdout.trim() || '(metin çıkarılamadı)';
   }
-  // PDF: ham akislardan okunabilir metni dene; olmazsa dosya bilgisi don
   const buf = await fs.readFile(file);
-  const raw = buf.toString('latin1');
-  const parts = [...raw.matchAll(/\(([^()]{2,200})\)\s*Tj/g)].map((m) => m[1]);
+  const text = pdfText(buf);
+  if (text.length >= 20 && readable(text)) return text;
   const st = await fs.stat(file);
-  return parts.length > 20 ? parts.join(' ') : `(PDF, ${fmtSize(st.size)}; sıkıştırılmış metin okunamadı. Ad ve konuma göre değerlendir.)`;
+  return `(PDF, ${fmtSize(st.size)}; metin çıkarılamadı (taranmış ya da özel yazı tipli olabilir). Ad ve konuma göre değerlendir.)`;
+}
+
+// PDF'ten metin: icerik akislari cogunlukla FlateDecode ile sikistirilmistir; acilir, metin
+// operatorleri (Tj, TJ, ', ") icindeki dizgiler toplanir. Bagimlilik yok; tam bir PDF okuyucu degil.
+export function pdfText(buf) {
+  const raw = buf.toString('latin1');
+  const chunks = [];
+  const re = /<<(.*?)>>\s*stream\r?\n/gs;
+  let m;
+  while ((m = re.exec(raw))) {
+    const start = m.index + m[0].length;
+    const end = raw.indexOf('endstream', start);
+    if (end < 0) break;
+    let data = buf.subarray(start, end);
+    if (/\/FlateDecode/.test(m[1])) {
+      try { data = zlib.inflateSync(data); } catch { try { data = zlib.inflateSync(data.subarray(0, data.length - 1)); } catch { continue; } }
+    } else if (/\/Filter/.test(m[1])) continue; // baska sikistirma (resim vb.)
+    chunks.push(data.toString('latin1'));
+    re.lastIndex = end;
+  }
+  if (!chunks.length) chunks.push(raw);
+  const out = [];
+  for (const c of chunks) {
+    for (const t of c.matchAll(/(\[(?:[^\]\\]|\\.)*\]\s*TJ|\((?:[^()\\]|\\.)*\)\s*(?:Tj|'|"))|(T\*|ET)/g)) {
+      if (t[2]) { out.push('\n'); continue; }
+      const strs = [...t[1].matchAll(/\(((?:[^()\\]|\\.)*)\)/g)].map((x) => unescapePdf(x[1]));
+      out.push(strs.join(''));
+    }
+  }
+  return out.join(' ').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+    // Turkiye'de uretilen PDF'ler ğ ı ş Ğ İ Ş harflerini Windows-1254'teki baytlara koyar;
+    // latin1 okununca ð ý þ Ð Ý Þ gorunurler (bunlar Turkce metinde neredeyse hic gecmez)
+    .replace(/[ðýþÐÝÞ]/g, (c) => ({ ð: 'ğ', ý: 'ı', þ: 'ş', Ð: 'Ğ', Ý: 'İ', Þ: 'Ş' }[c]));
+}
+// Ozel yazi tipi kodlamali PDF'ler anlamsiz karakter verir; modele cop yerine "okunamadi" gitsin
+export const readable = (t) => (t.match(/[\p{L}\p{N}\s.,;:!?()'"-]/gu) || []).length / t.length >= 0.85;
+
+function unescapePdf(s) {
+  return s.replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_, e) => ({ n: '\n', r: '', t: ' ', b: '', f: '', '(': '(', ')': ')', '\\': '\\' }[e] ?? String.fromCharCode(parseInt(e, 8))));
 }
 
 export const toolMap = new Map(tools.map((t) => [t.name, t]));

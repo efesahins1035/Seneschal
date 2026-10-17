@@ -62,6 +62,25 @@ test('internet: sahibine cevapta serbest, olay yüzünden düşünürken sorulur
   } finally { globalThis.fetch = realFetch; }
 });
 
+test('PDF: sıkıştırılmış (FlateDecode) metin akışlarını okur', async () => {
+  const zlib = await import('node:zlib');
+  const { pdfText } = await import('../src/hands/tools.js');
+  const content = 'BT /F1 12 Tf 72 700 Td (Diferansiyel Denklemler) Tj T* [(Vize ) -250 (konular\\(1\\)) ] TJ ET BT (Laplace d\\366n\\374\\376\\374m\\374) Tj ET';
+  const z = zlib.deflateSync(Buffer.from(content, 'latin1'));
+  const pdf = Buffer.concat([
+    Buffer.from('%PDF-1.4\n1 0 obj\n<< /Length ' + z.length + ' /Filter /FlateDecode >>\nstream\n', 'latin1'), z, Buffer.from('\nendstream\nendobj\n', 'latin1'),
+    Buffer.from('2 0 obj\n<< /Length 4 /Filter /DCTDecode >>\nstream\nJPEG\nendstream\n', 'latin1'),
+  ]);
+  const t = pdfText(pdf);
+  assert.match(t, /Diferansiyel Denklemler/);
+  assert.match(t, /Vize konular\(1\)/);
+  assert.match(t, /Laplace dönüşümü/, 'sekizli kaçışlar (latin1)');
+  assert.ok(!/JPEG/.test(t), 'resim akışı metin sayılmaz');
+  const { readable } = await import('../src/hands/tools.js');
+  assert.ok(readable(t));
+  assert.ok(!readable('$\u0013\u00140NuXJ|Y28eV ?]>\u001e\u001a0C'), 'özel kodlamalı PDF çöpü okunur sayılmaz');
+});
+
 test('internet araçları kayda geçer', () => {
   assert.notEqual(toolMap.get('web_ara').log, false);
   assert.notEqual(toolMap.get('sayfa_oku').log, false);

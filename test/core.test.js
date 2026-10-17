@@ -147,6 +147,26 @@ test('yetki kapısı: izin sorusunda (sor modu) "evet" yapar, "doğru" yapmaz', 
   }
 });
 
+test('yetki kapısı: gece olay yüzünden doğan rapor uyandırmaz; sahibin isteği her zaman bildirimli', async () => {
+  const { gate, store, said } = setup();
+  const at = (iso) => { store.now = () => Date.parse(iso); };
+  const args = { kisi: 'Ayşe', mesaj: 'geliyorum', neden: 'x' };
+  at('2026-10-17T03:30:00+03:00');
+  await gate.execute('baskasina_mesaj', args, { trigger: 'olay' });
+  assert.equal(said.at(-1).urgency, 'sessiz', 'gece 03:30, olay');
+  await gate.execute('baskasina_mesaj', args, { trigger: 'sahip' });
+  assert.equal(said.at(-1).urgency, 'normal', 'gece ama sahibin kendi isteği');
+  at('2026-10-17T10:00:00+03:00');
+  await gate.execute('baskasina_mesaj', args, { trigger: 'olay' });
+  assert.equal(said.at(-1).urgency, 'normal', 'gündüz');
+  // sessiz rapor kendi kanalinda kalir (arayuz dugmeleri icin)
+  const { createSay } = await import('../src/channels/index.js');
+  const ui = [];
+  const say = createSay({ store, bus: { ui: (p) => ui.push(p) }, notify: async () => { throw new Error('bildirim gitmemeli'); } });
+  await say('rapor', { urgency: 'sessiz', kind: 'rapor', actionId: 1 });
+  assert.equal(ui.at(-1).channel, 'rapor');
+});
+
 test('zihin: "yapma #id" reddeder (yap ile başlasa da)', async () => {
   // golge raporda: yap/gonder yapar; evet/onayla/olur/dogru sadece ogrenir (golge kalir); ret sozleri reddeder
   for (const [word, status] of [['yapma', 'reddedildi'], ['hayır', 'reddedildi'], ['iptal', 'reddedildi'], ['saçmalama', 'reddedildi'], ['yap', 'yapildi'], ['gönder', 'yapildi'], ['onayla', 'golge'], ['olur', 'golge'], ['doğru', 'golge'], ['haklısın', 'golge']]) {

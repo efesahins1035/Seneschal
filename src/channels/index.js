@@ -10,7 +10,8 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
   return async function say(text, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null } = {}) {
     const store = ref?.store || initial;
-    const ch = urgency === 'cevap' ? (channel || 'web') : urgency === 'sessiz' ? 'sessiz' : kind;
+    // Sessiz bir izin sorusu ya da golge rapor yine de kendi kanalinda kalir: arayuz dugmeleri ona gore cizer
+    const ch = urgency === 'cevap' ? (channel || 'web') : urgency === 'sessiz' && !['rapor', 'onay'].includes(kind) ? 'sessiz' : kind;
     const msg = store.addMessage({ role: 'seneschal', text, channel: ch, urgency });
     bus.ui({ type: 'message', role: 'seneschal', text, channel: ch, urgency, actionId, id: msg.id });
     const tasks = [];

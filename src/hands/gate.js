@@ -60,6 +60,14 @@ export class Gate {
   }
 
   get muted() { return Boolean(this.store.get('sus', false)); }
+
+  // Gece (Turkiye saatiyle 00-07) bir olay yuzunden dogan izin sorusu ya da golge rapor uyandirmaz:
+  // akisa dugmeleriyle sessizce duser, sahibi sabah gorur. Sahibin kendi istegine cevap her zaman bildirimlidir.
+  quiet(fromOwner) {
+    if (fromOwner) return 'normal';
+    const h = Number(new Date(this.store.now()).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Istanbul' }));
+    return h < 7 ? 'sessiz' : 'normal';
+  }
   setMuted(v) { this.store.set('sus', Boolean(v)); }
 
   // ctx: { event, trigger: 'sahip' | 'olay', channel }
@@ -114,10 +122,10 @@ export class Gate {
     const id = this.store.addAction({ ...base, status, reason: args.neden || risk?.reason || null });
     const what = describe(name, args);
     if (status === 'golge') {
-      await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Haklıysam "doğru #${id}", yapmamı istersen "yap #${id}", gereksizse "saçmalama #${id}")`, { urgency: 'normal', kind: 'rapor', actionId: id });
+      await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Haklıysam "doğru #${id}", yapmamı istersen "yap #${id}", gereksizse "saçmalama #${id}")`, { urgency: this.quiet(fromOwner), kind: 'rapor', actionId: id });
       return { ok: true, text: `GÖLGE MOD: eylem #${id} yapılmadı, sahibine "şunu yapardım" diye raporlandı. Onun tepkisini bekle.` };
     }
-    await this.say(`❓ İzin: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}${risk?.level === 'danger' ? '\n⚠️ Riskli bir işlem.' : ''}\n("evet #${id}" / "hayır #${id}")`, { urgency: 'normal', kind: 'onay', actionId: id });
+    await this.say(`❓ İzin: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}${risk?.level === 'danger' ? '\n⚠️ Riskli bir işlem.' : ''}\n("evet #${id}" / "hayır #${id}")`, { urgency: this.quiet(fromOwner), kind: 'onay', actionId: id });
     return { ok: true, text: `Sahibine soruldu (eylem #${id}). Onay gelene kadar yapılmayacak.` };
   }
 
