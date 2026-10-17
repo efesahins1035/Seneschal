@@ -34,6 +34,13 @@ function saveCfg() {
 }
 
 const send = (p) => win && !win.isDestroyed() && win.webContents.send('event', p);
+
+// setPosition, Windows'ta %100 olmayan olceklemede her cagrida boyutu yuvarlama yuzunden kaydirir;
+// yururken saniyede 25 kez cagrilinca pencere dakikalar icinde ekrandan tasacak kadar buyuyordu.
+// Konumla birlikte boyut da her seferinde sabitlenir.
+function moveTo(x, y) {
+  if (win && !win.isDestroyed()) win.setBounds({ x: Math.round(x), y: Math.round(y), width: W, height: H });
+}
 const workArea = () => screen.getDisplayMatching(win.getBounds()).workArea;
 
 function corner() {
@@ -48,7 +55,7 @@ function createWindow() {
   if (!visible) [x, y] = corner();
 
   win = new BrowserWindow({
-    width: W, height: H, x, y,
+    width: W, height: H, x, y, minWidth: W, maxWidth: W, minHeight: H, maxHeight: H,
     transparent: true, frame: false, resizable: false, movable: true,
     skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: false, show: false,
     backgroundColor: '#00000000',
@@ -76,7 +83,7 @@ ipcMain.on('drag', (_e, phase, sx, sy) => {
     drag = { dx: sx - x, dy: sy - y };
     stopWalk();
   } else if (phase === 'move' && drag) {
-    win.setPosition(Math.round(sx - drag.dx), Math.round(sy - drag.dy));
+    moveTo(sx - drag.dx, sy - drag.dy);
   } else if (phase === 'end') {
     drag = null;
     pauseUntil = Date.now() + 30000; // birakildigi yerde biraz dursun
@@ -106,11 +113,11 @@ setInterval(() => {
   const [x, y] = win.getPosition();
   const nx = x + walk.dir * 1.5;
   if ((walk.dir > 0 && nx >= walk.to) || (walk.dir < 0 && nx <= walk.to)) {
-    win.setPosition(walk.to, y);
+    moveTo(walk.to, y);
     stopWalk();
     pauseUntil = now + 8000 + Math.random() * 20000;
     saveCfg();
-  } else win.setPosition(Math.round(nx), y);
+  } else moveTo(nx, y);
 }, 40);
 
 // ---------- gece ve "sus": uyur ----------
@@ -191,7 +198,7 @@ function menuTemplate() {
     { type: 'separator' },
     { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
     { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
-    { label: 'Köşeye dön', click: () => { stopWalk(); win.setPosition(...corner()); pauseUntil = Date.now() + 30000; saveCfg(); } },
+    { label: 'Köşeye dön', click: () => { stopWalk(); moveTo(...corner()); pauseUntil = Date.now() + 30000; saveCfg(); } },
     { type: 'separator' },
     { label: win?.isVisible() ? `Gizle (${HOTKEY.replace('Control', 'Ctrl')})` : 'Göster', click: toggle },
     { label: 'Peti kapat', click: () => app.quit() },
