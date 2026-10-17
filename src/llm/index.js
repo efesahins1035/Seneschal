@@ -31,20 +31,19 @@ export class OllamaProvider {
       } else msgs.push({ role: 'user', content: m.content });
     }
     const stream = typeof onText === 'function';
-    const res = await fetch(`${this.url}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: deep ? this.model : this.fastModel,
-        messages: msgs,
-        tools: tools.map((t) => ({ type: 'function', function: t })),
-        stream,
-        // glm-5.3: think kapaliyken dusuncesini cevaba karistiriyor
-        think: true,
-        options: { temperature: deep ? 0.4 : 0.1, num_ctx: 32768 },
-      }),
-      signal: signal || AbortSignal.timeout(180000),
+    const body = JSON.stringify({
+      model: deep ? this.model : this.fastModel,
+      messages: msgs,
+      tools: tools.map((t) => ({ type: 'function', function: t })),
+      stream,
+      // glm-5.3: think kapaliyken dusuncesini cevaba karistiriyor
+      think: true,
+      options: { temperature: deep ? 0.4 : 0.1, num_ctx: 32768 },
     });
+    // Bulut modelleri (":cloud") araya ag girer: gecici 5xx'te kisa bekleyip tekrar dene
+    const res = await retrying(() => fetch(`${this.url}/api/chat`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: signal || AbortSignal.timeout(180000),
+    }));
     if (!res.ok) throw new Error(`Ollama HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const calls = [];
     let content = '';
@@ -129,18 +128,12 @@ export class AnthropicProvider {
       tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
     });
     // Gecici hatalarda (asiri yuk, hiz siniri) kisa bekleyip tekrar dene
-    let res;
-    for (let attempt = 0; ; attempt++) {
-      res = await this.fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
-        body,
-        signal: signal || AbortSignal.timeout(120000),
-      });
-      if (res.ok || attempt >= RETRY_WAITS.length || !RETRYABLE.has(res.status)) break;
-      const after = Number(res.headers.get('retry-after'));
-      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 20) * 1000 : RETRY_WAITS[attempt]);
-    }
+    const res = await retrying(() => this.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
+      body,
+      signal: signal || AbortSignal.timeout(120000),
+    }));
     if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const j = await res.json();
     let content = '';
@@ -158,6 +151,16 @@ function stripThink(s) { return s.replace(/<think>[\s\S]*?<\/think>/g, '').trim(
 const RETRYABLE = new Set([429, 500, 502, 503, 529]);
 export const RETRY_WAITS = [2000, 6000];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Gecici hatalarda (asiri yuk, hiz siniri, ag gecidi) kisa bekleyip tekrar dener; retry-after'a uyar
+async function retrying(send) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await send();
+    if (res.ok || attempt >= RETRY_WAITS.length || !RETRYABLE.has(res.status)) return res;
+    const after = Number(res.headers.get('retry-after'));
+    await sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 20) * 1000 : RETRY_WAITS[attempt]);
+  }
+}
 
 // cfg: ayarlarin llm bolumu
 export function createProvider(cfg = {}) {

@@ -55,6 +55,19 @@ test('Ollama: akışın son satırı yeni satırsız bitse de okunur', async () 
   } finally { globalThis.fetch = realFetch; }
 });
 
+test('Ollama: bulut geçidinden gelen geçici 502\'de yeniden dener', async () => {
+  const saved = [...RETRY_WAITS];
+  RETRY_WAITS.fill(1);
+  const realFetch = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = async () => (++n < 2 ? new Response('{"error":"connection forcibly closed"}', { status: 502 }) : new Response(JSON.stringify({ message: { content: 'tamam' } }), { status: 200 }));
+  try {
+    const r = await new OllamaProvider().chat({ system: 's', messages: [{ role: 'user', content: 'x' }] });
+    assert.equal(r.content, 'tamam');
+    assert.equal(n, 2);
+  } finally { globalThis.fetch = realFetch; RETRY_WAITS.splice(0, RETRY_WAITS.length, ...saved); }
+});
+
 test('extractJson: kod bloğu ve metin içinden', () => {
   assert.deepEqual(extractJson('Tamam:\n```json\n[{"id":1,"onem":7}]\n```'), [{ id: 1, onem: 7 }]);
   assert.deepEqual(extractJson('önce {"a":"} değil"} sonra'), { a: '} değil' });
