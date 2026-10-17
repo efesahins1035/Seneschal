@@ -14,7 +14,9 @@ const W = 260;
 const H = 220;
 const HOTKEY = 'Control+Alt+S';
 
+// Tek kopya: ikinci kez acilirsa (or. Seneschal.cmd --panel ile) mevcut kopya paneli one getirir
 if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', (_e, argv) => { if (argv.includes('--panel')) openPanel(); else if (win && !win.isVisible()) toggle(); });
 
 let win = null;
 let tray = null;
@@ -34,6 +36,44 @@ function saveCfg() {
 }
 
 const send = (p) => win && !win.isDestroyed() && win.webContents.send('event', p);
+
+// ---------- panel: Seneschal'in arayuzu kendi penceresinde (adresle ugrasmadan) ----------
+// Tek pencere; boyutu ve yeri hatirlanir. Seneschal henuz acilmadiysa baslatip yuklenene kadar tekrar dener.
+// Seneschal disindaki baglantilar normal tarayicida acilir.
+let panel = null;
+const isLocal = (u) => { try { return new URL(u).origin === new URL(BASE).origin; } catch { return false; } };
+function openPanel() {
+  if (panel && !panel.isDestroyed()) {
+    if (panel.isMinimized()) panel.restore();
+    panel.show();
+    panel.focus();
+    return;
+  }
+  const b = cfg.panel || {};
+  panel = new BrowserWindow({
+    width: b.w || 1200, height: b.h || 800, x: b.x ?? undefined, y: b.y ?? undefined, minWidth: 420, minHeight: 520,
+    title: 'Seneschal', icon: trayIcon(), backgroundColor: '#0b0f1c', autoHideMenuBar: true, show: false,
+    webPreferences: { contextIsolation: true, sandbox: true },
+  });
+  if (b.max) panel.maximize();
+  panel.once('ready-to-show', () => panel.show());
+  panel.webContents.setWindowOpenHandler(({ url }) => { if (!isLocal(url)) shell.openExternal(url); return { action: 'deny' }; });
+  panel.webContents.on('will-navigate', (e, url) => { if (!isLocal(url)) { e.preventDefault(); shell.openExternal(url); } });
+  panel.webContents.on('did-fail-load', (_e, code) => {
+    if (code === -3) return; // iptal edilen yukleme
+    startCore();
+    setTimeout(() => { if (panel && !panel.isDestroyed()) panel.loadURL(BASE).catch(() => {}); }, 1500);
+  });
+  panel.on('close', () => {
+    const max = panel.isMaximized();
+    const [x, y] = panel.getPosition();
+    const [w, h] = panel.getSize();
+    cfg.panel = max ? { ...(cfg.panel || {}), max: true } : { x, y, w, h, max: false };
+    saveCfg();
+  });
+  panel.on('closed', () => { panel = null; });
+  panel.loadURL(BASE).catch(() => {});
+}
 
 // setPosition, Windows'ta %100 olmayan olceklemede her cagrida boyutu yuvarlama yuzunden kaydirir;
 // yururken saniyede 25 kez cagrilinca pencere dakikalar icinde ekrandan tasacak kadar buyuyordu.
@@ -196,7 +236,8 @@ function toggle() {
 }
 function menuTemplate() {
   return [
-    { label: 'Seneschal\'ı aç', click: () => shell.openExternal(BASE) },
+    { label: 'Seneschal\'ı aç', click: openPanel },
+    { label: 'Tarayıcıda aç', click: () => shell.openExternal(BASE) },
     { type: 'separator' },
     { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
     { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
@@ -207,7 +248,7 @@ function menuTemplate() {
   ];
 }
 ipcMain.on('menu', () => Menu.buildFromTemplate(menuTemplate()).popup({ window: win }));
-ipcMain.on('open', () => shell.openExternal(BASE));
+ipcMain.on('open', openPanel);
 
 function buildTray() {
   if (!tray) {
@@ -258,6 +299,7 @@ app.whenReady().then(() => {
   globalShortcut.register(HOTKEY, toggle);
   updateSleepy();
   connect();
+  if (process.argv.includes('--panel')) openPanel();
 });
 app.on('before-quit', saveCfg);
 app.on('will-quit', () => globalShortcut.unregisterAll());

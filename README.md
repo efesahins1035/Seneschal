@@ -10,7 +10,7 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 2. Model için birini seç:
    - **Ollama** (ücretsiz): [ollama.com](https://ollama.com) kur. Varsayılan model `glm-5.3:cloud`. Ollama kapalıysa Seneschal onu kendisi arka planda başlatır.
    - **Claude** (ücretli, daha hızlı): console.anthropic.com'dan bir API anahtarı al.
-3. `Seneschal.cmd`'ye çift tıkla (ilk açılışta gerekli paketleri kendisi kurar). Tarayıcıda http://127.0.0.1:7900 açılır.
+3. `Seneschal.cmd`'ye çift tıkla (ilk açılışta gerekli paketleri kendisi kurar). Pet kuruluysa arayüz kendi penceresinde açılır (adresle uğraşmazsın; pete çift tıklamak ya da menüden "Seneschal'ı aç" da aynı pencereyi açar); kurulu değilse tarayıcıda http://127.0.0.1:7900.
    Terminali seviyorsan: `Seneschal-Terminal.cmd` (ya da `npm run tui`). Aynı Seneschal'a bağlanır, çalışmıyorsa arka planda başlatır.
 4. **"Adın ne olmalı?"** düğmesine bas. Gerisini tanışırken öğrenir.
 5. İstersen **`Seneschal-Pet.cmd`**: masaüstünde, ekranın altında dolaşan küçük bir Seneschal. Düşünürken "…" balonu çıkarır, bir şey yapınca ne yaptığını söyler, gece ve "sus" modunda uyur. Sürükleyerek istediğin yere koyarsın; sağ tık menüsünden dolaşmayı ya da ayrıntılı balonu açıp kapatırsın. **Ctrl+Alt+S** anında gizler (sunum, ekran paylaşımı). Balonlar varsayılan olarak genel ifadeler kullanır ("bir e-posta geldi"); kimden geldiği gibi ayrıntılar ancak "ayrıntılı" açıkken görünür. İlk açılışta Electron'u kurar (yaklaşık 100 MB).

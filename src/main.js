@@ -1,7 +1,7 @@
 // Giris noktasi: ortami yukler, tek kopya calistigindan emin olur, uygulamayi baslatir ve duzgun kapatir.
 import fs from 'node:fs';
 import path from 'node:path';
-import { exec } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { initLog, log } from './core/log.js';
@@ -48,7 +48,22 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) {
   });
 }
 
+// Arayuz: pet kuruluysa kendi penceresinde (adresle ugrasmadan; pet zaten aciksa onun paneli one gelir),
+// degilse varsayilan tarayicida
 function openBrowser(u) {
+  const pet = path.join(ROOT, 'pet');
+  const electron = path.join(pet, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
+  if (fs.existsSync(electron)) {
+    try {
+      const child = spawn(electron, [pet, '--panel'], { cwd: pet, detached: true, stdio: 'ignore', windowsHide: false });
+      child.on('error', () => openInBrowser(u));
+      child.unref();
+      return;
+    } catch { /* tarayiciya dus */ }
+  }
+  openInBrowser(u);
+}
+function openInBrowser(u) {
   const cmd = process.platform === 'win32' ? `start "" "${u}"` : process.platform === 'darwin' ? `open "${u}"` : `xdg-open "${u}"`;
   exec(cmd);
 }
