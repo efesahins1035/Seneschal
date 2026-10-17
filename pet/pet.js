@@ -19,12 +19,15 @@ const SOURCE = {
   telefon: 'Bir bildirim geldi.',
   saat: 'Etrafa bir göz atıyorum.',
   kendim: 'Kendime bıraktığım nota bakıyorum.',
+  ritim: 'Gündemime bir bakayım.',
   web: null, telegram: null, // sahibin kendi mesaji: zaten biliyor
 };
 const TOOL = {
   dosyala: 'Bir dosyayı yerine koydum.',
   hatirla: 'Bir şeyi hafızama yazdım.',
   kendime_not: 'Sonra bakmak için not aldım.',
+  gundem_ekle: 'Gündemime ekledim.',
+  gundem_guncelle: 'Gündemimi güncelledim.',
   sahibine_soyle: 'Sana bir şey söyledim.',
   baskasina_mesaj: 'Birine yazmayı düşündüm; sana sordum.',
   eposta_gonder: 'Bir e-posta taslağı düşündüm; sana sordum.',
