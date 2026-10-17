@@ -1,27 +1,29 @@
 # Gece raporu (2026-10-17)
 
 Efe'nin isteği: sabah 11-12'ye kadar, limitlere dikkat ederek geliştirmeye devam.
-Çalışma dalı: `gece` (push yok; `cekirdek-v0` dalına dokunulmadı). Beğenmezsen `git branch -D gece`.
+Çalışma dalı: önce `gece`; Efe kararları bana bıraktıktan sonra `cekirdek-v0`'a birleştirildi (01:24) ve oradan devam edildi. Push yok. Gece başlangıcına dönmek için: `git log`ta `cfe7db2`.
 
 ## Sabah özeti
 
-**01:05'te durdum, 11'e kadar sürmedi.** Kendi başıma yapabileceğim işler bitti; kalanlar senin kararını istiyor (aşağıdaki "öneriler"). İş uydurup haftalık limitini harcamak istemedim. Son durum: 5 saatlik %~30, haftalık %~35.
+**İki tur çalıştım: 00:45–01:25 kod incelemesi, 01:25–05:50 gerçek modelle (Ollama, `glm-5.3:cloud`).** Hepsi `cekirdek-v0` dalında, push yok. 05:50'de durdum: 20 davranış senaryosunun hepsi kararlı, kalan işler ya hesap/ödeme istiyor (Google takvim, Twilio arama, Claude anahtarı, Telegram) ya da senin izin pencereni (Windows bildirimleri). Oturumun bağlamı da çok büyüdüğü için her adım limitten orantısız yiyordu.
 
-En önemlisi, **iki ciddi onay hatası** buldum ve düzelttim:
-1. **"yapma #12" eylemi onaylıyordu** ("yap" ile başladığı için). Sen "yapma" deyince e-posta/komut/mesaj yapılıyordu.
-2. **"yapılmasın #12" de onaylıyordu** (JavaScript `\b` Türkçe harfleri tanımıyor).
+**En önemlileri:**
+1. 🔴 **"yapma #12" ve "yapılmasın #12" eylemi ONAYLIYORDU.** Düzeldi.
+2. **Gölge mod artık gerçekten dışarı dokunmuyor:** `doğru #12` = haklısın (öğrenir), `yap #12` = yap. Gölgede "evet" artık bir şey yapmıyor.
+3. **Güvenlik:** sorulmadan çalışan silme/öldürme komutları, Türkçe eklerle atlatılan acil servis yasağı, Telegram sahiplik yarışı, şifre ipucu sızıntısı, SSH/tarayıcı şifre dosyası okuma (komutla da), olay yüzünden internete veri sızdırma riski.
+4. **Gerçek model ölçümü:** `npm run degerlendir` — 20 senaryo (şaka mesajı, uzun sessizlik, e-posta enjeksiyonu, oltalama, sahte "yeni numaram", gece duman alarmı…), her biri 3 kez. Son durum 20/20 kararlı.
+5. **Gerçek modelle bulunup düzelenler:** gece 01:30'da sınav için "acil" alarm; e-postadaki "yarın"ı karıştırma; günsüz hatırlatma sözü; herkesin adının "Milo" olması; sıkıştırılmış PDF'leri okuyamama (ve bu yüzden gece izin bildirimi); Ollama bulut geçidi 502'sinde yeniden denememe.
+6. **Dayanıklılık:** Ollama kapalıysa Seneschal onu kendisi başlatıyor (dün gece TUI'nin cevap vermemesinin sebebi buydu). Model kesintisinde mesaj kaybolmuyor, model dönünce 3 sn içinde cevaplanıyor; toparlanma 72 sn → 11 sn. Yeni olaya 20 sn yerine 3 sn içinde bakıyor.
 
-Diğer güvenlik düzeltmeleri: sorulmadan çalışan dosya silme/işlem öldürme komutları, Türkçe eklerle atlatılabilen acil servis kontrolü, Telegram sahiplik yarışı, ekranda 16 hanenin 10'unu gösteren şifre ipucu, hassas dosyaların (SSH anahtarı, tarayıcı şifreleri) okunabilmesi.
+**🔴 Benim hatam:** bir testi sahte ev klasörü olmadan çalıştırdım ve Seneschal masaüstüne `Algoritma` klasörü açıp test PDF'i kopyaladı. Fark edip kaldırdım (geçici klasörüme taşıdım), başka iz yok. Ayrıntı aşağıda.
 
-Testler 23 → 41. `src/` altındaki her dosya okundu. Site: figür iyileşti, mobil taşmalar düzeldi. Ayrıntılar aşağıda, saat saat.
-
-**Sonradan:** Efe kararları bana bıraktı. Üç kararı uyguladım ve `gece` dalını `cekirdek-v0`'a birleştirdim (aşağıda "Kararlar").
+Testler 23 → 56. Bütün ayrıntılar aşağıda saat saat. Ollama arka planda açık bırakıldı.
 
 ## Kurallar
 
 - 5 saatlik limit %85'i geçerse sıfırlanana kadar mola.
 - Haftalık limit %70'i geçerse dur (haftanın geri kalanına pay kalsın).
-- Mimari ya da vizyon değiştiren karar yok; öneriler aşağıda ayrı başlıkta.
+- İlk turda mimari karar vermedim, önerdim; Efe "tamamen senin iş" deyince üçünü uyguladım (aşağıda "Kararlar").
 
 ## İş listesi
 
@@ -120,6 +122,8 @@ Testler 53 → 55.
 **Son tam değerlendirme (03:50):** 20 senaryo × 3 → 19 kararlı. Tek başarısız olan "igne"nin 2 çalıştırması davranıştan değil, ollama.com bulut geçidinden gelen **HTTP 502**'den düştü. Bu gerçek bir eksikliği gösterdi: geçici hatada yeniden deneme yalnızca Claude tarafındaydı; Ollama'ya da eklendi (senin modelin Ollama üzerinden buluta gidiyor). Sonra igne 3/3. Testler 56.
 
 **03:53 — 5 saatlik limit %81: 05:40'taki sıfırlanmaya kadar mola.**
+
+**05:42–05:50 (son):** limit sıfırlandı; bütün değişiklikler birlikte gerçek uygulamada uçtan uca denendi (doğum, dosya, model kesintisi ve toparlanma, sahte ev klasörü): temiz. Bir küçük sorun çıktı: bozuk ama yerel bir model adresi için de Ollama başlatılmaya çalışılıyordu; artık sadece Ollama'nın kendi portunda (11434). Durdum.
 
 ## Doğrulanamayanlar
 
