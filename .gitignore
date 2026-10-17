@@ -4,3 +4,4 @@ data/
 *.log
 nis-arastirma.html
 .tarayici/
+.wwebjs_cache/
