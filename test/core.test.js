@@ -168,8 +168,9 @@ test('yetki kapısı: gece olay yüzünden doğan rapor uyandırmaz; sahibin ist
 });
 
 test('zihin: "yapma #id" reddeder (yap ile başlasa da)', async () => {
-  // golge raporda: yap/gonder yapar; evet/onayla/olur/dogru sadece ogrenir (golge kalir); ret sozleri reddeder
-  for (const [word, status] of [['yapma', 'reddedildi'], ['hayır', 'reddedildi'], ['iptal', 'reddedildi'], ['saçmalama', 'reddedildi'], ['yap', 'yapildi'], ['gönder', 'yapildi'], ['onayla', 'golge'], ['olur', 'golge'], ['doğru', 'golge'], ['haklısın', 'golge']]) {
+  // golge raporda: yap/gonder yapar; evet/onayla/olur sadece "not ettim" (golge kalir); yapma/hayir/iptal reddeder.
+  // "sacmalama", "dogru", "haklisin" artik komut degil: konusma olarak modele gider (sahte model bir sey yapmaz)
+  for (const [word, status] of [['yapma', 'reddedildi'], ['hayır', 'reddedildi'], ['iptal', 'reddedildi'], ['yap', 'yapildi'], ['gönder', 'yapildi'], ['onayla', 'golge'], ['olur', 'golge'], ['saçmalama', 'golge'], ['doğru', 'golge'], ['haklısın', 'golge']]) {
     const { mind, gate, store } = setup([{ content: 'Tamam.' }]);
     await gate.execute('baskasina_mesaj', { kisi: 'Ayşe', mesaj: 'geliyorum', neden: 'geç kaldı' }, { trigger: 'olay' });
     const id = store.recentActions(1)[0].id;

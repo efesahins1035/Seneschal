@@ -129,8 +129,9 @@ export class Store {
       .run(...keys.map((k) => (fields[k] == null ? null : String(fields[k]))), id);
   }
   recentActions(limit = 30) { return this.db.prepare('SELECT * FROM actions ORDER BY id DESC LIMIT ?').all(limit).map(rowAction); }
+  // Son 24 saatin cevapsiz izin sorulari ve golge raporlari; eskiler bekleyen sayilmaz (sahibi isterse yine "yap #id" der)
   openActions() {
-    return this.db.prepare("SELECT * FROM actions WHERE status IN ('onay_bekliyor', 'golge') AND feedback IS NULL ORDER BY id DESC LIMIT 20").all().map(rowAction);
+    return this.db.prepare("SELECT * FROM actions WHERE status IN ('onay_bekliyor', 'golge') AND feedback IS NULL AND ts >= ? ORDER BY id DESC LIMIT 20").all(this.now() - 86400e3).map(rowAction);
   }
   countActions({ tool, since, statuses = ['yapildi'] }) {
     const q = `SELECT COUNT(*) AS n FROM actions WHERE ts >= ? AND status IN (${statuses.map(() => '?').join(',')})${tool ? ' AND tool = ?' : ''}`;

@@ -11,7 +11,7 @@ const MAX_STEPS = 8;
 
 const MODE_SAHIP = `Şu an sahibin seninle doğrudan konuşuyor. Cevabını doğrudan yaz (kısa, doğal, sahibinin dilinde). Gerekirse önce yeteneklerini kullan.
 Önce cevap ver: Sahibin beklemesin. Birkaç adımda bulamayacağın bir araştırma gerekiyorsa şimdi kısaca cevapla, gerisini kendime_not ile sonra yap.
-Sahibin sana kendisi, insanları ya da tercihleri hakkında kalıcı bir şey söylerse hatırla. Bekleyen bir eylem için onay ya da tepki veriyorsa onayla / tepki_kaydet kullan.`;
+Sahibin sana kendisi, insanları ya da tercihleri hakkında kalıcı bir şey söylerse hatırla. Bekleyen bir eylem için açıkça "yap" ya da "yapma" derse onayla kullan. Bir davranışını düzeltir ya da beğenirse ("böyle deme, şöyle de") tepki_kaydet ile ders çıkar; bunu bir komut olarak beklemezsin, konuşmadan anlarsın.`;
 
 const MODE_EVENT = `Şu an kimse seninle konuşmuyor; dikkatini çeken olay(lar) var. Kendi kararınla hareket ediyorsun.
 Ne yapacağına sen karar ver: hiçbir şey, hatırlamak, dosyalamak, sonra tekrar düşünmek (kendime_not), sahibine söylemek (hangi aciliyetle?) ya da başka bir şey.

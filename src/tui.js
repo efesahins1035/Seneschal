@@ -74,7 +74,7 @@ const HELP = `${bold('Komutlar')}
   ${gold('/durum')}          bağlantı ve kimlik
   ${gold('/sus')} ${gold('/devam')}     bildirim ve dışa dönük eylemleri durdur / aç
   ${gold('/onay')} <no>     izin sorusunu onayla         ${gold('/red')} <no>  reddet
-  ${gold('/yap')} <no>      gölge raporu gerçekten yap   ${gold('/dogru')} <no> haklısın de, yapma
+  ${gold('/yap')} <no>      gölge raporu gerçekten yap
   ${gold('/hafiza')} [ara]  hatırladıkları
   ${gold('/notlar')}        kendine bıraktığı notlar
   ${gold('/eylemler')}      son yaptıkları
@@ -93,9 +93,9 @@ async function command(input) {
     case 'durum': return `${header()}\n  Sürüm ${S.version} · Telegram: ${S.telegram.configured ? (S.telegram.owner ? 'bağlı' : 'sahip onayı bekliyor') : 'kapalı'} · izlenen: ${S.dirs.map((d) => path.basename(d)).join(', ')}`;
     case 'sus': await api('/api/sus', { on: true }); return red('Susuyor.');
     case 'devam': await api('/api/sus', { on: false }); return green('Konuşabilir.');
-    case 'onay': case 'red': case 'yap': case 'dogru': {
+    case 'onay': case 'red': case 'yap': {
       if (!/^\d+$/.test(arg)) return `Kullanım: /${cmd} 12`;
-      const r = await api(`/api/action/${arg}`, { karar: { onay: 'evet', red: 'hayir', yap: 'yap', dogru: 'dogru' }[cmd] });
+      const r = await api(`/api/action/${arg}`, { karar: { onay: 'evet', red: 'hayir', yap: 'yap' }[cmd] });
       return r.text;
     }
     case 'hafiza': {

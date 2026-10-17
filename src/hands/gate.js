@@ -122,8 +122,8 @@ export class Gate {
     const id = this.store.addAction({ ...base, status, reason: args.neden || risk?.reason || null });
     const what = describe(name, args);
     if (status === 'golge') {
-      await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Haklıysam "doğru #${id}", yapmamı istersen "yap #${id}", gereksizse "saçmalama #${id}")`, { urgency: this.quiet(fromOwner), kind: 'rapor', actionId: id });
-      return { ok: true, text: `GÖLGE MOD: eylem #${id} yapılmadı, sahibine "şunu yapardım" diye raporlandı. Onun tepkisini bekle.` };
+      await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Yapmamı istersen "yap #${id}" de.)`, { urgency: this.quiet(fromOwner), kind: 'rapor', actionId: id });
+      return { ok: true, text: `GÖLGE MOD: eylem #${id} yapılmadı, sahibine "şunu yapardım" diye raporlandı. İsterse "yap" der; ısrar etme.` };
     }
     await this.say(`❓ İzin: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}${risk?.level === 'danger' ? '\n⚠️ Riskli bir işlem.' : ''}\n("evet #${id}" / "hayır #${id}")`, { urgency: this.quiet(fromOwner), kind: 'onay', actionId: id });
     return { ok: true, text: `Sahibine soruldu (eylem #${id}). Onay gelene kadar yapılmayacak.` };

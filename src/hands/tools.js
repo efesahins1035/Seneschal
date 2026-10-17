@@ -94,7 +94,7 @@ export const tools = [
   },
   {
     name: 'tepki_kaydet',
-    description: "Sahibin bir eylemine ya da önerine tepki verdiğinde (\"iyi ki söyledin\", \"saçmalama\", \"bunu bana sorma\") bundan çıkardığın dersi yaz. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir.",
+    description: "Sahibin bir davranışını düzelttiğinde ya da beğendiğinde (\"böyle deme, şöyle de\", \"bunu bana sorma\", \"gece yazma\", \"iyi ki söyledin\") bundan çıkardığın kalıcı dersi yaz. Sahibin bunu ayrıca bir komutla söylemez; konuşmanın içinden sen fark edersin. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir.",
     parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, tepki: { type: 'string', enum: ['olumlu', 'olumsuz'] }, ders: { type: 'string', description: 'Bundan sonra ne yapacaksın? Genel bir ders olarak yaz.' } }, required: ['tepki', 'ders'] },
     tier: 'serbest', sahipOnly: true,
     run({ eylem_id, tepki, ders }, { store }) {
@@ -129,8 +129,8 @@ export const tools = [
   },
   {
     name: 'onayla',
-    description: "Sahibin bekleyen bir eylem için açıkça karar verdiğinde uygula. karar: 'yap' (açıkça yapmanı istedi; gölge rapor da olsa yapılır), 'dogru' (haklısın dedi ama yapmanı istemedi; sadece öğren), 'evet' (izin sorusuna evet; gölge raporda 'dogru' sayılır), 'hayir'. Emin değilsen 'dogru' seç ya da sahibine sor. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir; kendi kendine onay veremezsin.",
-    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, karar: { type: 'string', enum: ['yap', 'dogru', 'evet', 'hayir'] } }, required: ['eylem_id', 'karar'] },
+    description: "Sahibin bekleyen bir eylem hakkında açıkça karar verdiğinde uygula. karar: 'yap' (açıkça yapmanı istedi; gölge rapor da olsa yapılır), 'evet' (izin sorusuna evet), 'hayir' (yapma). Gölge raporda bir şeyin gerçekten yapılması için sahibinin açıkça \"yap\" demesi gerekir; \"haklısın\" gibi bir söz yapmak demek değildir. Emin değilsen yapma, sor. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir; kendi kendine onay veremezsin.",
+    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, karar: { type: 'string', enum: ['yap', 'evet', 'hayir'] } }, required: ['eylem_id', 'karar'] },
     tier: 'serbest', sahipOnly: true, log: false,
     async run({ eylem_id, karar }, { gate }) { return gate.decide(Number(eylem_id), karar); },
   },

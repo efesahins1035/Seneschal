@@ -142,7 +142,7 @@ function renderMessages() {
     const a = id && (m.channel === 'rapor' || m.channel === 'onay') ? acts.get(id) : null;
     const open = a && ['golge', 'onay_bekliyor'].includes(a.status) && !a.feedback;
     const btns = !open ? '' : a.status === 'golge'
-      ? `<div class="acts"><button class="btn" data-decide="${a.id}" data-k="dogru" title="Haklısın; ama yapma">Doğru düşünmüşsün</button><button class="btn primary" data-decide="${a.id}" data-k="yap">Yap</button><button class="btn" data-decide="${a.id}" data-k="hayir">Saçmalama</button></div>`
+      ? `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="yap">Yap</button></div>`
       : `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="evet">Evet</button><button class="btn" data-decide="${a.id}" data-k="hayir">Hayır</button></div>`;
     const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : '<span class="chip gold">kendiliğinden</span>';
     html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span></div><div class="content">${md(m.text)}</div>${btns}</div></div>`);
@@ -166,7 +166,7 @@ function renderList() {
     pane.innerHTML = S.events.map((e) => `<div class="row"><div class="h"><b>${esc(e.source)}</b><span>${dt(e.ts)}</span><span class="chip t-${e.status}">${esc(statusName(e.status))}</span>${e.salience != null ? `<span>önem ${e.salience}/10</span>` : ''}</div>${esc(e.text)}${e.why ? `<div class="why">→ ${esc(e.why)}</div>` : ''}</div>`).join('')
       || '<div class="empty">Henüz bir şey görmedi.</div>';
   } else if (view === 'eylem') {
-    pane.innerHTML = S.actions.map((a) => `<div class="row"><div class="h"><b>${esc(a.tool)}</b><span>#${a.id} · ${dt(a.ts)}</span><span class="chip t-${a.status}">${esc(statusName(a.status))}</span><span class="chip">${esc(a.tier)}</span>${a.feedback ? `<span>${a.feedback === 'olumlu' ? '👍' : '👎'}</span>` : ''}</div><div>${esc(JSON.stringify(a.args)).slice(0, 300)}</div>${a.result || a.reason ? `<div class="why">${esc(String(a.result || a.reason).slice(0, 300))}</div>` : ''}${!a.feedback && a.status === 'yapildi' ? `<div class="acts"><button class="btn" data-fb="${a.id}" data-k="olumlu">İyi yapmışsın</button><button class="btn" data-fb="${a.id}" data-k="olumsuz">Yapmamalıydın</button></div>` : ''}</div>`).join('')
+    pane.innerHTML = S.actions.map((a) => `<div class="row"><div class="h"><b>${esc(a.tool)}</b><span>#${a.id} · ${dt(a.ts)}</span><span class="chip t-${a.status}">${esc(statusName(a.status))}</span><span class="chip">${esc(a.tier)}</span></div><div>${esc(JSON.stringify(a.args)).slice(0, 300)}</div>${a.result || a.reason ? `<div class="why">${esc(String(a.result || a.reason).slice(0, 300))}</div>` : ''}</div>`).join('')
       || '<div class="empty">Henüz bir şey yapmadı.</div>';
   } else if (view === 'hafiza') {
     const list = S.memories.filter((m) => !q || `${m.subject} ${m.text} ${m.kind}`.toLocaleLowerCase('tr-TR').includes(q));
@@ -199,7 +199,6 @@ document.addEventListener('click', async (e) => {
     else if (b.id === 'bornBtn') send('Adın ne olmalı?');
     else if (b.id === 'hideSetup') { store.set('setupHidden', '1'); renderMessages(); }
     else if (b.dataset.decide) { b.disabled = true; const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(r.text.slice(0, 140)); load(); }
-    else if (b.dataset.fb) { await api(`/api/feedback/${b.dataset.fb}`, { tepki: b.dataset.k }); toast('Tepkin iletildi'); load(); }
     else if (b.id === 'reflectBtn') { b.disabled = true; b.textContent = 'Düşünüyor…'; const r = await api('/api/reflect', {}); toast(r.used.length ? `Hafızasını düzenledi (${r.used.length} işlem)` : 'Düşündü'); load(); }
     else if (b.dataset.forget) { if (confirm('Bu bilgi unutulsun mu?')) { await api(`/api/memory/${b.dataset.forget}/forget`, {}); load(); } }
   } catch (err) { toast(err.message); }
@@ -319,7 +318,7 @@ function renderSettings() {
       <p class="note">Ses tanıma tarayıcının kendi hizmetini kullanır. Microsoft Edge'de daha doğal Türkçe sesler bulunur.</p>`,
     yetki: () => `<h2>Yetkiler</h2><p class="lead">Fark etmek serbest; dışarıya dokunan işler senin yetkinle olur. Bu ayarları yalnızca sen değiştirebilirsin, o değiştiremez.</p>
       <div class="card">${CFG.perms.map((p) => `<div class="row-s"><div class="lbl"><b>${esc(p.label)}</b><small>${esc(p.tool)}</small></div><div class="seg">${[['golge', 'Gölge'], ['sor', 'Sorsun'], ['izinli', 'Serbest']].map(([v, t]) => `<button type="button" data-perm="${p.tool}" data-mode="${v}" class="${p.mode === v ? 'sel' : ''}">${t}</button>`).join('')}</div></div>`).join('')}</div>
-      <p class="note"><b>Gölge</b>: yapmaz, "şunu yapardım" diye raporlar ve tepkinden öğrenir. <b>Sorsun</b>: her seferinde sorar. <b>Serbest</b>: sormadan yapar (riskli komutlar yine de sorulur). Polis ve acil servis hiçbir ayarla açılmaz.</p>`,
+      <p class="note"><b>Gölge</b>: yapmaz, "şunu yapardım" diye raporlar; istersen "Yap" dersin. <b>Sorsun</b>: her seferinde sorar. <b>Serbest</b>: sormadan yapar (riskli komutlar yine de sorulur). Polis ve acil servis hiçbir ayarla açılmaz.</p>`,
     veri: () => `<h2>Veri ve gizlilik</h2><p class="lead">Her şey bu bilgisayarda durur. Yalnızca seçtiğin model sağlayıcısına düşünmesi için gereken metin gider.</p>
       <div class="card">
         <div class="row-s"><div class="lbl"><b>Dışa aktar</b><small>Hafıza, konuşmalar, olaylar, eylemler ve notlar (JSON)</small></div><a href="/api/export" download><button class="btn">İndir</button></a></div>
