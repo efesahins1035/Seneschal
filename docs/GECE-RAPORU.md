@@ -110,6 +110,13 @@ Testler 44 → 50.
 
 Testler 50 → 53 (Ollama başlatma).
 
+**Kararsızlık avı (03:16–03:27):** 19 senaryo × 3 ile 17/19 kararlı çıktı. İki kararsızlığın kökleri:
+- *gurultu 1/3:* testim salt okuma bir `Get-Item` komutunu "dışa dönük eylem" sayıyordu; test düzeltildi. (Yine de: gece boş bir dosyayı incelemesi gereksiz merak.)
+- *ders_pdf 2/3:* bir çalıştırmada gece 00:22'de sana **izin bildirimi** düştü. Kök neden gerçek bir eksiklikti: `dosya_oku` sıkıştırılmış PDF'leri (yani neredeyse hepsini) okuyamıyordu; model PowerShell ile okumaya çalıştı, o komut onay gerektirdi. Düzeltmeler: (1) **PDF metni artık okunuyor** (FlateDecode akışları zlib ile açılıyor; 10 MB'lık gerçek bir kılavuz 1,2 sn; özel kodlamalı PDF çöpü "okunamadı" sayılıyor; Türkiye'de üretilen PDF'lerdeki ş/ğ/ı düzeltiliyor), (2) **gece (00-07) olay yüzünden doğan izin soruları ve gölge raporları uyandırmıyor**, akışa düğmeleriyle sessizce düşüyor; senin kendi isteklerin her zaman bildirimli.
+- Ayrıca "tercih biliniyorsa dosyalar" senaryosu eklendi: hafızada "ders dosyaları düzenli dursun" tercihi varken 3/3 Belgeler altına kopyalıyor. Tercih yokken bazen dosyalayıp bazen bırakması tutarsızlık değil; bunu seni tanıyarak öğrenmesi gerekiyor.
+
+Testler 53 → 55.
+
 ## Doğrulanamayanlar
 
 - Parçacık performansı gerçek bir zayıf telefonda ölçülmedi; sayılar tahmin.
