@@ -21,6 +21,7 @@ import { startClock } from './senses/clock.js';
 import { startRhythm } from './senses/rhythm.js';
 import { Email } from './senses/email.js';
 import { lookView } from './look/index.js';
+import { tidyIfDue } from './core/maintenance.js';
 
 export const VERSION = '0.3.0';
 
@@ -197,6 +198,11 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     mind.start();
     checkModel();
     app.healthTimer = setInterval(checkModel, 5 * 60e3);
+    // Bakim: gunde bir (acilista ve 6 saatte bir kontrol)
+    const bakim = () => { try { const r = tidyIfDue(app.store); if (r) log.info('Bakım:', JSON.stringify(r)); } catch (e) { log.warn('Bakım:', e.message); } };
+    bakim();
+    app.tidyTimer = setInterval(bakim, 6 * 3600e3);
+    app.tidyTimer.unref?.();
     app.healthTimer.unref?.();
     if (web) app.server = await startWeb({ port, host, app });
     log.info(`${identity(store).ad || 'Yeni bir Seneschal (henüz adı yok)'} uyandı → http://${host}:${port} (model: ${llm.name})`);
@@ -206,6 +212,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   app.stop = async () => {
     mind.stop();
     clearInterval(app.healthTimer);
+    clearInterval(app.tidyTimer);
     watcher?.close();
     clock?.stop();
     rhythm?.stop();

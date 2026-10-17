@@ -57,7 +57,7 @@ ${ozet}`);
   const muse = store.recentMusings(3).reverse();
   if (muse.length) parts.push(`Son aklından geçenler (kendi iç sesin; sahibin isterse görür):
 ${muse.map((m) => `- ${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ })} ${m.text.slice(0, 200)}`).join('\n')}`);
-  const intents = store.openIntentions();
+  const intents = store.openIntentions().slice(0, 12); // en yakin 12 not
   if (intents.length) parts.push(`Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR')}: ${i.text}`).join('\n')}`);
   const open = store.openActions();
   if (open.length) {

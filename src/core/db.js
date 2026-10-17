@@ -113,7 +113,8 @@ export class Store {
     this.db.prepare('UPDATE memories SET text = ?, updated = ? WHERE id = ?').run(text, this.now(), id);
   }
   forget(id) { return this.db.prepare('DELETE FROM memories WHERE id = ?').run(id).changes > 0; }
-  coreMemories() { return this.db.prepare('SELECT * FROM memories WHERE core = 1 ORDER BY id').all(); }
+  // Her muhakemeye giren temel bilgiler: model bolca "temel" isaretleyebilir; en onemli ve guncel 25 tanesi
+  coreMemories(limit = 25) { return this.db.prepare('SELECT * FROM (SELECT * FROM memories WHERE core = 1 ORDER BY weight DESC, updated DESC LIMIT ?) ORDER BY id').all(limit); }
   memoriesByKind(kind, limit = 20) {
     return this.db.prepare('SELECT * FROM memories WHERE kind = ? ORDER BY updated DESC LIMIT ?').all(kind, limit);
   }
