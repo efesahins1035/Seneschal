@@ -14,6 +14,7 @@ import { powershell, expandPath, htmlToText, clip, fmtSize } from './system.js';
 import { nameSelf, setOwnerName, identity } from '../core/identity.js';
 import { KAPUSON, UST, AKSESUAR, RENK } from '../look/wardrobe.js';
 import { lookState, wear, dislike, outfitText } from '../look/index.js';
+import { whenText } from '../mind/context.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
@@ -146,7 +147,8 @@ export const tools = [
       const due = parseWhen(ne_zaman, store.now());
       if (!due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
       const id = store.addIntention({ due, text: dusunce });
-      return `Not #${id}: ${new Date(due).toLocaleString('tr-TR')} için.`;
+      // Gun adiyla: model bunu cevabi yazmadan hemen once gorur ("sabah 8'de" deyip gunu atlamasin)
+      return `Not #${id}: ${whenText(due)} için. Sahibine bir zaman sözü veriyorsan cevabında bu günü ve saati açıkça yaz ("${whenText(due)}").`;
     },
   },
   {
