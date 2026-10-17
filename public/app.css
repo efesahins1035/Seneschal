@@ -160,6 +160,9 @@ body[data-view="hafiza"] .list-head input { display: block; }
 .row.summary { background: linear-gradient(180deg, var(--accent-soft), transparent 70%), var(--panel); }
 .spacer { flex: 1; }
 .empty { color: var(--muted); text-align: center; padding: 60px 0; font-size: 14px; }
+.list-sub { font: 600 12px var(--sans); color: var(--muted); margin: 18px 0 8px; }
+.list-sub:first-child { margin-top: 0; }
+.row.done { opacity: .55; }
 .t-yapildi { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
 .t-golge, .t-onay_bekliyor, .t-dusunuldu { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .t-engellendi, .t-hata, .t-reddedildi { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }

@@ -54,7 +54,7 @@ const VIEWS = {
   akis: ['Gördükleri', 'Hayatına akan her şey. Neyin önemli olduğuna kendisi karar verir.'],
   eylem: ['Yaptıkları', 'Kendi kararıyla ya da senin onayınla yaptığı her şey. Her eylem kayıtlıdır.'],
   hafiza: ['Hafıza', 'Senin, insanların ve alışkanlıkların hakkında öğrendikleri.'],
-  not: ['Notları', 'Sonra tekrar düşünmek için kendine bıraktığı notlar.'],
+  not: ['Gündem ve notlar', 'Peşinde olduğu şeyler ve kendine bıraktığı notlar. Kendi kendine düşünmesinin konusu bunlar.'],
 };
 
 async function load() {
@@ -96,7 +96,7 @@ function render() {
   $('#n-akis').textContent = S.events.length || '';
   $('#n-eylem').textContent = S.actions.length || '';
   $('#n-hafiza').textContent = S.memories.length || '';
-  $('#n-not').textContent = S.intentions.length || '';
+  $('#n-not').textContent = (S.agenda || []).filter((a) => a.status === 'acik').length + S.intentions.length || '';
   $$('#nav button').forEach((b) => b.classList.toggle('sel', b.dataset.view === view));
   document.body.dataset.view = view;
   renderStatus();
@@ -174,8 +174,11 @@ function renderList() {
     pane.innerHTML = head + (list.map((m) => `<div class="row"><div class="h"><b>${esc(m.subject || KIND[m.kind] || m.kind)}</b><span class="chip">${esc(KIND[m.kind] || m.kind)}</span>${m.core ? '<span class="chip gold">temel</span>' : ''}<span class="spacer"></span><button class="btn" data-forget="${m.id}">Unut</button></div>${esc(m.text)}</div>`).join('')
       || `<div class="empty">${q ? 'Eşleşen bir şey yok.' : 'Hafıza boş.'}</div>`);
   } else {
-    pane.innerHTML = S.intentions.map((i) => `<div class="row"><div class="h"><b>${dt(i.due)}</b></div>${esc(i.text)}</div>`).join('')
-      || '<div class="empty">Kendine bıraktığı not yok.</div>';
+    const AG = { acik: 'açık', bitti: 'bitti', iptal: 'iptal' };
+    const agenda = (S.agenda || []).map((a) => `<div class="row${a.status === 'acik' ? '' : ' done'}"><div class="h"><b>${esc(a.title)}</b>${a.due ? `<span>${dt(a.due)}</span>` : ''}<span class="chip${a.status === 'acik' ? ' gold' : ''}">${AG[a.status] || esc(a.status)}</span></div>${a.note ? esc(a.note) : ''}</div>`).join('');
+    const notes = S.intentions.map((i) => `<div class="row"><div class="h"><b>${dt(i.due)}</b><span class="chip">not</span></div>${esc(i.text)}</div>`).join('');
+    pane.innerHTML = (agenda ? `<div class="list-sub">Gündem</div>${agenda}` : '') + (notes ? `<div class="list-sub">Kendine notlar</div>${notes}` : '')
+      || '<div class="empty">Gündemi boş. Sınav, teslim ya da beklediğin bir cevaptan bahsedersen takip eder.</div>';
   }
 }
 

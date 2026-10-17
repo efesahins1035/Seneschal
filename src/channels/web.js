@@ -38,6 +38,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       actions: store.recentActions(60),
       events: store.recentEvents(80),
       intentions: store.openIntentions(),
+      agenda: store.recentAgenda(),
       ozet: store.get('ozet', ''),
       reflectAt: store.get('reflect_at', 0),
       memories: store.allMemories(),

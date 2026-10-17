@@ -3,11 +3,34 @@ export function nowText(d = new Date()) {
   return `Şu an: ${d.toLocaleString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' })} (Türkiye saati).`;
 }
 
+const TZ = 'Europe/Istanbul';
+export const whenText = (t) => new Date(t).toLocaleString('tr-TR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const dayKey = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
+
+// "3 gün sonra", "yarın", "bugün, 5 saat sonra", "2 gün önce geçti"
+export function relText(due, now = Date.now()) {
+  const diff = due - now;
+  const days = Math.round((Date.parse(dayKey(due)) - Date.parse(dayKey(now))) / 86400e3);
+  if (diff < 0) {
+    const h = Math.round(-diff / 3600e3);
+    return h < 24 ? `geçti, ${Math.max(1, h)} saat önce` : `geçti, ${Math.round(-diff / 86400e3)} gün önce`;
+  }
+  if (days === 0) { const h = Math.round(diff / 3600e3); return h < 1 ? 'bugün, bir saatten az kaldı' : `bugün, ${h} saat sonra`; }
+  if (days === 1) return 'yarın';
+  return `${days} gün sonra`;
+}
+
 export function situation(store) {
   const parts = [];
   const ozet = store.get('ozet', '');
   if (ozet) parts.push(`Sahibinle ilişkinizin ve son konuşmalarınızın özeti (kendi notun):
 ${ozet}`);
+  // Gundem: kendi kendine dusunmenin konusu. Kalan sure insan diliyle; gecmisler isaretli.
+  const agenda = store.openAgenda(15);
+  if (agenda.length) {
+    const now = store.now();
+    parts.push(`Gündemin (peşinde olduğun şeyler; zaman geçtikçe bak, gerekirse doğru anda hatırlat, bitenleri kapat):\n${agenda.map((a) => `- #${a.id} ${a.title}${a.due ? ` — ${whenText(a.due)} (${relText(a.due, now)})` : ''}${a.note ? ` · not: ${a.note.slice(0, 120)}` : ''}`).join('\n')}`);
+  }
   const intents = store.openIntentions();
   if (intents.length) parts.push(`Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR')}: ${i.text}`).join('\n')}`);
   const open = store.openActions();

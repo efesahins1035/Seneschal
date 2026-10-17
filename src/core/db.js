@@ -38,6 +38,14 @@ CREATE TABLE IF NOT EXISTS intentions (
   done INTEGER NOT NULL DEFAULT 0
 );
 
+-- Gundem: Seneschal'in pesinde oldugu acik donguler (sinav, teslim, beklenen cevap...)
+CREATE TABLE IF NOT EXISTS agenda (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, updated INTEGER NOT NULL,
+  title TEXT NOT NULL, due INTEGER, note TEXT,
+  status TEXT NOT NULL DEFAULT 'acik'            -- acik | bitti | iptal
+);
+CREATE INDEX IF NOT EXISTS agenda_open ON agenda(status, due);
+
 CREATE TABLE IF NOT EXISTS messages (
   id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL,
   channel TEXT NOT NULL DEFAULT 'web', urgency TEXT
@@ -145,6 +153,32 @@ export class Store {
   dueIntentions(at = this.now()) { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 AND due <= ? ORDER BY due').all(at); }
   openIntentions() { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 ORDER BY due LIMIT 30').all(); }
   finishIntention(id) { this.db.prepare('UPDATE intentions SET done = 1 WHERE id = ?').run(id); }
+
+  // ---------- gundem ----------
+  // Ayni baslikta acik bir kalem varsa yenisi acilmaz, o guncellenir
+  addAgenda({ title, due = null, note = null }) {
+    const t = this.now();
+    const clean = String(title || '').trim().slice(0, 200);
+    if (!clean) throw new Error('Başlık boş olamaz');
+    const dup = this.db.prepare("SELECT id FROM agenda WHERE status = 'acik' AND lower(title) = lower(?)").get(clean);
+    if (dup) { this.updateAgenda(dup.id, { due, note }); return dup.id; }
+    return Number(this.db.prepare('INSERT INTO agenda(ts, updated, title, due, note) VALUES (?, ?, ?, ?, ?)').run(t, t, clean, due, note).lastInsertRowid);
+  }
+  updateAgenda(id, { status, due, note, title } = {}) {
+    const cur = this.db.prepare('SELECT * FROM agenda WHERE id = ?').get(id);
+    if (!cur) return false;
+    if (status && !['acik', 'bitti', 'iptal'].includes(status)) throw new Error('Durum: acik | bitti | iptal');
+    this.db.prepare('UPDATE agenda SET status = ?, due = ?, note = ?, title = ?, updated = ? WHERE id = ?')
+      .run(status || cur.status, due ?? cur.due, note ?? cur.note, title || cur.title, this.now(), id);
+    return true;
+  }
+  // Acik olanlar: tarihi yakin olan once, tarihsizler sonda
+  openAgenda(limit = 30) {
+    return this.db.prepare("SELECT * FROM agenda WHERE status = 'acik' ORDER BY due IS NULL, due, id LIMIT ?").all(limit);
+  }
+  recentAgenda(days = 7) {
+    return this.db.prepare("SELECT * FROM agenda WHERE status = 'acik' OR updated >= ? ORDER BY status = 'acik' DESC, due IS NULL, due, id DESC LIMIT 60").all(this.now() - days * 86400e3);
+  }
 
   // ---------- konusma ----------
   addMessage({ role, text, channel = 'web', urgency = null }) {

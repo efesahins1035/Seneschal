@@ -282,6 +282,34 @@ test('zihin: model hâlâ yoksa yeniden deneme sessizce bekler', async () => {
   assert.equal(store.get('cevapsiz').length, 1, 'mesaj hâlâ bekliyor');
 });
 
+test('gündem: ekle, tekrar açma, güncelle; bağlamda kalan süreyle görünür', async () => {
+  const { store, gate } = setup();
+  const now = Date.parse('2026-10-17T10:00:00+03:00');
+  store.now = () => now;
+  const r = await gate.execute('gundem_ekle', { baslik: 'Diferansiyel vizesi', ne_zaman: '2026-10-20T10:00:00+03:00', not: 'B201' }, { trigger: 'sahip' });
+  assert.match(r.text, /Gündeme eklendi/);
+  await gate.execute('gundem_ekle', { baslik: 'diferansiyel vizesi', not: 'A105' }, { trigger: 'olay' });
+  assert.equal(store.openAgenda().length, 1, 'aynı başlık ikinci kez açılmaz');
+  assert.equal(store.openAgenda()[0].note, 'A105');
+  assert.equal(store.openAgenda()[0].due, Date.parse('2026-10-20T10:00:00+03:00'), 'tarih korunur');
+  await gate.execute('gundem_ekle', { baslik: 'Teknofest raporu', ne_zaman: '+1d' }, { trigger: 'olay' });
+  await gate.execute('gundem_ekle', { baslik: 'Ayşe\'den cevap' }, { trigger: 'olay' });
+  const { situation } = await import('../src/mind/context.js');
+  const ctx = situation(store);
+  assert.match(ctx, /Gündemin/);
+  assert.match(ctx, /Diferansiyel vizesi — .*\(3 gün sonra\)/);
+  assert.match(ctx, /Teknofest raporu — .*\(yarın\)/);
+  assert.ok(ctx.indexOf('Teknofest') < ctx.indexOf('Diferansiyel'), 'yakın olan önce');
+  assert.ok(ctx.indexOf('Diferansiyel') < ctx.indexOf('Ayşe'), 'tarihsiz sonda');
+  const id = store.openAgenda()[0].id;
+  await gate.execute('gundem_guncelle', { id, durum: 'bitti' }, { trigger: 'olay' });
+  assert.equal(store.openAgenda().length, 2);
+  assert.ok(store.recentAgenda().some((a) => a.id === id && a.status === 'bitti'), 'kapanan son 7 günde görünür');
+  const { relText } = await import('../src/mind/context.js');
+  assert.equal(relText(now - 2 * 3600e3, now), 'geçti, 2 saat önce');
+  assert.equal(relText(now + 3 * 3600e3, now), 'bugün, 3 saat sonra');
+});
+
 test('yardımcılar', () => {
   const now = Date.parse('2026-10-15T20:00:00Z');
   assert.equal(parseWhen('+30m', now), now + 30 * 60e3);
@@ -334,7 +362,7 @@ test('iç düşünce: hafızayı düzenler, özet tutar, sahibine bir şey söyl
   const { mind, store, said, llm } = setup([
     (req) => {
       assert.match(req.messages[0].content, /Hafızan/);
-      assert.deepEqual(req.tools.map((t) => t.name).sort(), ['hafizada_ara', 'hafizayi_guncelle', 'hatirla', 'kendime_not', 'unut']);
+      assert.deepEqual(req.tools.map((t) => t.name).sort(), ['gundem_guncelle', 'hafizada_ara', 'hafizayi_guncelle', 'hatirla', 'kendime_not', 'unut']);
       const ids = [...req.messages[0].content.matchAll(/#(\d+) \[kisi\/Can\]/g)].map((m) => Number(m[1]));
       return { content: '', toolCalls: [
         { id: 'a', name: 'hafizayi_guncelle', args: { id: ids[0], bilgi: 'Can sahibimin üniversiteden yakın arkadaşı.' } },

@@ -7,12 +7,12 @@ import { identity, identityText } from '../core/identity.js';
 import { nowText } from './context.js';
 
 const PERSONA = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
-const ALLOWED = ['hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'kendime_not'];
+const ALLOWED = ['hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'kendime_not', 'gundem_guncelle'];
 const MAX_STEPS = 12;
 
 const MODE = `Şu an kimse seninle konuşmuyor; kendi kendine düşünüyorsun. İnsanın uykuda yaşadıklarını yerleştirmesi gibi hafızanı düzenle:
 - Aynı şeyi söyleyen kayıtları birleştir (birini hafizayi_guncelle ile toparla, diğerlerini unut).
-- Artık geçersiz ya da yanlış olduğu anlaşılan kayıtları unut. Geçmiş tarihli, bitmiş geçici şeyleri (geçmiş bir sınav gibi) unut.
+- Artık geçersiz ya da yanlış olduğu anlaşılan kayıtları unut. Geçmiş tarihli, bitmiş geçici şeyleri (geçmiş bir sınav gibi) unut; gündemde tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.
 - Son konuşma ve olaylardan, sahibin hakkında yeni ve kalıcı bir şey çıkarıyorsan (alışkanlık, tercih, ilişki) yaz. Tek bir olaydan genelleme yapma; emin değilsen yazma.
 - Sahibine bir şey söyleme; bu senin iç dünyan.
 Bitirince son mesajın SADECE şu olsun: sahibinin kim olduğu, hayatındaki önemli insanlar ve şeyler, ilişkiniz ve son konuşmalarınızdan akılda kalması gerekenler; en fazla 8 cümle, kendi notun olarak.

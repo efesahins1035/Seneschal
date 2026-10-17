@@ -115,6 +115,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     olaylar: store.db.prepare('SELECT * FROM events ORDER BY id').all(),
     eylemler: store.db.prepare('SELECT * FROM actions ORDER BY id').all(),
     notlar: store.db.prepare('SELECT * FROM intentions ORDER BY id').all(),
+    gundem: store.db.prepare('SELECT * FROM agenda ORDER BY id').all(),
   });
 
   // Sifirlama: veri silinmez, yedege tasinir; yeni ve adsiz bir Seneschal dogar

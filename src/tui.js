@@ -76,6 +76,7 @@ const HELP = `${bold('Komutlar')}
   ${gold('/onay')} <no>     izin sorusunu onayla         ${gold('/red')} <no>  reddet
   ${gold('/yap')} <no>      gölge raporu gerçekten yap
   ${gold('/hafiza')} [ara]  hatırladıkları
+  ${gold('/gundem')}        peşinde olduğu şeyler
   ${gold('/notlar')}        kendine bıraktığı notlar
   ${gold('/eylemler')}      son yaptıkları
   ${gold('/gordukleri')}    son gördükleri
@@ -103,6 +104,7 @@ async function command(input) {
       const list = S.memories.filter((m) => !q || `${m.subject} ${m.text}`.toLocaleLowerCase('tr-TR').includes(q));
       return [S.ozet ? `${bold('Özet')} ${S.ozet}\n` : '', ...list.map((m) => `  ${gold(m.subject || m.kind)} ${dim(`[${m.kind}]`)} ${m.text}`)].join('\n') || 'Hafıza boş.';
     }
+    case 'gundem': return (S.agenda || []).filter((a) => a.status === 'acik').map((a) => `  ${gold(a.title)}${a.due ? dim(` · ${new Date(a.due).toLocaleString('tr-TR')}`) : ''}${a.note ? ` ${a.note}` : ''}`).join('\n') || 'Gündem boş.';
     case 'notlar': return S.intentions.map((i) => `  ${gold(new Date(i.due).toLocaleString('tr-TR'))} ${i.text}`).join('\n') || 'Not yok.';
     case 'eylemler': return S.actions.slice(0, 15).map((a) => `  ${dim(`#${a.id}`)} ${gold(a.tool)} ${a.status === 'yapildi' ? green(a.status) : a.status === 'golge' || a.status === 'onay_bekliyor' ? gold(a.status) : red(a.status)} ${dim(JSON.stringify(a.args).slice(0, 90))}`).join('\n') || 'Henüz bir şey yapmadı.';
     case 'gordukleri': return S.events.slice(0, 15).map((e) => `  ${dim(hm(e.ts))} ${gold(e.source)} ${e.text.slice(0, 90)}${e.why ? dim(` → ${e.why.slice(0, 70)}`) : ''}`).join('\n') || 'Henüz bir şey görmedi.';

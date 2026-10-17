@@ -128,6 +128,29 @@ export const tools = [
     },
   },
   {
+    name: 'gundem_ekle',
+    description: "Takip etmen gereken bir şey öğrendiğinde gündemine ekle: sınav, teslim tarihi, randevu, beklenen bir cevap, sahibinin bitirmek istediği bir iş. ne_zaman: son tarih ya da zamanı ('+3d', '+2h' ya da ISO 2026-10-20T09:00); bilinmiyorsa boş. Aynı şey gündemde zaten varsa yenisini açma, gundem_guncelle kullan. Kısa ve net başlık yaz (ör. 'Diferansiyel vizesi').",
+    parameters: { type: 'object', properties: { baslik: { type: 'string' }, ne_zaman: { type: 'string' }, not: { type: 'string' } }, required: ['baslik'] },
+    tier: 'serbest',
+    run({ baslik, ne_zaman, not }, { store }) {
+      const due = ne_zaman ? parseWhen(ne_zaman, store.now()) : null;
+      if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
+      const id = store.addAgenda({ title: baslik, due, note: not || null });
+      return `Gündeme eklendi (#${id})${due ? `: ${new Date(due).toLocaleString('tr-TR')}` : ''}.`;
+    },
+  },
+  {
+    name: 'gundem_guncelle',
+    description: "Gündemdeki bir kalemi güncelle (id ile): bittiyse durum 'bitti', vazgeçildiyse 'iptal'; tarihi değiştiyse ne_zaman; ilerleme varsa not. Tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.",
+    parameters: { type: 'object', properties: { id: { type: 'number' }, durum: { type: 'string', enum: ['acik', 'bitti', 'iptal'] }, ne_zaman: { type: 'string' }, not: { type: 'string' } }, required: ['id'] },
+    tier: 'serbest',
+    run({ id, durum, ne_zaman, not }, { store }) {
+      const due = ne_zaman ? parseWhen(ne_zaman, store.now()) : undefined;
+      if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
+      return store.updateAgenda(Number(id), { status: durum, due, note: not }) ? `Gündem #${id} güncellendi.` : `Gündemde #${id} yok.`;
+    },
+  },
+  {
     name: 'onayla',
     description: "Sahibin bekleyen bir eylem hakkında açıkça karar verdiğinde uygula. karar: 'yap' (açıkça yapmanı istedi; gölge rapor da olsa yapılır), 'evet' (izin sorusuna evet), 'hayir' (yapma). Gölge raporda bir şeyin gerçekten yapılması için sahibinin açıkça \"yap\" demesi gerekir; \"haklısın\" gibi bir söz yapmak demek değildir. Emin değilsen yapma, sor. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir; kendi kendine onay veremezsin.",
     parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, karar: { type: 'string', enum: ['yap', 'evet', 'hayir'] } }, required: ['eylem_id', 'karar'] },
