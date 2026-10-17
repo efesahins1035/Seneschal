@@ -15,6 +15,8 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 4. **"Adın ne olmalı?"** düğmesine bas. Gerisini tanışırken öğrenir.
 5. İstersen **`Seneschal-Pet.cmd`**: masaüstünde, ekranın altında dolaşan küçük bir Seneschal. Düşünürken "…" balonu çıkarır, bir şey yapınca ne yaptığını söyler, gece ve "sus" modunda uyur. Sürükleyerek istediğin yere koyarsın; sağ tık menüsünden dolaşmayı ya da ayrıntılı balonu açıp kapatırsın. **Ctrl+Alt+S** anında gizler (sunum, ekran paylaşımı). Balonlar varsayılan olarak genel ifadeler kullanır ("bir e-posta geldi"); kimden geldiği gibi ayrıntılar ancak "ayrıntılı" açıkken görünür. İlk açılışta Electron'u kurar (yaklaşık 100 MB).
 
+**WhatsApp** (isteğe bağlı, Ayarlar → WhatsApp): gelen mesajları ve dosyaları görür; mesaj göndermek her zaman yetki kapısından geçer (varsayılan gölge, günde en fazla 3). Telefonunla QR okutarak bağlanırsın. **Resmi değildir** (WhatsApp Web üzerinden); WhatsApp numarayı engelleyebilir. İlk açılışta otomasyon için ayrı bir tarayıcı indirilir (`.tarayici/`, yaklaşık 265 MB): `npx puppeteer browsers install chrome-headless-shell` (`PUPPETEER_CACHE_DIR=.tarayici`).
+
 Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model ve anahtar, Telegram, e-posta (Gmail/Outlook/Yandex/iCloud, uygulama şifresiyle), izlenen klasörler, nabız, ses, yetkiler, veri ve Windows açılışında başlatma. `.env` dosyası isteğe bağlıdır; orada tanımlanan değerler arayüzde kilitli görünür (bkz. `.env.example`).
 
 ## Kullanım
