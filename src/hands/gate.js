@@ -83,6 +83,7 @@ export class Gate {
       await this.say(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, { urgency: 'normal', kind: 'rapor' });
       return { ok: false, text: "ENGELLENDİ: Acil servis/polis asla kendi kararınla aranmaz. Durumu sahibine açıkça anlat; gerekirse sahibine_soyle ile acil bildir." };
     }
+    if (tool.museOnly && ctx?.trigger !== 'aklimdan') return { ok: false, text: 'Bu yetenek sadece kendi kendine düşünürken kullanılır.' };
     if (tool.birthOnly && !fromOwner) return { ok: false, text: 'Adını sadece sahibinle konuşurken koyabilirsin.' };
     if (tool.sahipOnly && !fromOwner) {
       return { ok: false, text: "Bu yeteneği sadece sahibinin kendi mesajına cevap verirken kullanabilirsin." };

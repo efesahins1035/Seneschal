@@ -12,20 +12,32 @@ export function powershell(command, { timeoutMs = 60000, env = {} } = {}) {
   });
 }
 
-// Sahibi kac saniyedir klavye/fareye dokunmadi (Windows GetLastInputInfo). Ne yaptigi degil, sadece boslukta gecen sure.
-// Windows disinda ya da okunamazsa null.
-export async function idleSeconds() {
-  if (process.platform !== 'win32') return null;
+// Sahibi kac saniyedir klavye/fareye dokunmadi (GetLastInputInfo) ve ondeki pencere hangi uygulamanin.
+// Pencere basligi okunmaz (belge adi, sohbet, site gibi ozel seyler tasir); sadece uygulamanin adi.
+// Windows disinda ya da okunamazsa { idle: null, app: null }.
+const NOT_APPS = new Set(['explorer', 'ApplicationFrameHost', 'LockApp', 'SearchHost', 'ShellExperienceHost', 'StartMenuExperienceHost', 'Idle']);
+export async function presence() {
+  if (process.platform !== 'win32') return { idle: null, app: null };
   const r = await powershell(`Add-Type @'
 using System; using System.Runtime.InteropServices;
 public class SenIdle { [StructLayout(LayoutKind.Sequential)] struct L { public uint s; public uint t; }
 [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref L l);
-public static uint Ms() { L l = new L(); l.s = 8; GetLastInputInfo(ref l); return (uint)Environment.TickCount - l.t; } }
+[DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+public static uint Ms() { L l = new L(); l.s = 8; GetLastInputInfo(ref l); return (uint)Environment.TickCount - l.t; }
+public static uint Pid() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; } }
 '@
-[SenIdle]::Ms()`, { timeoutMs: 15000 });
-  const ms = Number(r.stdout.trim().split(/\s+/).pop());
-  return Number.isFinite(ms) ? Math.round(ms / 1000) : null;
+$p = Get-Process -Id ([SenIdle]::Pid()) -ErrorAction SilentlyContinue
+$d = ''; try { $d = $p.MainModule.FileVersionInfo.FileDescription } catch {}
+@{ ms = [SenIdle]::Ms(); name = "$($p.ProcessName)"; desc = "$d" } | ConvertTo-Json -Compress`, { timeoutMs: 15000 });
+  try {
+    const o = JSON.parse(r.stdout.trim().split('\n').pop());
+    const name = String(o.name || '');
+    const app = !name || NOT_APPS.has(name) ? null : String(o.desc || '').trim().slice(0, 60) || name;
+    return { idle: Number.isFinite(o.ms) ? Math.round(o.ms / 1000) : null, app };
+  } catch { return { idle: null, app: null }; }
 }
+export const idleSeconds = async () => (await presence()).idle;
 
 export async function toast(title, message, { loud = false } = {}) {
   if (process.platform !== 'win32') return;

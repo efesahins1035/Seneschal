@@ -2,9 +2,9 @@
 //   gun_basi - gunun ilk etkinligi (05:00'ten sonra)
 //   donus    - uzun bir aradan (>= 90 dk) sonra bilgisayar basina donus
 //   aksam    - 22:00'den sonra hala bilgisayar basinda
-// Sadece "kac saniyedir bosta" bilinir; ne yapildigi, hangi pencere oldugu gorulmez.
+// Bilinen: kac saniyedir bosta ve ondeki uygulamanin adi (odak). Pencere basligi, icerik gorulmez.
 // Ne yapilacagina (sabah ozeti, hatirlatma, hicbir sey) zihin karar verir.
-import { idleSeconds } from '../hands/system.js';
+import { presence } from '../hands/system.js';
 
 const TZ = 'Europe/Istanbul';
 const ACTIVE = 120;          // son 2 dakikada dokunduysa basinda
@@ -44,21 +44,49 @@ export function rhythmStep(state = {}, { now, idle }) {
   return { state: s, events };
 }
 
-export function startRhythm({ bus, store, everyMs = 60e3, measure = idleSeconds }) {
-  let idle = null;
+// Odak: bugun hangi uygulamada ne kadar (dakikada bir olcum), su an ondeki ne zamandir onde.
+// Sadece sahibi basindayken sayilir; gun degisince dunku ozet saklanir.
+export function focusStep(state = {}, { now, idle, app }) {
+  const { day } = local(now);
+  let s = { day, apps: {}, cur: null, at: null, ...state };
+  if (s.day !== day) s = { day, apps: {}, cur: null, at: null, dun: { day: s.day, apps: s.apps } };
+  const active = idle != null && idle < ACTIVE;
+  if (active && app) {
+    const step = s.at ? Math.min(180, Math.max(0, (now - s.at) / 1000)) : 60;
+    if (s.cur?.app === app) s.apps[app] = (s.apps[app] || 0) + step;
+    else { s.cur = { app, since: now }; s.apps[app] = (s.apps[app] || 0) + Math.min(step, 60); }
+  } else if (!active) s.cur = null;
+  s.at = now;
+  return s;
+}
+
+const mins = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)} sa ${Math.round((sec % 3600) / 60)} dk` : `${Math.max(1, Math.round(sec / 60))} dk`);
+// Muhakemeye: "Su an onde: X (1 sa 20 dk'dir). Bugun: X 2 sa, Y 40 dk."
+export function focusText(s, now = Date.now()) {
+  if (!s || s.day !== local(now).day) return '';
+  const top = Object.entries(s.apps || {}).filter(([, v]) => v >= 120).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const cur = s.cur && now - (s.at || 0) < 5 * 60e3 ? `Şu an önde: ${s.cur.app} (${mins((now - s.cur.since) / 1000)}'dır).` : 'Şu an bilgisayar başında değil gibi.';
+  return `${cur}${top.length ? ` Bugün bilgisayarda: ${top.map(([a, v]) => `${a} ${mins(v)}`).join(', ')}.` : ''}`;
+}
+
+export function startRhythm({ bus, store, everyMs = 60e3, measure = presence }) {
+  let last = { idle: null, app: null };
   let busy = false;
   const tick = async () => {
     if (busy) return;
     busy = true;
     try {
-      idle = await measure();
-      const { state, events } = rhythmStep(store.get('ritim', {}), { now: Date.now(), idle });
+      const m = await measure();
+      last = typeof m === 'number' || m == null ? { idle: m ?? null, app: null } : m;
+      const now = Date.now();
+      const { state, events } = rhythmStep(store.get('ritim', {}), { now, idle: last.idle });
       store.set('ritim', state);
+      store.set('odak', focusStep(store.get('odak', {}), { now, ...last }));
       for (const e of events) bus.publish({ source: 'ritim', kind: e.kind, text: e.text });
     } catch { /* olculemedi: bir sonraki dakika */ } finally { busy = false; }
   };
   const t = setInterval(tick, everyMs);
   t.unref?.();
   tick();
-  return { stop: () => clearInterval(t), get idle() { return idle; }, tick };
+  return { stop: () => clearInterval(t), get idle() { return last.idle; }, get presence() { return last; }, tick };
 }

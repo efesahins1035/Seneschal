@@ -48,9 +48,10 @@ const stripThink = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, '');
 // ---------- durum ----------
 let S = null;
 let view = store.get('view', 'sohbet');
-let thinking = { cevap: false, olay: false };
+let thinking = { cevap: false, olay: false, ic: false };
 let partial = '';
 const VIEWS = {
+  ic: ['Aklından geçenler', 'Sen bilgisayar başındayken kimse konuşmasa da düşünür. Bunlar bildirim değil; kendi iç sesi.'],
   akis: ['Gördükleri', 'Hayatına akan her şey. Neyin önemli olduğuna kendisi karar verir.'],
   eylem: ['Yaptıkları', 'Kendi kararıyla ya da senin onayınla yaptığı her şey. Her eylem kayıtlıdır.'],
   hafiza: ['Hafıza', 'Senin, insanların ve alışkanlıkların hakkında öğrendikleri.'],
@@ -73,7 +74,7 @@ function setStatus(kind, text) {
 
 function renderStatus() {
   const m = S.status.model;
-  if (thinking.cevap || thinking.olay) setStatus('busy', thinking.cevap ? 'Yazıyor…' : 'Düşünüyor…');
+  if (thinking.cevap || thinking.olay || thinking.ic) setStatus('busy', thinking.cevap ? 'Yazıyor…' : thinking.ic ? 'Aklından geçiyor…' : 'Düşünüyor…');
   else if (m.ok === false) setStatus('err', 'Model bağlı değil');
   else if (m.ok) setStatus('ok', `Hazır · ${m.name?.split(':').slice(1).join(':') || m.name}`);
   else setStatus('', 'Kontrol ediliyor…');
@@ -162,7 +163,11 @@ function renderList() {
   $('#listLead').textContent = lead;
   const q = $('#q').value.trim().toLocaleLowerCase('tr-TR');
   const pane = $('#pane');
-  if (view === 'akis') {
+  if (view === 'ic') {
+    const head = `<div class="row summary"><div class="h"><b>Şu an</b><span>${S.museMinutes ? `${S.museMinutes} dakikada bir, sen başındayken` : 'kapalı (Ayarlar)'}</span><span class="spacer"></span><button class="btn" id="museBtn">Şimdi düşün</button></div>${S.odak ? esc(S.odak) : '<span class="why">Bilgisayarda ne kadar süredir ne açık, henüz bilmiyor.</span>'}</div>`;
+    pane.innerHTML = head + ((S.musings || []).map((m) => `<div class="row"><div class="h"><span>${dt(m.ts)}</span></div><i>${esc(m.text)}</i></div>`).join('')
+      || '<div class="empty">Henüz aklından bir şey geçmedi. Sen bilgisayar başındayken birkaç dakikada bir düşünür.</div>');
+  } else if (view === 'akis') {
     pane.innerHTML = S.events.map((e) => `<div class="row"><div class="h"><b>${esc(e.source)}</b><span>${dt(e.ts)}</span><span class="chip t-${e.status}">${esc(statusName(e.status))}</span>${e.salience != null ? `<span>önem ${e.salience}/10</span>` : ''}</div>${esc(e.text)}${e.why ? `<div class="why">→ ${esc(e.why)}</div>` : ''}</div>`).join('')
       || '<div class="empty">Henüz bir şey görmedi.</div>';
   } else if (view === 'eylem') {
@@ -202,6 +207,7 @@ document.addEventListener('click', async (e) => {
     else if (b.id === 'bornBtn') send('Adın ne olmalı?');
     else if (b.id === 'hideSetup') { store.set('setupHidden', '1'); renderMessages(); }
     else if (b.dataset.decide) { b.disabled = true; const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(r.text.slice(0, 140)); load(); }
+    else if (b.id === 'museBtn') { b.disabled = true; b.textContent = 'Düşünüyor…'; const r = await api('/api/muse', {}); if (!r.text) toast('Bir şey çıkmadı'); load(); }
     else if (b.id === 'reflectBtn') { b.disabled = true; b.textContent = 'Düşünüyor…'; const r = await api('/api/reflect', {}); toast(r.used.length ? `Hafızasını düzenledi (${r.used.length} işlem)` : 'Düşündü'); load(); }
     else if (b.dataset.forget) { if (confirm('Bu bilgi unutulsun mu?')) { await api(`/api/memory/${b.dataset.forget}/forget`, {}); load(); } }
   } catch (err) { toast(err.message); }
@@ -315,6 +321,7 @@ function renderSettings() {
     algi: () => `<h2>Algı</h2><p class="lead">Neleri görebileceği. Ne anlama geldiğine kendisi karar verir.</p>
       <div class="card">
         <div class="row-s stack${lockCls('watchDirs')}"><div class="lbl"><b>İzlenen klasörler</b><small>Her satıra bir klasör. Boş bırakılırsa İndirilenler, Masaüstü ve Belgeler. Şu an: ${esc((S?.dirs || []).map((d) => d.split(/[\\/]/).pop()).join(', ') || '—')}</small></div><textarea id="fDirs" rows="4" ${L('watchDirs')}>${esc(c.watchDirs.join('\n'))}</textarea></div>
+        <div class="row-s${lockCls('museMinutes')}"><div class="lbl"><b>Aklından geçen</b><small>Sen bilgisayar başındayken bu aralıkla kendi kendine düşünür; bildirim göndermez (dakika, 0 = kapalı). Her düşünce bir model çağrısıdır.</small></div><input id="fMuse" type="number" min="0" max="240" value="${esc(c.museMinutes)}" style="width:100px" ${L('museMinutes')}></div>
         <div class="row-s${lockCls('pulseMinutes')}"><div class="lbl"><b>Nabız</b><small>Kimse bir şey demese de bu aralıkla etrafa bakar (dakika, 0 = kapalı)</small></div><input id="fPulse" type="number" min="0" max="1440" value="${esc(c.pulseMinutes)}" style="width:100px" ${L('pulseMinutes')}></div>
       </div>
       <div class="actions"><button class="btn primary" id="saveAlgi">Kaydet</button></div>
@@ -397,6 +404,7 @@ function bindSettings() {
   on('#saveAlgi', async () => {
     const patch = {};
     if (!locked('watchDirs')) patch.watchDirs = $('#fDirs').value.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (!locked('museMinutes')) patch.museMinutes = Number($('#fMuse').value);
     if (!locked('pulseMinutes')) patch.pulseMinutes = Number($('#fPulse').value);
     await api('/api/settings', patch); toast('Kaydedildi'); await reopen();
   });
@@ -490,7 +498,7 @@ function stream() {
   es.onmessage = (e) => {
     const p = JSON.parse(e.data);
     if (p.type === 'thinking') {
-      if (p.on) thinking[p.mode] = true; else { thinking = { cevap: false, olay: false }; partial = ''; }
+      if (p.on) thinking[p.mode] = true; else { thinking = { cevap: false, olay: false, ic: false }; partial = ''; }
       if (S && view === 'sohbet') renderMessages();
       if (S) renderStatus();
       return;

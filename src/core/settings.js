@@ -10,6 +10,7 @@ export const DEFAULTS = {
   whatsapp: { enabled: false },
   watchDirs: [],
   pulseMinutes: 120,
+  museMinutes: 15,
   voice: { speakUrgent: false },
   email: { enabled: false, user: '', password: '', imapHost: '', imapPort: 993, smtpHost: '', smtpPort: 465, checkMinutes: 5 },
 };
@@ -18,7 +19,7 @@ const SECRETS = ['llm.anthropicKey', 'telegram.token', 'email.password'];
 const ENV = {
   'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
   'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
-  'telegram.token': 'TELEGRAM_BOT_TOKEN', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES',
+  'telegram.token': 'TELEGRAM_BOT_TOKEN', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES', museMinutes: 'MUSE_MINUTES',
 };
 
 const getAt = (o, k) => k.split('.').reduce((a, p) => a?.[p], o);
@@ -50,7 +51,7 @@ export class Settings extends EventEmitter {
     const v = name ? this.env[name] : undefined;
     if (v == null || v === '') return undefined;
     if (key === 'watchDirs') return v.split(';').map((s) => s.trim()).filter(Boolean);
-    if (key === 'pulseMinutes') return Number(v);
+    if (key === 'pulseMinutes' || key === 'museMinutes') return Number(v);
     return v;
   }
 
@@ -93,6 +94,7 @@ export class Settings extends EventEmitter {
       let val = v;
       if (k === 'watchDirs') val = (Array.isArray(v) ? v : String(v).split(/[;\n]/)).map((s) => String(s).trim()).filter(Boolean);
       if (k === 'pulseMinutes') val = Math.max(0, Math.min(24 * 60, Number(v) || 0));
+      if (k === 'museMinutes') val = Math.max(0, Math.min(240, Number(v) || 0));
       if (k === 'email.checkMinutes') val = Math.max(1, Math.min(120, Number(v) || 5));
       if (k === 'email.imapPort' || k === 'email.smtpPort') val = Number(v) || getAt(DEFAULTS, k);
       if (k === 'email.enabled' || k === 'whatsapp.enabled') val = Boolean(v);

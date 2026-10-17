@@ -61,7 +61,7 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
 
   const specs = toolSpecs(birth
     ? tools.filter((t) => ['adimi_koy', 'sahibimin_adi', 'hatirla'].includes(t.name))
-    : tools.filter((t) => !t.birthOnly && (trigger === 'sahip' || !t.sahipOnly)));
+    : tools.filter((t) => !t.birthOnly && !t.museOnly && (trigger === 'sahip' || !t.sahipOnly)));
   const ctx = { trigger, event: events[0], channel };
   const used = [];
   for (let step = 0; step < MAX_STEPS; step++) {

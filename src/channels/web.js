@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { identity } from '../core/identity.js';
 import { log } from '../core/log.js';
+import { focusText } from '../senses/rhythm.js';
 import * as autostart from '../core/autostart.js';
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
@@ -39,6 +40,9 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       events: store.recentEvents(80),
       intentions: store.openIntentions(),
       agenda: store.recentAgenda(),
+      musings: store.recentMusings(40),
+      odak: focusText(store.get('odak', null), store.now()),
+      museMinutes: app.settings.get().museMinutes,
       ozet: store.get('ozet', ''),
       reflectAt: store.get('reflect_at', 0),
       memories: store.allMemories(),
@@ -59,6 +63,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       mind.hear(String(text).slice(0, 8000), 'web');
       return { ok: true };
     },
+    'POST /api/muse': async () => { const r = await app.mind.museNow(); return { ok: true, text: r?.text || '' }; },
     'POST /api/sus': async ({ on }) => { gate.setMuted(Boolean(on)); bus.ui({ type: 'state', sus: Boolean(on) }); return { ok: true, sus: gate.muted }; },
     'POST /api/telegram/claim': async ({ id }) => {
       if (id == null) throw Object.assign(new Error('Onaylanan sohbet belirtilmedi'), { code: 400 });

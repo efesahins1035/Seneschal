@@ -11,7 +11,7 @@ import os from 'node:os';
 import zlib from 'node:zlib';
 import { classifyCommand } from './safety.js';
 import { powershell, expandPath, htmlToText, clip, fmtSize } from './system.js';
-import { nameSelf, setOwnerName } from '../core/identity.js';
+import { nameSelf, setOwnerName, identity } from '../core/identity.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
@@ -113,6 +113,26 @@ export const tools = [
     async run({ mesaj, aciliyet = 'normal' }, { say }) {
       await say(mesaj, { urgency: aciliyet });
       return aciliyet === 'acil' ? "Sahibine acil bildirim gitti. (Telefon araması kanalı henüz kurulu değil.)" : "Sahibine iletildi.";
+    },
+  },
+  {
+    // Ilk hafta sahibini tanimak icin: gunde en fazla bir soru, gunduz, sadece aklindan gecerken
+    name: 'tanisma_sorusu',
+    description: "Sahibini daha iyi tanımak için ona tek, kısa ve doğal bir soru sor (ders programı, yaklaşan sınav ya da teslimler, uğraştığı projeler, alışkanlıkları gibi takip edebileceğin şeyler). Bildiğin ya da daha önce sorduğun şeyi sorma. Günde en fazla bir kez, ilk haftanda.",
+    parameters: { type: 'object', properties: { mesaj: { type: 'string', description: 'soru' } }, required: ['mesaj'] },
+    tier: 'serbest', outward: 'sahip', museOnly: true,
+    async run({ mesaj }, { say, store }) {
+      const now = store.now();
+      const born = identity(store).dogum || now;
+      if (now - born > 7 * 86400e3) throw new Error('Tanışma haftası bitti; artık soruları konuşmanın içinde sor.');
+      const hour = Number(new Date(now).toLocaleString('en-US', { timeZone: 'Europe/Istanbul', hour: 'numeric', hourCycle: 'h23' }));
+      if (hour < 10 || hour >= 23) throw new Error('Bu saatte soru sorma; gündüz sor.');
+      const day = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
+      const t = store.get('tanisma', { gun: null, sorular: [] });
+      if (t.gun === day) throw new Error('Bugün zaten bir tanışma sorusu sordun.');
+      await say(mesaj, { urgency: 'normal' });
+      store.set('tanisma', { gun: day, sorular: [...(t.sorular || []), String(mesaj).slice(0, 200)].slice(-14) });
+      return 'Soru sahibine gitti; cevabını konuşmada alacaksın.';
     },
   },
   {

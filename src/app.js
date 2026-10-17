@@ -41,6 +41,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const mind = new Mind({ store, bus, llm, gate, say });
   const email = new Email({ settings, bus, store, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
   gate.services = { email };
+  // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
+  mind.presence = () => rhythm?.presence ?? null;
+  mind.museMinutes = () => settings.get().museMinutes;
 
   let watcher = null;
   let clock = null;

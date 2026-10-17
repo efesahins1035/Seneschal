@@ -4,6 +4,7 @@ import { triage } from './attention.js';
 import { think } from './think.js';
 import { isBorn } from '../core/identity.js';
 import { reflect, shouldReflect } from './reflect.js';
+import { muse } from './muse.js';
 
 const CMD = {
   sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
@@ -133,6 +134,7 @@ export class Mind {
       const pending = this.store.pendingEvents(25);
       if (!pending.length) {
         if (shouldReflect(this.store)) await this.reflectNow();
+        else if (this.museDue()) await this.museNow();
         return;
       }
       await this.serial(() => this.process(pending));
@@ -146,6 +148,27 @@ export class Mind {
     } finally {
       this.busy = false;
     }
+  }
+
+  // Aklindan gecen: sahibi basindayken (son 10 dk icinde dokunduysa) her museMinutes dakikada bir.
+  // Basinda degilse dusunmez: degisen bir sey yokken ayni seyi tekrarlar, bosuna model harcar.
+  museDue(now = Date.now()) {
+    const every = this.museMinutes?.() ?? 0;
+    const p = this.presence?.();
+    if (!every || p?.idle == null || p.idle > 600) return false;
+    return now - this.store.get('muse_at', 0) >= every * 60e3;
+  }
+
+  museNow() {
+    this.store.set('muse_at', Date.now());
+    return this.serial(async () => {
+      this.bus.ui({ type: 'thinking', on: true, mode: 'ic' });
+      try {
+        const r = await muse({ llm: this.llm, store: this.store, gate: this.gate });
+        if (r.text) this.bus.ui({ type: 'muse', text: r.text, used: r.used });
+        return r;
+      } finally { this.bus.ui({ type: 'thinking', on: false }); }
+    });
   }
 
   // Kendi kendine dusunme (hafizayi duzenleme + ozet); arayuzden elle de tetiklenebilir

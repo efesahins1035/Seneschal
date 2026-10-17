@@ -1,4 +1,6 @@
 // Muhakemeye verilen "su anki dunya" metni.
+import { focusText } from '../senses/rhythm.js';
+
 export function nowText(d = new Date()) {
   return `Şu an: ${d.toLocaleString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' })} (Türkiye saati).`;
 }
@@ -22,6 +24,9 @@ export function relText(due, now = Date.now()) {
 
 export function situation(store) {
   const parts = [];
+  const odak = focusText(store.get('odak', null), store.now());
+  if (odak) parts.push(`Sahibin bilgisayarda (sadece uygulama adları ve süreler; ne yaptığını içerikten bilmiyorsun):
+${odak}`);
   const ozet = store.get('ozet', '');
   if (ozet) parts.push(`Sahibinle ilişkinizin ve son konuşmalarınızın özeti (kendi notun):
 ${ozet}`);
@@ -31,6 +36,9 @@ ${ozet}`);
     const now = store.now();
     parts.push(`Gündemin (peşinde olduğun şeyler; zaman geçtikçe bak, gerekirse doğru anda hatırlat, bitenleri kapat):\n${agenda.map((a) => `- #${a.id} ${a.title}${a.due ? ` — ${whenText(a.due)} (${relText(a.due, now)})` : ''}${a.note ? ` · not: ${a.note.slice(0, 120)}` : ''}`).join('\n')}`);
   }
+  const muse = store.recentMusings(3).reverse();
+  if (muse.length) parts.push(`Son aklından geçenler (kendi iç sesin; sahibin isterse görür):
+${muse.map((m) => `- ${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ })} ${m.text.slice(0, 200)}`).join('\n')}`);
   const intents = store.openIntentions();
   if (intents.length) parts.push(`Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR')}: ${i.text}`).join('\n')}`);
   const open = store.openActions();

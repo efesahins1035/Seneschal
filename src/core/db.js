@@ -51,6 +51,9 @@ CREATE TABLE IF NOT EXISTS messages (
   channel TEXT NOT NULL DEFAULT 'web', urgency TEXT
 );
 
+-- Aklindan gecenler: kimse konusmazken kendi ic sesi (bildirim degil)
+CREATE TABLE IF NOT EXISTS musings (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, text TEXT NOT NULL);
+
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
 `;
 
@@ -176,6 +179,8 @@ export class Store {
   openAgenda(limit = 30) {
     return this.db.prepare("SELECT * FROM agenda WHERE status = 'acik' ORDER BY due IS NULL, due, id LIMIT ?").all(limit);
   }
+  addMusing(text) { return Number(this.db.prepare('INSERT INTO musings(ts, text) VALUES (?, ?)').run(this.now(), String(text).slice(0, 600)).lastInsertRowid); }
+  recentMusings(limit = 20) { return this.db.prepare('SELECT * FROM musings ORDER BY id DESC LIMIT ?').all(limit); }
   recentAgenda(days = 7) {
     return this.db.prepare("SELECT * FROM agenda WHERE status = 'acik' OR updated >= ? ORDER BY status = 'acik' DESC, due IS NULL, due, id DESC LIMIT 60").all(this.now() - days * 86400e3);
   }

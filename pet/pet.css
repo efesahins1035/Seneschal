@@ -54,6 +54,7 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
 .bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -5px; background: inherit; border-right: 1px solid rgba(169, 188, 226, .25); border-bottom: 1px solid rgba(169, 188, 226, .25); transform: rotate(45deg); }
 .bubble.show { opacity: 1; transform: none; pointer-events: auto; }
 .bubble.urgent { border-color: #f0a35e; }
+.bubble.muse { font-style: italic; border-style: dashed; opacity: .92; }
 .bubble .dots i { display: inline-block; width: 5px; height: 5px; margin: 0 2px; border-radius: 50%; background: #a9bce2; animation: dot 1.2s infinite; }
 .bubble .dots i:nth-child(2) { animation-delay: .2s; }
 .bubble .dots i:nth-child(3) { animation-delay: .4s; }

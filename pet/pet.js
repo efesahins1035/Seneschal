@@ -21,6 +21,7 @@ const SOURCE = {
   saat: 'Etrafa bir göz atıyorum.',
   kendim: 'Kendime bıraktığım nota bakıyorum.',
   ritim: 'Gündemime bir bakayım.',
+  // ic sesi kendi balonuyla gelir ('muse')
   web: null, telegram: null, // sahibin kendi mesaji: zaten biliyor
 };
 const TOOL = {
@@ -42,11 +43,12 @@ function render() {
   pet.className = `pet ${mode}${pet.classList.contains('left') ? ' left' : ''}`;
 }
 
-function say(text, { ms = 6000, urgent = false, dots = false } = {}) {
+function say(text, { ms = 6000, urgent = false, dots = false, muse = false } = {}) {
   clearTimeout(hideTimer);
   if (dots) textEl.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
   else textEl.textContent = text;
   bubble.classList.toggle('urgent', urgent);
+  bubble.classList.toggle('muse', muse);
   bubble.classList.add('show');
   if (ms) hideTimer = setTimeout(() => bubble.classList.remove('show'), ms);
 }
@@ -96,6 +98,10 @@ api.onEvent((p) => {
       talk();
       break;
     }
+    case 'muse':
+      // Ic sesi: zaten sahibine donuk bir dusunce; balonda ince, dusunce bulutu gibi
+      say(clip(p.text, 180), { ms: 11000, muse: true });
+      break;
     case 'message':
       if (p.role !== 'seneschal') break;
       if (p.urgency === 'cevap') { say(detailed ? clip(firstSentence(p.text)) : 'Cevap yazdım.', { ms: 5000 }); talk(); }
