@@ -298,10 +298,15 @@ function renderSettings() {
       <div class="actions"><button class="btn primary" id="saveTg">Kaydet</button>${c.telegram.token.set && !locked('telegram.token') ? '<button class="btn danger" id="clearTg">Bağlantıyı kaldır</button>' : ''}</div>`,
     whatsapp: () => `<h2>WhatsApp</h2><p class="lead">Gelen mesajları ve dosyaları görür; senin onayınla mesaj gönderebilir.</p>
       <div class="warnbox"><b>Dikkat:</b> Bu bağlantı resmi değil (WhatsApp Web üzerinden çalışır). WhatsApp bu tür bağlantıları tespit edip numarayı engelleyebilir. Riski azaltmak için Seneschal mesajları okur; göndermek her zaman yetki kapısından geçer (varsayılan gölge: sen "yap" demedikçe tek mesaj gitmez; günde en fazla 3).</div>
-      ${statusbar(c.whatsapp?.enabled ? st.whatsapp?.ok : null, `Bağlı${st.whatsapp?.me ? ` · ${esc(st.whatsapp.me)}` : ''}`, st.whatsapp?.error || 'Bağlantı yok')}
-      <div class="card"><div class="row-s"><div class="lbl"><b>WhatsApp'ı bağla</b><small>Açınca birkaç saniye içinde aşağıda bir QR kodu çıkar</small></div>${toggle('id="tWa"', c.whatsapp?.enabled)}</div></div>
-      ${c.whatsapp?.enabled && st.whatsapp?.qrImg ? `<div class="qr"><img src="${st.whatsapp.qrImg}" alt="WhatsApp QR kodu"><p>Telefonunda WhatsApp → Ayarlar → Bağlı cihazlar → Cihaz bağla, sonra bu kodu okut.</p></div>` : ''}
-      ${c.whatsapp?.enabled && st.whatsapp?.ok ? '<div class="actions"><button class="btn danger" id="waLogout">Cihaz bağlantısını kaldır</button></div>' : ''}`,
+      ${(() => {
+        const w = st.whatsapp || {};
+        if (!c.whatsapp?.enabled) return `${statusbar(null, '', '')}<div class="actions"><button class="btn primary" id="waStart">Bağla</button></div>`;
+        if (w.ok) return `${statusbar(true, `Bağlı${w.me ? ` · ${esc(w.me)}` : ''}`, '')}<div class="actions"><button class="btn danger" id="waLogout">Cihaz bağlantısını kaldır</button></div>`;
+        const wait = w.syncing ? '<div class="qr"><p>Eşleşti; sohbetler yükleniyor…</p></div>' : w.qrImg
+          ? `<div class="qr"><img src="${w.qrImg}" alt="WhatsApp QR kodu"><p>Telefonunda WhatsApp → Ayarlar → Bağlı cihazlar → Cihaz bağla, sonra bu kodu okut. Kod kendiliğinden yenilenir; eşleşince bu ekran değişir.</p></div>`
+          : `<div class="qr"><p>${w.error ? `${esc(w.error)}<br>Birazdan kendiliğinden yeniden deneyecek…` : 'QR kodu hazırlanıyor (ilk seferde 10-20 saniye sürebilir)…'}</p></div>`;
+        return `${statusbar(w.error ? false : null, '', w.error || '')}${wait}<div class="actions"><button class="btn" id="waCancel">Vazgeç</button></div>`;
+      })()}`,
     eposta: () => {
       const e = c.email;
       return `<h2>E-posta</h2><p class="lead">Gelen postalarını görür; önemli olanı sana söyler, gerisini sessizce not eder. Senin adına bir şey göndermek her zaman yetki kapısından geçer (varsayılan: gölge).</p>
@@ -374,7 +379,8 @@ function bindSettings() {
     await reopen();
   });
   on('#testModel', async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : r.error); await reopen(); });
-  on('#tWa', async () => { await api('/api/settings', { whatsapp: { enabled: !c.whatsapp?.enabled } }); toast(c.whatsapp?.enabled ? 'WhatsApp kapatıldı' : 'WhatsApp başlatılıyor…'); await reopen(); });
+  on('#waStart', async () => { await api('/api/settings', { whatsapp: { enabled: true } }); await reopen(); });
+  on('#waCancel', async () => { await api('/api/settings', { whatsapp: { enabled: false } }); await reopen(); });
   on('#waLogout', async () => { if (!confirm('WhatsApp cihaz bağlantısı kaldırılsın mı? Tekrar bağlamak için QR okutman gerekir.')) return; await api('/api/whatsapp/logout', {}); await reopen(); });
   on('#saveTg', async () => {
     const v = $('#fTg').value.trim();

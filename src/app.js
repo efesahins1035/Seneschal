@@ -34,6 +34,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, startedAt: Date.now(), version: VERSION };
   let telegram = null;
   let whatsapp = null;
+  let waRetry = null;
   const app = {};
   const say = createSay({ ref: app, bus, notify, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t) => (telegram?.owner ? telegram.send(t) : Promise.resolve()) } });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
@@ -92,6 +93,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
 
   // WhatsApp (resmi degil; sahibi Ayarlar'dan acar). QR arayuze resim olarak gider.
   async function startWhatsApp() {
+    clearTimeout(waRetry);
+    waRetry = null;
     const old = whatsapp;
     whatsapp = null;
     gate.services.whatsapp = null;
@@ -105,8 +108,13 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
         if (whatsapp !== wa) return;
         let qrImg = null;
         if (s.qr) { try { qrImg = await (await import('qrcode')).default.toDataURL(s.qr, { margin: 1, width: 240 }); } catch { /* QR cizilemedi */ } }
-        status.whatsapp = { ok: s.ok, error: s.error, me: s.me, qrImg };
+        status.whatsapp = { ok: s.ok, error: s.error, me: s.me, syncing: s.syncing, qrImg };
         bus.ui({ type: 'status', status });
+        // Eslesene ya da sahibi vazgecene kadar: hata ya da kopma olursa 30 sn sonra yeniden (yeni QR)
+        if (s.ok === false && !waRetry) {
+          waRetry = setTimeout(() => { waRetry = null; if (whatsapp === wa && settings.get().whatsapp.enabled) startWhatsApp(); }, 30e3);
+          waRetry.unref?.();
+        }
       },
     });
     whatsapp = wa;
@@ -196,6 +204,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     clock?.stop();
     rhythm?.stop();
     telegram?.stop();
+    clearTimeout(waRetry);
     await whatsapp?.stop();
     email.stop();
     await new Promise((r) => (app.server ? app.server.close(() => r()) : r()));

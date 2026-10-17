@@ -37,7 +37,7 @@ export class WhatsApp {
   // makeClient: test icin; verilmezse whatsapp-web.js ile gercek istemci
   constructor({ dataDir, bus, store, inbox, onStatus = () => {}, makeClient = null, env = process.env }) {
     Object.assign(this, { dataDir, bus, store, inbox, onStatus, makeClient, env });
-    this.state = { ok: null, error: null, qr: null, me: null };
+    this.state = { ok: null, error: null, qr: null, me: null, syncing: false };
   }
 
   status(patch) {
@@ -53,9 +53,9 @@ export class WhatsApp {
       if (!c) return;
       this.client = c;
       c.on('qr', (qr) => this.status({ ok: null, qr, error: null }));
-      c.on('authenticated', () => this.status({ qr: null }));
-      c.on('auth_failure', (m) => this.status({ ok: false, qr: null, error: `Giriş başarısız: ${m}` }));
-      c.on('ready', () => this.status({ ok: true, qr: null, error: null, me: c.info?.pushname || null }));
+      c.on('authenticated', () => this.status({ qr: null, syncing: true, error: null }));
+      c.on('auth_failure', (m) => this.status({ ok: false, qr: null, syncing: false, error: `Giriş başarısız: ${m}` }));
+      c.on('ready', () => this.status({ ok: true, qr: null, error: null, syncing: false, me: c.info?.pushname || null }));
       c.on('disconnected', (r) => this.status({ ok: false, error: `Bağlantı kesildi: ${r}` }));
       c.on('message', (m) => this.handle(m).catch(() => {}));
       try { await c.initialize(); return; } catch (e) {
