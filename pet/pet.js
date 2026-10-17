@@ -15,6 +15,7 @@ let hideTimer = null;
 // Olay kaynagina gore genel ifade (balonda ozel icerik olmasin)
 const SOURCE = {
   dosya: 'Yeni bir dosyaya bakıyorum.',
+  gorunum: 'Üstüme bir bakayım…',
   eposta: 'Bir e-posta geldi, bakıyorum.',
   telefon: 'Bir bildirim geldi.',
   whatsapp: 'Bir WhatsApp mesajı geldi.',

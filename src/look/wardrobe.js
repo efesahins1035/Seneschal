@@ -95,14 +95,27 @@ export const VARSAYILAN = { kapuson: 'klasik', kapusonRenk: 'buz', ust: 'cubbe',
 const byId = (list, id) => list.find((x) => x.id === id);
 export const hoods = (cinsiyet) => KAPUSON[cinsiyet === 'kadin' ? 'kadin' : 'erkek'];
 
+// Ozel renk: hazir paletler disinda sahibi istedigi rengi secebilir (#rrggbb). Acik ve koyu tonlar ondan turetilir.
+export const isHex = (s) => /^#[0-9a-f]{6}$/i.test(String(s || ''));
+export function mix(a, b, t) {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+export const isColor = (k) => Boolean(RENK[k]) || isHex(k);
+export const palette = (k) => RENK[k] || (isHex(k) ? { ad: 'Özel', c1: k.toLowerCase(), c2: mix(k, '#ffffff', 0.45), c3: mix(k, '#000000', 0.42) } : RENK.buz);
+// Tilsim: gogusteki isik (kimligin parcasi, gunluk kiyafetten bagimsiz; sahibi secer)
+export const TILSIM = { kor: '#f0a35e', altin: '#f4c542', ay: '#cfe3ff', deniz: '#4fc3f7', zumrut: '#5fd38d', mor: '#b388ff', gul: '#ff7aa8', kan: '#ff5a4f' };
+export const TILSIM_VARSAYILAN = TILSIM.kor;
+
 // Gecersiz parcayi varsayilana cevirir (eski kayitlar, cinsiyet degisimi)
 export function normalize(o = {}, cinsiyet = 'erkek') {
   const list = hoods(cinsiyet);
   return {
     kapuson: byId(list, o.kapuson) ? o.kapuson : list[0].id,
-    kapusonRenk: RENK[o.kapusonRenk] ? o.kapusonRenk : (cinsiyet === 'kadin' ? 'pembe' : VARSAYILAN.kapusonRenk),
+    kapusonRenk: isColor(o.kapusonRenk) ? o.kapusonRenk : (cinsiyet === 'kadin' ? 'pembe' : VARSAYILAN.kapusonRenk),
     ust: byId(UST, o.ust) ? o.ust : VARSAYILAN.ust,
-    ustRenk: RENK[o.ustRenk] ? o.ustRenk : VARSAYILAN.ustRenk,
+    ustRenk: isColor(o.ustRenk) ? o.ustRenk : VARSAYILAN.ustRenk,
     aksesuar: byId(AKSESUAR, o.aksesuar) ? o.aksesuar : 'yok',
   };
 }
@@ -112,15 +125,16 @@ export function normalize(o = {}, cinsiyet = 'erkek') {
 export function renderFigure(outfit, cinsiyet = 'erkek', uid = '') {
   const o = normalize(outfit, cinsiyet);
   const h = byId(hoods(cinsiyet), o.kapuson);
-  const hc = RENK[o.kapusonRenk];
-  const uc = RENK[o.ustRenk];
+  const hc = palette(o.kapusonRenk);
+  const uc = palette(o.ustRenk);
+  const t = isHex(outfit?.tilsim) ? outfit.tilsim : TILSIM_VARSAYILAN;
   const shape = h.shape || HOOD;
-  const svg = `<defs><radialGradient id="kor" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd9a8"/><stop offset=".45" stop-color="#f0a35e"/><stop offset="1" stop-color="#f0a35e" stop-opacity="0"/></radialGradient><clipPath id="kapusonKes"><path d="${shape}"/></clipPath></defs>`
+  const svg = `<defs><radialGradient id="kor" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="${mix(t, '#ffffff', 0.6)}"/><stop offset=".45" stop-color="${t}"/><stop offset="1" stop-color="${t}" stop-opacity="0"/></radialGradient><clipPath id="kapusonKes"><path d="${shape}"/></clipPath></defs>`
     + '<ellipse class="shadow" cx="32" cy="81" rx="17" ry="2.6" fill="rgba(0,0,0,.28)"/>'
     + '<g class="body">'
     + byId(UST, o.ust).draw(uc, o)
     // Kor (gogusteki isik) kimligin parcasi; kiyafetliyken ayrintilari ortmesin diye biraz kucuk
-    + `<circle class="glow" cx="32" cy="45" r="${o.ust === 'cubbe' ? 9 : 6.5}" fill="url(#kor)"/><circle class="ember" cx="32" cy="45" r="2.4" fill="#ffc58a"/>`
+    + `<circle class="glow" cx="32" cy="45" r="${o.ust === 'cubbe' ? 9 : 6.5}" fill="url(#kor)"/><circle class="ember" cx="32" cy="45" r="2.4" fill="${mix(t, '#ffffff', 0.35)}" style="fill:${mix(t, '#ffffff', 0.35)}"/>`
     + (h.under ? h.under(hc) : '')
     + `<path class="hood" d="${shape}" fill="${hc.c1}" style="fill:${hc.c1}"/>`
     + `<path d="M24 8 Q17.5 12.5 17 23 Q19.5 14 26.5 9.2 Z" fill="${hc.c2}" opacity=".35"/>`

@@ -51,6 +51,21 @@ let view = store.get('view', 'sohbet');
 let thinking = { cevap: false, olay: false, ic: false };
 let partial = '';
 
+// ---------- panel efektleri ----------
+// Dusunurken kenarlar tilsim renginde soluk nefes alir; yazarken cevap balonu parlar.
+// Kapatilabilir (bu tarayicida hatirlanir); sistemde "hareketi azalt" aciksa CSS animasyonu durdurur.
+const fxOff = () => { try { return localStorage.getItem('seneschal-efekt') === 'kapali'; } catch { return false; } };
+function applyTilsim(src) {
+  const t = src?.tilsim || LOOK?.tilsim;
+  if (t && /^#[0-9a-f]{6}$/i.test(t)) document.documentElement.style.setProperty('--tilsim', t);
+}
+function fx() {
+  const on = !fxOff();
+  const busy = thinking.cevap || thinking.olay || thinking.ic;
+  document.body.classList.toggle('dusunuyor', on && busy);
+  document.body.classList.toggle('yaziyor', on && thinking.cevap && partial.length > 0);
+}
+
 // ---------- dusunce kutusu ----------
 // Cevaptan once ne yaptigi (Turkce adimlar) ve modelin ham dusuncesi (modelin kendi dili, cogu zaman Ingilizce)
 const STEP = {
@@ -104,6 +119,7 @@ async function load() {
   try {
     const first = !S;
     S = await api('/api/state');
+    applyTilsim(S);
     speakNew(S.messages, first);
     render();
   } catch { setStatus('err', 'Seneschal kapalı'); }
@@ -296,29 +312,20 @@ let WR = null;
 let LOOK = null;
 let lookDraft = null;
 let lookTab = 'kapuson';
-let lookDislikeOpen = false;
-// "Beğenmedim" secenekleri: su an giydigi parcalar; "Hepsi" butun kombini kaydeder
-const lookParts = (d) => {
-  const ad = (list, id) => list.find((x) => x.id === id)?.ad || id;
-  return [
-    [`kapuson:${d.kapuson}`, `${ad(WR.hoods(LOOK.cinsiyet), d.kapuson)} kapüşon`],
-    [`renk:${d.kapusonRenk}`, `${WR.RENK[d.kapusonRenk]?.ad} renk`],
-    [`ust:${d.ust}`, ad(WR.UST, d.ust)],
-    ...(d.ustRenk !== d.kapusonRenk ? [[`renk:${d.ustRenk}`, `${WR.RENK[d.ustRenk]?.ad} renk`]] : []),
-    ...(d.aksesuar !== 'yok' ? [[`aksesuar:${d.aksesuar}`, ad(WR.AKSESUAR, d.aksesuar)]] : []),
-    ['kombin', 'Hepsi birlikte'],
-  ];
-};
 import('/wardrobe.js').then((m) => { WR = m; if ($('#settings').open && sec === 'gorunum') renderSettings(); }).catch(() => {});
-const LOOK_TABS = [['kapuson', 'Kapüşon'], ['kapusonRenk', 'Kapüşon rengi'], ['ust', 'Üst'], ['ustRenk', 'Üst rengi'], ['aksesuar', 'Aksesuar']];
+const LOOK_TABS = [['kapuson', 'Kapüşon'], ['kapusonRenk', 'Kapüşon rengi'], ['ust', 'Üst'], ['ustRenk', 'Üst rengi'], ['aksesuar', 'Aksesuar'], ['tilsim', 'Tılsım']];
+const TILSIM_AD = { kor: 'Kor', altin: 'Altın', ay: 'Ay', deniz: 'Deniz', zumrut: 'Zümrüt', mor: 'Mor', gul: 'Gül', kan: 'Kan' };
 let figN = 0;
-const fig = (o, g, cls = '') => `<svg class="${cls}" viewBox="-4 -6 72 92" aria-hidden="true">${WR.renderFigure(o, g, `f${++figN}`)}</svg>`;
+const fig = (o, g, cls = '') => `<svg class="${cls}" viewBox="-4 -6 72 92" aria-hidden="true">${WR.renderFigure({ tilsim: LOOK?.tilsim, ...o }, g, `f${++figN}`)}</svg>`;
+const swatch = (sel, pick, bg, name) => `<button class="lookswatch${sel ? ' sel' : ''}" data-pick="${pick}" title="${esc(name)}"><i style="background:${bg}"></i><span>${esc(name)}</span></button>`;
+// Ozel renk: hazir paletlerin disinda istedigin renk (tarayicinin renk secicisi)
+const customSwatch = (cur, isSel) => `<label class="lookswatch custom${isSel ? ' sel' : ''}" title="İstediğin renk"><i style="background:${WR.isHex(cur) ? cur : 'conic-gradient(#f44, #fd4, #4d6, #4cf, #a6f, #f44)'}"></i><span>Özel</span><input type="color" data-custom value="${WR.isHex(cur) ? cur : '#888888'}"></label>`;
 function lookSection() {
   if (!WR || !LOOK) return '<h2>Görünüm</h2><p class="lead">Yükleniyor…</p>';
   const ad = esc(S?.kimlik?.ad || 'Seneschal');
   if (!LOOK.cinsiyet) {
     const ornek = { erkek: WR.VARSAYILAN, kadin: { kapuson: 'fiyonk', kapusonRenk: 'lavanta', ust: 'hirka', ustRenk: 'krem', aksesuar: 'yok' } };
-    return `<h2>Görünüm</h2><p class="lead">${ad}'un görünümü. Cinsiyetini sen seçersin; ne giyeceğine her sabah kendisi karar verir. Beğenmezsen söylersin, bir daha giymez.</p>
+    return `<h2>Görünüm</h2><p class="lead">${ad}'un görünümü. Cinsiyetini ve tılsımının rengini sen seçersin; ne giyeceğine her sabah kendisi karar verir.</p>
       <div class="lookgender">${['erkek', 'kadin'].map((g) => `<button data-gender="${g}">${fig(ornek[g], g)}<span>${g === 'kadin' ? 'Kadın' : 'Erkek'}</span></button>`).join('')}</div>`;
   }
   const g = LOOK.cinsiyet;
@@ -327,14 +334,21 @@ function lookSection() {
   const b = LOOK.bugun;
   const who = !b ? 'Henüz bir şey seçmedi.' : b.kim === 'sahip' ? 'Bugün sen giydirdin.' : `${ad} seçti${b.gun ? ` (${b.gun})` : ''}${b.neden ? `: “${esc(b.neden)}”` : '.'}`;
   const items = lookTab === 'kapuson' ? WR.hoods(g) : lookTab === 'ust' ? WR.UST : lookTab === 'aksesuar' ? WR.AKSESUAR : null;
-  const grid = items
-    ? items.map((x) => `<button class="lookitem${d[lookTab] === x.id ? ' sel' : ''}${LOOK.begenilmeyen.includes(`${lookTab}:${x.id}`) ? ' bad' : ''}" data-pick="${x.id}" title="${esc(x.ad)}">${fig({ ...d, [lookTab]: x.id }, g)}<span>${esc(x.ad)}</span></button>`).join('')
-    : Object.entries(WR.RENK).map(([k, r]) => `<button class="lookswatch${d[lookTab] === k ? ' sel' : ''}${LOOK.begenilmeyen.includes(`renk:${k}`) ? ' bad' : ''}" data-pick="${k}" title="${esc(r.ad)}"><i style="background:linear-gradient(135deg, ${r.c2}, ${r.c1} 55%, ${r.c3})"></i><span>${esc(r.ad)}</span></button>`).join('');
-  return `<h2>Görünüm</h2><p class="lead">Her sabah ne giyeceğini kendisi seçer. Beğenmezsen “Beğenmedim” de; o parçayı bir daha kendiliğinden giymez. İstersen sen de giydirebilirsin.</p>
+  let grid;
+  if (items) grid = items.map((x) => `<button class="lookitem${d[lookTab] === x.id ? ' sel' : ''}" data-pick="${x.id}" title="${esc(x.ad)}">${fig({ ...d, [lookTab]: x.id }, g)}<span>${esc(x.ad)}</span></button>`).join('');
+  else if (lookTab === 'tilsim') {
+    const t = LOOK.tilsim;
+    const glow = (c) => `radial-gradient(circle, #fff 0, ${c} 38%, color-mix(in srgb, ${c} 25%, transparent) 72%)`;
+    grid = Object.entries(WR.TILSIM).map(([k, c]) => swatch(t === c, c, glow(c), TILSIM_AD[k] || k)).join('') + customSwatch(Object.values(WR.TILSIM).includes(t) ? null : t, !Object.values(WR.TILSIM).includes(t));
+  } else {
+    const cur = d[lookTab];
+    grid = Object.entries(WR.RENK).map(([k, r]) => swatch(cur === k, k, `linear-gradient(135deg, ${r.c2}, ${r.c1} 55%, ${r.c3})`, r.ad)).join('') + customSwatch(WR.isHex(cur) ? cur : null, WR.isHex(cur));
+  }
+  return `<h2>Görünüm</h2><p class="lead">Her sabah ne giyeceğini kendisi seçer. Sen de giydirebilirsin; o zaman ne düşündüğünü, beğenip beğenmediğini kendisi söyler. Tılsımının rengi senin seçimin; panel de düşünürken o renkte nefes alır.</p>
     <div class="lookhead">${fig(d, g, 'lookbig')}<div><div class="lookwho">${changed ? 'Önizleme (henüz giydirmedin)' : who}</div>
-      <div class="actions">${changed ? '<button class="btn primary" id="lookWear">Giydir</button><button class="btn" id="lookReset">Vazgeç</button>' : '<button class="btn" id="lookDislike">Beğenmedim</button><button class="btn" id="lookChoose">Kendin seç</button>'}</div>
-      ${lookDislikeOpen && !changed ? `<div class="lookbad"><span>Neyi beğenmedin?</span>${lookParts(d).map(([id, t]) => `<button class="chip-btn" data-bad="${esc(id)}" data-badname="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+      <div class="actions">${changed ? '<button class="btn primary" id="lookWear">Giydir</button><button class="btn" id="lookReset">Vazgeç</button>' : '<button class="btn" id="lookChoose">Kendin seç</button>'}</div>
       <div class="row-s lookauto"><div class="lbl"><b>Her sabah kendisi seçsin</b></div>${toggle('id="tLookAuto"', LOOK.otomatik)}</div>
+      <div class="row-s lookauto"><div class="lbl"><b>Panel efektleri</b><small>Düşünürken kenarlar tılsım renginde nefes alır, yazarken parlar</small></div>${toggle('id="tFx"', !fxOff())}</div>
       <button class="linkbtn" id="lookGender">${g === 'kadin' ? 'Erkek' : 'Kadın'} figüre geç</button></div></div>
     <div class="looktabs">${LOOK_TABS.map(([k, t]) => `<button class="${k === lookTab ? 'sel' : ''}" data-looktab="${k}">${t}</button>`).join('')}</div>
     <div class="lookgrid${items ? '' : ' swatches'}">${grid}</div>`;
@@ -462,27 +476,17 @@ function bindSettings() {
   const setLook = async (body) => { LOOK = await api('/api/gorunum', body); lookDraft = null; renderSettings(); };
   $$('[data-gender]').forEach((b) => { b.onclick = () => setLook({ cinsiyet: b.dataset.gender }).catch((e) => toast(e.message)); });
   $$('[data-looktab]').forEach((b) => { b.onclick = () => { lookTab = b.dataset.looktab; renderSettings(); }; });
-  $$('[data-pick]').forEach((b) => { b.onclick = () => { lookDraft = { ...(lookDraft || LOOK.giyili), [lookTab]: b.dataset.pick }; renderSettings(); }; });
-  on('#lookWear', () => setLook({ giy: lookDraft }).then(() => toast('Giydirdin.')));
+  // Tilsim kalici tercih: secince hemen kaydolur. Kiyafet parcalari once onizlenir, "Giydir" ile kaydolur.
+  const pick = (v) => (lookTab === 'tilsim' ? setLook({ tilsim: v }).then(applyTilsim).catch((e) => toast(e.message)) : (lookDraft = { ...(lookDraft || LOOK.giyili), [lookTab]: v }, renderSettings()));
+  $$('[data-pick]').forEach((b) => { b.onclick = () => pick(b.dataset.pick); });
+  $$('[data-custom]').forEach((inp) => { inp.onchange = () => pick(inp.value.toLowerCase()); });
+  on('#lookWear', () => setLook({ giy: lookDraft }).then(() => toast(`Giydirdin; ${S?.kimlik?.ad || 'Seneschal'} birazdan ne düşündüğünü söyler.`)));
   on('#lookReset', () => { lookDraft = null; renderSettings(); });
   on('#tLookAuto', () => setLook({ otomatik: !LOOK.otomatik }));
+  on('#tFx', () => { const off = !fxOff(); try { localStorage.setItem('seneschal-efekt', off ? 'kapali' : 'acik'); } catch { /* gizli pencere */ } fx(); renderSettings(); });
   on('#lookGender', () => setLook({ cinsiyet: LOOK.cinsiyet === 'kadin' ? 'erkek' : 'kadin' }));
-  // Begenmedim / kendin sec: konusmanin parcasi olsun diye ona soylenir; kiyafet_sec ile kendisi halleder
-  const ask = (text, note) => api('/api/say', { text }).then(() => toast(note));
-  on('#lookDislike', () => { lookDislikeOpen = !lookDislikeOpen; renderSettings(); });
-  // Secilen parca dogrudan kaydedilir (tahmin yok); sonra ona yenisini secmesi soylenir
-  $$('[data-bad]').forEach((b) => {
-    b.onclick = async () => {
-      try {
-        LOOK = await api('/api/gorunum', { begenmedim: [b.dataset.bad] });
-        lookDislikeOpen = false;
-        renderSettings();
-        const what = b.dataset.bad === 'kombin' ? 'kıyafetini' : `${b.dataset.badname.toLocaleLowerCase('tr-TR')} kısmını`;
-        await ask(`Bugünkü ${what} beğenmedim, başka bir şey giy.`, `${S?.kimlik?.ad || 'Seneschal'}'a söyledim; yenisini seçiyor.`);
-      } catch (e) { toast(e.message); }
-    };
-  });
-  on('#lookChoose', () => ask('Bugün ne giymek istersin? Kendin seç.', `${S?.kimlik?.ad || 'Seneschal'} seçiyor…`));
+  // Kendin sec: konusmanin parcasi olsun diye ona soylenir; kiyafet_sec ile kendisi halleder
+  on('#lookChoose', () => api('/api/say', { text: 'Bugün ne giymek istersin? Kendin seç.' }).then(() => toast(`${S?.kimlik?.ad || 'Seneschal'} seçiyor…`)));
   $$('[data-prov]').forEach((b) => {
     b.onclick = () => {
       $$('[data-prov]').forEach((x) => x.classList.toggle('sel', x === b));
@@ -629,15 +633,17 @@ function stream() {
       if (p.on) { if (p.mode === 'cevap' && !thinking.cevap) { liveThink = ''; liveSteps = []; openThoughts.delete('live:kapali'); } thinking[p.mode] = true; } else { thinking = { cevap: false, olay: false, ic: false }; partial = ''; liveThink = ''; liveSteps = []; }
       if (S && view === 'sohbet') renderMessages();
       if (S) renderStatus();
+      fx();
       return;
     }
-    if (p.type === 'look') { LOOK = p; if ($('#settings').open && sec === 'gorunum' && !lookDraft) renderSettings(); return; }
+    if (p.type === 'look') { LOOK = p; applyTilsim(p); if ($('#settings').open && sec === 'gorunum' && !lookDraft) renderSettings(); return; }
     if (p.type === 'think') { if (thinking.cevap) { liveThink += p.delta; renderLive(); } return; }
     if (p.type === 'step') { if (thinking.cevap) { liveSteps.push(p); renderLive(); } return; }
     if (p.type === 'partial') {
       const el = $('#typing .content');
       if (p.reset) { partial = ''; if (el) el.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>'; return; }
       partial += p.delta;
+      fx();
       if (el) { $('#typing').classList.add('show'); el.innerHTML = md(stripThink(partial)); $('#msgs').scrollTop = $('#msgs').scrollHeight; }
       return;
     }

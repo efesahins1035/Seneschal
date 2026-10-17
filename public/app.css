@@ -279,3 +279,25 @@ dialog[open] { animation: rise .18s ease-out; }
 .lookbad { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); }
 .lookbad .chip-btn { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; }
 .lookbad .chip-btn:hover { border-color: var(--accent); }
+
+/* Panel efektleri: dusunurken kenarlar tilsim renginde soluk nefes alir; yazarken cevap balonu parlar.
+   Kenardan gelen hafif bir isik: yaziyi ortmez, tiklamayi engellemez. */
+:root { --tilsim: #f0a35e; }
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 60; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse 120% 90% at 50% 50%, transparent 58%, color-mix(in srgb, var(--tilsim) 16%, transparent) 100%);
+  transition: opacity 1.2s ease;
+}
+body.dusunuyor::after { animation: tilsimNefes 3.2s ease-in-out infinite; }
+@keyframes tilsimNefes { 0%, 100% { opacity: .25; } 50% { opacity: .9; } }
+body.dusunuyor .brand .sigil { animation: tilsimParla 3.2s ease-in-out infinite; }
+@keyframes tilsimParla { 50% { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tilsim) 70%, transparent)); } }
+/* Yazarken: cevap balonunun avatari ve sol kenari tilsim renginde parlar */
+body.yaziyor #typing .av { animation: tilsimParla 1.4s ease-in-out infinite; }
+body.yaziyor #typing .content { border-left: 2px solid color-mix(in srgb, var(--tilsim) 70%, transparent); padding-left: 12px; box-shadow: -8px 0 18px -14px var(--tilsim); transition: border-color .4s; }
+@media (prefers-reduced-motion: reduce) {
+  body.dusunuyor::after { animation: none; opacity: .45; }
+  body.dusunuyor .brand .sigil, body.yaziyor #typing .av { animation: none; }
+}
+.lookswatch.custom { cursor: pointer; }
+.lookswatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }

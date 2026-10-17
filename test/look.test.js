@@ -80,3 +80,21 @@ test('görünüm: "beğenmedim" parça söylenmezse kombinin bütünü kaydedili
   wear(store, { ustRenk: 'gece' }); // bir parca degisince serbest
   assert.match(lookText(store), /beğenmediği.*şu kombin: Sivri uçlu kapüşon \(Krem\), Kazak \(Krem\)/);
 });
+
+test('görünüm: tılsım rengi sahibinin kalıcı seçimi; özel renkler; çizime yansır', () => {
+  const store = openDb(':memory:');
+  setPrefs(store, { cinsiyet: 'erkek' });
+  assert.equal(lookState(store).tilsim, '#f0a35e', 'varsayılan kor');
+  assert.throws(() => setPrefs(store, { tilsim: 'sarı' }), /#rrggbb/);
+  setPrefs(store, { tilsim: '#4FC3F7' });
+  wear(store, { kapusonRenk: '#22aa66', ust: 'kazak', ustRenk: 'gece' });
+  const v = lookView(store);
+  assert.equal(v.tilsim, '#4fc3f7');
+  assert.ok(v.svg.includes('stop-color="#4fc3f7"'), 'tılsım ışığı');
+  assert.ok(v.svg.includes('#22aa66'), 'özel kapüşon rengi');
+  assert.match(lookText(store), /özel renk #22aa66/);
+  assert.throws(() => wear(store, { ustRenk: '#zzz' }), /seçeneklerinde yok/);
+  // Ertesi gun kiyafet degisse de tilsim kalir
+  wear(store, { ust: 'gomlek' });
+  assert.equal(lookView(store).tilsim, '#4fc3f7');
+});

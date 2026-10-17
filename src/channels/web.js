@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { identity } from '../core/identity.js';
 import { log } from '../core/log.js';
 import { focusText } from '../senses/rhythm.js';
-import { lookView, setPrefs, wear, dislike } from '../look/index.js';
+import { lookView, lookState, setPrefs, wear, dislike, currentOutfit, outfitText } from '../look/index.js';
 import * as autostart from '../core/autostart.js';
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
@@ -45,6 +45,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       musings: store.recentMusings(40),
       odak: focusText(store.get('odak', null), store.now()),
       museMinutes: app.settings.get().museMinutes,
+      tilsim: lookState(store).tilsim,
       ozet: store.get('ozet', ''),
       reflectAt: store.get('reflect_at', 0),
       memories: store.allMemories(),
@@ -61,10 +62,17 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'POST /api/settings/test-model': async () => app.checkModel(),
     'GET /api/gorunum': () => lookView(app.store),
     // Sahibi: cinsiyet, her sabah kendisi secsin mi, elle giydir
-    'POST /api/gorunum': async ({ cinsiyet, otomatik, giy, begenmedim } = {}) => {
-      setPrefs(app.store, { cinsiyet, otomatik });
+    'POST /api/gorunum': async ({ cinsiyet, otomatik, tilsim, giy, begenmedim } = {}) => {
+      setPrefs(app.store, { cinsiyet, otomatik, tilsim });
       if (Array.isArray(begenmedim)) dislike(app.store, begenmedim);
-      if (giy) wear(app.store, giy, { kim: 'sahip', neden: 'Sahibin seçti.' });
+      if (giy) {
+        const once = outfitText(currentOutfit(app.store));
+        const yeni = outfitText(wear(app.store, giy, { kim: 'sahip', neden: 'Sahibin seçti.' }));
+        // Kendi zevki var: sahibi giydirince ne dusundugunu kendisi soyler (begendi mi, begenmedi mi)
+        if (yeni !== once) {
+          bus.publish({ source: 'gorunum', kind: 'sahip_giydirdi', text: `Sahibin seni giydirdi. Önceki: ${once}. Şimdi: ${yeni}. Kendi zevkine göre ne düşünüyorsun? Kısa ve dürüstçe söyle (sahibine_soyle): beğendiysen beğendiğini, beğenmediysen "bu kombini beğenmedim" gibi nedenini de söyleyerek; istersen bir parçayı değiştirmeyi önerebilirsin. Sahibinin seçimini kendi başına geri alma. Zevkinle ilgili kalıcı bir şey fark ettiysen hatirla ile konu "görünüm" olarak kaydet.` });
+        }
+      }
       gate.services.look?.changed();
       return lookView(app.store);
     },

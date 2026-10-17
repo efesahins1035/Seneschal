@@ -1,30 +1,32 @@
 // Gorunum durumu: cinsiyeti sahibi secer; kiyafeti her sabah Seneschal kendisi secer (kiyafet_sec).
 // Sahibi begenmezse o parca "begenilmeyen" olur ve Seneschal onu bir daha kendiliginden giymez.
 // Sahibi elle de giydirebilir. Gecmis (son 14 gun) tekrari onlemek icin modele gosterilir.
-import { normalize, renderFigure, VARSAYILAN, hoods, UST, AKSESUAR, RENK } from './wardrobe.js';
+import { normalize, renderFigure, VARSAYILAN, hoods, UST, AKSESUAR, RENK, isColor, isHex, TILSIM_VARSAYILAN } from './wardrobe.js';
 
 const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
 const PARTS = [['kapuson', 'kapuson'], ['kapusonRenk', 'renk'], ['ust', 'ust'], ['ustRenk', 'renk'], ['aksesuar', 'aksesuar']];
 
 export function lookState(store) {
   const s = store.get('gorunum', null) || {};
-  return { cinsiyet: s.cinsiyet || null, otomatik: s.otomatik !== false, bugun: s.bugun || null, gecmis: s.gecmis || [], begenilmeyen: s.begenilmeyen || [] };
+  return { cinsiyet: s.cinsiyet || null, tilsim: isHex(s.tilsim) ? s.tilsim : TILSIM_VARSAYILAN, otomatik: s.otomatik !== false, bugun: s.bugun || null, gecmis: s.gecmis || [], begenilmeyen: s.begenilmeyen || [] };
 }
 const save = (store, patch) => store.set('gorunum', { ...lookState(store), ...patch });
 
 export const currentOutfit = (store) => { const s = lookState(store); return normalize(s.bugun || VARSAYILAN, s.cinsiyet || 'erkek'); };
+// Cizim icin: kiyafet + tilsim (tilsim gunluk kiyafetten bagimsiz, sahibinin secimi)
+const dressed = (store) => ({ ...currentOutfit(store), tilsim: lookState(store).tilsim });
 
 export function lookView(store) {
   const s = lookState(store);
   const giyili = currentOutfit(store);
-  return { ...s, giyili, svg: renderFigure(giyili, s.cinsiyet || 'erkek'), bugunSecildi: s.bugun?.gun === day(store.now()) };
+  return { ...s, giyili, svg: renderFigure(dressed(store), s.cinsiyet || 'erkek'), bugunSecildi: s.bugun?.gun === day(store.now()) };
 }
 
 // Sabah secimi gerekli mi: sahibi cinsiyeti secmis, otomatik acik, bugun henuz secilmemis
 export const needsChoice = (store) => { const s = lookState(store); return Boolean(s.cinsiyet && s.otomatik && s.bugun?.gun !== day(store.now())); };
 
 const label = (kind, id) => {
-  if (kind === 'renk') return RENK[id]?.ad || id;
+  if (kind === 'renk') return RENK[id]?.ad || (isHex(id) ? `özel renk ${id}` : id);
   const list = kind === 'kapuson' ? [...hoods('erkek'), ...hoods('kadin')] : kind === 'ust' ? UST : AKSESUAR;
   return list.find((x) => x.id === id)?.ad || id;
 };
@@ -38,7 +40,7 @@ export function wear(store, picks = {}, { kim = 'kendisi', neden = '' } = {}) {
   for (const [key, kind] of PARTS) {
     const v = picks[key];
     if (v == null || v === '') continue;
-    const ok = kind === 'renk' ? RENK[v] : kind === 'kapuson' ? hoods(g).some((x) => x.id === v) : (kind === 'ust' ? UST : AKSESUAR).some((x) => x.id === v);
+    const ok = kind === 'renk' ? isColor(v) : kind === 'kapuson' ? hoods(g).some((x) => x.id === v) : (kind === 'ust' ? UST : AKSESUAR).some((x) => x.id === v);
     if (!ok) throw new Error(`"${v}" ${kind === 'kapuson' && g === 'kadin' ? 'kadın ' : ''}${kind} seçeneklerinde yok.`);
     if (kim === 'kendisi' && s.begenilmeyen.includes(`${kind}:${v}`)) throw new Error(`Sahibin ${label(kind, v)} (${kind}) beğenmemişti; başka bir şey seç.`);
     o[key] = v;
@@ -57,13 +59,17 @@ export const comboKey = (o) => `kombin:${[o.kapuson, o.kapusonRenk, o.ust, o.ust
 export function dislike(store, ids = []) {
   const s = lookState(store);
   const cur = currentOutfit(store);
-  const clean = ids.map(String).map((x) => (x === 'kombin' ? comboKey(cur) : x)).filter((x) => /^(kapuson|ust|aksesuar|renk):[\w-]+$|^kombin:[\w.-]+$/.test(x));
+  const clean = ids.map(String).map((x) => (x === 'kombin' ? comboKey(cur) : x)).filter((x) => /^(kapuson|ust|aksesuar):[\w-]+$|^renk:(\w+|#[0-9a-f]{6})$|^kombin:[\w.#-]+$/i.test(x));
   save(store, { begenilmeyen: [...new Set([...s.begenilmeyen, ...clean])].slice(-60) });
   return clean;
 }
 
-export function setPrefs(store, { cinsiyet, otomatik } = {}) {
+export function setPrefs(store, { cinsiyet, otomatik, tilsim } = {}) {
   const patch = {};
+  if (tilsim !== undefined) {
+    if (!isHex(tilsim)) throw new Error('Tılsım rengi #rrggbb biçiminde olmalı.');
+    patch.tilsim = tilsim.toLowerCase();
+  }
   if (cinsiyet !== undefined) {
     if (!['erkek', 'kadin'].includes(cinsiyet)) throw new Error('Cinsiyet erkek ya da kadin olmalı.');
     patch.cinsiyet = cinsiyet;
@@ -89,6 +95,8 @@ export function lookText(store) {
     const [kapuson, kapusonRenk, ust, ustRenk] = v.split('.');
     return `şu kombin: ${outfitText({ kapuson, kapusonRenk, ust, ustRenk })}`;
   };
+  const zevk = store.allMemories().filter((m) => /görünüm|kıyafet|zevk/i.test(`${m.subject} ${m.kind}`)).slice(0, 6);
+  if (zevk.length) lines.push(`Kendi zevkin hakkında notların: ${zevk.map((m) => m.text).join(' · ')}`);
   if (s.begenilmeyen.length) lines.push(`Sahibinin beğenmediği (bir daha kendiliğinden giyme): ${s.begenilmeyen.map(badText).join('; ')}.`);
   return lines.join('\n');
 }
