@@ -76,6 +76,18 @@ test('WhatsApp: açılışta geçici hata olursa yeniden dener', async () => {
   assert.match(bad.state.error, /Başlatılamadı: kalıcı/);
 });
 
+test('WhatsApp: eşleşip hazır olmazsa takılı kalmaz, hata verir', async () => {
+  const c = fakeClient([]);
+  c.initialize = async () => { c.emit('authenticated'); };
+  const wa = new WhatsApp({ dataDir: os.tmpdir(), bus: { publish() {} }, store: null, inbox: os.tmpdir(), makeClient: () => c });
+  wa.readyMs = 20;
+  await wa.start();
+  assert.equal(wa.state.syncing, true);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(wa.state.ok, false);
+  assert.match(wa.state.error, /hazır olmadı/);
+});
+
 test('WhatsApp: kişi çözümleme; belirsizse göndermez', async () => {
   const { wa } = await setup();
   assert.equal(await wa.resolve('zeynep'), 'z@c.us');

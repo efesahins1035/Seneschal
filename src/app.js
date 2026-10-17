@@ -114,7 +114,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
         bus.ui({ type: 'status', status });
         // Eslesene ya da sahibi vazgecene kadar: hata ya da kopma olursa 30 sn sonra yeniden (yeni QR)
         if (s.ok === false && !waRetry) {
-          waRetry = setTimeout(() => { waRetry = null; if (whatsapp === wa && settings.get().whatsapp.enabled) startWhatsApp(); }, 30e3);
+          const stuck = /hazır olmadı/.test(s.error || '');
+          waRetry = setTimeout(() => { waRetry = null; if (whatsapp === wa && settings.get().whatsapp.enabled) startWhatsApp(); }, stuck ? 2e3 : 30e3);
           waRetry.unref?.();
         }
       },

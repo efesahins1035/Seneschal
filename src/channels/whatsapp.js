@@ -53,8 +53,19 @@ export class WhatsApp {
       if (!c) return;
       this.client = c;
       c.on('qr', (qr) => this.status({ ok: null, qr, error: null }));
-      c.on('authenticated', () => this.status({ qr: null, syncing: true, error: null }));
+      // Kutuphane (1.34.7) dogrulamadan sonraki hazirlikta kabaca her 2-3 acilista bir takilir ("ready" hic gelmez;
+      // attachEventListeners icindeki exposeFunction). Normalde 1-2 sn surer:
+      // belli bir surede hazir olmazsa kopmus say; uygulama yeniden baslatir
+      c.on('authenticated', () => {
+        this.status({ qr: null, syncing: true, error: null });
+        clearTimeout(this.readyTimer);
+        this.readyTimer = setTimeout(() => {
+          if (this.client === c && !this.state.ok) this.status({ ok: false, syncing: false, error: 'Eşleşti ama hazır olmadı; yeniden deniyorum.' });
+        }, this.readyMs ?? 30e3);
+        this.readyTimer.unref?.();
+      });
       c.on('auth_failure', (m) => this.status({ ok: false, qr: null, syncing: false, error: `Giriş başarısız: ${m}` }));
+      c.on('ready', () => clearTimeout(this.readyTimer));
       c.on('ready', () => this.status({ ok: true, qr: null, error: null, syncing: false, me: c.info?.pushname || null }));
       c.on('disconnected', (r) => this.status({ ok: false, error: `Bağlantı kesildi: ${r}` }));
       c.on('message', (m) => this.handle(m).catch(() => {}));
@@ -77,7 +88,7 @@ export class WhatsApp {
     });
   }
 
-  async stop() { this.stopped = true; try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
+  async stop() { this.stopped = true; clearTimeout(this.readyTimer); try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
 
   async handle(m) {
     if (!m || m.fromMe || m.isStatus || m.from === 'status@broadcast') return;
