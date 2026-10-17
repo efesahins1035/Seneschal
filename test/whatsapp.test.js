@@ -14,7 +14,7 @@ function fakeClient(chats) {
   c.sent = [];
   c.info = { pushname: 'Efe' };
   c.initialize = async () => { c.emit('ready'); };
-  c.getChats = async () => chats.map(([name, id, isGroup = false]) => ({ name, isGroup, id: { _serialized: id } }));
+  c.listChats = async () => chats.map(([name, id, isGroup = false]) => ({ name, isGroup, id, unread: 0, t: 0 }));
   c.sendMessage = async (id, text) => { c.sent.push({ id, text }); };
   c.destroy = async () => {};
   return c;
@@ -47,6 +47,14 @@ test('WhatsApp: mesajlar olay olur; grup adı yazılır; kendi mesajın ve durum
   assert.match(events[0].text, /WhatsApp — Zeynep: "seni döverim eşek 😂"/);
   assert.match(events[1].text, /Can \(grup: Proje Grubu\)/);
   assert.equal(events[1].data.grup, true);
+});
+
+test('WhatsApp: kütüphanenin getChat/getContact fonksiyonları patlasa da mesaj kaybolmaz', async () => {
+  const { wa, events } = await setup([['Zeynep', '1234@lid']]);
+  await wa.handle(msg({ from: '1234@lid', body: 'naber', _data: { notifyName: 'Zeynep' },
+    getChat: async () => { throw { name: 'r' }; }, getContact: async () => { throw new Error('DataError'); } }));
+  assert.equal(events.length, 1);
+  assert.match(events[0].text, /WhatsApp — Zeynep: "naber"/);
 });
 
 test('WhatsApp: gelen belge indirilir ve olayda yeri yazar', async () => {
@@ -88,6 +96,49 @@ test('WhatsApp: eşleşip hazır olmazsa takılı kalmaz, hata verir', async () 
   assert.match(wa.state.error, /hazır olmadı/);
 });
 
+test('WhatsApp: sayfa yoklaması — hazır olmayı ve yeni mesajları kütüphaneden bağımsız bulur', async () => {
+  const { pollPage } = await import('../src/channels/whatsapp.js');
+  const chats = new Map([['z@lid', { formattedTitle: 'Zeynep', isGroup: false }], ['g@g.us', { formattedTitle: 'Proje', isGroup: true }]]);
+  const M = (o) => ({ t: 200, type: 'chat', body: 'x', id: { fromMe: false, remote: { _serialized: 'z@lid' }, _serialized: `m${Math.random()}` }, ...o });
+  const msgs = [
+    M({ body: 'naber', id: { remote: { _serialized: 'z@lid' }, _serialized: 'm1' } }),
+    M({ type: 'image', body: '/9j/4AAQSkZJRgABAQ', caption: 'ödev', mediaData: {}, senderObj: { pushname: 'Can' }, id: { remote: { _serialized: 'g@g.us' }, _serialized: 'm2' } }),
+    M({ body: 'eski', t: 50 }),
+    M({ body: 'benim', id: { fromMe: true, remote: { _serialized: 'z@lid' }, _serialized: 'm3' } }),
+    M({ type: 'ciphertext', body: '' }),
+    M({ body: 'durum', id: { remote: { _serialized: 'status@broadcast' }, _serialized: 'm4' } }),
+  ];
+  globalThis.window = { require: (n) => (n === 'WAWebCollections' ? { Chat: { getModelsArray: () => [...chats.values()], get: (id) => chats.get(id) }, Msg: { getModelsArray: () => msgs } } : { Conn: { pushname: 'Efe' } }) };
+  try {
+    const r = pollPage(100, ['ciphertext']);
+    assert.equal(r.ready, true);
+    assert.equal(r.me, 'Efe');
+    assert.deepEqual(r.msgs.map((m) => m.id), ['m1', 'm2']);
+    assert.equal(r.msgs[1].body, 'ödev', 'fotoğrafta base64 değil açıklama');
+    assert.equal(r.msgs[1].sender, 'Can');
+    assert.equal(r.msgs[1].isGroup, true);
+  } finally { delete globalThis.window; }
+
+  // watch: sayfa hazırsa ok olur; aynı mesaj kütüphaneden de gelirse bir kez işlenir
+  const store = openDb(':memory:');
+  const events = [];
+  const c = fakeClient([]);
+  c.initialize = async () => {}; // kütüphane "ready" vermiyor
+  const raw = { id: 'm1', remote: 'z@lid', t: 200, type: 'chat', body: 'naber', isGroup: false, chatName: 'Zeynep', sender: 'Zey', isMedia: false };
+  c.pupPage = { evaluate: async () => ({ ready: true, me: 'Efe', msgs: [raw] }) };
+  const wa = new WhatsApp({ dataDir: os.tmpdir(), bus: { publish: (e) => events.push(e) }, store, inbox: os.tmpdir(), makeClient: () => c });
+  await wa.start();
+  clearInterval(wa.poller);
+  wa.watch(c, 5);
+  await new Promise((r) => setTimeout(r, 40));
+  await wa.stop();
+  assert.equal(wa.state.ok, true);
+  assert.equal(wa.state.me, 'Efe');
+  await wa.handle(msg({ id: { _serialized: 'm1' }, body: 'naber' }));
+  assert.equal(events.length, 1, 'aynı mesaj iki kez olay olmaz');
+  assert.match(events[0].text, /WhatsApp — Zeynep: "naber"/);
+});
+
 test('WhatsApp: kişi çözümleme; belirsizse göndermez', async () => {
   const { wa } = await setup();
   assert.equal(await wa.resolve('zeynep'), 'z@c.us');
@@ -102,9 +153,8 @@ test('WhatsApp: kişi çözümleme; belirsizse göndermez', async () => {
 test('WhatsApp: sahibi isteyince sohbet ve son sohbetler okunur; olay modunda okunmaz; bağlamda bağlı görünür', async () => {
   const { wa, client, store } = await setup();
   const ts = Date.parse('2026-10-17T21:30:00+03:00') / 1000;
-  client.getChatById = async (id) => ({ name: 'Zeynep', isGroup: false, id: { _serialized: id },
-    fetchMessages: async ({ limit }) => [{ fromMe: false, type: 'chat', body: 'yarın geliyor musun', timestamp: ts }, { fromMe: true, type: 'chat', body: 'evet', timestamp: ts + 60 }].slice(-limit) });
-  client.getChats = async () => [{ name: 'Zeynep', isGroup: false, unreadCount: 2, timestamp: ts, lastMessage: { fromMe: false, body: 'yarın geliyor musun' }, id: { _serialized: 'z@c.us' } }];
+  client.chatMessages = async (id, n) => [{ fromMe: false, type: 'chat', body: 'yarın geliyor musun', t: ts }, { fromMe: true, type: 'chat', body: 'evet', t: ts + 60 }].slice(-n);
+  client.listChats = async () => [{ name: 'Zeynep', isGroup: false, unread: 2, t: ts, id: 'z@c.us', last: { fromMe: false, body: 'yarın geliyor musun', type: 'chat' } }, { name: 'Arşiv', id: 'x@c.us', archived: true, t: ts }];
   const gate = new Gate({ store, say: async () => {} });
   gate.services = { whatsapp: wa };
   const r = await gate.execute('whatsapp_oku', { kisi: 'Zeynep' }, { trigger: 'sahip' });

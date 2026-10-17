@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'];
 const DOC_TYPES = new Set(['document', 'image', 'video', 'audio', 'ptt']);
 const MAX_MB = 25;
+const KIND = { document: 'belge', image: 'fotoğraf', video: 'video', audio: 'ses', ptt: 'sesli mesaj', sticker: 'çıkartma', location: 'konum', vcard: 'kişi kartı' };
 
 // Once projeye indirilen Chrome for Testing (.tarayici/), sonra Chrome; Edge en son: Windows'taki Edge
 // "baslangic hizlandirma" yuzunden otomasyona baglanmadan kendini devrediyor.
@@ -28,7 +29,54 @@ export function findBrowser(env = process.env) {
   return list.find((p) => fs.existsSync(p)) || null;
 }
 
+// whatsapp-web.js 1.34.7 her 'framenavigated'de kurulumu bastan yapiyor: iframe'lerde ve WhatsApp'in
+// senkrondan sonra yaptigi ayni belge ici adres degisikliginde (history) de. Bu ikinci kurulum, ilk kurulum
+// hala exposeFunction cagirirken baslayinca ikisi kilitleniyor ve "ready" hic gelmiyor.
+// Dinleyiciyi sar: sadece ana sayfada ve gercekten yeni bir belge yuklendiyse (isaret yoksa) calissin.
+export function mainFrameOnly(page) {
+  if (!page?.listeners) return;
+  const orig = page.listeners('framenavigated');
+  if (!orig.length) return;
+  const mark = () => page.evaluate(() => { window.__seneschalDoc = true; }).catch(() => {});
+  mark();
+  page.removeAllListeners('framenavigated');
+  page.on('framenavigated', async (frame) => {
+    if (frame !== page.mainFrame()) return;
+    const same = await page.evaluate(() => window.__seneschalDoc === true).catch(() => false);
+    if (same && !frame.url().includes('post_logout=1')) return;
+    for (const l of orig) await l(frame);
+    mark();
+  });
+}
+
+// Sayfanin icinde calisir (kendi basina olmali): hazir mi, ben kimim, since'ten beri gelen mesajlar.
+// Medya mesajlarinda body kucuk resmin base64'udur; metin olarak sadece aciklama (caption) alinir.
+const SKIP_TYPES = ['e2e_notification', 'notification_template', 'notification', 'gp2', 'protocol', 'ciphertext', 'revoked', 'call_log', 'ephemeral'];
+export function pollPage(since, skip = SKIP_TYPES) {
+  const C = window.require('WAWebCollections');
+  if (!C?.Chat || !C.Chat.getModelsArray().length) return { ready: false, msgs: [] };
+  let me = null;
+  try { me = window.require('WAWebConnModel').Conn.pushname || null; } catch { /* ad yok */ }
+  const msgs = [];
+  for (const m of C.Msg.getModelsArray()) {
+    try {
+      if (!m.t || m.t <= since || m.id?.fromMe || m.isNotification || skip.includes(m.type)) continue;
+      const remote = m.id.remote?._serialized || String(m.id.remote);
+      if (remote === 'status@broadcast') continue;
+      const chat = C.Chat.get(remote);
+      let chatName = null;
+      try { chatName = chat?.formattedTitle || chat?.name || null; } catch { /* ad yok */ }
+      let sender = null;
+      try { sender = m.senderObj?.name || m.senderObj?.pushname || m.notifyName || null; } catch { /* ad yok */ }
+      msgs.push({ id: m.id._serialized, remote, t: m.t, type: m.type, body: String((m.type === 'chat' ? m.body : m.caption) || ''),
+        isGroup: Boolean(chat?.isGroup || chat?.groupMetadata || remote.endsWith('@g.us')), chatName, sender, isMedia: Boolean(m.mediaData || m.directPath) });
+    } catch { /* bu mesaj okunamadi */ }
+  }
+  return { ready: true, me, msgs };
+}
+
 const norm = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const when = (t) => (t ? new Date(t * 1000).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const digits = (s) => String(s || '').replace(/\D/g, '');
 // Turkiye numaralari: 0532..., 532..., +90 532... -> 90532...
 export const toIntl = (num) => (num.length === 10 && num.startsWith('5') ? `90${num}` : num.length === 11 && num.startsWith('0') ? `9${num}` : num);
@@ -38,6 +86,7 @@ export class WhatsApp {
   constructor({ dataDir, bus, store, inbox, onStatus = () => {}, makeClient = null, env = process.env }) {
     Object.assign(this, { dataDir, bus, store, inbox, onStatus, makeClient, env });
     this.state = { ok: null, error: null, qr: null, me: null, syncing: false };
+    this.seen = new Set();
   }
 
   status(patch) {
@@ -65,11 +114,10 @@ export class WhatsApp {
         this.readyTimer.unref?.();
       });
       c.on('auth_failure', (m) => this.status({ ok: false, qr: null, syncing: false, error: `Giriş başarısız: ${m}` }));
-      c.on('ready', () => clearTimeout(this.readyTimer));
-      c.on('ready', () => this.status({ ok: true, qr: null, error: null, syncing: false, me: c.info?.pushname || null }));
-      c.on('disconnected', (r) => this.status({ ok: false, error: `Bağlantı kesildi: ${r}` }));
+      c.on('ready', () => this.ready(c.info?.pushname || null));
+      c.on('disconnected', (r) => { clearInterval(this.poller); this.status({ ok: false, error: `Bağlantı kesildi: ${r}` }); });
       c.on('message', (m) => this.handle(m).catch(() => {}));
-      try { await c.initialize(); return; } catch (e) {
+      try { await c.initialize(); mainFrameOnly(c.pupPage); this.watch(c); return; } catch (e) {
         last = e;
         try { await c.destroy(); } catch { /* zaten kapali */ }
         await new Promise((r) => setTimeout(r, waitMs));
@@ -88,13 +136,62 @@ export class WhatsApp {
     });
   }
 
-  async stop() { this.stopped = true; clearTimeout(this.readyTimer); try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
+  async stop() { this.stopped = true; clearTimeout(this.readyTimer); clearInterval(this.poller); try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
+
+  ready(me) {
+    clearTimeout(this.readyTimer);
+    if (!this.state.ok) this.status({ ok: true, qr: null, error: null, syncing: false, me: me || this.state.me });
+  }
+
+  // Kutuphanenin "ready"si ve mesaj dinleyicileri yaris yuzunden guvenilmez (bkz. mainFrameOnly).
+  // Bu yuzden sayfaya birkac saniyede bir kendimiz bakariz: sohbetler yuklendiyse hazirdir, yeni gelen
+  // mesajlar olay olur. Kutuphanenin 'message' olayi da gelirse ayni mesaj iki kez islenmez (seen).
+  watch(c, everyMs = 4000) {
+    if (!c.pupPage) return;
+    clearInterval(this.poller);
+    const since = Math.floor(Date.now() / 1000) - 10;
+    let busy = false;
+    this.poller = setInterval(async () => {
+      if (this.client !== c || busy) return;
+      busy = true;
+      try {
+        const r = await c.pupPage.evaluate(pollPage, since, SKIP_TYPES);
+        if (!r.ready) return;
+        this.ready(r.me);
+        for (const raw of r.msgs) await this.handle(this.fromRaw(raw, c)).catch(() => {});
+      } catch { /* sayfa yenileniyor ya da kapandi: bir sonraki turda */ } finally { busy = false; }
+    }, everyMs);
+    this.poller.unref?.();
+  }
+
+  // Sayfadan gelen ham mesaji, kutuphanenin mesaj nesnesine benzer hale getir (handle ve download ayni kalsin)
+  fromRaw(raw, c) {
+    const name = raw.isGroup ? raw.sender : raw.chatName || raw.sender;
+    return {
+      id: { _serialized: raw.id, remote: raw.remote }, from: raw.remote, fromMe: false, isStatus: false,
+      type: raw.type, body: raw.body, hasMedia: raw.isMedia, _data: { notifyName: raw.sender },
+      getChat: async () => ({ name: raw.chatName || name || raw.remote, isGroup: raw.isGroup }),
+      getContact: async () => ({ name }),
+      downloadMedia: async () => {
+        const { default: wweb } = await import('whatsapp-web.js');
+        return wweb.Message.prototype.downloadMedia.call({ hasMedia: true, client: c, id: { _serialized: raw.id } });
+      },
+    };
+  }
 
   async handle(m) {
     if (!m || m.fromMe || m.isStatus || m.from === 'status@broadcast') return;
-    const chat = await m.getChat();
-    const contact = await m.getContact();
-    const who = contact?.name || contact?.pushname || contact?.number || m.from;
+    const mid = m.id?._serialized;
+    if (mid) {
+      if (this.seen.has(mid)) return;
+      this.seen.add(mid);
+    }
+    // Kutuphanenin getChat/getContact'i yeni kimlikli (@lid) sohbetlerde patlayabiliyor: mesaj kaybolmasin
+    let chat = null;
+    let contact = null;
+    try { chat = await m.getChat(); } catch { chat = (await this.listChats().catch(() => [])).find((c) => c.id === (m.id?.remote || m.from)) || null; }
+    try { contact = await m.getContact(); } catch { /* ad mesajdan */ }
+    const who = contact?.name || contact?.pushname || m._data?.notifyName || contact?.number || (chat && !chat.isGroup ? chat.name : null) || m.from;
     const where = chat?.isGroup ? ` (grup: ${chat.name})` : '';
     let file = null;
     if (m.hasMedia && DOC_TYPES.has(m.type)) {
@@ -131,35 +228,78 @@ export class WhatsApp {
     const q = norm(kisi);
     const num = digits(kisi);
     if (num.length >= 10) return `${toIntl(num)}@c.us`;
-    const chats = await this.client.getChats();
+    const chats = await this.listChats();
     const exact = chats.filter((c) => norm(c.name) === q);
     const partial = exact.length ? exact : chats.filter((c) => norm(c.name).includes(q));
-    if (partial.length === 1) return partial[0].id._serialized;
+    if (partial.length === 1) return partial[0].id;
     if (!partial.length) throw new Error(`WhatsApp'ta "${kisi}" diye bir sohbet bulamadım; numarasını ya da kayıtlı adını söyle.`);
     throw new Error(`"${kisi}" birden fazla sohbetle eşleşiyor (${partial.slice(0, 4).map((c) => c.name).join(', ')}); hangisi olduğunu söyle.`);
+  }
+
+  // Sohbet listesi ve mesajlar dogrudan sayfadan: kutuphanenin getChats'i tek bir @lid sohbette
+  // (IndexedDB "No key") butun listeyi dusuruyor. Her sohbet ayri ve hataya dayanikli okunur.
+  async listChats() {
+    if (this.client.listChats) return this.client.listChats(); // test istemcisi
+    try {
+      return await this.client.pupPage.evaluate(() => {
+        const out = [];
+        for (const c of window.require('WAWebCollections').Chat.getModelsArray()) {
+          try {
+            let name = null;
+            try { name = c.formattedTitle || c.name || c.contact?.name || c.contact?.pushname || c.contact?.verifiedName || null; } catch { /* ad yok */ }
+            let last = null;
+            try { const m = c.msgs?.last?.(); if (m) last = { fromMe: Boolean(m.id?.fromMe), body: String((m.type === 'chat' ? m.body : m.caption) || ''), type: m.type }; } catch { /* son mesaj yok */ }
+            out.push({ id: c.id._serialized, name: name || c.id.user || '?', isGroup: Boolean(c.isGroup || c.groupMetadata || c.id.server === 'g.us'), unread: c.unreadCount || 0, t: c.t || 0, archived: Boolean(c.archive), last });
+          } catch { /* bu sohbet okunamadi */ }
+        }
+        return out.sort((a, b) => b.t - a.t);
+      });
+    } catch (e) { throw new Error(`WhatsApp sohbetleri okunamadı (${e.message || e.name || e}).`); }
+  }
+
+  async chatMessages(id, n) {
+    if (this.client.chatMessages) return this.client.chatMessages(id, n); // test istemcisi
+    try {
+      return await this.client.pupPage.evaluate(async (id, n, skip) => {
+        const chat = window.require('WAWebCollections').Chat.get(id);
+        if (!chat) return [];
+        const usable = () => chat.msgs.getModelsArray().filter((m) => !skip.includes(m.type) || m.type === 'ciphertext');
+        let msgs = usable();
+        for (let i = 0; msgs.length < n && i < 10; i++) {
+          let more = null;
+          try { more = await window.require('WAWebChatLoadMessages').loadEarlierMsgs({ chat }); } catch { /* eldekilerle */ }
+          if (!more?.length) break;
+          msgs = usable();
+        }
+        msgs.sort((a, b) => (a.t || 0) - (b.t || 0));
+        return msgs.slice(-n).map((m) => {
+          let who = null;
+          try { who = m.senderObj?.name || m.senderObj?.pushname || m.notifyName || m.author?.user || null; } catch { /* ad yok */ }
+          // Medyada body kucuk resmin base64'u: metin olarak sadece aciklama
+          return { fromMe: Boolean(m.id?.fromMe), body: String((m.type === 'chat' ? m.body : m.caption) || ''), type: m.type, t: m.t || 0, who };
+        });
+      }, id, n, SKIP_TYPES);
+    } catch (e) { throw new Error(`WhatsApp mesajları okunamadı (${e.message || e.name || e}).`); }
   }
 
   // Sahibi isteyince: bir sohbetin son mesajlari / son sohbetler
   async read(kisi, n = 20) {
     const id = await this.resolve(kisi);
-    const chat = await this.client.getChatById(id);
-    const msgs = await chat.fetchMessages({ limit: Math.max(1, Math.min(50, Number(n) || 20)) });
+    const chat = (await this.listChats()).find((c) => c.id === id) || { name: kisi, isGroup: false };
+    const msgs = await this.chatMessages(id, Math.max(1, Math.min(50, Number(n) || 20)));
     const fmt = (m) => {
-      const t = new Date(m.timestamp * 1000).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-      const who = m.fromMe ? 'Sahibin' : chat.isGroup ? (m._data?.notifyName || m.author || '?') : chat.name;
-      const kind = m.type === 'chat' ? '' : ` [${m.type}]`;
-      return `${t} ${who}${kind}: ${String(m.body || '').slice(0, 500)}`;
+      const t = when(m.t);
+      const who = m.fromMe ? 'Sahibin' : chat.isGroup ? (m.who || '?') : chat.name;
+      if (m.type === 'ciphertext') return `${t} ${who}: (bu cihaza henüz inmemiş mesaj; telefonda okunabilir)`;
+      const kind = m.type === 'chat' ? '' : ` [${KIND[m.type] || m.type}]`;
+      return `${t} ${who}${kind}: ${m.body.slice(0, 500)}`;
     };
-    return msgs.length ? `${chat.name} sohbeti, son ${msgs.length} mesaj:\n${msgs.map(fmt).join('\n')}` : `${chat.name} sohbetinde mesaj yok.`;
+    return msgs.length ? `${chat.name} sohbeti, son ${msgs.length} mesaj:\n${msgs.map(fmt).join('\n')}` : `${chat.name} sohbetinde yüklü mesaj yok.`;
   }
 
   async recentChats(n = 15) {
-    const chats = (await this.client.getChats()).filter((c) => !c.archived).slice(0, Math.max(1, Math.min(30, Number(n) || 15)));
-    return `Son sohbetler:\n${chats.map((c) => {
-      const last = c.lastMessage;
-      const t = c.timestamp ? new Date(c.timestamp * 1000).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-      return `- ${c.name}${c.isGroup ? ' (grup)' : ''} · ${t}${c.unreadCount ? ` · ${c.unreadCount} okunmamış` : ''}${last ? ` · ${last.fromMe ? 'sen' : 'o'}: ${String(last.body || `[${last.type}]`).slice(0, 80)}` : ''}`;
-    }).join('\n')}`;
+    const chats = (await this.listChats()).filter((c) => !c.archived).slice(0, Math.max(1, Math.min(30, Number(n) || 15)));
+    return `Son sohbetler:\n${chats.map((c) => `- ${c.name}${c.isGroup ? ' (grup)' : ''} · ${when(c.t)}${c.unread ? ` · ${c.unread} okunmamış` : ''}${c.last ? ` · ${c.last.fromMe ? 'sen' : 'o'}: ${(c.last.body || `[${c.last.type}]`).slice(0, 80)}` : ''}`).join('\n')}`;
   }
 
   async send(kisi, mesaj) {
