@@ -1,4 +1,4 @@
-# Seneschal mimarisi (v0.2)
+# Seneschal mimarisi (v0.3)
 
 Bu doküman `SENESCHAL.md`'deki vizyonun koda dökülmüş hâlidir. İlke: **modül yok, döngü var.**
 Seneschal'ın tek bir davranışı vardır ve her şey bunun sonucudur:
@@ -13,14 +13,14 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 
 | Klasör | Ne yapar | Neden genel |
 |---|---|---|
-| `src/senses/` | Dünyadan olay üretir: dosya sistemi, saat (nabız), sahibinin mesajları. | Bir duyu sadece "şu oldu" der; ne anlama geldiğine karar vermez. Yeni duyu = yeni olay kaynağı. |
+| `src/senses/` | Dünyadan olay üretir: dosya sistemi, saat (nabız), günün ritmi ve odak, e-posta. | Bir duyu sadece "şu oldu" der; ne anlama geldiğine karar vermez. Yeni duyu = yeni olay kaynağı. |
 | `src/core/bus.js` | Olaylar tek bir akışa düşer ve kalıcı olarak kaydedilir. | Her şey aynı kapıdan girer. |
 | `src/mind/attention.js` | Ucuz/hızlı ilk bakış: "Bu sahibim için önemli mi?" Önemsizleri toplu not eder, önemlileri derin düşünceye yollar. | Kural yok; ölçüt sahibini tanıyan bağlam. |
 | `src/mind/think.js` | Derin muhakeme: hafıza, kişilik, son olaylar ve yeteneklerle ne yapılacağına karar verir. | Önceden tanımlı görev yok, genel yetenekler var. |
 | `src/memory/` | Sahibi, insanlar, ilişkiler, alışkanlıklar, geçmiş kararlar ve **sahibinin düzeltmelerinden çıkan dersler**. | Öğrenme = tepkilerin sonraki kararlara bağlam olması. |
 | `src/hands/` | Yetenekler (dosya, not, sahibine bildirim, kendine hatırlatma, web, komut, başkasına mesaj…). | Her yetenek bir **kademe** taşır. |
 | `src/hands/gate.js` | Yetki kapısı: kademe + gölge mod + "sus" freni + sıklık sınırı + kayıt. | Muhakeme ile yetki ayrıdır (4.1/1). |
-| `src/channels/` | Sahibiyle konuşma: yerel web arayüzü (yazı + ses), Windows bildirimi, Telegram, acil durumda bilgisayardan sesli söyleme. | Kanal da muhakemenin seçtiği bir şey. |
+| `src/channels/` | Sahibiyle konuşma: yerel web arayüzü (yazı + ses), Windows bildirimi, Telegram, WhatsApp (görür; göndermek yetki kapısından), acil durumda bilgisayardan sesli söyleme. | Kanal da muhakemenin seçtiği bir şey. |
 | `src/app.js` | Bileşim kökü: parçaları birleştirir, ayar değişince ilgili parçayı yeniden kurar, dışa aktarma ve sıfırlama. | Tek yer, test edilebilir. |
 | `src/core/settings.js` | Ayarlar: varsayılan < `data/ayarlar.json` < ortam. Gizliler DPAPI ile şifreli (`secret.js`). | Kurulum arayüzden, dosya düzenlemeden. |
 
@@ -43,11 +43,14 @@ Gölge raporun gerçekten yapılması için sahibinin açıkça `yap #id` demesi
 
 ## Kendi kendine düşünme: gündem ve ritim
 
-Serbest bir "aklına geleni düşün" döngüsü yoktur (pahalı, gürültülü, dert uydurur). Kendi kendine düşünmenin bir konusu ve bir zamanı vardır:
+Kendi kendine düşünmenin bir konusu ve bir zamanı vardır; boşlukta dert uydurmaz:
 
 - **Konu, gündem** (`agenda` tablosu): Seneschal'ın peşinde olduğu açık döngüler (sınav, teslim, randevu, beklenen cevap). Konuşmadan ve olaylardan `gundem_ekle` / `gundem_guncelle` ile tutulur; açık gündem her muhakemeye kalan süreyle girer ("3 gün sonra", "geçti"). Gece yansıtması tarihi geçmiş kalemleri kapatır.
 - **Zaman, ritim** (`src/senses/rhythm.js`): Windows'un "kaç saniyedir boşta" bilgisiyle (ne yapıldığı görülmez) güne başlama, uzun aradan (≥90 dk) dönüş ve akşam (22:00 sonrası) anlarını yakalar. Bu olaylar dikkat katmanını atlayıp doğrudan düşünülür.
 - **Nabız** (`src/senses/clock.js`): arada bir; ama sahibi bilgisayar başında değilse ya da 3 gün içinde gündemde bir şey yoksa olay üretmez, yani modeli hiç çağırmaz. Atılınca yaklaşan gündemi metnin içinde taşır.
+- **Odak** (`rhythm.js`, `focusStep`): aynı ölçümde öndeki uygulamanın adı (pencere başlığı değil); bugün hangi uygulamada ne kadar kalındığı her muhakemeye girer.
+- **Aklından geçen** (`src/mind/muse.js`): sahibi başındayken `museMinutes` (varsayılan 15) dakikada bir, kimse konuşmazken 1-2 cümlelik iç ses. Bildirim değildir (`musings` tablosu, arayüz ve pet). Gerçek bir şeye bağlı olmalı (saat, odak, gündem, hafıza); öncekileri görür, tekrarlamaz. Kendiliğinden sahibine söylemesi en fazla iki saatte bir; ilk hafta günde bir `tanisma_sorusu`. Bu "yaşıyor" hissinin bedeli: sahibi başındayken saatte ~4 model çağrısı.
+- **Görünüm** (`src/look/`): her sabahki ilk düşüncede `kiyafet_sec` ile kendi kıyafetini seçer (ek çağrı yok). Sahibi giydirince `gorunum` olayı gelir ve kendi zevkiyle tepki verir. Çizim tek kaynaktan (`wardrobe.js`): sunucu, arayüz (`/wardrobe.js`) ve pet aynı SVG'yi kullanır.
 Yetkiler `data/yetkiler.json` ile tek tek açılır (sahibi açar, Seneschal açamaz).
 
 **"sus"**: Sahibi "sus" derse bütün proaktif bildirimler ve dışa dönük eylemler durur; "devam" ile açılır.

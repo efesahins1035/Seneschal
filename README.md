@@ -28,6 +28,10 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 - **Ses**: Mesaj kutusundaki mikrofonla konuşarak yaz; hoparlörle yanıtları sesli dinle.
 - **Sıfırlama**: Geliştirme sırasında `Sıfırla.cmd` (veri silinmez, yedeğe taşınır).
 - **İç dünya**: Kenar çubuğunda ne gördüğü, ne yaptığı, ne hatırladığı ve kendine bıraktığı notlar.
+- **Aklından geçenler**: Sen bilgisayar başındayken 15 dakikada bir (Ayarlar → Algı'dan değişir, 0 kapatır) kısa bir iç ses yazar; bildirim değildir, pette ve kenar çubuğunda görünür. Başında değilsen düşünmez. İlk hafta günde en fazla bir tanışma sorusu sorabilir (10:00-23:00).
+- **Düşünce kutusu**: Her cevabın üstünde "Düşündü · N adım": ne yaptığı (hafızaya baktı, WhatsApp'ı okudu…) ve istersen modelin ham düşüncesi (modelin kendi dili, çoğu zaman İngilizce).
+- **Görünüm**: Ayarlar → Görünüm. Cinsiyetini ve tılsımının rengini sen seçersin; ne giyeceğine her sabah kendisi karar verir (10+10 kapüşon, 10 üst, 10 aksesuar, hazır ve özel renkler). Sen giydirirsen beğenip beğenmediğini kendi söyler. Panel düşünürken kenarları tılsım renginde nefes alır (kapatılabilir).
+- **Pencere**: Pet kuruluysa arayüz kendi penceresinde açılır; Başlat menüsündeki "Seneschal" kısayolu da onu açar.
 
 ## Güvenlik ve gizlilik
 
@@ -37,6 +41,8 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 - E-postalara dokunmaz: okundu işaretlemez, silmez, taşımaz. İlk bağlantıda eski postaları değil, o andan sonra gelenleri görür.
 - Dışa dönük eylemler (başkasına mesaj, e-posta gönderme) varsayılan olarak **gölge modda**dır: yapmaz, "şunu yapardım" diye raporlar. Polis ve acil servis hiçbir ayarla açılmaz.
 - **Ayarlar → Veri**: bütün veriyi JSON olarak indir ya da yedekleyerek sıfırla (veri silinmez, `data/yedekler/` altına taşınır).
+- **Odak**: Öndeki pencerenin sadece uygulama adını ve ne kadar süredir önde olduğunu bilir; pencere başlığını, içeriği, ekranı görmez.
+- **WhatsApp**: Bağlandıktan sonra gelen kişisel mesajlar olay olur (kanallar ve yayınlar sayılmaz). Eski sohbetleri sadece sen isteyince okur; okuduğu metin modele gider.
 - Kayıtlar: `data/logs/seneschal.log`.
 
 ## Dışarıdan olay atmak
