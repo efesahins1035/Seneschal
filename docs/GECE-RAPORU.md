@@ -117,6 +117,10 @@ Testler 50 → 53 (Ollama başlatma).
 
 Testler 53 → 55.
 
+**Son tam değerlendirme (03:50):** 20 senaryo × 3 → 19 kararlı. Tek başarısız olan "igne"nin 2 çalıştırması davranıştan değil, ollama.com bulut geçidinden gelen **HTTP 502**'den düştü. Bu gerçek bir eksikliği gösterdi: geçici hatada yeniden deneme yalnızca Claude tarafındaydı; Ollama'ya da eklendi (senin modelin Ollama üzerinden buluta gidiyor). Sonra igne 3/3. Testler 56.
+
+**03:53 — 5 saatlik limit %81: 05:40'taki sıfırlanmaya kadar mola.**
+
 ## Doğrulanamayanlar
 
 - Parçacık performansı gerçek bir zayıf telefonda ölçülmedi; sayılar tahmin.
