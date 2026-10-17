@@ -20,7 +20,9 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 ## Kullanım
 
 - **Sus**: Üstteki düğme ya da "sus" yazmak her şeyi susturur; "devam" ile açılır.
-- **Onay ve tepki**: Mesajlardaki düğmeler ya da yazarak. İzin sorusuna `evet #12` / `hayır #12`. Gölge rapora `doğru #12` (haklısın, ama yapma), `yap #12` (gerçekten yap) ya da `saçmalama #12`. Gölge raporda `evet` hiçbir şey yapmaz, sadece öğrenir.
+- **Onay**: İzin sorusuna `evet #12` / `hayır #12` ya da mesajdaki düğmeler. Gölge raporu gerçekten yaptırmak için `yap #12` (ya da "Yap" düğmesi); gölge raporda `evet` hiçbir şey yapmaz.
+- **Düzeltmek için komut yok**: "böyle deme, şöyle de", "bunu bana sorma" demen yeterli; Seneschal dersi konuşmadan çıkarır.
+- **Gündem**: Sınav, teslim, randevu, beklenen bir cevap gibi takip edilecek şeylerden bahsedince gündemine alır (arayüzde "Gündem", terminalde `/gundem`). Kendi kendine düşünmesinin konusu bu: güne başladığında, uzun bir aradan döndüğünde ve akşam gündemine bakar; yaklaşan ve hazırlıksız görünen bir şey varsa söyler. Nabız sadece bilgisayar başındaysan ve 3 gün içinde bir şey varsa modeli çağırır.
 - **Ses**: Mesaj kutusundaki mikrofonla konuşarak yaz; hoparlörle yanıtları sesli dinle.
 - **Sıfırlama**: Geliştirme sırasında `Sıfırla.cmd` (veri silinmez, yedeğe taşınır).
 - **İç dünya**: Kenar çubuğunda ne gördüğü, ne yaptığı, ne hatırladığı ve kendine bıraktığı notlar.

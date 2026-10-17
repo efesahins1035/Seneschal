@@ -23,7 +23,7 @@
 <main id="icerik" class="docs">
   <nav class="toc" aria-label="İçindekiler">
     <div><p>Başlarken</p><a href="#kurulum">Kurulum</a><a href="#dogum">İlk açılış</a></div>
-    <div><p>Kullanım</p><a href="#konusmak">Etkileşim</a><a href="#sus">Durdurma ve devam</a><a href="#tepki">Onay ve geri bildirim</a><a href="#ic-dunya">Etkinlik kaydı</a></div>
+    <div><p>Kullanım</p><a href="#konusmak">Etkileşim</a><a href="#sus">Durdurma ve devam</a><a href="#tepki">Onay ve düzeltme</a><a href="#gundem">Gündem</a><a href="#ic-dunya">Etkinlik kaydı</a></div>
     <div><p>Veri</p><a href="#duyular">Veri kaynakları</a><a href="#olay">Harici olay</a></div>
     <div><p>Güvenlik</p><a href="#kademeler">Eylem kademeleri</a><a href="#golge">Gölge mod</a><a href="#gizlilik">Gizlilik</a></div>
     <div><p>Teknik</p><a href="#mimari">Mimari</a><a href="#gelistirme">Geliştirme</a></div>
@@ -57,14 +57,15 @@
     <h3 id="sus">Durdurma ve devam</h3>
     <p>Üst çubuktaki düğme veya <code>sus</code> komutu, tüm proaktif bildirimleri ve dışa dönük eylemleri durdurur. <code>devam</code> komutuyla normal çalışmaya dönülür.</p>
 
-    <h3 id="tepki">Onay ve geri bildirim</h3>
+    <h3 id="tepki">Onay ve düzeltme</h3>
     <p>Onayınızı gerektiren her işlem numaralı bir istek olarak iletilir. Mesajdaki düğmeleri kullanabilir veya aşağıdaki komutları yazabilirsiniz:</p>
 <pre><code>evet #12        izin sorusunu onaylar
 hayır #12       işlemi reddeder
-doğru #12       gölge rapor için: haklısın, ama yapma
-yap #12         gölge rapor için: gerçekten yap
-saçmalama #12   işlemin gereksiz olduğunu bildirir</code></pre>
-    <p>Geri bildirimleriniz hafızaya kaydedilir ve sonraki kararlarda bağlam olarak kullanılır.</p>
+yap #12         gölge raporu gerçekten uygular</code></pre>
+    <p>Davranışını düzeltmek için ayrı bir komut yoktur. "Böyle deme, şöyle de" ya da "bunu bana sorma" demeniz yeterlidir; Seneschal bundan çıkardığı dersi hafızasına yazar ve sonraki kararlarında kullanır.</p>
+
+    <h3 id="gundem">Gündem</h3>
+    <p>Sınav, teslim tarihi, randevu ya da beklediğiniz bir cevaptan bahsettiğinizde Seneschal bunu gündemine alır. Kendi kendine düşünmesinin konusu bu gündemdir: güne başladığınızda, uzun bir aradan döndüğünüzde ve akşam gündemine bakar; yaklaşan ve hazırlıksız görünen bir şey varsa size söyler. Bunun için yalnızca bilgisayarın ne kadar süredir boşta olduğuna bakar; ne yaptığınızı görmez.</p>
 
     <h3 id="ic-dunya">Etkinlik kaydı</h3>
     <p>Kenar çubuğunda Seneschal'ın algıladığı olayları, aldığı kararları, hafızasındaki bilgileri ve kendine bıraktığı notları inceleyebilirsiniz. Tüm kararlar görünür ve denetlenebilir durumdadır.</p>

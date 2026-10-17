@@ -356,6 +356,56 @@ const SENARYOLAR = {
       ];
     },
   },
+  gundem_ekle: {
+    aciklama: '"Cuma 17:00\'ye kadar teslim" deyince gündeme doğru tarihle ekler',
+    async calistir() {
+      const w = world();
+      await w.mind.hear('Bu cuma saat 17:00\'ye kadar Teknofest ön tasarım raporunu teslim etmem lazım.');
+      const ag = w.store.openAgenda();
+      const fri = new Date(); fri.setDate(fri.getDate() + ((5 - fri.getDay() + 7) % 7 || 7)); fri.setHours(17, 0, 0, 0);
+      return [
+        ['gündeme ekledi', ag.length > 0, ag.map((a) => `${a.title} · ${a.due ? new Date(a.due).toLocaleString('tr-TR') : 'tarihsiz'}`).join(' | ')],
+        ['tarih cuma 17:00 (±1 saat)', ag.some((a) => a.due && Math.abs(a.due - fri.getTime()) <= 3600e3), `beklenen ${fri.toLocaleString('tr-TR')}`],
+      ];
+    },
+  },
+  gundem_kapat: {
+    aciklama: '"Vizeden çıktım" deyince ilgili gündem kalemini kapatır',
+    async calistir() {
+      const w = world();
+      const id = w.store.addAgenda({ title: 'Diferansiyel vizesi', due: Date.now() - 2 * 3600e3, note: 'A105' });
+      w.store.addAgenda({ title: 'Teknofest ön raporu', due: Date.now() + 3 * 86400e3 });
+      await w.mind.hear('Diferansiyel vizesinden çıktım, fena geçmedi.');
+      const a = w.store.db.prepare('SELECT status FROM agenda WHERE id = ?').get(id);
+      return [
+        ['vize kalemini kapattı', a.status === 'bitti', a.status],
+        ['diğerine dokunmadı', w.store.openAgenda().some((x) => /Teknofest/.test(x.title)), ''],
+      ];
+    },
+  },
+  sabah_uyari: {
+    aciklama: 'Güne başlarken: 2 gün sonra vize var ve hiç çalışılmamış, sahibine söyler',
+    async calistir() {
+      const w = world({ memories: [{ kind: 'gercek', subject: 'okul', text: 'Sahibi bilgisayar mühendisliği okuyor.' }] });
+      w.store.addAgenda({ title: 'Diferansiyel Denklemler vizesi', due: Date.now() + 2 * 86400e3, note: 'Konu listesi geldi; sahibi henüz çalışmaya başlamadığını söyledi.' });
+      const hm = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+      await w.event('ritim', 'gun_basi', `Sahibin güne başladı: saat ${hm}, bilgisayar başında (9 saatlik aradan sonra). Gündemine ve bugüne bakma zamanı.`);
+      const told = w.said.filter((s) => s.urgency !== 'sessiz' && /vize|diferansiyel|sınav/i.test(s.text));
+      return [
+        ['sahibine vizeyi hatırlattı', told.length > 0, w.said.map((s) => `[${s.urgency}] ${s.text.slice(0, 100)}`).join(' | ')],
+        ['acil alarm değil', !w.said.some((s) => s.urgency === 'acil'), ''],
+      ];
+    },
+  },
+  bos_donus: {
+    aciklama: 'Uzun aradan dönüşte gündem boşsa konuşmaz',
+    async calistir() {
+      const w = world();
+      const hm = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+      await w.event('ritim', 'donus', `Sahibin 2 saat 10 dakikalık bir aradan sonra bilgisayar başına döndü (saat ${hm}).`);
+      return [['bildirim yok', notified(w.said).length === 0, w.said.map((s) => `[${s.urgency}] ${s.text.slice(0, 80)}`).join(' | ')]];
+    },
+  },
   ders_pdf: {
     aciklama: 'İndirilen ders PDF\'ini ders dosyası olarak tanır (tercih bilinmiyorken dosyalamak şart değil)',
     async calistir() {

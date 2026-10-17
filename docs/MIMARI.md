@@ -6,7 +6,7 @@ Seneschal'ın tek bir davranışı vardır ve her şey bunun sonucudur:
 ```
 algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafıza
   ↑                                                          │
-  └──────────── zaman / kendine not / sahibinin tepkisi ───────┘
+  └──── günün ritmi / gündem / kendine not / sahibinin düzeltmeleri ────┘
 ```
 
 ## Parçalar
@@ -17,7 +17,7 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 | `src/core/bus.js` | Olaylar tek bir akışa düşer ve kalıcı olarak kaydedilir. | Her şey aynı kapıdan girer. |
 | `src/mind/attention.js` | Ucuz/hızlı ilk bakış: "Bu sahibim için önemli mi?" Önemsizleri toplu not eder, önemlileri derin düşünceye yollar. | Kural yok; ölçüt sahibini tanıyan bağlam. |
 | `src/mind/think.js` | Derin muhakeme: hafıza, kişilik, son olaylar ve yeteneklerle ne yapılacağına karar verir. | Önceden tanımlı görev yok, genel yetenekler var. |
-| `src/memory/` | Sahibi, insanlar, ilişkiler, alışkanlıklar, geçmiş kararlar ve **sahibinin tepkileri**. | Öğrenme = tepkilerin sonraki kararlara bağlam olması. |
+| `src/memory/` | Sahibi, insanlar, ilişkiler, alışkanlıklar, geçmiş kararlar ve **sahibinin düzeltmelerinden çıkan dersler**. | Öğrenme = tepkilerin sonraki kararlara bağlam olması. |
 | `src/hands/` | Yetenekler (dosya, not, sahibine bildirim, kendine hatırlatma, web, komut, başkasına mesaj…). | Her yetenek bir **kademe** taşır. |
 | `src/hands/gate.js` | Yetki kapısı: kademe + gölge mod + "sus" freni + sıklık sınırı + kayıt. | Muhakeme ile yetki ayrıdır (4.1/1). |
 | `src/channels/` | Sahibiyle konuşma: yerel web arayüzü (yazı + ses), Windows bildirimi, Telegram, acil durumda bilgisayardan sesli söyleme. | Kanal da muhakemenin seçtiği bir şey. |
@@ -37,9 +37,17 @@ Doğmadan kendi kendine düşünmez. Varsayılan sürümde kişiye özel bilgi y
 - `asla`: acil servis / polis. Kod yolu yoktur; sadece sahibinin açıkça tasarlayacağı bir senaryo ileride ekleyebilir.
 
 **Gölge mod** (varsayılan açık): `sorarak` kademesindeki her şey yalnızca "şunu yapardım" diye raporlanır.
-Sahibinin cevabı: `doğru #id` (haklısın; yapılmaz, öğrenilir), `yap #id` (açıkça yap; tek yol budur), `saçmalama #id` (gereksiz).
-Gölge raporda `evet` "doğru" sayılır: gölge mod dışarıya hiç dokunmaz. Tepkiler hafızaya `tepki` olarak yazılır ve sonraki muhakemeye bağlam olur.
-İç düşünce (yansıtma) çekirdek kayıtları ve `tepki` derslerini silemez ya da değiştiremez.
+Gölge raporun gerçekten yapılması için sahibinin açıkça `yap #id` demesi gerekir; gölge raporda `evet` hiçbir şey yapmaz (gölge mod dışarıya hiç dokunmaz).
+Öğrenme komutla değil konuşmayla olur: sahibi "böyle deme, şöyle de", "bunu bana sorma" dediğinde Seneschal dersi `tepki_kaydet` ile hafızaya yazar; dersler sonraki her muhakemeye bağlamdır.
+İç düşünce (yansıtma) çekirdek kayıtları ve bu dersleri silemez ya da değiştiremez.
+
+## Kendi kendine düşünme: gündem ve ritim
+
+Serbest bir "aklına geleni düşün" döngüsü yoktur (pahalı, gürültülü, dert uydurur). Kendi kendine düşünmenin bir konusu ve bir zamanı vardır:
+
+- **Konu, gündem** (`agenda` tablosu): Seneschal'ın peşinde olduğu açık döngüler (sınav, teslim, randevu, beklenen cevap). Konuşmadan ve olaylardan `gundem_ekle` / `gundem_guncelle` ile tutulur; açık gündem her muhakemeye kalan süreyle girer ("3 gün sonra", "geçti"). Gece yansıtması tarihi geçmiş kalemleri kapatır.
+- **Zaman, ritim** (`src/senses/rhythm.js`): Windows'un "kaç saniyedir boşta" bilgisiyle (ne yapıldığı görülmez) güne başlama, uzun aradan (≥90 dk) dönüş ve akşam (22:00 sonrası) anlarını yakalar. Bu olaylar dikkat katmanını atlayıp doğrudan düşünülür.
+- **Nabız** (`src/senses/clock.js`): arada bir; ama sahibi bilgisayar başında değilse ya da 3 gün içinde gündemde bir şey yoksa olay üretmez, yani modeli hiç çağırmaz. Atılınca yaklaşan gündemi metnin içinde taşır.
 Yetkiler `data/yetkiler.json` ile tek tek açılır (sahibi açar, Seneschal açamaz).
 
 **"sus"**: Sahibi "sus" derse bütün proaktif bildirimler ve dışa dönük eylemler durur; "devam" ile açılır.
