@@ -13,8 +13,12 @@ export function findOllama(env = process.env) {
   return candidates.find((p) => fs.existsSync(p)) || null;
 }
 
+// Sadece yerel ve Ollama'nin kendi portu: baska bir porta "ollama serve" baslatmak ise yaramaz
 export const isLocalUrl = (u) => {
-  try { return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(new URL(u).hostname); } catch { return false; }
+  try {
+    const x = new URL(u);
+    return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(x.hostname) && (x.port || '80') === '11434';
+  } catch { return false; }
 };
 
 export function startOllama({ exe = findOllama(), spawnImpl = spawn } = {}) {

@@ -30,4 +30,5 @@ test('Ollama: sadece yerel adreste başlatılır', () => {
   assert.ok(!isLocalUrl('http://192.168.1.5:11434'));
   assert.ok(!isLocalUrl('https://ollama.example.com'));
   assert.ok(!isLocalUrl('bozuk'));
+  assert.ok(!isLocalUrl('http://127.0.0.1:1'), 'yanlış porta Ollama başlatılmaz');
 });
