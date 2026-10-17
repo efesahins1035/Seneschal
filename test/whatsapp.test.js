@@ -60,6 +60,22 @@ test('WhatsApp: gelen belge indirilir ve olayda yeri yazar', async () => {
   assert.match(events[0].text, /\[belge\].*kaydedildi:/);
 });
 
+test('WhatsApp: açılışta geçici hata olursa yeniden dener', async () => {
+  let made = 0;
+  const wa = new WhatsApp({ dataDir: os.tmpdir(), bus: { publish() {} }, store: null, inbox: os.tmpdir(), makeClient: () => {
+    made++;
+    const c = fakeClient([]);
+    if (made < 3) c.initialize = async () => { throw new Error('Execution context was destroyed'); };
+    return c;
+  } });
+  await wa.start({ waitMs: 1 });
+  assert.equal(made, 3);
+  assert.equal(wa.state.ok, true);
+  const bad = new WhatsApp({ dataDir: os.tmpdir(), bus: { publish() {} }, store: null, inbox: os.tmpdir(), makeClient: () => { const c = fakeClient([]); c.initialize = async () => { throw new Error('kalıcı'); }; return c; } });
+  await bad.start({ waitMs: 1 });
+  assert.match(bad.state.error, /Başlatılamadı: kalıcı/);
+});
+
 test('WhatsApp: kişi çözümleme; belirsizse göndermez', async () => {
   const { wa } = await setup();
   assert.equal(await wa.resolve('zeynep'), 'z@c.us');

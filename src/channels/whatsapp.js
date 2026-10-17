@@ -4,13 +4,27 @@
 // Giris: sahibi QR'i kendi telefonuyla okutur; oturum data/whatsapp altinda kalir.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'];
 const DOC_TYPES = new Set(['document', 'image', 'video', 'audio', 'ptt']);
 const MAX_MB = 25;
 
+// Once projeye indirilen Chrome for Testing (.tarayici/), sonra Chrome; Edge en son: Windows'taki Edge
+// "baslangic hizlandirma" yuzunden otomasyona baglanmadan kendini devrediyor.
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+function localShell() {
+  const base = path.join(ROOT, '.tarayici', 'chrome-headless-shell');
+  try {
+    for (const v of fs.readdirSync(base).sort().reverse()) {
+      const exe = path.join(base, v, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');
+      if (fs.existsSync(exe)) return exe;
+    }
+  } catch { /* indirilmemis */ }
+  return null;
+}
 export function findBrowser(env = process.env) {
-  const list = [env.SENESCHAL_BROWSER, ...EDGE, env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe'), 'C:/Program Files/Google/Chrome/Application/chrome.exe'].filter(Boolean);
+  const list = [env.SENESCHAL_BROWSER, localShell(), env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe'), 'C:/Program Files/Google/Chrome/Application/chrome.exe', ...EDGE].filter(Boolean);
   return list.find((p) => fs.existsSync(p)) || null;
 }
 
@@ -31,17 +45,26 @@ export class WhatsApp {
     this.onStatus({ ...this.state });
   }
 
-  async start() {
-    this.client = this.makeClient ? await this.makeClient() : await this.realClient();
-    if (!this.client) return;
-    const c = this.client;
-    c.on('qr', (qr) => this.status({ ok: null, qr, error: null }));
-    c.on('authenticated', () => this.status({ qr: null }));
-    c.on('auth_failure', (m) => this.status({ ok: false, qr: null, error: `Giriş başarısız: ${m}` }));
-    c.on('ready', () => this.status({ ok: true, qr: null, error: null, me: c.info?.pushname || null }));
-    c.on('disconnected', (r) => this.status({ ok: false, error: `Bağlantı kesildi: ${r}` }));
-    c.on('message', (m) => this.handle(m).catch(() => {}));
-    try { await c.initialize(); } catch (e) { this.status({ ok: false, error: `Başlatılamadı: ${e.message}` }); }
+  // WhatsApp Web sayfasi acilirken kendini yenileyebilir ("Execution context was destroyed"); birkac kez dene
+  async start({ attempts = 3, waitMs = 3000 } = {}) {
+    let last = null;
+    for (let i = 0; i < attempts && !this.stopped; i++) {
+      const c = this.makeClient ? await this.makeClient() : await this.realClient();
+      if (!c) return;
+      this.client = c;
+      c.on('qr', (qr) => this.status({ ok: null, qr, error: null }));
+      c.on('authenticated', () => this.status({ qr: null }));
+      c.on('auth_failure', (m) => this.status({ ok: false, qr: null, error: `Giriş başarısız: ${m}` }));
+      c.on('ready', () => this.status({ ok: true, qr: null, error: null, me: c.info?.pushname || null }));
+      c.on('disconnected', (r) => this.status({ ok: false, error: `Bağlantı kesildi: ${r}` }));
+      c.on('message', (m) => this.handle(m).catch(() => {}));
+      try { await c.initialize(); return; } catch (e) {
+        last = e;
+        try { await c.destroy(); } catch { /* zaten kapali */ }
+        await new Promise((r) => setTimeout(r, waitMs));
+      }
+    }
+    if (last) this.status({ ok: false, error: `Başlatılamadı: ${last.message}` });
   }
 
   async realClient() {
@@ -54,7 +77,7 @@ export class WhatsApp {
     });
   }
 
-  async stop() { try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
+  async stop() { this.stopped = true; try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
 
   async handle(m) {
     if (!m || m.fromMe || m.isStatus || m.from === 'status@broadcast') return;

@@ -3,3 +3,4 @@ data/
 .env
 *.log
 nis-arastirma.html
+.tarayici/
