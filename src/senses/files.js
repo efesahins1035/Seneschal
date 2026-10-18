@@ -15,9 +15,24 @@ export function defaultDirs(env = process.env) {
 
 export function isNoise(name) { return NOISE.test(name) || name.startsWith('.'); }
 
+// Klasordeki dosyalarin o anki hali (boyut + degisme zamani)
+const stamp = (st) => `${st.size}|${st.mtimeMs}`;
+function snapshot(dir, into) {
+  try {
+    for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!d.isFile() || isNoise(d.name)) continue;
+      const full = path.join(dir, d.name);
+      try { into.set(full, stamp(fs.statSync(full))); } catch { /* bu arada silindi */ }
+    }
+  } catch { /* klasor erisilemez */ }
+}
+
 export function watchFiles({ bus, dirs = defaultDirs(), settleMs = 4000 }) {
   const timers = new Map();
-  const seen = new Map(); // ayni dosya icin tekrar tekrar olay uretme
+  // Bilinen dosyalar: acilista klasorlerin fotografi. Explorer klasoru acinca kucuk resim icin dosyalara
+  // dokunur ve Windows bunu "degisti" diye bildirir; boyutu ve zamani degismeyen dosya yeni sayilmaz.
+  const seen = new Map();
+  for (const dir of dirs) snapshot(dir, seen);
   const watchers = [];
   for (const dir of dirs) {
     try {
@@ -35,12 +50,10 @@ export function watchFiles({ bus, dirs = defaultDirs(), settleMs = 4000 }) {
   function settle(full, dir) {
     timers.delete(full);
     fs.stat(full, (err, st) => {
-      if (err || !st.isFile()) return; // silindi ya da klasor
-      const key = `${full}|${st.size}|${st.mtimeMs}`;
-      if (seen.get(full) === key) return;
+      if (err || !st.isFile()) { seen.delete(full); return; } // silindi ya da klasor
+      const key = stamp(st);
+      if (seen.get(full) === key) return; // zaten biliniyordu, icerigi degismedi
       seen.set(full, key);
-      // Aylarca acik kalan bir sistemde sinirsiz buyumesin: en eskileri birak
-      if (seen.size > 2000) for (const k of [...seen.keys()].slice(0, 500)) seen.delete(k);
       const where = path.basename(dir);
       bus.publish({
         source: 'dosya', kind: 'yeni_dosya',
