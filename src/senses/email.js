@@ -39,7 +39,8 @@ export class Email {
     const imap = this.client();
     try {
       await imap.connect();
-      const lock = await imap.getMailboxLock('INBOX');
+      // Salt okunur (EXAMINE): kutuda hicbir isaret degisemez, okundu bile olmaz
+      const lock = await imap.getMailboxLock('INBOX', { readOnly: true });
       let yeni = 0;
       try {
         const box = imap.mailbox;
