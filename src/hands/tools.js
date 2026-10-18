@@ -14,7 +14,7 @@ import { powershell, expandPath, htmlToText, clip, fmtSize } from './system.js';
 import { nameSelf, setOwnerName, identity } from '../core/identity.js';
 import { KAPUSON, UST, AKSESUAR, RENK } from '../look/wardrobe.js';
 import { lookState, wear, dislike, outfitText } from '../look/index.js';
-import { whenText } from '../mind/context.js';
+import { whenText, calItemText as itemText } from '../mind/context.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
@@ -344,6 +344,24 @@ export const tools = [
     async run(args, { gate }) {
       if (!gate?.services?.email) throw new Error('E-posta bağlı değil (Ayarlar → E-posta).');
       return gate.services.email.send(args);
+    },
+  },
+  {
+    name: 'takvim_oku',
+    description: "Sahibinin Google Takviminden (salt okunur) bir tarih aralığındaki etkinlikleri okur: gun_sonra (bugünden kaç gün sonra başlasın, 0 = bugün), gun (kaç gün; en fazla 60). Önümüzdeki 7 gün zaten bağlamında; daha ilerisi ya da tam liste için kullan. Takvime yazamaz.",
+    parameters: { type: 'object', properties: { gun_sonra: { type: 'number' }, gun: { type: 'number' } } },
+    tier: 'serbest',
+    async run({ gun_sonra = 0, gun = 7 } = {}, { gate } = {}) {
+      const cal = gate?.services?.calendar;
+      if (!cal?.ready) throw new Error('Takvim bağlı değil (Ayarlar → Takvim).');
+      const day = 86400e3;
+      const now = cal.now();
+      const start = new Date(now).setHours(0, 0, 0, 0) + Math.max(0, Number(gun_sonra) || 0) * day;
+      const n = Math.max(1, Math.min(60, Number(gun) || 7));
+      const items = cal.range(start, start + n * day);
+      if (!items) return 'Takvim henüz eşitlenmedi; birazdan tekrar dene.';
+      if (!items.length) return `Bu aralıkta (${n} gün) etkinlik yok.`;
+      return clip(items.map((i) => `- ${itemText(i)}`).join('\n'), 6000);
     },
   },
   {

@@ -1,0 +1,129 @@
+// Duyu: takvim (Google Takvim'in "iCal bicimindeki gizli adresi"; salt okunur, OAuth yok).
+// Belli araliklarla adres(ler)i ceker, onumuzdeki 60 gunun etkinliklerini depoya yazar (baglam ve takvim_oku
+// buradan okur). Ilk esitlemede eskileri sel gibi akitmaz; sonra yeni eklenen ya da saati degisen etkinlikler
+// ve bir saat icinde baslayacak olanlar olay olur. Ne yapacagina zihin karar verir.
+import { parseIcs, expand } from './ical.js';
+import { calTimeText as timeText, calItemText as itemText } from '../mind/context.js';
+
+const DAY = 86400e3;
+const WINDOW_DAYS = 60;
+const SOON_MS = 60 * 60e3;
+
+// Adres gizlidir: hata metinlerinde ve kayitlarda asla tam hali gecmez
+export const maskUrl = (u) => String(u).replace(/(\/ical\/)[^/]+/, '$1…').replace(/private-[^/]+/, 'private-…');
+
+export function parseUrls(raw) {
+  return String(raw || '').split(/[,\s]+/).map((u) => u.trim().replace(/^webcal:\/\//i, 'https://')).filter((u) => /^https:\/\//i.test(u));
+}
+
+export { itemText };
+
+export class Calendar {
+  constructor({ settings, bus, store, fetchFn = (...a) => fetch(...a), now = () => Date.now(), onStatus = () => {} }) {
+    Object.assign(this, { settings, bus, store, fetchFn, now, onStatus });
+    this.timer = null;
+    this.soonTimer = null;
+    this.busy = false;
+  }
+
+  get cfg() { return this.settings.get().calendar; }
+  get urls() { return parseUrls(this.cfg.icalUrl); }
+  get ready() { return this.urls.length > 0; }
+
+  start() {
+    this.stop();
+    if (!this.ready) { this.onStatus({ ok: null, error: null, last: null }); return; }
+    const every = Math.max(5, this.cfg.checkMinutes) * 60e3;
+    this.timer = setInterval(() => this.sync().catch(() => {}), every);
+    this.soonTimer = setInterval(() => { try { this.checkSoon(); } catch { /* sonraki dakika */ } }, 60e3);
+    this.timer.unref?.();
+    this.soonTimer.unref?.();
+    this.sync().catch(() => {});
+  }
+
+  stop() { clearInterval(this.timer); clearInterval(this.soonTimer); this.timer = this.soonTimer = null; }
+
+  async fetchOne(url) {
+    let res;
+    try { res = await this.fetchFn(url, { signal: AbortSignal.timeout(20000), headers: { Accept: 'text/calendar' } }); } catch (e) { throw new Error(`${maskUrl(url)} alınamadı (${e.name === 'TimeoutError' ? 'zaman aşımı' : e.message})`); }
+    if (res.status === 404 || res.status === 401 || res.status === 403) throw new Error('Takvim adresi geçersiz (adres sıfırlanmış olabilir; yenisini Ayarlar → Takvim\'e yapıştır).');
+    if (!res.ok) throw new Error(`Takvim alınamadı (HTTP ${res.status}).`);
+    const text = await res.text();
+    if (!/BEGIN:VCALENDAR/.test(text)) throw new Error('Bu adres bir takvim döndürmedi (iCal biçiminde gizli adres olmalı).');
+    return parseIcs(text);
+  }
+
+  async sync() {
+    if (!this.ready) throw new Error('Takvim bağlı değil (Ayarlar → Takvim).');
+    if (this.busy) return { ok: true, yeni: 0 };
+    this.busy = true;
+    try {
+      const now = this.now();
+      const from = now - DAY;
+      const until = now + WINDOW_DAYS * DAY;
+      const items = [];
+      const names = [];
+      for (const url of this.urls) {
+        const events = await this.fetchOne(url);
+        names.push(events[0]?.calendar || 'Takvim');
+        items.push(...expand(events, from, until));
+      }
+      items.sort((a, b) => a.start - b.start);
+      const prev = this.store.get('takvim', null);
+      const yeni = prev ? this.diff(prev, items, now) : 0;
+      this.store.set('takvim', { at: now, until, takvimler: names, items: items.slice(0, 400) });
+      this.onStatus({ ok: true, error: null, last: now, count: items.filter((i) => i.end >= now).length, takvimler: names });
+      return { ok: true, yeni, count: items.length };
+    } catch (e) {
+      this.onStatus({ ok: false, error: e.message, last: this.now() });
+      throw e;
+    } finally { this.busy = false; }
+  }
+
+  // Yeni eklenen ya da saati degisen (onceki pencerenin icinde kalan) gelecekteki etkinlikler olay olur
+  diff(prev, items, now) {
+    const before = new Map(prev.items.map((i) => [i.key, i]));
+    const byUid = new Map();
+    for (const i of prev.items) if (!i.recurring) byUid.set(i.uid, i);
+    let n = 0;
+    for (const it of items) {
+      if (before.has(it.key) || it.start < now || it.start > prev.until || n >= 10) continue;
+      const old = !it.recurring ? byUid.get(it.uid) : null;
+      const text = old
+        ? `Takvimde değişiklik: "${it.title}" ${timeText(old)} yerine ${timeText(it)}${it.location ? ` · ${it.location}` : ''}`
+        : `Takvime yeni etkinlik eklendi: ${itemText(it)}`;
+      this.bus.publish({ source: 'takvim', kind: old ? 'etkinlik_degisti' : 'yeni_etkinlik', text, data: it });
+      n++;
+    }
+    return n;
+  }
+
+  // Saatli bir etkinlik bir saat icinde basliyorsa bir kez olay olur (hatirlatip hatirlatmamaya zihin karar verir)
+  checkSoon() {
+    const cal = this.store.get('takvim', null);
+    if (!cal) return 0;
+    const now = this.now();
+    const done = new Set(this.store.get('takvim_yaklasan', []));
+    let n = 0;
+    for (const it of cal.items) {
+      if (it.allDay || it.start <= now || it.start > now + SOON_MS || done.has(it.key)) continue;
+      const dk = Math.round((it.start - now) / 60e3);
+      this.bus.publish({
+        source: 'takvim', kind: 'yaklasan',
+        text: `Takvim: "${it.title}" ${dk} dakika sonra başlıyor (${itemText(it)}). Google Takvim telefonuna kendi hatırlatmasını zaten gönderiyor olabilir; ayrıca söylemek gerekiyorsa söyle.`,
+        data: it,
+      });
+      done.add(it.key);
+      n++;
+    }
+    if (n) this.store.set('takvim_yaklasan', [...done].slice(-200));
+    return n;
+  }
+
+  // takvim_oku: depodaki pencereden (ag gerekmez)
+  range(fromMs, toMs) {
+    const cal = this.store.get('takvim', null);
+    if (!cal) return null;
+    return cal.items.filter((i) => i.end >= fromMs && i.start <= toMs);
+  }
+}

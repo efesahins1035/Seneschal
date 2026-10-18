@@ -21,6 +21,7 @@ import { startClock } from './senses/clock.js';
 import { startRhythm } from './senses/rhythm.js';
 import { Email } from './senses/email.js';
 import { WindowsNotifications } from './senses/notifications.js';
+import { Calendar } from './senses/calendar.js';
 import { lookView } from './look/index.js';
 import { tidyIfDue } from './core/maintenance.js';
 import { ScreenBridge } from './hands/screen.js';
@@ -35,7 +36,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const bus = new Bus(store);
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
-  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
+  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
   let telegram = null;
   let whatsapp = null;
   let waRetry = null;
@@ -45,7 +46,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   gate.perms();
   const mind = new Mind({ store, bus, llm, gate, say });
   const email = new Email({ settings, bus, store, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
-  gate.services = { email };
+  const calendar = new Calendar({ settings, bus, store, onStatus: (s) => { status.calendar = s; bus.ui({ type: 'status', status }); } });
+  gate.services = { email, calendar };
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
   mind.presence = () => rhythm?.presence ?? null;
   mind.museMinutes = () => settings.get().museMinutes;
@@ -74,7 +76,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     });
     notes.start();
   }
-  Object.assign(app, { settings, store, bus, llm, gate, mind, email, status, dataDir, version: VERSION });
+  Object.assign(app, { settings, store, bus, llm, gate, mind, email, calendar, status, dataDir, version: VERSION });
   Object.defineProperty(app, 'telegram', { get: () => telegram });
 
   // Yerel Ollama kapaliysa baslatmayi dene (en fazla 10 dakikada bir)
@@ -186,6 +188,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     if (keys.includes('watchDirs') || keys.includes('pulseMinutes')) startSenses();
     if (keys.some((k) => k.startsWith('email.'))) email.start();
     if (keys.some((k) => k.startsWith('notifications.'))) startNotifications();
+    if (keys.some((k) => k.startsWith('calendar.'))) calendar.start();
     bus.ui({ type: 'refresh' });
   });
 
@@ -219,7 +222,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     }
     store = openDb(path.join(dataDir, 'seneschal.db'));
     seedMemory(store);
-    for (const o of [bus, gate, mind, app, email]) o.store = store;
+    for (const o of [bus, gate, mind, app, email, calendar]) o.store = store;
     gate.perms();
     startSenses();
     startTelegram();
@@ -235,6 +238,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     startWhatsApp();
     email.start();
     startNotifications();
+    calendar.start();
     mind.start();
     checkModel();
     app.healthTimer = setInterval(checkModel, 5 * 60e3);
@@ -261,6 +265,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     await whatsapp?.stop();
     email.stop();
     notes?.stop();
+    calendar.stop();
     await new Promise((r) => (app.server ? app.server.close(() => r()) : r()));
     try { store.db.close(); } catch { /* zaten kapali */ }
   };

@@ -9,6 +9,21 @@ export function nowText(d = new Date()) {
 
 const TZ = 'Europe/Istanbul';
 export const whenText = (t) => new Date(t).toLocaleString('tr-TR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+// Takvim etkinligi insan diliyle
+export const calTimeText = (it) => (it.allDay ? `${new Date(it.start).toLocaleDateString('tr-TR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' })} (tüm gün)` : whenText(it.start));
+export const calItemText = (it) => `${it.title} — ${calTimeText(it)}${it.location ? ` · ${it.location}` : ''}${it.calendar ? ` [${it.calendar}]` : ''}`;
+
+// Onumuzdeki gunlerin takvimi (Google Takvim'den; salt okunur)
+export function calendarText(store, days = 7, max = 15) {
+  const cal = store.get('takvim', null);
+  if (!cal?.items) return null;
+  const now = store.now();
+  const items = cal.items.filter((i) => i.end >= now && i.start <= now + days * 86400e3);
+  if (!items.length) return `Takvim (önümüzdeki ${days} gün): boş.`;
+  const more = items.length > max ? `\n(+${items.length - max} etkinlik daha; takvim_oku ile bak)` : '';
+  return `Takvim (önümüzdeki ${days} gün; sahibinin Google Takvimi, salt okunur):\n${items.slice(0, max).map((i) => `- ${calItemText(i)} (${relText(i.start, now)})`).join('\n')}${more}`;
+}
+
 const dayKey = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
 
 // "3 gün sonra", "yarın", "bugün, 5 saat sonra", "2 gün önce geçti"
@@ -35,6 +50,8 @@ export function channelsText(services = {}) {
     tg?.owner ? '- Telegram: bağlı; sahibinle oradan da konuşursun.' : '- Telegram: bağlı değil (Ayarlar → Telegram).',
     services.email?.ready ? `- E-posta: bağlı${services.email.cfg?.user ? ` (${services.email.cfg.user})` : ''}. Yeni postalar birkaç dakika içinde sana olay olarak gelir. Sahibin isterse eposta_oku ile kutudaki son postalara ya da bir postanın metnine bakabilirsin (salt okunur). Göndermek eposta_gonder ile, yetki kapısından.`
       : '- E-posta: bağlı değil; sahibin Ayarlar → E-posta\'dan uygulama şifresiyle bağlar.',
+    services.calendar?.ready ? '- Takvim: bağlı (Google Takvim, salt okunur). Yaklaşanlar aşağıda; daha ileri tarihler için takvim_oku. Takvime yazamazsın: eklenmesi gereken bir şey varsa gündemine ekle ve sahibine "takvimine de ekle" de.'
+      : '- Takvim: bağlı değil (sahibin Ayarlar → Takvim\'e gizli iCal adresini yapıştırarak bağlar).',
   ];
   return `Bağlantıların (bunları başka yoldan, örneğin tarayıcı dosyalarını karıştırarak aramazsın):\n${lines.join('\n')}`;
 }
@@ -53,6 +70,8 @@ ${odak}`);
   const ozet = store.get('ozet', '');
   if (ozet) parts.push(`Sahibinle ilişkinizin ve son konuşmalarınızın özeti (kendi notun):
 ${ozet}`);
+  const takvim = calendarText(store);
+  if (takvim) parts.push(takvim);
   // Gundem: kendi kendine dusunmenin konusu. Kalan sure insan diliyle; gecmisler isaretli.
   const agenda = store.openAgenda(15);
   if (agenda.length) {

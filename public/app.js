@@ -406,7 +406,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- ayarlar ----------
-const SECTIONS = [['gorunum', 'Görünüm'], ['model', 'Model'], ['telegram', 'Telegram'], ['whatsapp', 'WhatsApp'], ['eposta', 'E-posta'], ['algi', 'Algı'], ['ses', 'Ses'], ['yetki', 'Yetkiler'], ['veri', 'Veri ve gizlilik'], ['genel', 'Genel']];
+const SECTIONS = [['gorunum', 'Görünüm'], ['model', 'Model'], ['telegram', 'Telegram'], ['whatsapp', 'WhatsApp'], ['eposta', 'E-posta'], ['takvim', 'Takvim'], ['algi', 'Algı'], ['ses', 'Ses'], ['yetki', 'Yetkiler'], ['veri', 'Veri ve gizlilik'], ['genel', 'Genel']];
 let sec = 'model';
 let CFG = null;
 
@@ -505,7 +505,7 @@ function waChatsCard(blocked) {
 const toggle = (attr, on) => `<button type="button" class="toggle ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${on}"></button>`;
 const secDot = (k) => {
   const st = S?.status || {};
-  const ok = { model: st.model?.ok, telegram: S?.telegram.configured ? st.telegram?.ok : null, eposta: CFG?.settings.email?.enabled ? st.email?.ok : null, whatsapp: CFG?.settings.whatsapp?.enabled ? st.whatsapp?.ok : null }[k];
+  const ok = { model: st.model?.ok, telegram: S?.telegram.configured ? st.telegram?.ok : null, eposta: CFG?.settings.email?.enabled ? st.email?.ok : null, takvim: CFG?.settings.calendar?.icalUrl?.set ? st.calendar?.ok : null, whatsapp: CFG?.settings.whatsapp?.enabled ? st.whatsapp?.ok : null }[k];
   return ok === true ? '<i class="dot ok"></i>' : ok === false ? '<i class="dot err"></i>' : '';
 };
 const EMAIL_PRESETS = {
@@ -574,6 +574,19 @@ function renderSettings() {
       </div>
       <div class="actions"><button class="btn primary" id="saveMail">Kaydet ve bağlan</button></div>
       <p class="note">Şifre bu bilgisayarda şifreli saklanır. Okuduğu postalar yalnızca düşünmesi için modele gider; postaların kendisi kutunda kalır, hiçbir şey silinmez ya da okundu olarak işaretlenmez.</p>`;
+    },
+    takvim: () => {
+      const k = c.calendar;
+      const s = st.calendar || {};
+      return `<h2>Takvim</h2><p class="lead">Google Takvimini görür: ders programı, teslimler, davetler. Yaklaşanları bilir, yeni eklenen ya da saati değişen etkinliği fark eder. Takvime yazamaz; yalnızca okur.</p>
+      ${statusbar(k.icalUrl.set ? s.ok : null, `Bağlı · ${esc((s.takvimler || []).join(', ') || 'takvim')} · önümüzde ${s.count ?? 0} etkinlik${s.last ? ` · son eşitleme ${hm(s.last)}` : ''}`, s.error || 'Bağlı değil', k.icalUrl.set ? '<button class="btn" id="calSync">Şimdi eşitle</button>' : '')}
+      <ol class="steps"><li>Bilgisayarda <b>calendar.google.com</b> → takviminin yanındaki ⋮ → <b>Ayarlar ve paylaşım</b>.</li><li>En altta <b>Takvimi entegre et</b> → <b>iCal biçiminde gizli adres</b>'i kopyala.</li><li>Aşağıya yapıştır. Birden fazla takvim için adresleri virgülle ayır.</li></ol>
+      <div class="card">
+        <div class="row-s"><div class="lbl"><b>Gizli iCal adresi</b><small>${k.icalUrl.set ? `Kayıtlı: ${esc(k.icalUrl.hint)}` : 'Bir şifre gibidir; bu bilgisayarda şifreli saklanır'}</small></div><input id="fCal" type="password" autocomplete="off" placeholder="${k.icalUrl.set ? 'Değiştirmek için yeni adres' : 'https://calendar.google.com/calendar/ical/…/basic.ics'}"></div>
+        <div class="row-s"><div class="lbl"><b>Bakma aralığı</b><small>dakika</small></div><input id="fCalEvery" type="number" min="5" max="240" value="${esc(k.checkMinutes)}" style="width:100px"></div>
+      </div>
+      <div class="actions"><button class="btn primary" id="saveCal">Kaydet ve eşitle</button>${k.icalUrl.set ? '<button class="btn danger" id="clearCal">Bağlantıyı kaldır</button>' : ''}</div>
+      <p class="note">Adres sızarsa Google Takvim'de aynı yerdeki <b>Sıfırla</b> ile eskisini geçersiz kıl. Etkinlik başlıkları düşünmesi için modele gider.</p>`;
     },
     algi: () => `<h2>Algı</h2><p class="lead">Neleri görebileceği. Ne anlama geldiğine kendisi karar verir.</p>
       <div class="card">
@@ -715,6 +728,17 @@ function bindSettings() {
   };
   on('#saveMail', async (b) => { b.disabled = true; b.textContent = 'Bağlanıyor…'; await saveMail(true); const r = await api('/api/email/check', {}).catch((e) => ({ ok: false, error: e.message })); toast(r.ok ? `Bağlandı · ${r.yeni ?? 0} yeni posta` : `Bağlanamadı: ${r.error}`); await reopen(); });
   on('#mailOn', async (b) => { await saveMail(!b.classList.contains('on')); await reopen(); });
+  on('#saveCal', async (b) => {
+    const calendar = { checkMinutes: Number($('#fCalEvery').value) || 15 };
+    if ($('#fCal').value.trim()) calendar.icalUrl = $('#fCal').value.trim();
+    b.disabled = true; b.textContent = 'Eşitleniyor…';
+    await api('/api/settings', { calendar });
+    const r = await api('/api/calendar/sync', {}).catch((e) => ({ ok: false, error: e.message }));
+    toast(r.ok ? `Bağlandı · ${r.count ?? 0} etkinlik` : `Eşitlenemedi: ${r.error}`);
+    await reopen();
+  });
+  on('#calSync', async (b) => { b.disabled = true; const r = await api('/api/calendar/sync', {}).catch((e) => ({ ok: false, error: e.message })); toast(r.ok ? `${r.count ?? 0} etkinlik` : r.error); await reopen(); });
+  on('#clearCal', async () => { if (!confirm('Takvim bağlantısı kaldırılsın mı?')) return; await api('/api/settings', { calendar: { icalUrl: '' } }); await reopen(); });
   on('#testMail', async (b) => { b.disabled = true; const r = await api('/api/email/check', {}).catch((e) => ({ ok: false, error: e.message })); toast(r.ok ? `${r.yeni ?? 0} yeni posta` : r.error); await reopen(); });
   on('#saveAlgi', async () => {
     const patch = {};
