@@ -668,7 +668,7 @@ function stream() {
   es.onmessage = (e) => {
     const p = JSON.parse(e.data);
     if (p.type === 'thinking') {
-      if (p.on) { if (p.mode === 'cevap' && !thinking.cevap) { liveThink = ''; liveSteps = []; openThoughts.delete('live:kapali'); } thinking[p.mode] = true; } else { thinking = { cevap: false, olay: false, ic: false }; partial = ''; liveThink = ''; liveSteps = []; }
+      if (p.on) { if (p.mode === 'cevap' && !thinking.cevap) { liveThink = ''; liveSteps = []; openThoughts.delete('live:kapali'); } thinking[p.mode] = true; } else if (p.mode && p.mode !== 'cevap') { thinking[p.mode] = false; } else { thinking.cevap = false; if (!p.mode) thinking = { cevap: false, olay: false, ic: false }; partial = ''; liveThink = ''; liveSteps = []; }
       if (S && view === 'sohbet') renderMessages();
       if (S) renderStatus();
       fx();

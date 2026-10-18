@@ -5,7 +5,9 @@
 // deep=false: dikkat katmani (hizli/ucuz), deep=true: muhakeme (guclu).
 
 export class OllamaProvider {
-  constructor({ url = 'http://127.0.0.1:11434', model = 'glm-5.3:cloud', fastModel } = {}) {
+  // idleMs: akista sessizlik siniri; streamMs/deepMs/fastMs: toplam sinir (akisli / akissiz derin / akissiz hizli)
+  constructor({ url = 'http://127.0.0.1:11434', model = 'glm-5.3:cloud', fastModel, idleMs = 60e3, streamMs = 240e3, deepMs = 180e3, fastMs = 90e3 } = {}) {
+    Object.assign(this, { idleMs, streamMs, deepMs, fastMs });
     this.url = url.replace(/\/$/, '');
     this.model = model;
     this.fastModel = fastModel || model;
@@ -40,9 +42,28 @@ export class OllamaProvider {
       think: true,
       options: { temperature: deep ? 0.4 : 0.1, num_ctx: 32768 },
     });
+    // Zaman siniri: takilan tek bir cagri zihni dakikalarca kilitliyordu (eskiden 3 dk + yeniden denemeler).
+    // Akista 60 sn hic parca gelmezse ya da toplam 4 dk dolarsa kes; akissiz hizli cagrilar (suzme) en fazla 90 sn.
+    const ac = new AbortController();
+    const fail = (why) => ac.abort(new Error(why));
+    const total = setTimeout(() => fail(`Model ${Math.round(this.totalMs(deep, stream) / 1000)} sn içinde bitiremedi`), this.totalMs(deep, stream));
+    let idle = null;
+    const kick = () => { if (!stream) return; clearTimeout(idle); idle = setTimeout(() => fail(`Model ${this.idleMs / 1000} sn yanıt vermedi`), this.idleMs); };
+    signal?.addEventListener('abort', () => fail('İptal edildi'), { once: true });
+    try {
+      return await this.request({ body, stream, kick, signal: ac.signal, onText, onThink });
+    } catch (e) {
+      throw ac.signal.aborted && ac.signal.reason instanceof Error ? ac.signal.reason : e;
+    } finally { clearTimeout(total); clearTimeout(idle); }
+  }
+
+  totalMs(deep, stream) { return stream ? this.streamMs : deep ? this.deepMs : this.fastMs; }
+
+  async request({ body, stream, kick, signal, onText, onThink }) {
+    kick();
     // Bulut modelleri (":cloud") araya ag girer: gecici 5xx'te kisa bekleyip tekrar dene
     const res = await retrying(() => fetch(`${this.url}/api/chat`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: signal || AbortSignal.timeout(180000),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal,
     }));
     if (!res.ok) throw new Error(`Ollama HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const calls = [];
@@ -61,6 +82,7 @@ export class OllamaProvider {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
+        kick(); // parca geldi: sessizlik sayaci sifirlanir
         buf += dec.decode(value, { stream: true });
         let nl;
         while ((nl = buf.indexOf('\n')) >= 0) {

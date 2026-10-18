@@ -5,6 +5,7 @@ import { think } from './think.js';
 import { isBorn } from '../core/identity.js';
 import { reflect, shouldReflect } from './reflect.js';
 import { muse } from './muse.js';
+import { log } from '../core/log.js';
 
 const CMD = {
   sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
@@ -22,7 +23,11 @@ function argSummary(args = {}) {
 export class Mind {
   constructor({ store, bus, llm, gate, say, tickMs = 20000, settleMs = 3000 }) {
     Object.assign(this, { store, bus, llm, gate, say, tickMs, settleMs });
+    // Iki sira: sahibiyle konusma hicbir arka plan isini (olay suzme, ic ses, yansitma) beklemez.
+    // Eskiden tek siraydi; takilan tek bir arka plan model cagrisi sahibinin mesajlarini dakikalarca bekletti.
     this.queue = Promise.resolve();
+    this.bgQueue = Promise.resolve();
+    this.inbox = []; // cevaplanmayi bekleyen sahip mesajlari (art arda yazilanlar birlikte cevaplanir)
     this.backoff = 0;
     this.busy = false;
   }
@@ -43,10 +48,16 @@ export class Mind {
   }
   stop() { this.stopped = true; clearInterval(this.timer); clearTimeout(this.first); clearTimeout(this.soon); }
 
-  // Tek seferde tek dusunce (siraya koy)
+  // Sahibiyle konusma sirasi: bir seferde tek cevap
   serial(fn) {
     const p = this.queue.then(fn, fn);
     this.queue = p.catch(() => {});
+    return p;
+  }
+  // Arka plan sirasi: olaylar, ic ses, yansitma (birbirini bekler, sahibini beklemez)
+  bg(fn) {
+    const p = this.bgQueue.then(fn, fn);
+    this.bgQueue = p.catch(() => {});
     return p;
   }
 
@@ -54,7 +65,27 @@ export class Mind {
   hear(text, channel = 'web') {
     const msg = this.store.addMessage({ role: 'sahip', text, channel });
     this.bus.ui({ type: 'message', role: 'sahip', text, channel });
-    return this.serial(() => this.respond(text, channel, msg.id));
+    this.inbox.push({ text, channel, id: msg.id });
+    return this.serial(() => this.drain());
+  }
+
+  // Her hear() kendi drain'ini siraya koyar; sirasi gelen drain o ana kadar biriken mesajlari alir.
+  // Bekleyen mesajlar: insan gibi hepsini okuyup tek cevap verir ("whatsappta" / "whatsapp taki notepad" /
+  // "whatsapp notepadde" icin uc ayri cevap yigmaz). Komutlar (sus, devam, "yap #12") tek tek islenir.
+  async drain() {
+    if (!this.inbox.length) return null; // onceki bir topluca cevapta cevaplandi
+    const isCmd = (m) => CMD.sus.test(m.text) || CMD.devam.test(m.text) || CMD.karar.test(m.text);
+    if (isCmd(this.inbox[0])) {
+      const m = this.inbox.shift();
+      const r = await this.respond(m.text, m.channel, m.id);
+      return r;
+    }
+    const n = this.inbox.findIndex(isCmd);
+    const batch = this.inbox.splice(0, n < 0 ? this.inbox.length : n);
+    if (batch.length === 1) return this.respond(batch[0].text, batch[0].channel, batch[0].id);
+    const last = batch.at(-1);
+    const text = batch.map((m) => m.text).join('\n');
+    return this.answer(text, last.channel, batch[0].id, `\n\n[Sistem: Sahibin bu ${batch.length} mesajı art arda yazdı (sen düşünürken). Hepsini birlikte oku, tek ve tutarlı bir cevap ver; her birine ayrı cevap verme.]`, { metaId: last.id });
   }
 
   // retry: model kesintisinde cevapsiz kalan bir mesaji, model donunce yeniden cevapliyor
@@ -84,18 +115,19 @@ export class Mind {
     return this.answer(text, channel, messageId, note);
   }
 
-  async answer(text, channel, messageId, note, { retry = false } = {}) {
+  async answer(text, channel, messageId, note, { retry = false, metaId = null } = {}) {
     const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel }); return t; };
     const ev = retry
       ? { id: null, source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) }
       : this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });
+    const t0 = Date.now();
     this.bus.ui({ type: 'thinking', on: true, mode: 'cevap' });
     if (ev.id) this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Sahibin konuştu' });
     // Dusunce ve adimlar: canli olarak arayuze akar, sonra sahibinin mesajina baglanip saklanir ("Dusundu" kutusu)
     let dusunce = '';
     const adimlar = [];
     const keepMeta = () => {
-      if (messageId && (dusunce.trim() || adimlar.length)) this.store.setMessageMeta(messageId, { dusunce: dusunce.trim().slice(0, 20000), adimlar });
+      if ((metaId || messageId) && (dusunce.trim() || adimlar.length)) this.store.setMessageMeta(metaId || messageId, { dusunce: dusunce.trim().slice(0, 20000), adimlar });
     };
     try {
       const r = await think({
@@ -111,9 +143,12 @@ export class Mind {
         },
       });
       keepMeta();
+      const sn = Math.round((Date.now() - t0) / 1000);
+      if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
       return await reply(r.text || '👍');
     } catch (e) {
       keepMeta();
+      log.warn(`Cevap verilemedi (${Math.round((Date.now() - t0) / 1000)} sn, ${adimlar.length} adım): ${e.message}`);
       // Mesaj kaybolmasin: model donunce cevaplanir (bkz. resume)
       const list = this.store.get('cevapsiz', []).filter((m) => m.messageId !== messageId);
       this.store.set('cevapsiz', [...list, { text, channel, messageId }].slice(-5));
@@ -121,7 +156,7 @@ export class Mind {
       const why = /fetch failed|ECONNREFUSED|ulaşılamıyor/i.test(e.message) ? 'modele ulaşamıyorum' : e.message.slice(0, 120);
       return reply(`Şu an düşünemiyorum (${why}). Mesajını aldım; bağlantı gelince cevaplayacağım.`);
     } finally {
-      this.bus.ui({ type: 'thinking', on: false });
+      this.bus.ui({ type: 'thinking', on: false, mode: 'cevap' });
     }
   }
 
@@ -157,13 +192,14 @@ export class Mind {
         else if (this.museDue()) await this.museNow();
         return;
       }
-      await this.serial(() => this.process(pending));
+      await this.bg(() => this.process(pending));
       this.backoff = 0;
       this.backoffMs = 0;
     } catch (e) {
       // Model yoksa olaylar kaybolmaz: 'yeni' kalir, sonra tekrar denenir
       this.backoffMs = Math.min((this.backoffMs || 30000) * 2, 15 * 60e3);
       this.backoff = Date.now() + this.backoffMs;
+      log.warn(`Zihin (arka plan): ${e.message}; ${Math.round(this.backoffMs / 1000)} sn sonra yeniden denenecek.`);
       this.bus.ui({ type: 'error', text: `Zihin hatası: ${e.message}` });
     } finally {
       this.busy = false;
@@ -181,25 +217,25 @@ export class Mind {
 
   museNow() {
     this.store.set('muse_at', Date.now());
-    return this.serial(async () => {
+    return this.bg(async () => {
       this.bus.ui({ type: 'thinking', on: true, mode: 'ic' });
       try {
         const r = await muse({ llm: this.llm, store: this.store, gate: this.gate });
         if (r.text) this.bus.ui({ type: 'muse', text: r.text, used: r.used });
         return r;
-      } finally { this.bus.ui({ type: 'thinking', on: false }); }
+      } finally { this.bus.ui({ type: 'thinking', on: false, mode: 'ic' }); }
     });
   }
 
   // Kendi kendine dusunme (hafizayi duzenleme + ozet); arayuzden elle de tetiklenebilir
   reflectNow() {
-    return this.serial(async () => {
+    return this.bg(async () => {
       this.bus.ui({ type: 'thinking', on: true, mode: 'olay' });
       try {
         const r = await reflect({ llm: this.llm, store: this.store, gate: this.gate });
         this.bus.ui({ type: 'refresh' });
         return r;
-      } finally { this.bus.ui({ type: 'thinking', on: false }); }
+      } finally { this.bus.ui({ type: 'thinking', on: false, mode: 'olay' }); }
     });
   }
 
@@ -218,7 +254,7 @@ export class Mind {
     for (let i = 0; i < hot.length; i += 8) {
       const group = hot.slice(i, i + 8);
       this.bus.ui({ type: 'thinking', on: true, mode: 'olay' });
-      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: group, trigger: 'olay' }).finally(() => this.bus.ui({ type: 'thinking', on: false }));
+      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: group, trigger: 'olay' }).finally(() => this.bus.ui({ type: 'thinking', on: false, mode: 'olay' }));
       for (const e of group) this.store.markEvent(e.id, { status: 'dusunuldu', why: (r.text || '').slice(0, 400) });
       this.bus.ui({ type: 'thought', events: group.map((e) => e.id), text: r.text, used: r.used });
     }

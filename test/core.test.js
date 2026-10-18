@@ -187,12 +187,46 @@ test('zihin: "yapma #id" reddeder (yap ile başlasa da)', async () => {
   }
 });
 
-test('zihin: art arda iki mesajda her biri modele bir kez ve sırasıyla gider', async () => {
-  const { mind, llm } = setup([{ content: 'birinci cevap' }, { content: 'ikinci cevap' }]);
-  await Promise.all([mind.hear('ilk soru'), mind.hear('ikinci soru')]);
+test('zihin: art arda yazılan mesajlar birlikte okunur, tek cevap verilir (üst üste cevap yığılmaz)', async () => {
+  const { mind, llm, said } = setup([{ content: 'tek cevap' }]);
+  await Promise.all([mind.hear('botfather tokeni var mı'), mind.hear('whatsappta'), mind.hear('whatsapp notepadde')]);
+  assert.equal(llm.calls.length, 1, 'modele bir kez gider');
+  const last = llm.calls[0].messages.at(-1).content;
+  assert.match(last, /botfather tokeni var mı\nwhatsappta\nwhatsapp notepadde/);
+  assert.match(last, /3 mesajı art arda yazdı/);
+  assert.deepEqual(said.map((s) => s.text), ['tek cevap']);
+});
+
+test('zihin: cevap yazılırken gelen mesaj kendi cevabını alır; komutlar toplanmaz', async () => {
+  let release;
+  const gate1 = new Promise((r) => { release = r; });
+  const { mind, llm, said } = setup([async () => { await gate1; return { content: 'birinci', toolCalls: [] }; }, { content: 'ikinci' }]);
+  const a = mind.hear('ilk soru');
+  await new Promise((r) => setTimeout(r, 10)); // ilk cevap modelde
+  const b = mind.hear('ikinci soru');
+  release();
+  await Promise.all([a, b]);
   const texts = (call) => call.messages.filter((m) => m.role === 'user').map((m) => m.content);
-  assert.deepEqual(texts(llm.calls[0]), ['ilk soru'], 'ilk cevapta ilk mesaj bir kez, ikincisi henüz yok');
-  assert.deepEqual(texts(llm.calls[1]), ['ilk soru', 'ikinci soru']);
+  assert.deepEqual(texts(llm.calls[0]), ['ilk soru']);
+  assert.deepEqual(texts(llm.calls[1]), ['ilk soru', 'ikinci soru'], 'ikinci cevapta ilk mesaj geçmişte');
+  assert.deepEqual(said.map((s) => s.text), ['birinci', 'ikinci']);
+  // "sus" bir toplamanın içinde kaybolmaz
+  const c = setup([]);
+  await Promise.all([c.mind.hear('merhaba'), c.mind.hear('sus')]);
+  assert.equal(c.gate.muted, true);
+});
+
+test('zihin: sahibinin mesajı takılan bir arka plan işini beklemez', async () => {
+  let release;
+  const stuck = new Promise((r) => { release = r; });
+  const { mind, store, said } = setup([{ content: 'hemen cevap' }]);
+  mind.bg(() => stuck); // or. modelde takilmis bir olay suzmesi
+  const t0 = Date.now();
+  await mind.hear('orada mısın');
+  assert.ok(Date.now() - t0 < 500);
+  assert.equal(said.at(-1).text, 'hemen cevap');
+  release();
+  assert.ok(store);
 });
 
 test('zihin: yeni olayı düzenli tiki beklemeden kısa sürede ele alır', async () => {

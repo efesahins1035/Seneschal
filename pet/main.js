@@ -213,7 +213,8 @@ async function connect() {
           let p;
           try { p = JSON.parse(data); } catch { continue; }
           if (['partial', 'think', 'step', 'status', 'refresh'].includes(p.type)) continue;
-          if (p.type === 'thinking') live.thinking = p.on;
+          // Ayni anda iki is olabilir (sahibine cevap + arka plan); hangisi surerse dusunuyor gorunur
+          if (p.type === 'thinking') { live.modes = { ...(live.modes || {}), [p.mode || 'cevap']: p.on }; if (!p.on && !p.mode) live.modes = {}; live.thinking = Object.values(live.modes).some(Boolean); p = { ...p, on: live.thinking }; }
           if (p.type === 'state' && 'sus' in p) { live.sus = p.sus; updateSleepy(); }
           if (p.type === 'thinking' && p.on) stopWalk();
           send(p);

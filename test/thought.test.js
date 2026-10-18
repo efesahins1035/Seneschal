@@ -44,3 +44,25 @@ test('Ollama: düşünce ayrı alandan ya da <think> etiketinden ayrılır', asy
     assert.equal(r.thinking, 'Let me check.iç');
   } finally { globalThis.fetch = orig; }
 });
+
+test('Ollama: akışta belirli süre parça gelmezse ya da toplam süre dolarsa keser (zihin kilitlenmez)', async () => {
+  const { OllamaProvider } = await import('../src/llm/index.js');
+  const orig = globalThis.fetch;
+  // Bir parca gonderip susan sunucu
+  globalThis.fetch = async (_u, { signal }) => new Response(new ReadableStream({
+    start(c) {
+      c.enqueue(new TextEncoder().encode(JSON.stringify({ message: { content: 'Mer' } }) + '\n'));
+      signal.addEventListener('abort', () => c.error(signal.reason));
+    },
+  }));
+  try {
+    const p = new OllamaProvider({ idleMs: 80, streamMs: 5000 });
+    const t0 = Date.now();
+    await assert.rejects(p.chat({ system: 's', messages: [{ role: 'user', content: 'x' }], onText: () => {} }), /80 sn yanıt vermedi|0.08 sn yanıt vermedi/);
+    assert.ok(Date.now() - t0 < 1000);
+    // Akissiz hizli cagri (suzme) toplam sinirla
+    globalThis.fetch = async (_u, { signal }) => new Promise((_r, rej) => signal.addEventListener('abort', () => rej(signal.reason)));
+    const q = new OllamaProvider({ fastMs: 60 });
+    await assert.rejects(q.chat({ system: 's', messages: [{ role: 'user', content: 'x' }], deep: false }), /bitiremedi/);
+  } finally { globalThis.fetch = orig; }
+});
