@@ -54,6 +54,9 @@ CREATE TABLE IF NOT EXISTS messages (
 -- Aklindan gecenler: kimse konusmazken kendi ic sesi (bildirim degil)
 CREATE TABLE IF NOT EXISTS musings (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, text TEXT NOT NULL);
 
+-- Konusmalar: sahibiyle konusmanin zamana gore bolumleri ve kendi ozetleri (bkz. mind/sessions.js)
+CREATE TABLE IF NOT EXISTS konusmalar (id INTEGER PRIMARY KEY, start INTEGER NOT NULL, "end" INTEGER NOT NULL, n INTEGER NOT NULL, ozet TEXT NOT NULL);
+
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
 `;
 

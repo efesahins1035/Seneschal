@@ -192,9 +192,14 @@ function renderMessages() {
   }
   if (ad) { const sc = setupCard(); if (sc) html.push(sc); }
   let lastDay = '';
+  let lastTs = 0;
   for (const m of S.messages) {
     const day = dayLabel(m.ts);
-    if (day !== lastDay) { html.push(`<div class="day">${esc(day)}</div>`); lastDay = day; }
+    if (day !== lastDay) html.push(`<div class="day">${esc(day)}</div>`);
+    // Ayni gun icinde 3 saatten uzun ara: yeni konusma (oncekiler ona ozet olarak tasinir)
+    else if (lastTs && m.ts - lastTs >= 3 * 3600e3) html.push(`<div class="day">Yeni konuşma · ${Math.round((m.ts - lastTs) / 3600e3)} saat sonra</div>`);
+    lastDay = day;
+    lastTs = m.ts;
     if (m.role === 'sahip') {
       html.push(`<div class="m me">${md(m.text)}<span class="meta">${hm(m.ts)}${m.channel !== 'web' ? ` · ${esc(m.channel)}` : ''}</span></div>`);
       if (m.meta) html.push(`<div class="tline">${thoughtBox(m.meta, `m${m.id}`)}</div>`);

@@ -5,6 +5,7 @@ import { think } from './think.js';
 import { isBorn } from '../core/identity.js';
 import { reflect, shouldReflect } from './reflect.js';
 import { muse } from './muse.js';
+import { closedUnsummarized, summarize } from './sessions.js';
 import { log } from '../core/log.js';
 
 const CMD = {
@@ -215,7 +216,10 @@ export class Mind {
       }
       const pending = this.store.pendingEvents(25);
       if (!pending.length) {
-        if (shouldReflect(this.store)) await this.reflectNow();
+        // Biten konusma once ozetlenir (her turda bir tane): sonraki konusmalara ozet olarak tasinir
+        const seg = closedUnsummarized(this.store)[0];
+        if (seg) await this.bg(() => summarize({ llm: this.llm, store: this.store, seg }));
+        else if (shouldReflect(this.store)) await this.reflectNow();
         else if (this.museDue()) await this.museNow();
         return;
       }

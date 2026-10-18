@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { memoryContext } from '../memory/index.js';
 import { toolSpecs, tools } from '../hands/tools.js';
 import { nowText, situation } from './context.js';
+import { currentSession } from './sessions.js';
 import { identityText, isBorn } from '../core/identity.js';
 
 const PERSONA = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
@@ -43,15 +44,20 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     birth ? birthMode() : trigger === 'sahip' ? MODE_SAHIP : MODE_EVENT,
     nowText(),
     memoryContext(store, query),
-    situation(store, gate?.services),
+    situation(store, gate?.services, { recent: trigger === 'sahip' ? 0 : 4 }),
+    trigger === 'sahip' && channel === 'telegram' ? "Sahibin şu an Telegram'dan (büyük ihtimalle telefondan) yazıyor: kısa yaz." : '',
   ].filter(Boolean).join('\n\n---\n\n');
 
   const messages = [];
   if (trigger === 'sahip') {
     // Gecmis: bu mesajdan oncekiler. Arka arkaya gelen mesajlarda "son mesaj" bu mesaj olmayabilir.
-    const history = messageId ? store.recentMessages(30).filter((m) => m.id < messageId).slice(-13) : store.recentMessages(14).slice(0, -1);
+    // Gecmis: sadece su anki konusma (3 saatten uzun aradan once konusulanlar ozet olarak durumda).
+    // Arka arkaya gelen mesajlarda "son mesaj" bu mesaj olmayabilir.
+    const session = currentSession(store).messages;
+    const history = (messageId ? session.filter((m) => m.id < messageId) : session.slice(0, -1)).slice(-20);
     for (const m of history) {
-      messages.push({ role: m.role === 'sahip' ? 'user' : 'assistant', content: m.role === 'sahip' ? m.text : `${m.channel === 'web' || m.channel === 'telegram' ? '' : `[${m.channel}] `}${m.text}` });
+      const tag = m.role === 'sahip' ? (m.channel === 'telegram' ? '[telegram] ' : '') : (['web', 'telegram'].includes(m.channel) ? '' : `[${m.channel}] `);
+      messages.push({ role: m.role === 'sahip' ? 'user' : 'assistant', content: `${tag}${m.text}` });
     }
     messages.push({ role: 'user', content: userText });
   } else {

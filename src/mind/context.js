@@ -1,6 +1,7 @@
 // Muhakemeye verilen "su anki dunya" metni.
 import { focusText } from '../senses/rhythm.js';
 import { lookText } from '../look/index.js';
+import { sessionText } from './sessions.js';
 
 export function nowText(d = new Date()) {
   return `Şu an: ${d.toLocaleString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' })} (Türkiye saati).`;
@@ -37,8 +38,11 @@ export function channelsText(services = {}) {
   return `Bağlantıların (bunları başka yoldan, örneğin tarayıcı dosyalarını karıştırarak aramazsın):\n${lines.join('\n')}`;
 }
 
-export function situation(store, services = null) {
+// recent: su anki konusmanin son kac mesaji (sahibiyle konusurken 0: mesajlar zaten gecmiste)
+export function situation(store, services = null, { recent = 4 } = {}) {
   const parts = [];
+  const konusma = sessionText(store, store.now(), { recent });
+  if (konusma) parts.push(konusma);
   if (services) parts.push(channelsText(services));
   const look = lookText(store);
   if (look) parts.push(look);
