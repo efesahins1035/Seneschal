@@ -50,11 +50,25 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
 .pet.off { filter: grayscale(1) brightness(.7); opacity: .7; }
 
 /* Konusma balonu */
-.bubble { position: relative; max-width: 236px; margin: 0 10px 8px; padding: 8px 12px; border-radius: 14px; background: rgba(14, 19, 34, .92); color: #e9edf5; border: 1px solid rgba(169, 188, 226, .25); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); opacity: 0; transform: translateY(6px) scale(.96); transition: opacity .2s, transform .2s; pointer-events: none; word-wrap: break-word; }
+.bubble { position: relative; max-width: 270px; margin: 0 10px 8px; padding: 8px 12px; border-radius: 14px; background: rgba(14, 19, 34, .92); color: #e9edf5; border: 1px solid rgba(169, 188, 226, .25); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); opacity: 0; transform: translateY(6px) scale(.96); transition: opacity .2s, transform .2s; pointer-events: none; word-wrap: break-word; }
 .bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -5px; background: inherit; border-right: 1px solid rgba(169, 188, 226, .25); border-bottom: 1px solid rgba(169, 188, 226, .25); transform: rotate(45deg); }
 .bubble.show { opacity: 1; transform: none; pointer-events: auto; }
 .bubble.urgent { border-color: #f0a35e; }
-.bubble.muse { font-style: italic; border-style: dashed; opacity: .92; }
+/* Aklindan gecen: dusunce bulutu. Gizliyken gorunmez (eskiden muse sinifi opaklik veriyordu, balon takili kaliyordu) */
+.bubble.muse { border-radius: 22px 22px 22px 22px; padding: 10px 14px; font-style: italic; line-height: 1.5; color: #f3ead9;
+  background: radial-gradient(130% 150% at 25% 0%, rgba(52, 40, 30, .95), rgba(16, 19, 32, .95) 70%);
+  border: 1px solid rgba(240, 190, 130, .35); }
+.bubble.muse.show { animation: bulutSuz 5.5s ease-in-out infinite, bulutNefes 4.2s ease-in-out infinite; }
+@keyframes bulutSuz { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes bulutNefes { 0%, 100% { box-shadow: 0 0 16px -8px rgba(240, 163, 94, .5), 0 8px 24px rgba(0, 0, 0, .35); } 50% { box-shadow: 0 0 26px -4px rgba(240, 163, 94, .6), 0 8px 24px rgba(0, 0, 0, .35); } }
+/* Kuyruk yerine basa dogru kuculen kabarciklar */
+.bubble.muse::after { left: 46%; bottom: -12px; width: 11px; height: 11px; margin: 0; border-radius: 50%; transform: none; border: 1px solid rgba(240, 190, 130, .35);
+  background: rgba(30, 28, 34, .95); box-shadow: 9px 11px 0 -3px rgba(30, 28, 34, .95), 9px 11px 0 -2px rgba(240, 190, 130, .3); animation: kabarcik 2.8s ease-in-out infinite; }
+@keyframes kabarcik { 50% { transform: translateY(-2px); } }
+.bubble.muse #text { display: block; max-height: 290px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(240, 190, 130, .35) transparent; }
+/* Yazarken imlec */
+.bubble.typing #text::after { content: '▍'; color: #f0a35e; margin-left: 1px; font-style: normal; animation: imlec .9s steps(1) infinite; }
+@keyframes imlec { 50% { opacity: 0; } }
 .bubble .dots i { display: inline-block; width: 5px; height: 5px; margin: 0 2px; border-radius: 50%; background: #a9bce2; animation: dot 1.2s infinite; }
 .bubble .dots i:nth-child(2) { animation-delay: .2s; }
 .bubble .dots i:nth-child(3) { animation-delay: .4s; }

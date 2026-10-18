@@ -44,16 +44,53 @@ function render() {
   pet.className = `pet ${mode}${pet.classList.contains('left') ? ' left' : ''}`;
 }
 
-function say(text, { ms = 6000, urgent = false, dots = false, muse = false } = {}) {
+// Ic ses okunurken siradan balonlar ("dosyaya bakiyorum", dusunme noktalari) onu ezmez; sadece gercek mesaj (force)
+let museUntil = 0;
+let typer = null;
+const reading = () => Date.now() < museUntil;
+function say(text, { ms = 6000, urgent = false, dots = false, force = false } = {}) {
+  if (reading() && !force) return;
+  museUntil = 0;
   clearTimeout(hideTimer);
+  clearInterval(typer);
   if (dots) textEl.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
   else textEl.textContent = text;
   bubble.classList.toggle('urgent', urgent);
-  bubble.classList.toggle('muse', muse);
+  bubble.classList.remove('muse', 'typing');
   bubble.classList.add('show');
   if (ms) hideTimer = setTimeout(() => bubble.classList.remove('show'), ms);
 }
-const hush = () => { clearTimeout(hideTimer); bubble.classList.remove('show'); };
+const hush = () => { if (reading()) return; clearTimeout(hideTimer); bubble.classList.remove('show'); };
+
+// Aklindan gecen: dusunce bulutu; harf harf yazilir (en fazla ~5 sn), tamami okunur, 30 sn kalir.
+// Fare ustundeyken kaybolmaz.
+const MUSE_MS = 30000;
+let museHide = () => {};
+function muse(text) {
+  clearTimeout(hideTimer);
+  clearInterval(typer);
+  museUntil = Date.now() + MUSE_MS + 6000;
+  bubble.classList.remove('urgent');
+  bubble.classList.add('muse', 'show', 'typing');
+  textEl.textContent = '';
+  const all = String(text || '');
+  const step = Math.max(1, Math.ceil(all.length / 170)); // uzun dusunce de ~5 sn'de biter
+  let i = 0;
+  museHide = (ms = MUSE_MS) => { clearTimeout(hideTimer); hideTimer = setTimeout(() => { museUntil = 0; bubble.classList.remove('show'); }, ms); };
+  typer = setInterval(() => {
+    i = Math.min(all.length, i + step);
+    textEl.textContent = all.slice(0, i);
+    textEl.scrollTop = textEl.scrollHeight;
+    if (i >= all.length) {
+      clearInterval(typer);
+      bubble.classList.remove('typing');
+      museUntil = Date.now() + MUSE_MS;
+      museHide();
+    }
+  }, 28);
+}
+bubble.addEventListener('mouseenter', () => { if (bubble.classList.contains('muse')) { clearTimeout(hideTimer); museUntil = Date.now() + 3600e3; } });
+bubble.addEventListener('mouseleave', () => { if (bubble.classList.contains('muse') && !bubble.classList.contains('typing')) { museUntil = Date.now() + 8000; museHide(8000); } });
 
 function talk() {
   pet.classList.add('talk');
@@ -105,12 +142,12 @@ api.onEvent((p) => {
       break;
     case 'muse':
       // Ic sesi: zaten sahibine donuk bir dusunce; balonda ince, dusunce bulutu gibi
-      say(clip(p.text, 180), { ms: 11000, muse: true });
+      muse(p.text);
       break;
     case 'message':
       if (p.role !== 'seneschal') break;
-      if (p.urgency === 'cevap') { say(detailed ? clip(firstSentence(p.text)) : 'Cevap yazdım.', { ms: 5000 }); talk(); }
-      else if (p.urgency !== 'sessiz') { say(detailed ? clip(firstSentence(p.text)) : 'Sana bir şey söyledim.', { ms: 9000, urgent: p.urgency === 'acil' }); talk(); }
+      if (p.urgency === 'cevap') { say(detailed ? clip(firstSentence(p.text)) : 'Cevap yazdım.', { ms: 5000, force: true }); talk(); }
+      else if (p.urgency !== 'sessiz') { say(detailed ? clip(firstSentence(p.text)) : 'Sana bir şey söyledim.', { ms: 9000, urgent: p.urgency === 'acil', force: true }); talk(); }
       break;
     case 'state':
       if (p.sus) say('Susuyorum.', { ms: 3000 });

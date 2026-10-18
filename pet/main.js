@@ -10,8 +10,9 @@ const { spawn } = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.PORT || 7900);
 const BASE = `http://127.0.0.1:${PORT}`;
-const W = 260;
-const H = 220;
+// Ic sesin tamami okunabilsin diye pencere uzun: saydam kisim tiklamayi alttaki pencereye gecirir
+const W = 300;
+const H = 420;
 const HOTKEY = 'Control+Alt+S';
 
 // Tek kopya: ikinci kez acilirsa (or. Seneschal.cmd --panel ile) mevcut kopya paneli one getirir
@@ -27,6 +28,13 @@ const live = { thinking: false, sus: false, sleepy: false, connected: false };
 function loadCfg() {
   cfgFile = path.join(app.getPath('userData'), 'pet.json');
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch { /* ilk acilis */ }
+  // Pencere boyutu degistiyse kayitli konumu uyarla: pet (pencerenin alt ortasi) ayni yerde kalsin
+  if (cfg.x != null && (cfg.w !== W || cfg.h !== H)) {
+    cfg.x -= (W - (cfg.w || 260)) / 2;
+    cfg.y -= H - (cfg.h || 220);
+  }
+  cfg.w = W;
+  cfg.h = H;
 }
 function saveCfg() {
   if (!win) return;
