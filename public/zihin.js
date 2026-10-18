@@ -4,7 +4,7 @@
 // Suruklenince doner, tekerlekle yaklasir; uzerine gelince metin, tiklayinca ayrinti.
 import * as THREE from '/vendor/three.module.js';
 
-const LAYERS = { temel: 1.35, ani: 2.25, konusma: 2.95, gundem: 3.45, olay: 4.25, icses: 4.85 };
+const LAYERS = { temel: 1.9, ani: 3.0, konusma: 3.55, gundem: 3.95, olay: 4.7, icses: 5.15 };
 export const TURLER = { temel: 'Temel anılar', ani: 'Anılar', konusma: 'Konuşmalar', gundem: 'Gündem', olay: 'Olaylar', icses: 'İç ses' };
 const DAY = 86400e3;
 
@@ -42,6 +42,18 @@ void main() {
   float glow = exp(-d * d * 4.0) * 0.75;
   gl_FragColor = vec4(vColor * (glow + core * 0.9) + core * 0.35, (glow + core) * vAlpha);
 }`;
+
+const RING_FS = `
+varying float vAlpha; varying vec3 vColor;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  float ring = smoothstep(0.08, 0.0, abs(d - 0.78));
+  if (ring < 0.01) discard;
+  gl_FragColor = vec4(vColor, ring * vAlpha);
+}`;
+function ringMaterial(scale) {
+  return new THREE.ShaderMaterial({ vertexShader: POINT_VS, fragmentShader: RING_FS, uniforms: { uScale: { value: scale } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+}
 
 function pointsMaterial(scale) {
   return new THREE.ShaderMaterial({
@@ -84,7 +96,7 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
     deco.clear();
     decoMats.length = 0;
     // Toz: enlem bantlarinda yogunlasan zerreler (Ultron'daki gibi katman katman)
-    const N = 14000;
+    const N = 4500;
     const SHELLS = [1.35, 1.8, 2.25, 2.95, 3.45, 4.25, 4.85, 5.3];
     const pos = new Float32Array(N * 3);
     const col = new Float32Array(N * 3);
@@ -99,7 +111,7 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
       const c = mixHex(tint, '#ffffff', Math.random() * 0.35);
       col.set([c.r, c.g, c.b], i * 3);
       size[i] = 2 + Math.random() * 5;
-      alpha[i] = 0.05 + Math.random() * 0.2;
+      alpha[i] = 0.03 + Math.random() * 0.12;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -110,7 +122,7 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
     decoMats.push(m);
     deco.add(new THREE.Points(g, m));
     // Devre halkalari: egik, kesik kesik (veri yolu gibi), her biri kendi hiziyla doner
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 7; i++) {
       const r = 1.5 + (i % 9) * 0.45 + Math.random() * 0.15;
       const pts = [];
       let a = Math.random() * 6;
@@ -122,14 +134,14 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
       }
       const lg = new THREE.BufferGeometry();
       lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const lm = new THREE.LineBasicMaterial({ color: mixHex(tint, '#ffe0a0', 0.2), transparent: true, opacity: 0.25 + Math.random() * 0.3, blending: THREE.AdditiveBlending, depthWrite: false });
+      const lm = new THREE.LineBasicMaterial({ color: mixHex(tint, '#ffe0a0', 0.2), transparent: true, opacity: 0.1 + Math.random() * 0.14, blending: THREE.AdditiveBlending, depthWrite: false });
       const ring = new THREE.LineSegments(lg, lm);
       ring.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
       ring.userData.spin = (Math.random() - 0.5) * 0.25;
       deco.add(ring);
     }
     // Dis kabukta yarim yaylar (meridyen parcalari): kurenin siniri belli olur
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 9; i++) {
       const r = 5.0 + Math.random() * 0.4;
       const len = 0.6 + Math.random() * 1.6;
       const a0 = Math.random() * Math.PI * 2;
@@ -137,7 +149,7 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
       for (let t = a0; t < a0 + len; t += 0.03) pts.push(Math.cos(t) * r, Math.sin(t) * r, 0, Math.cos(t + 0.03) * r, Math.sin(t + 0.03) * r, 0);
       const lg = new THREE.BufferGeometry();
       lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const arc = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: mixHex(tint, '#ffe0a0', 0.25), transparent: true, opacity: 0.15 + Math.random() * 0.3, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const arc = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: mixHex(tint, '#ffe0a0', 0.25), transparent: true, opacity: 0.06 + Math.random() * 0.12, blending: THREE.AdditiveBlending, depthWrite: false }));
       arc.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
       arc.userData.spin = (Math.random() - 0.5) * 0.12;
       deco.add(arc);
@@ -158,6 +170,15 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
   let pts = null;
   let linkObj = null;
   const nodeMat = pointsMaterial(46);
+  const haloMat = ringMaterial(46);
+  let halo = null;
+  // Isim etiketleri: onemli noktalarin yaninda kucuk yazi (anida kisi/konu, gundemde baslik); arkadakiler soluk
+  const labelBox = document.createElement('div');
+  labelBox.className = 'zlabels';
+  el.appendChild(labelBox);
+  let labels = [];
+  const LABELED = new Set(['temel', 'ani', 'gundem', 'konusma']);
+  const labelText = (n) => (n.tur === 'konusma' ? String(n.metin || '').split(/[.;:]/)[0].slice(0, 26) : String(n.baslik || '').slice(0, 26));
   let filter = { types: new Set(Object.keys(LAYERS)), q: '' };
   let hover = -1;
   let now = Date.now();
@@ -175,16 +196,32 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
     nodes.forEach((n, i) => {
       const ok = matches(n);
       const age = Math.max(0, now - (n.ts || now));
-      const fresh = 0.35 + 0.65 * Math.exp(-age / (7 * DAY));
-      const base = { temel: 19, ani: 14, konusma: 15, gundem: 13, olay: 6.5, icses: 8 }[n.tur] * (0.8 + Math.min(n.agirlik || 1, 3) * 0.2);
+      // Anilar yasla sonmez (hatirlanan sey eskimez); olaylar ve ic ses yeni olunca parlar, sonra geri planda kalir
+      const fresh = ['temel', 'ani', 'gundem'].includes(n.tur) ? 1 : n.tur === 'konusma' ? 0.85 : (0.25 + 0.45 * Math.exp(-age / (3 * DAY)));
+      const base = { temel: 26, ani: 19, konusma: 17, gundem: 17, olay: 5, icses: 7 }[n.tur] * (0.8 + Math.min(n.agirlik || 1, 3) * 0.2);
       size.array[i] = (i === hover ? base * 2 : base) * (ok ? 1 : 0.6) * (filter.q && ok ? 1.5 : 1);
       alpha.array[i] = ok ? (i === hover ? 1 : fresh) : 0.05;
     });
     size.needsUpdate = alpha.needsUpdate = true;
-    if (linkObj) linkObj.material.opacity = filter.q ? 0.12 : 0.32;
+    if (halo) {
+      const ha = halo.geometry.attributes.alpha;
+      halo.userData.idx.forEach((i, k) => { ha.array[k] = matches(nodes[i]) ? (i === hover ? 0.8 : 0.28) : 0.02; });
+      ha.needsUpdate = true;
+    }
+    for (const l of labels) l.ok = matches(nodes[l.i]);
+    // Baglar varsayilan cok soluk; uzerine gelinen noktanin baglari parlar
+    if (linkObj) {
+      const col = linkObj.geometry.attributes.color;
+      for (const L of linkInfo) {
+        const k = hover >= 0 && (L.a === hover || L.b === hover) ? 1.1 : filter.q ? 0.04 : 0.07;
+        for (let j = L.from; j < L.to; j += 3) { col.array[j] = L.c.r * k; col.array[j + 1] = L.c.g * k; col.array[j + 2] = L.c.b * k; }
+      }
+      col.needsUpdate = true;
+    }
   }
 
   let lastGraph = { nodes: [], links: [] };
+  let linkInfo = [];
   function update(graph) {
     lastGraph = graph;
     now = graph.now || Date.now();
@@ -199,10 +236,34 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
     g.setAttribute('alpha', new THREE.Float32BufferAttribute(new Array(nodes.length).fill(1), 1));
     pts = new THREE.Points(g, nodeMat);
     globe.add(pts);
+    // Hale: anilar, temel anilar ve gundem
+    if (halo) { globe.remove(halo); halo.geometry.dispose(); }
+    const idx = nodes.map((n, i) => (['temel', 'ani', 'gundem'].includes(n.tur) ? i : -1)).filter((i) => i >= 0);
+    const hg = new THREE.BufferGeometry();
+    hg.setAttribute('position', new THREE.Float32BufferAttribute(idx.flatMap((i) => nodes[i].pos.toArray()), 3));
+    hg.setAttribute('color', new THREE.Float32BufferAttribute(idx.flatMap((i) => nodeColor(nodes[i]).toArray()), 3));
+    hg.setAttribute('size', new THREE.Float32BufferAttribute(idx.map((i) => (nodes[i].tur === 'temel' ? 22 : 17)), 1));
+    hg.setAttribute('alpha', new THREE.Float32BufferAttribute(idx.map(() => 0.28), 1));
+    halo = new THREE.Points(hg, haloMat);
+    halo.userData.idx = idx;
+    globe.add(halo);
+    // Etiketler: en onemli 36 nokta (temel > gundem > ani > konusma, sonra yeni olan)
+    labelBox.innerHTML = '';
+    const order = { temel: 0, gundem: 1, ani: 2, konusma: 3 };
+    labels = nodes.map((n, i) => ({ n, i })).filter(({ n }) => LABELED.has(n.tur) && labelText(n))
+      .sort((a, b) => order[a.n.tur] - order[b.n.tur] || (b.n.ts || 0) - (a.n.ts || 0)).slice(0, 36)
+      .map(({ n, i }) => {
+        const d = document.createElement('div');
+        d.className = `zlabel z-${n.tur}`;
+        d.textContent = labelText(n);
+        labelBox.appendChild(d);
+        return { i, d, ok: true };
+      });
     // Baglar: merkeze dogru kavis yapan egriler (bilgi icten akar gibi)
     if (linkObj) { globe.remove(linkObj); linkObj.geometry.dispose(); }
     const seg = [];
     const colors = [];
+    linkInfo = [];
     for (const l of graph.links) {
       const a = nodes[byId.get(l.a)];
       const b = nodes[byId.get(l.b)];
@@ -212,12 +273,13 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
       const curve = new THREE.QuadraticBezierCurve3(a.pos, mid, b.pos);
       const p = curve.getPoints(18);
       const c = l.tur === 'dogurdu' ? mixHex(tint, '#ffffff', 0.35) : tint;
+      linkInfo.push({ a: byId.get(l.a), b: byId.get(l.b), from: colors.length, to: colors.length + (p.length - 1) * 6, c });
       for (let i = 0; i < p.length - 1; i++) { seg.push(...p[i].toArray(), ...p[i + 1].toArray()); colors.push(c.r, c.g, c.b, c.r, c.g, c.b); }
     }
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
     lg.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    linkObj = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }));
+    linkObj = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
     globe.add(linkObj);
     paint();
   }
@@ -309,6 +371,27 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
     camera.position.set(0, 0, dist);
     camera.lookAt(0, 0, 0);
     renderer.render(scene, camera);
+    placeLabels();
+  }
+  const tmp = new THREE.Vector3();
+  function placeLabels() {
+    if (!labels.length) return;
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    for (const l of labels) {
+      const n = nodes[l.i];
+      if (!n) continue;
+      tmp.copy(n.pos).applyMatrix4(globe.matrixWorld);
+      const front = tmp.z; // kamera +z'de: on yuz pozitif
+      tmp.project(camera);
+      const x = (tmp.x * 0.5 + 0.5) * w;
+      const y = (-tmp.y * 0.5 + 0.5) * h;
+      // Arka yuzdekiler gizli (ust uste binmesin); one geldikce belirir
+      const op = !l.ok || front < -0.3 ? 0 : Math.min(1, 0.25 + front / 3);
+      l.d.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      l.d.style.opacity = op.toFixed(2);
+      l.d.style.zIndex = String(Math.round(front * 10) + 100);
+    }
   }
 
   function resize() {
@@ -321,6 +404,7 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
     camera.updateProjectionMatrix();
     const s = Math.min(w, h) / 700;
     nodeMat.uniforms.uScale.value = 46 * s * renderer.getPixelRatio();
+    haloMat.uniforms.uScale.value = 46 * s * renderer.getPixelRatio();
     flyMat.uniforms.uScale.value = 60 * s * renderer.getPixelRatio();
     decoMats.forEach((m) => { m.uniforms.uScale.value = 28 * s * renderer.getPixelRatio(); });
   }
