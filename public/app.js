@@ -160,8 +160,69 @@ function render() {
   $$('#nav button').forEach((b) => b.classList.toggle('sel', b.dataset.view === view));
   document.body.dataset.view = view;
   renderStatus();
-  if (view === 'sohbet') renderMessages(); else renderList();
+  if (view === 'sohbet') renderMessages(); else if (view === 'zihin') renderZihin(); else renderList();
 }
+
+// ---------- zihin kuresi ----------
+// Kure bir kez kurulur (her yeniden cizimde degil); veri /api/zihin'den, renk tilsimdan.
+let ZK = null; // { mod, globe, types, graph }
+let zihinTimer = 0;
+const zTime = (t) => (t ? new Date(t).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+async function loadZihin() {
+  if (!ZK?.globe) return;
+  try { ZK.graph = await api('/api/zihin'); ZK.globe.update(ZK.graph); renderZihinChips(); } catch (e) { toast(e.message); }
+}
+const zihinSoon = () => { clearTimeout(zihinTimer); zihinTimer = setTimeout(loadZihin, 1500); };
+function renderZihinChips() {
+  const counts = {};
+  for (const n of ZK.graph?.nodes || []) counts[n.tur] = (counts[n.tur] || 0) + 1;
+  $('#zchips').innerHTML = Object.entries(ZK.mod.TURLER).map(([k, t]) => `<button class="${ZK.types.has(k) ? 'sel' : ''}" data-ztur="${k}">${t}<em>${counts[k] || 0}</em></button>`).join('');
+}
+function zihinDetail(n) {
+  const box = $('#zdetail');
+  if (!n) { box.classList.remove('show'); return; }
+  const forget = (n.tur === 'ani' || n.tur === 'temel') ? `<button class="btn" data-forget="${n.ref}">Unut</button>` : '';
+  const extra = n.tur === 'gundem' && n.due ? `<div class="zmeta">Tarih: ${zTime(n.due)}</div>` : n.tur === 'konusma' && n.start ? `<div class="zmeta">${zTime(n.start)} – ${zTime(n.ts)}</div>` : '';
+  box.innerHTML = `<button class="zclose" data-zclose aria-label="Kapat">×</button><div class="zkind">${esc(ZK.mod.TURLER[n.tur] || n.tur)}${n.alt && n.tur !== 'olay' ? ` · ${esc(n.alt)}` : ''}</div><h3>${esc(n.baslik)}</h3><p>${esc(n.metin)}</p><div class="zmeta">${zTime(n.ts)}</div>${extra}${forget}`;
+  box.classList.add('show');
+}
+async function renderZihin() {
+  if (ZK?.globe) { ZK.globe.setColor(S.tilsim); return; }
+  if (ZK?.loading) return;
+  ZK = { loading: true, types: new Set(['temel', 'ani', 'konusma', 'gundem', 'olay', 'icses']) };
+  try {
+    const mod = await import('/zihin.js');
+    const tip = $('#ztip');
+    const globe = mod.mount($('#zihinCanvas'), {
+      color: S.tilsim || '#f0a35e',
+      onOpen: (n) => zihinDetail(n),
+      onHover: (n, x, y) => {
+        if (!n) { tip.classList.remove('show'); return; }
+        tip.innerHTML = `<b>${esc(n.baslik)}</b>${esc(String(n.metin || '').slice(0, 140))}${(n.metin || '').length > 140 ? '…' : ''}`;
+        // Kenarda tasmasin: sigmiyorsa imlecin soluna/ustune gecer
+        const wrap = $('#zihinWrap').getBoundingClientRect();
+        const tx = x + 14 + tip.offsetWidth > wrap.width - 8 ? x - 14 - tip.offsetWidth : x + 14;
+        const ty = y + 14 + tip.offsetHeight > wrap.height - 8 ? y - 14 - tip.offsetHeight : y + 14;
+        tip.style.transform = `translate(${Math.round(Math.max(8, tx))}px, ${Math.round(Math.max(8, ty))}px)`;
+        tip.classList.add('show');
+      },
+    });
+    ZK = { ...ZK, mod, globe, loading: false };
+    globe.setThinking(thinking.cevap || thinking.olay || thinking.ic);
+    await loadZihin();
+  } catch (e) { ZK = null; toast(`Zihin açılamadı: ${e.message}`); }
+}
+$('#zq').addEventListener('input', (e) => ZK?.globe?.setFilter({ q: e.target.value }));
+$('#zihinWrap').addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-ztur]');
+  if (chip && ZK) {
+    const k = chip.dataset.ztur;
+    if (ZK.types.has(k)) ZK.types.delete(k); else ZK.types.add(k);
+    ZK.globe.setFilter({ types: new Set(ZK.types) });
+    renderZihinChips();
+  }
+  if (e.target.closest('[data-zclose]')) zihinDetail(null);
+});
 
 function setupCard() {
   const st = S.status;
@@ -277,7 +338,7 @@ document.addEventListener('click', async (e) => {
     else if (b.dataset.decide) { b.disabled = true; const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(r.text.slice(0, 140)); load(); }
     else if (b.id === 'museBtn') { b.disabled = true; b.textContent = 'Düşünüyor…'; const r = await api('/api/muse', {}); if (!r.text) toast('Bir şey çıkmadı'); load(); }
     else if (b.id === 'reflectBtn') { b.disabled = true; b.textContent = 'Düşünüyor…'; const r = await api('/api/reflect', {}); toast(r.used.length ? `Hafızasını düzenledi (${r.used.length} işlem)` : 'Düşündü'); load(); }
-    else if (b.dataset.forget) { if (confirm('Bu bilgi unutulsun mu?')) { await api(`/api/memory/${b.dataset.forget}/forget`, {}); load(); } }
+    else if (b.dataset.forget) { if (confirm('Bu bilgi unutulsun mu?')) { await api(`/api/memory/${b.dataset.forget}/forget`, {}); load(); if (ZK?.globe) { zihinDetail(null); loadZihin(); } } }
   } catch (err) { toast(err.message); }
 });
 $('#q').addEventListener('input', renderList);
@@ -677,9 +738,12 @@ function stream() {
       if (S && view === 'sohbet') renderMessages();
       if (S) renderStatus();
       fx();
+      ZK?.globe?.setThinking(thinking.cevap || thinking.olay || thinking.ic);
       return;
     }
-    if (p.type === 'look') { LOOK = p; applyTilsim(p); if ($('#settings').open && sec === 'gorunum' && !lookDraft) renderSettings(); return; }
+    // Zihin kuresi canli: yeni olay disaridan iceri ucar; ani/gundem degisince harita tazelenir
+    if (ZK?.globe && (p.type === 'event' || p.type === 'thought' || p.type === 'refresh' || p.type === 'muse')) { if (p.type === 'event') ZK.globe.spawn(); zihinSoon(); }
+    if (p.type === 'look') { LOOK = p; applyTilsim(p); ZK?.globe?.setColor(p.tilsim); if ($('#settings').open && sec === 'gorunum' && !lookDraft) renderSettings(); return; }
     if (p.type === 'think') { if (thinking.cevap) { liveThink += p.delta; renderLive(); } return; }
     if (p.type === 'step') { if (thinking.cevap) { liveSteps.push(p); renderLive(); } return; }
     if (p.type === 'partial') {

@@ -8,11 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { identity } from '../core/identity.js';
 import { log } from '../core/log.js';
 import { focusText } from '../senses/rhythm.js';
+import { mindGraph } from '../mind/graph.js';
 import { lookView, lookState, setPrefs, wear, dislike, currentOutfit, outfitText } from '../look/index.js';
 import * as autostart from '../core/autostart.js';
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 const WARDROBE = fileURLToPath(new URL('../look/wardrobe.js', import.meta.url));
+const THREE_JS = fileURLToPath(new URL('../../node_modules/three/build/three.module.js', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 
 export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
@@ -61,6 +63,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'POST /api/settings': async (b) => { settings.update(b || {}); return { ok: true, settings: settings.view() }; },
     'POST /api/settings/test-model': async () => app.checkModel(),
     'GET /api/gorunum': () => lookView(app.store),
+    'GET /api/zihin': () => mindGraph(app.store),
     // Sahibi: cinsiyet, her sabah kendisi secsin mi, elle giydir
     'POST /api/gorunum': async ({ cinsiyet, otomatik, tilsim, giy, begenmedim } = {}) => {
       const oncekiTilsim = lookState(app.store).tilsim;
@@ -146,6 +149,11 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       }
 
       // Gardirop cizimi sunucu, pet ve arayuz icin ortak: tek kaynak src/look/wardrobe.js
+      // Zihin kuresi icin Three.js: projenin bagimliligindan (cevrimdisi da calisir)
+      if (req.method === 'GET' && p === '/vendor/three.module.js') {
+        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+        return fs.createReadStream(THREE_JS).pipe(res);
+      }
       if (req.method === 'GET' && p === '/wardrobe.js') {
         res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
         return fs.createReadStream(WARDROBE).pipe(res);
