@@ -37,6 +37,7 @@ const TOOL = {
   komut_calistir: 'Bilgisayarda bir şeye baktım.',
   web_ara: 'İnternette bir şeye baktım.',
   sayfa_oku: 'Bir sayfa okudum.',
+  ekrana_bak: 'Ekranına baktım.',
 };
 
 function render() {

@@ -147,6 +147,18 @@ export const tools = [
     },
   },
   {
+    // Ekrani gormek: sadece sahibi acikca isteyince ("ekranima bak"); goruntuyu masaustundeki pet alir, diske yazilmaz
+    name: 'ekrana_bak',
+    description: "Sahibin açıkça istediğinde (\"ekranıma bak\", \"şuna bir bak\", \"ekranda ne var\") ekranının görüntüsünü al ve bak. İmlecin olduğu ekran alınır. Kendi kendine, sorulmadan asla bakma.",
+    parameters: { type: 'object', properties: { neden: { type: 'string' } } },
+    tier: 'serbest', sahipOnly: true,
+    async run(_args, { gate }) {
+      if (!gate?.services?.screen) throw new Error('Ekran köprüsü yok.');
+      const img = await gate.services.screen.request();
+      return { text: 'Ekran görüntüsü alındı (imlecin olduğu ekran); görsel bir sonraki mesajda.', images: [img] };
+    },
+  },
+  {
     name: 'kendime_not',
     description: "Bir şeyi şimdi değil daha sonra düşünmen ya da kontrol etmen gerekiyorsa kendine not bırak. Zamanı gelince bu not sana bir olay olarak döner. ne_zaman: '+30m', '+2h', '+1d' ya da ISO tarih (2026-10-20T09:00).",
     parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' } }, required: ['ne_zaman', 'dusunce'] },

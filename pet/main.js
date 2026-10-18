@@ -1,7 +1,7 @@
 // Seneschal peti: masaustunde seffaf, her zaman ustte, suruklenebilir kucuk bir pencere.
 // Seneschal'in canli akisina (/api/stream) baglanir; ne yaptigini ve dusundugunu balonla gosterir.
 // Seneschal calismiyorsa arka planda baslatir. Ctrl+Alt+S ile aninda gizlenir/gorunur.
-const { app, BrowserWindow, ipcMain, screen, Menu, Tray, globalShortcut, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Menu, Tray, globalShortcut, nativeImage, shell, desktopCapturer } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const zlib = require('node:zlib');
@@ -48,6 +48,24 @@ function saveCfg() {
 const alive = () => Boolean(win && !win.isDestroyed());
 let quitting = false;
 const send = (p) => alive() && win.webContents.send('event', p);
+
+// ---------- ekrani gormek ----------
+// Seneschal sahibi "ekranima bak" deyince istek gonderir; pet imlecin oldugu ekrani Electron'un kendi ekran
+// yakalama ozelligiyle (desktopCapturer) alir ve sadece yerel Seneschal'a yollar. Diske yazilmaz.
+const post = (p, body) => fetch(`${BASE}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify(body) }).catch(() => {});
+async function captureScreen(id) {
+  try {
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const w = Math.round(d.size.width * d.scaleFactor);
+    const h = Math.round(d.size.height * d.scaleFactor);
+    const k = Math.min(1, 1600 / w);
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(w * k), height: Math.round(h * k) } });
+    const src = sources.find((x) => x.display_id === String(d.id)) || sources[0];
+    if (!src || src.thumbnail.isEmpty()) throw new Error('ekran kaynağı yok');
+    await post('/api/ekran', { id, mime: 'image/jpeg', data: src.thumbnail.toJPEG(80).toString('base64') });
+    send({ type: 'peek', text: 'Ekranına baktım.' });
+  } catch (e) { await post('/api/ekran', { id, error: e.message }); }
+}
 
 // ---------- panel: Seneschal'in arayuzu kendi penceresinde (adresle ugrasmadan) ----------
 // Tek pencere; boyutu ve yeri hatirlanir. Seneschal henuz acilmadiysa baslatip yuklenene kadar tekrar dener.
@@ -225,6 +243,7 @@ async function connect() {
           if (!data) continue;
           let p;
           try { p = JSON.parse(data); } catch { continue; }
+          if (p.type === 'ekran-iste') { captureScreen(p.id); continue; }
           if (['partial', 'think', 'step', 'status', 'refresh'].includes(p.type)) continue;
           // Ayni anda iki is olabilir (sahibine cevap + arka plan); hangisi surerse dusunuyor gorunur
           if (p.type === 'thinking') { live.modes = { ...(live.modes || {}), [p.mode || 'cevap']: p.on }; if (!p.on && !p.mode) live.modes = {}; live.thinking = Object.values(live.modes).some(Boolean); p = { ...p, on: live.thinking }; }
@@ -252,6 +271,7 @@ function menuTemplate() {
   return [
     { label: 'Seneschal\'ı aç', click: openPanel },
     { label: 'Tarayıcıda aç', click: () => shell.openExternal(BASE) },
+    { label: 'Ekranıma bak', click: () => post('/api/say', { text: 'Ekranıma bak, ne görüyorsun?' }) },
     { type: 'separator' },
     { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
     { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },

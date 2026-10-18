@@ -77,9 +77,10 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
   const ctx = { trigger, event: events[0], channel };
   const used = [];
   // Model rolu: sahibiyle konusma (kodlamada kod modeli) ya da arka plan
-  const role = trigger === 'sahip' ? (images.length ? 'gorsel' : coding ? 'kod' : 'sohbet') : 'arka';
+  let role = trigger === 'sahip' ? (images.length ? 'gorsel' : coding ? 'kod' : 'sohbet') : 'arka';
   const maxSteps = coding ? MAX_STEPS_KOD : MAX_STEPS;
   const said = []; // yetenek adimlarinda yazilan metinler
+  const seen = []; // yeteneklerden gelen gorseller
   for (let step = 0; step < maxSteps; step++) {
     const last = step === maxSteps - 1;
     if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'sahip' ? "sahibine o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
@@ -101,6 +102,12 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
       used.push({ name: call.name, args: call.args, ok: out.ok });
       onTool?.({ name: call.name, args: call.args, ok: out.ok });
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text });
+      if (out.images?.length) seen.push(...out.images);
+    }
+    // Yetenekten gelen gorsel (or. ekran goruntusu): bir sonraki adimda modele verilir, gorme modeline gecilir
+    if (seen.length) {
+      messages.push({ role: 'user', content: '[Sistem: İstenen görüntü ekte. Ne gördüğünü söyle; okuyamadığın ya da emin olmadığın yeri uydurma. Şifre, banka bilgisi gibi hassas bir şey görürsen tekrar etme.]', images: seen.splice(0) });
+      role = 'gorsel';
     }
   }
   return { text: trigger === 'sahip' ? 'Toparlayamadım, biraz daha açar mısın?' : 'adım sınırı doldu', used };

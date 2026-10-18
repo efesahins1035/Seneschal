@@ -93,6 +93,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       mind.hear(String(text || '').trim().slice(0, 8000) || '(görsel)', 'web', { ekler });
       return { ok: true, ekler };
     },
+    'POST /api/ekran': async (b) => ({ ok: gate.services.screen?.deliver(b) || false }),
     'POST /api/muse': async () => { const r = await app.mind.museNow(); return { ok: true, text: r?.text || '' }; },
     'POST /api/sus': async ({ on }) => { gate.setMuted(Boolean(on)); bus.ui({ type: 'state', sus: Boolean(on) }); return { ok: true, sus: gate.muted }; },
     'POST /api/telegram/claim': async ({ id }) => {

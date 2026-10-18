@@ -74,7 +74,7 @@ const STEP = {
   klasor_listele: 'Bir klasöre baktım', dosyala: 'Bir dosyayı yerleştirdim', komut_calistir: 'Bilgisayarda komut çalıştırdım', sistem_durumu: 'Sisteme baktım',
   gundem_ekle: 'Gündeme ekledim', gundem_guncelle: 'Gündemi güncelledim', kendime_not: 'Kendime not bıraktım', sahibine_soyle: 'Sana yazdım',
   baskasina_mesaj: 'Birine mesaj taslağı', eposta_gonder: 'E-posta taslağı', onayla: 'Kararını uyguladım', tepki_kaydet: 'Bir ders çıkardım',
-  sahibimin_adi: 'Adını kaydettim', adimi_koy: 'Adımı koydum',
+  sahibimin_adi: 'Adını kaydettim', adimi_koy: 'Adımı koydum', ekrana_bak: 'Ekranına baktım',
 };
 const openThoughts = new Set(); // kullanicinin actigi kutular yeniden cizimde kapanmasin
 let liveThink = '';

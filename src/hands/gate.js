@@ -133,9 +133,11 @@ export class Gate {
   async run(tool, args, ctx, base) {
     try {
       const out = await tool.run(args, { ...ctx, store: this.store, say: this.say, gate: this });
-      const text = String(out ?? 'tamam');
+      // Yetenek gorsel de dondurebilir ({ text, images }): gorsel modele gider, kayda girmez
+      const images = out && typeof out === 'object' && Array.isArray(out.images) ? out.images : null;
+      const text = String((images ? out.text : out) ?? 'tamam');
       if (tool.log !== false) this.store.addAction({ ...base, status: 'yapildi', result: text.slice(0, 2000) });
-      return { ok: true, text };
+      return { ok: true, text, ...(images ? { images } : {}) };
     } catch (e) {
       if (tool.log !== false) this.store.addAction({ ...base, status: 'hata', result: e.message });
       return { ok: false, text: `Hata: ${e.message}` };

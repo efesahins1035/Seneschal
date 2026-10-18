@@ -22,6 +22,7 @@ import { startRhythm } from './senses/rhythm.js';
 import { Email } from './senses/email.js';
 import { lookView } from './look/index.js';
 import { tidyIfDue } from './core/maintenance.js';
+import { ScreenBridge } from './hands/screen.js';
 
 export const VERSION = '0.3.0';
 
@@ -49,6 +50,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   mind.museMinutes = () => settings.get().museMinutes;
   mind.dataDir = dataDir; // sohbete eklenen gorseller
   // Gorunum degisince arayuz ve pet yeni cizimi alir
+  // Ekrani gormek: pet araciligiyla (bkz. hands/screen.js)
+  gate.services.screen = new ScreenBridge(bus);
   gate.services.look = { changed: () => bus.ui({ type: 'look', ...lookView(app.store) }) };
 
   let watcher = null;
