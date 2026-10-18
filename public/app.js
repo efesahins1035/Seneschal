@@ -562,6 +562,8 @@ function renderSettings() {
     algi: () => `<h2>Algı</h2><p class="lead">Neleri görebileceği. Ne anlama geldiğine kendisi karar verir.</p>
       <div class="card">
         <div class="row-s stack${lockCls('watchDirs')}"><div class="lbl"><b>İzlenen klasörler</b><small>Her satıra bir klasör. Boş bırakılırsa İndirilenler, Masaüstü ve Belgeler. Şu an: ${esc((S?.dirs || []).map((d) => d.split(/[\\/]/).pop()).join(', ') || '—')}</small></div><textarea id="fDirs" rows="4" ${L('watchDirs')}>${esc(c.watchDirs.join('\n'))}</textarea></div>
+        <div class="row-s"><div class="lbl"><b>Windows bildirimleri</b><small>Discord, Teams, tarayıcı gibi uygulamaların bildirimlerini görür; ne anlama geldiğine kendisi karar verir. Bildirim metni düşünmesi için modele gider. Şu an: ${c.notifications.enabled ? (st.notifications?.ok === false ? esc(st.notifications.error || 'okunamıyor') : 'açık') : 'kapalı'}</small></div>${toggle('id="notesOn"', c.notifications.enabled)}</div>
+        <div class="row-s"><div class="lbl"><b>Görmeyeceği uygulamalar</b><small>Virgülle ayır (ör. Spotify, Steam)</small></div><input id="fNoteSkip" type="text" value="${esc(c.notifications.skipApps.join(', '))}" placeholder="Spotify, Steam"></div>
         <div class="row-s${lockCls('museMinutes')}"><div class="lbl"><b>Aklından geçen</b><small>Sen bilgisayar başındayken bu aralıkla kendi kendine düşünür; bildirim göndermez (dakika, 0 = kapalı). Her düşünce bir model çağrısıdır.</small></div><input id="fMuse" type="number" min="0" max="240" value="${esc(c.museMinutes)}" style="width:100px" ${L('museMinutes')}></div>
         <div class="row-s${lockCls('pulseMinutes')}"><div class="lbl"><b>Nabız</b><small>Kimse bir şey demese de bu aralıkla etrafa bakar (dakika, 0 = kapalı)</small></div><input id="fPulse" type="number" min="0" max="1440" value="${esc(c.pulseMinutes)}" style="width:100px" ${L('pulseMinutes')}></div>
       </div>
@@ -682,8 +684,10 @@ function bindSettings() {
     if (!locked('watchDirs')) patch.watchDirs = $('#fDirs').value.split('\n').map((s) => s.trim()).filter(Boolean);
     if (!locked('museMinutes')) patch.museMinutes = Number($('#fMuse').value);
     if (!locked('pulseMinutes')) patch.pulseMinutes = Number($('#fPulse').value);
+    patch.notifications = { skipApps: $('#fNoteSkip').value };
     await api('/api/settings', patch); toast('Kaydedildi'); await reopen();
   });
+  on('#notesOn', async (b) => { await api('/api/settings', { notifications: { enabled: !b.classList.contains('on') } }); await reopen(); });
   on('#speakToggle', async () => { setSpeak(!speak); renderSettings(); });
   on('#voiceUrgent', async (b) => { await api('/api/settings', { voice: { speakUrgent: !b.classList.contains('on') } }); await reopen(); });
   on('#autoToggle', async (b) => { await api('/api/autostart', { on: !b.classList.contains('on') }); toast(b.classList.contains('on') ? 'Otomatik başlatma kapandı' : 'Windows açılınca başlayacak'); await reopen(); });

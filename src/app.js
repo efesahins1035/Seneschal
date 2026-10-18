@@ -20,6 +20,7 @@ import { watchFiles, defaultDirs } from './senses/files.js';
 import { startClock } from './senses/clock.js';
 import { startRhythm } from './senses/rhythm.js';
 import { Email } from './senses/email.js';
+import { WindowsNotifications } from './senses/notifications.js';
 import { lookView } from './look/index.js';
 import { tidyIfDue } from './core/maintenance.js';
 import { ScreenBridge } from './hands/screen.js';
@@ -34,7 +35,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const bus = new Bus(store);
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
-  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, startedAt: Date.now(), version: VERSION };
+  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
   let telegram = null;
   let whatsapp = null;
   let waRetry = null;
@@ -57,6 +58,21 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   let watcher = null;
   let clock = null;
   let rhythm = null;
+  let notes = null;
+  // Windows bildirimleri (sahibi acar). WhatsApp bagliyken onun bildirimleri zaten kendi yolundan gelir.
+  function startNotifications() {
+    notes?.stop();
+    notes = null;
+    status.notifications = { ok: null, error: null };
+    const cfg = settings.get().notifications;
+    if (!cfg.enabled || process.platform !== 'win32' || env.SENESCHAL_BILDIRIM === '0') { bus.ui({ type: 'status', status }); return; }
+    notes = new WindowsNotifications({
+      bus, store: app.store,
+      skip: () => [...settings.get().notifications.skipApps, ...(settings.get().whatsapp.enabled ? ['WhatsApp'] : [])],
+      onStatus: (s) => { status.notifications = s; bus.ui({ type: 'status', status }); },
+    });
+    notes.start();
+  }
   Object.assign(app, { settings, store, bus, llm, gate, mind, email, status, dataDir, version: VERSION });
   Object.defineProperty(app, 'telegram', { get: () => telegram });
 
@@ -153,6 +169,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     if (keys.includes('whatsapp.enabled')) startWhatsApp();
     if (keys.includes('watchDirs') || keys.includes('pulseMinutes')) startSenses();
     if (keys.some((k) => k.startsWith('email.'))) email.start();
+    if (keys.some((k) => k.startsWith('notifications.'))) startNotifications();
     bus.ui({ type: 'refresh' });
   });
 
@@ -190,6 +207,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     gate.perms();
     startSenses();
     startTelegram();
+    startNotifications();
     log.info('Sıfırlandı; yedek:', backup);
     bus.ui({ type: 'refresh' });
     return backup;
@@ -200,6 +218,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     startTelegram();
     startWhatsApp();
     email.start();
+    startNotifications();
     mind.start();
     checkModel();
     app.healthTimer = setInterval(checkModel, 5 * 60e3);
@@ -225,6 +244,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     clearTimeout(waRetry);
     await whatsapp?.stop();
     email.stop();
+    notes?.stop();
     await new Promise((r) => (app.server ? app.server.close(() => r()) : r()));
     try { store.db.close(); } catch { /* zaten kapali */ }
   };
