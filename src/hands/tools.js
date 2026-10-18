@@ -358,8 +358,10 @@ export const tools = [
       const now = cal.now();
       const start = new Date(now).setHours(0, 0, 0, 0) + Math.max(0, Number(gun_sonra) || 0) * day;
       const n = Math.max(1, Math.min(60, Number(gun) || 7));
+      // Okunamiyorsa nedenini soyle: beklemek duzeltmez (adres yanlis ya da sifirlanmis)
+      if (cal.state?.ok === false) throw new Error(`Takvim okunamıyor: ${cal.state.error} Beklemek düzeltmez; sahibinin adresi düzeltmesi gerekir.`);
       const items = cal.range(start, start + n * day);
-      if (!items) return 'Takvim henüz eşitlenmedi; birazdan tekrar dene.';
+      if (!items) return 'Takvim ilk kez eşitleniyor (birkaç saniye sürer).';
       if (!items.length) return `Bu aralıkta (${n} gün) etkinlik yok.`;
       return clip(items.map((i) => `- ${itemText(i)}`).join('\n'), 6000);
     },

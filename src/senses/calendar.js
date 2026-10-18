@@ -18,13 +18,25 @@ export function parseUrls(raw) {
 
 export { itemText };
 
+// Sik yapilan yanlis: tarayici adres cubugundaki ya da gomme adresi yapistirmak. Cekmeden once soyle.
+const WRONG = "Bu adres takvimin tarayıcıdaki adresi, iCal adresi değil. Google Takvim → takviminin yanındaki ⋮ → Ayarlar ve paylaşım → en altta \"Takvimi entegre et\" → \"iCal biçiminde gizli adres\"i kopyala (…/calendar/ical/…/private-…/basic.ics).";
+export function urlProblem(u) {
+  let x;
+  try { x = new URL(u); } catch { return 'Bu bir adres değil.'; }
+  if (/(^|\.)calendar\.google\.com$/i.test(x.hostname) && !/\/calendar\/ical\//i.test(x.pathname)) return WRONG;
+  return null;
+}
+
 export class Calendar {
   constructor({ settings, bus, store, fetchFn = (...a) => fetch(...a), now = () => Date.now(), onStatus = () => {} }) {
     Object.assign(this, { settings, bus, store, fetchFn, now, onStatus });
     this.timer = null;
     this.soonTimer = null;
     this.busy = false;
+    this.state = { ok: null, error: null, last: null };
   }
+
+  status(s) { this.state = s; this.onStatus(s); }
 
   get cfg() { return this.settings.get().calendar; }
   get urls() { return parseUrls(this.cfg.icalUrl); }
@@ -32,7 +44,7 @@ export class Calendar {
 
   start() {
     this.stop();
-    if (!this.ready) { this.onStatus({ ok: null, error: null, last: null }); return; }
+    if (!this.ready) { this.status({ ok: null, error: null, last: null }); return; }
     const every = Math.max(5, this.cfg.checkMinutes) * 60e3;
     this.timer = setInterval(() => this.sync().catch(() => {}), every);
     this.soonTimer = setInterval(() => { try { this.checkSoon(); } catch { /* sonraki dakika */ } }, 60e3);
@@ -49,6 +61,8 @@ export class Calendar {
     if (res.status === 404 || res.status === 401 || res.status === 403) throw new Error('Takvim adresi geçersiz (adres sıfırlanmış olabilir; yenisini Ayarlar → Takvim\'e yapıştır).');
     if (!res.ok) throw new Error(`Takvim alınamadı (HTTP ${res.status}).`);
     const text = await res.text();
+    // Google giris sayfasina yonlendirdiyse adres gizli iCal adresi degildir
+    if (/accounts\.google\.com/i.test(res.url || '')) throw new Error(WRONG);
     if (!/BEGIN:VCALENDAR/.test(text)) throw new Error('Bu adres bir takvim döndürmedi (iCal biçiminde gizli adres olmalı).');
     return parseIcs(text);
   }
@@ -64,6 +78,8 @@ export class Calendar {
       const items = [];
       const names = [];
       for (const url of this.urls) {
+        const bad = urlProblem(url);
+        if (bad) throw new Error(bad);
         const events = await this.fetchOne(url);
         names.push(events[0]?.calendar || 'Takvim');
         items.push(...expand(events, from, until));
@@ -72,10 +88,10 @@ export class Calendar {
       const prev = this.store.get('takvim', null);
       const yeni = prev ? this.diff(prev, items, now) : 0;
       this.store.set('takvim', { at: now, until, takvimler: names, items: items.slice(0, 400) });
-      this.onStatus({ ok: true, error: null, last: now, count: items.filter((i) => i.end >= now).length, takvimler: names });
+      this.status({ ok: true, error: null, last: now, count: items.filter((i) => i.end >= now).length, takvimler: names });
       return { ok: true, yeni, count: items.length };
     } catch (e) {
-      this.onStatus({ ok: false, error: e.message, last: this.now() });
+      this.status({ ok: false, error: e.message, last: this.now() });
       throw e;
     } finally { this.busy = false; }
   }

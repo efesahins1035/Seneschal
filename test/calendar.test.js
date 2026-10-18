@@ -151,3 +151,26 @@ test('ayarlar: takvim adresi gizli; arayüze tam hali gitmez', () => {
   assert.equal(s.view().calendar.icalUrl.set, true);
   assert.doesNotMatch(JSON.stringify(s.view()), /private-gizli/);
 });
+
+test('takvim: tarayıcı adresi yapıştırılırsa çekmeden ne yapılacağını söyler; araç ve bağlam beklemeyi önermez', async () => {
+  const { urlProblem } = await import('../src/senses/calendar.js');
+  assert.match(urlProblem('https://calendar.google.com/calendar/u/0?cid=abc'), /tarayıcıdaki adresi.*iCal biçiminde gizli adres/);
+  assert.equal(urlProblem('https://calendar.google.com/calendar/ical/x%40gmail.com/private-1/basic.ics'), null);
+  assert.equal(urlProblem('https://outlook.office365.com/owa/calendar/a/b/calendar.ics'), null);
+  const { cal, store } = setup('');
+  let fetched = 0;
+  cal.fetchFn = async () => { fetched++; return { ok: true, status: 200, url: '', text: async () => '' }; };
+  cal.settings.update({ calendar: { icalUrl: 'https://calendar.google.com/calendar/u/0?cid=abc' } });
+  await assert.rejects(cal.sync(), /tarayıcıdaki adresi/);
+  assert.equal(fetched, 0);
+  const tool = tools.find((t) => t.name === 'takvim_oku');
+  await assert.rejects(tool.run({}, { gate: { services: { calendar: cal } } }), /okunamıyor.*Beklemek düzeltmez/);
+  assert.match(channelsText({ calendar: cal }), /okunamıyor.*Beklemek bunu düzeltmez/);
+  assert.equal(store.get('takvim', null), null);
+});
+
+test('takvim: Google giriş sayfasına yönlenirse aynı açık hata', async () => {
+  const { cal } = setup('');
+  cal.fetchFn = async () => ({ ok: true, status: 200, url: 'https://accounts.google.com/v3/signin', text: async () => '<!doctype html>' });
+  await assert.rejects(cal.sync(), /tarayıcıdaki adresi/);
+});

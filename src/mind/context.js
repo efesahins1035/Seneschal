@@ -50,7 +50,8 @@ export function channelsText(services = {}) {
     tg?.owner ? '- Telegram: bağlı; sahibinle oradan da konuşursun.' : '- Telegram: bağlı değil (Ayarlar → Telegram).',
     services.email?.ready ? `- E-posta: bağlı${services.email.cfg?.user ? ` (${services.email.cfg.user})` : ''}. Yeni postalar birkaç dakika içinde sana olay olarak gelir. Sahibin isterse eposta_oku ile kutudaki son postalara ya da bir postanın metnine bakabilirsin (salt okunur). Göndermek eposta_gonder ile, yetki kapısından.`
       : '- E-posta: bağlı değil; sahibin Ayarlar → E-posta\'dan uygulama şifresiyle bağlar.',
-    services.calendar?.ready ? '- Takvim: bağlı (Google Takvim, salt okunur). Yaklaşanlar aşağıda; daha ileri tarihler için takvim_oku. Takvime yazamazsın: eklenmesi gereken bir şey varsa gündemine ekle ve sahibine "takvimine de ekle" de.'
+    services.calendar?.ready && services.calendar.state?.ok === false ? `- Takvim: adres girilmiş ama okunamıyor: ${services.calendar.state.error} Beklemek bunu düzeltmez; sahibine nedenini ve ne yapması gerektiğini söyle.`
+      : services.calendar?.ready ? '- Takvim: bağlı (Google Takvim, salt okunur). Yaklaşanlar aşağıda; daha ileri tarihler için takvim_oku. Takvime yazamazsın: eklenmesi gereken bir şey varsa gündemine ekle ve sahibine "takvimine de ekle" de.'
       : '- Takvim: bağlı değil (sahibin Ayarlar → Takvim\'e gizli iCal adresini yapıştırarak bağlar).',
   ];
   return `Bağlantıların (bunları başka yoldan, örneğin tarayıcı dosyalarını karıştırarak aramazsın):\n${lines.join('\n')}`;
