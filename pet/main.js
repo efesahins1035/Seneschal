@@ -17,7 +17,7 @@ const HOTKEY = 'Control+Alt+S';
 
 // Tek kopya: ikinci kez acilirsa (or. Seneschal.cmd --panel ile) mevcut kopya paneli one getirir
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', (_e, argv) => { if (argv.includes('--panel')) openPanel(); else if (win && !win.isVisible()) toggle(); });
+app.on('second-instance', (_e, argv) => { if (argv.includes('--panel')) openPanel(); else if (alive() && !win.isVisible()) toggle(); });
 
 let win = null;
 let tray = null;
@@ -37,13 +37,17 @@ function loadCfg() {
   cfg.h = H;
 }
 function saveCfg() {
-  if (!win) return;
+  if (!alive()) return;
   const [x, y] = win.getPosition();
   cfg.x = x; cfg.y = y;
   try { fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2)); } catch { /* onemsiz */ }
 }
 
-const send = (p) => win && !win.isDestroyed() && win.webContents.send('event', p);
+// Pencere yasiyor mu: kapanirken (tepsiden 'Peti kapat') win degiskeni yok edilmis pencereyi gosterebilir;
+// zamanlayicilar ve olaylar ona dokunursa "Object has been destroyed" hatasi cikar
+const alive = () => Boolean(win && !win.isDestroyed());
+let quitting = false;
+const send = (p) => alive() && win.webContents.send('event', p);
 
 // ---------- panel: Seneschal'in arayuzu kendi penceresinde (adresle ugrasmadan) ----------
 // Tek pencere; boyutu ve yeri hatirlanir. Seneschal henuz acilmadiysa baslatip yuklenene kadar tekrar dener.
@@ -111,6 +115,7 @@ function createWindow() {
   });
   win.setAlwaysOnTop(true, 'floating');
   win.setIgnoreMouseEvents(true, { forward: true });
+  win.on('closed', () => { win = null; });
   win.loadFile(path.join(__dirname, 'pet.html'));
   win.once('ready-to-show', () => {
     win.showInactive();
@@ -123,9 +128,9 @@ function createWindow() {
 // ---------- surukleme ve tiklanabilirlik ----------
 let drag = null;
 let pauseUntil = Date.now() + 8000;
-ipcMain.on('interactive', (_e, on) => win?.setIgnoreMouseEvents(!on, { forward: true }));
+ipcMain.on('interactive', (_e, on) => { if (alive()) win.setIgnoreMouseEvents(!on, { forward: true }); });
 ipcMain.on('drag', (_e, phase, sx, sy) => {
-  if (!win) return;
+  if (!alive()) return;
   if (phase === 'start') {
     const [x, y] = win.getPosition();
     drag = { dx: sx - x, dy: sy - y };
@@ -142,8 +147,8 @@ ipcMain.on('drag', (_e, phase, sx, sy) => {
 // ---------- dolasma: bulundugu satirda yavasca yurur, arada durur ----------
 let walk = null; // { to, dir }
 function stopWalk() { if (walk) { walk = null; send({ type: 'walk', on: false }); } }
-setInterval(() => {
-  if (!win || !win.isVisible()) return;
+const walkTimer = setInterval(() => {
+  if (quitting || !alive() || !win.isVisible()) return;
   const busy = drag || live.thinking || live.sleepy || !live.connected || !cfg.wander;
   if (busy) return stopWalk();
   const now = Date.now();
@@ -174,7 +179,7 @@ function updateSleepy() {
   const on = live.sus || h < 7;
   if (on !== live.sleepy) { live.sleepy = on; send({ type: 'sleepy', on }); }
 }
-setInterval(updateSleepy, 60e3);
+const sleepyTimer = setInterval(updateSleepy, 60e3);
 
 // ---------- Seneschal'a baglanti ----------
 let coreStarted = false;
@@ -239,7 +244,7 @@ async function connect() {
 
 // ---------- menu, tepsi, kisayol ----------
 function toggle() {
-  if (!win) return;
+  if (!alive()) return;
   if (win.isVisible()) win.hide(); else win.showInactive();
   buildTray();
 }
@@ -252,7 +257,7 @@ function menuTemplate() {
     { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
     { label: 'Köşeye dön', click: () => { stopWalk(); moveTo(...corner()); pauseUntil = Date.now() + 30000; saveCfg(); } },
     { type: 'separator' },
-    { label: win?.isVisible() ? `Gizle (${HOTKEY.replace('Control', 'Ctrl')})` : 'Göster', click: toggle },
+    { label: alive() && win.isVisible() ? `Gizle (${HOTKEY.replace('Control', 'Ctrl')})` : 'Göster', click: toggle },
     { label: 'Peti kapat', click: () => app.quit() },
   ];
 }
@@ -310,6 +315,6 @@ app.whenReady().then(() => {
   connect();
   if (process.argv.includes('--panel')) openPanel();
 });
-app.on('before-quit', saveCfg);
+app.on('before-quit', () => { saveCfg(); quitting = true; clearInterval(walkTimer); clearInterval(sleepyTimer); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());
