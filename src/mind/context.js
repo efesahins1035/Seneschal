@@ -33,7 +33,8 @@ export function channelsText(services = {}) {
       : wa ? '- WhatsApp: bağlanıyor ya da bağlantı kesik (Ayarlar → WhatsApp).'
         : '- WhatsApp: bağlı değil; sahibin Ayarlar → WhatsApp → Bağla ile QR okutarak bağlar.',
     tg?.owner ? '- Telegram: bağlı; sahibinle oradan da konuşursun.' : '- Telegram: bağlı değil (Ayarlar → Telegram).',
-    services.email?.ready ? '- E-posta: bağlı; gelen postalar olay olarak gelir.' : '- E-posta: bağlı değil.',
+    services.email?.ready ? `- E-posta: bağlı${services.email.cfg?.user ? ` (${services.email.cfg.user})` : ''}. Yeni postalar birkaç dakika içinde sana olay olarak gelir. Sahibin isterse eposta_oku ile kutudaki son postalara ya da bir postanın metnine bakabilirsin (salt okunur). Göndermek eposta_gonder ile, yetki kapısından.`
+      : '- E-posta: bağlı değil; sahibin Ayarlar → E-posta\'dan uygulama şifresiyle bağlar.',
   ];
   return `Bağlantıların (bunları başka yoldan, örneğin tarayıcı dosyalarını karıştırarak aramazsın):\n${lines.join('\n')}`;
 }

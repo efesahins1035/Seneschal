@@ -83,6 +83,43 @@ export class Email {
     });
   }
 
+  // Sahibi isteyince kutudan okur (salt okunur): uid verilirse o postanin metni, yoksa son postalar
+  // (ara: gonderen ya da konuda gecen kelime). Hicbir isaret degismez.
+  async read({ ara = '', adet = 10, uid = null } = {}) {
+    if (!this.ready) throw new Error('E-posta bağlı değil (Ayarlar → E-posta).');
+    const imap = this.client();
+    try {
+      await imap.connect();
+      const lock = await imap.getMailboxLock('INBOX', { readOnly: true });
+      try {
+        if (uid) {
+          const msg = await imap.fetchOne(String(uid), { uid: true, envelope: true, source: { maxLength: 300000 } }, { uid: true });
+          if (!msg) return `#${uid} numaralı posta bulunamadı.`;
+          const m = await describe(msg);
+          return `Kimden: ${m.kimden}\nKonu: ${m.konu}\nTarih: ${m.tarih ? trTime(m.tarih) : '?'}${m.ekler.length ? `\nEkler: ${m.ekler.join(', ')}` : ''}\n\n${m.ozet || '(metin yok)'}`;
+        }
+        const n = Math.max(1, Math.min(30, Number(adet) || 10));
+        let uids;
+        const q = String(ara || '').trim();
+        // Gmail'de duz IMAP aramasi buyuk kutuda dakikalar surer; Gmail'in kendi aramasi (X-GM-RAW) saniyeler
+        const gmail = /gmail\.com$/i.test(this.cfg.imapHost) || imap.capabilities?.has?.('X-GM-EXT-1');
+        if (q) uids = (await imap.search(gmail ? { gmraw: `from:(${q}) OR subject:(${q})` } : { or: [{ from: q }, { subject: q }] }, { uid: true })) || [];
+        else { const top = imap.mailbox.uidNext - 1; uids = top > 0 ? [`${Math.max(1, top - n * 3)}:${top}`] : []; }
+        if (!uids.length) return q ? `"${q}" ile eşleşen posta yok.` : 'Gelen kutusu boş.';
+        const range = Array.isArray(uids) && typeof uids[0] === 'number' ? uids.slice(-n).join(',') : uids[0];
+        const out = [];
+        for await (const msg of imap.fetch(range, { uid: true, envelope: true, flags: true }, { uid: true })) {
+          const e = msg.envelope || {};
+          const f = e.from?.[0] || {};
+          out.push({ uid: msg.uid, t: e.date ? new Date(e.date) : null, okunmadi: !msg.flags?.has('\\Seen'), kimden: f.name || f.address || '?', konu: e.subject || '(konu yok)' });
+        }
+        out.sort((a, b) => b.uid - a.uid);
+        return out.slice(0, n).map((m) => `#${m.uid}${m.okunmadi ? ' [okunmamış]' : ''} ${m.t ? trTime(m.t.toISOString()) : ''} — ${m.kimden}: ${m.konu}`).join('\n')
+          + '\n(Bir postanın metni için uid ile tekrar oku.)';
+      } finally { lock.release(); }
+    } finally { try { await imap.logout(); } catch { /* zaten kapali */ } }
+  }
+
   async send({ kime, konu, metin }) {
     const c = this.settings.get().email;
     if (!c.smtpHost || !c.user || !c.password) throw new Error('Giden posta (SMTP) ayarları eksik');
