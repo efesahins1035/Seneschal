@@ -38,7 +38,7 @@ const UNLULER = ['a', 'e', 'i', 'o', 'u', 'ı', 'ö', 'ü'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const birthMode = () => `${MODE_BIRTH}\nİstersen ilham için içinde "${pick(SESLER)}${pick(UNLULER)}" sesi geçen bir ad düşün; bağlayıcı değil, ezberden kurtulman için.`;
 
-export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', messageId = null, onText = null, onStep = null, onThink = null, onTool = null, signal = null, coding = false }) {
+export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', messageId = null, onText = null, onStep = null, onThink = null, onTool = null, signal = null, coding = false, images = [] }) {
   const query = [userText, ...events.map((e) => e.text)].filter(Boolean).join(' ');
   const born = isBorn(store);
   const birth = trigger === 'sahip' && !born;
@@ -62,9 +62,10 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     const history = (messageId ? session.filter((m) => m.id < messageId) : session.slice(0, -1)).slice(-20);
     for (const m of history) {
       const tag = m.role === 'sahip' ? (m.channel === 'telegram' ? '[telegram] ' : '') : (['web', 'telegram'].includes(m.channel) ? '' : `[${m.channel}] `);
-      messages.push({ role: m.role === 'sahip' ? 'user' : 'assistant', content: `${tag}${m.text}` });
+      const ek = m.meta?.ekler?.length ? ` [${m.meta.ekler.length} görsel gönderdi]` : '';
+      messages.push({ role: m.role === 'sahip' ? 'user' : 'assistant', content: `${tag}${m.text}${ek}` });
     }
-    messages.push({ role: 'user', content: userText });
+    messages.push({ role: 'user', content: userText, ...(images.length ? { images } : {}) });
   } else {
     const list = events.map((e) => `#${e.id} [${e.source}/${e.kind}] ${e.text}${e.data ? `\nveri: ${JSON.stringify(e.data).slice(0, 800)}` : ''}`).join('\n\n');
     messages.push({ role: 'user', content: `Dikkatini çeken olay(lar):\n${list}` });
@@ -76,14 +77,22 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
   const ctx = { trigger, event: events[0], channel };
   const used = [];
   // Model rolu: sahibiyle konusma (kodlamada kod modeli) ya da arka plan
-  const role = trigger === 'sahip' ? (coding ? 'kod' : 'sohbet') : 'arka';
+  const role = trigger === 'sahip' ? (images.length ? 'gorsel' : coding ? 'kod' : 'sohbet') : 'arka';
   const maxSteps = coding ? MAX_STEPS_KOD : MAX_STEPS;
+  const said = []; // yetenek adimlarinda yazilan metinler
   for (let step = 0; step < maxSteps; step++) {
     const last = step === maxSteps - 1;
     if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'sahip' ? "sahibine o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
     onStep?.(step);
     const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: true, role, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}), ...(signal ? { signal } : {}) });
-    if (!res.toolCalls.length) return { text: res.content.trim(), used };
+    if (!res.toolCalls.length) {
+      // Yetenek kullanmadan once yazdigi metin de cevabin parcasi ("en yakini Pazartesi" deyip sonra ekler);
+      // eskiden sadece son adimin metni gidiyordu, bu kisim kayboluyordu
+      const final = res.content.trim();
+      const before = trigger === 'sahip' ? said.filter((t) => !final.includes(t)) : [];
+      return { text: [...before, final].filter(Boolean).join('\n\n'), used };
+    }
+    if (res.content?.trim()) said.push(res.content.trim());
     messages.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
     if (signal?.aborted) throw signal.reason;
     for (const call of res.toolCalls) {

@@ -47,6 +47,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
   mind.presence = () => rhythm?.presence ?? null;
   mind.museMinutes = () => settings.get().museMinutes;
+  mind.dataDir = dataDir; // sohbete eklenen gorseller
   // Gorunum degisince arayuz ve pet yeni cizimi alir
   gate.services.look = { changed: () => bus.ui({ type: 'look', ...lookView(app.store) }) };
 

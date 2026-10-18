@@ -19,7 +19,7 @@ export function segment(msgs, gap = GAP) {
 
 // Su anki konusma: son mesajdan geriye, ara 3 saati gecene kadar (en fazla 200 mesaj)
 export function currentSession(store, now = store.now()) {
-  const recent = store.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT 200').all().reverse();
+  const recent = store.recentMessages(200); // meta (ekler, dusunce) ayristirilmis haliyle
   const segs = segment(recent);
   const last = segs.at(-1);
   if (!last || now - last.at(-1).ts >= GAP) return { start: now, messages: [], prevGap: last ? now - last.at(-1).ts : null };

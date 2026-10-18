@@ -8,8 +8,9 @@ export class OllamaProvider {
   // idleMs: akista sessizlik siniri; streamMs/deepMs/fastMs: toplam sinir (akisli / akissiz derin / akissiz hizli)
   // Roller: sohbet (sahibiyle konusma), kod (kodlama modu), arka (olay, ic ses, yansitma), hizli (suzme, ozet).
   // fastModel arka plan ve hizli islerde, codeModel kodlama modunda; verilmezse ana model.
-  constructor({ url = 'http://127.0.0.1:11434', model = 'glm-5.3:cloud', fastModel, codeModel, idleMs = 60e3, streamMs = 240e3, deepMs = 180e3, fastMs = 90e3 } = {}) {
+  constructor({ url = 'http://127.0.0.1:11434', model = 'glm-5.3:cloud', fastModel, codeModel, visionModel, idleMs = 60e3, streamMs = 240e3, deepMs = 180e3, fastMs = 90e3 } = {}) {
     this.codeModel = codeModel || model;
+    this.visionModel = visionModel || model; // gorsel iceren mesajlar (gormeyen modelde gorsel yok sayilir)
     Object.assign(this, { idleMs, streamMs, deepMs, fastMs });
     this.url = url.replace(/\/$/, '');
     this.model = model;
@@ -29,6 +30,7 @@ export class OllamaProvider {
   // onText verilirse cevap parca parca akar (sahibi beklemesin); onThink: modelin dusuncesi (glm-5.3 ayri alanda verir)
   modelFor(role, deep = true) {
     if (role === 'kod') return this.codeModel;
+    if (role === 'gorsel') return this.visionModel;
     if (role === 'arka' || role === 'hizli') return this.fastModel;
     if (role === 'sohbet') return this.model;
     return deep ? this.model : this.fastModel;
@@ -40,7 +42,7 @@ export class OllamaProvider {
       if (m.role === 'tool') msgs.push({ role: 'tool', content: m.content, tool_name: m.name });
       else if (m.role === 'assistant') {
         msgs.push({ role: 'assistant', content: m.content || '', tool_calls: (m.toolCalls || []).map((t) => ({ function: { name: t.name, arguments: t.args } })) });
-      } else msgs.push({ role: 'user', content: m.content });
+      } else msgs.push({ role: 'user', content: m.content, ...(m.images?.length ? { images: m.images.map((i) => i.data) } : {}) });
     }
     const stream = typeof onText === 'function' || typeof onThink === 'function';
     const body = JSON.stringify({
@@ -154,7 +156,10 @@ export class AnthropicProvider {
       else if (m.role === 'assistant') {
         if (m.content) push('assistant', { type: 'text', text: m.content });
         for (const t of m.toolCalls || []) push('assistant', { type: 'tool_use', id: t.id, name: t.name, input: t.args || {} });
-      } else push('user', { type: 'text', text: m.content });
+      } else {
+        for (const i of m.images || []) push('user', { type: 'image', source: { type: 'base64', media_type: i.mime, data: i.data } });
+        push('user', { type: 'text', text: m.content });
+      }
     }
     // Gecmis Seneschal'in kendiliginden yazdigi bir mesajla baslayabilir; API ilk mesajin kullanicidan olmasini ister
     if (msgs[0]?.role === 'assistant') msgs.unshift({ role: 'user', content: [{ type: 'text', text: '(Önceki konuşmanın devamı.)' }] });
@@ -206,7 +211,7 @@ export function createProvider(cfg = {}) {
     if (!cfg.anthropicKey) return new MissingProvider('Claude API anahtarı girilmemiş (Ayarlar → Model).');
     return new AnthropicProvider({ apiKey: cfg.anthropicKey, fastModel: cfg.fastModel || undefined, deepModel: cfg.deepModel || undefined });
   }
-  return new OllamaProvider({ url: cfg.ollamaUrl || undefined, model: cfg.ollamaModel || 'glm-5.3:cloud', fastModel: cfg.ollamaFastModel || undefined, codeModel: cfg.ollamaCodeModel || undefined });
+  return new OllamaProvider({ url: cfg.ollamaUrl || undefined, model: cfg.ollamaModel || 'glm-5.3:cloud', fastModel: cfg.ollamaFastModel || undefined, codeModel: cfg.ollamaCodeModel || undefined, visionModel: cfg.ollamaVisionModel || undefined });
 }
 
 class MissingProvider {

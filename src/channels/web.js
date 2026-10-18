@@ -9,6 +9,7 @@ import { identity } from '../core/identity.js';
 import { log } from '../core/log.js';
 import { focusText } from '../senses/rhythm.js';
 import { mindGraph } from '../mind/graph.js';
+import { saveImages, resolveImage, MIME } from './attachments.js';
 import { lookView, lookState, setPrefs, wear, dislike, currentOutfit, outfitText } from '../look/index.js';
 import * as autostart from '../core/autostart.js';
 
@@ -26,7 +27,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
   const readBody = (req) => new Promise((resolve) => {
     let b = '';
-    req.on('data', (c) => { b += c; if (b.length > 1e6) req.destroy(); });
+    // Gorsel eklenebildigi icin 40 MB (4 gorsel x 8 MB, base64 ile buyur); sadece yerel adresten
+    req.on('data', (c) => { b += c; if (b.length > 40e6) req.destroy(); });
     req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch { resolve({}); } });
   });
 
@@ -85,10 +87,11 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return lookView(app.store);
     },
     'POST /api/perms': async ({ tool, mode }) => ({ ok: true, perms: (gate.setPerm(tool, mode), gate.permList()) }),
-    'POST /api/say': async ({ text }) => {
-      if (!text || !String(text).trim()) throw Object.assign(new Error('boş'), { code: 400 });
-      mind.hear(String(text).slice(0, 8000), 'web');
-      return { ok: true };
+    'POST /api/say': async ({ text, gorseller }) => {
+      const ekler = saveImages(app.dataDir, gorseller);
+      if ((!text || !String(text).trim()) && !ekler.length) throw Object.assign(new Error('boş'), { code: 400 });
+      mind.hear(String(text || '').trim().slice(0, 8000) || '(görsel)', 'web', { ekler });
+      return { ok: true, ekler };
     },
     'POST /api/muse': async () => { const r = await app.mind.museNow(); return { ok: true, text: r?.text || '' }; },
     'POST /api/sus': async ({ on }) => { gate.setMuted(Boolean(on)); bus.ui({ type: 'state', sus: Boolean(on) }); return { ok: true, sus: gate.muted }; },
@@ -153,6 +156,13 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       if (req.method === 'GET' && p === '/vendor/three.module.js') {
         res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
         return fs.createReadStream(THREE_JS).pipe(res);
+      }
+      // Sohbete eklenen gorseller: sadece data/gelen/sohbet altindan
+      if (req.method === 'GET' && p === '/api/ek') {
+        const f = resolveImage(app.dataDir, url.searchParams.get('yol'));
+        if (!f) return json(res, 404, { error: 'yok' });
+        res.writeHead(200, { 'Content-Type': MIME[path.extname(f).toLowerCase()], 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+        return fs.createReadStream(f).pipe(res);
       }
       if (req.method === 'GET' && p === '/wardrobe.js') {
         res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });

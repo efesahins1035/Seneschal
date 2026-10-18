@@ -66,3 +66,23 @@ test('Ollama: akışta belirli süre parça gelmezse ya da toplam süre dolarsa 
     await assert.rejects(q.chat({ system: 's', messages: [{ role: 'user', content: 'x' }], deep: false }), /bitiremedi/);
   } finally { globalThis.fetch = orig; }
 });
+
+test('cevap: yetenek kullanmadan önce yazılan metin kaybolmaz, tekrar da edilmez', async () => {
+  const { think } = await import('../src/mind/think.js');
+  const store = openDb(':memory:');
+  seedMemory(store);
+  nameSelf(store, 'Timur', 'test');
+  const script = [
+    { content: 'En yakını Diferansiyel: Pazartesi 14:00, B-204.', toolCalls: [{ id: 'c1', name: 'gundem_ekle', args: { baslik: 'Diferansiyel vizesi', ne_zaman: '+2d' } }] },
+    { content: 'Gündeme ekledim.', toolCalls: [] },
+  ];
+  const llm = { name: 'sahte', chat: async () => script.shift() };
+  const r = await think({ llm, store, gate: new Gate({ store, say: async () => {} }), events: [{ id: null, source: 'web', kind: 'sahip_mesaji', text: 'x' }], trigger: 'sahip', userText: 'hangisi en yakın, ekler misin' });
+  assert.equal(r.text, 'En yakını Diferansiyel: Pazartesi 14:00, B-204.\n\nGündeme ekledim.');
+  const tekrar = [
+    { content: 'Bakıyorum.', toolCalls: [{ id: 'c1', name: 'hafizada_ara', args: { sorgu: 'x' } }] },
+    { content: 'Bakıyorum. Bulamadım.', toolCalls: [] },
+  ];
+  const r2 = await think({ llm: { name: 's', chat: async () => tekrar.shift() }, store, gate: new Gate({ store, say: async () => {} }), events: [{ id: null, source: 'web', kind: 'sahip_mesaji', text: 'x' }], trigger: 'sahip', userText: 'y' });
+  assert.equal(r2.text, 'Bakıyorum. Bulamadım.', 'son cevapta zaten varsa tekrarlanmaz');
+});

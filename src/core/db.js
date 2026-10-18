@@ -198,7 +198,10 @@ export class Store {
   }
   recentMessages(limit = 20) { return this.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?').all(limit).reverse().map((m) => ({ ...m, meta: P(m.meta) })); }
   // Sahibinin mesajina verilen cevabin dusuncesi ve adimlari (arayuzde "Dusundu" kutusu)
-  setMessageMeta(id, meta) { this.db.prepare('UPDATE messages SET meta = ? WHERE id = ?').run(J(meta), id); }
+  setMessageMeta(id, meta) {
+    const old = P(this.db.prepare('SELECT meta FROM messages WHERE id = ?').get(id)?.meta) || {};
+    this.db.prepare('UPDATE messages SET meta = ? WHERE id = ?').run(J({ ...old, ...meta }), id);
+  }
 }
 
 function rowEvent(r) { return r ? { ...r, data: P(r.data) } : null; }

@@ -7,6 +7,7 @@ import { reflect, shouldReflect } from './reflect.js';
 import { muse } from './muse.js';
 import { closedUnsummarized, summarize } from './sessions.js';
 import { isCoding } from './coding.js';
+import { imageData } from '../channels/attachments.js';
 import { log } from '../core/log.js';
 
 const CMD = {
@@ -64,12 +65,14 @@ export class Mind {
   }
 
   // ---------- Sahip konusuyor ----------
-  hear(text, channel = 'web') {
+  // ekler: sohbete eklenen gorseller (data/gelen/sohbet altina goreli yollar)
+  hear(text, channel = 'web', { ekler = [] } = {}) {
     const msg = this.store.addMessage({ role: 'sahip', text, channel });
-    this.bus.ui({ type: 'message', role: 'sahip', text, channel });
+    if (ekler.length) this.store.setMessageMeta(msg.id, { ekler });
+    this.bus.ui({ type: 'message', role: 'sahip', text, channel, ekler });
     // "sus" sira beklemez: o anda susar (cevabi sonra gelir)
     if (CMD.sus.test(text)) { this.gate.setMuted(true); this.bus.ui({ type: 'state', sus: true }); }
-    this.inbox.push({ text, channel, id: msg.id });
+    this.inbox.push({ text, channel, id: msg.id, ekler });
     // Araya girme: cevap yazilirken yeni mesaj gelirse yarim cevap kesilir; hepsi birlikte okunup bastan cevaplanir
     // (insan gibi: "dur, sunu da soyleyeyim" denince eski cevabi bitirmekte israr etmez)
     if (this.current && !this.current.ac.signal.aborted) this.current.ac.abort(new Error('Sahibin yeni mesaj yazdı'));
@@ -100,7 +103,9 @@ export class Mind {
     const notes = [];
     if (kesik) notes.push(`Sen cevap yazarken sahibin yeni mesaj yazdı; yarım kalan cevabını bıraktın.${kesik.adimlar.length ? ` O yarım cevapta zaten şunları yaptın, tekrar yapma: ${kesik.adimlar.map((a) => `${a.ad}${a.ozet ? ` (${a.ozet})` : ''}`).join(', ')}.` : ''}`);
     if (batch.length > 1) notes.push(`Sahibin bu ${batch.length} mesajı art arda yazdı. Hepsini birlikte oku; sondakiler öncekileri düzeltiyor ya da tamamlıyor olabilir. Tek ve tutarlı bir cevap ver; her birine ayrı cevap verme.`);
-    return this.answer(text, last.channel, batch[0].id, notes.length ? `\n\n[Sistem: ${notes.join(' ')}]` : '', { metaId: last.id, batch, kesikAdimlar: kesik?.adimlar || [] });
+    const ekler = batch.flatMap((m) => m.ekler || []);
+    if (ekler.length) notes.push(`Sahibin ${ekler.length} görsel gönderdi; görsel(ler) bu mesajda. Ne gördüğünü kısaca söyle ve sorusuna ona göre cevap ver; okuyamadığın ya da emin olmadığın yeri uydurma.`);
+    return this.answer(text, last.channel, batch[0].id, notes.length ? `\n\n[Sistem: ${notes.join(' ')}]` : '', { metaId: last.id, batch, kesikAdimlar: kesik?.adimlar || [], ekler });
   }
 
   // retry: model kesintisinde cevapsiz kalan bir mesaji, model donunce yeniden cevapliyor
@@ -131,7 +136,7 @@ export class Mind {
   }
 
   // batch verilirse cevap araya girmeyle kesilebilir (bkz. hear)
-  async answer(text, channel, messageId, note, { retry = false, metaId = null, batch = null, kesikAdimlar = [] } = {}) {
+  async answer(text, channel, messageId, note, { retry = false, metaId = null, batch = null, kesikAdimlar = [], ekler = [] } = {}) {
     const ac = batch ? new AbortController() : null;
     if (ac) this.current = { ac };
     const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel }); return t; };
@@ -146,13 +151,16 @@ export class Mind {
     const adimlar = [];
     // Kodlama modu: mesajdan ve ondeki uygulamadan anlasilir; kod modeli kullanilir
     const coding = isCoding(text, this.presence?.()?.app);
-    const model = this.llm.modelFor?.(coding ? 'kod' : 'sohbet') || null;
+    // Gorselli mesaj gorme modeline gider (gorsel kodlamaya ustundur)
+    const images = this.dataDir ? ekler.map((r) => imageData(this.dataDir, r)).filter(Boolean) : [];
+    const mod = images.length ? 'gorsel' : coding ? 'kodlama' : null;
+    const model = this.llm.modelFor?.(images.length ? 'gorsel' : coding ? 'kod' : 'sohbet') || null;
     const keepMeta = () => {
-      if ((metaId || messageId) && (dusunce.trim() || adimlar.length || coding)) this.store.setMessageMeta(metaId || messageId, { dusunce: dusunce.trim().slice(0, 20000), adimlar, ...(coding ? { mod: 'kodlama', model } : {}) });
+      if ((metaId || messageId) && (dusunce.trim() || adimlar.length || mod)) this.store.setMessageMeta(metaId || messageId, { dusunce: dusunce.trim().slice(0, 20000), adimlar, ...(mod ? { mod, model } : {}) });
     };
     try {
       const r = await think({
-        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId, signal: ac?.signal, coding,
+        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId, signal: ac?.signal, coding, images,
         // Cevap yazilirken arayuze parca parca akar; yetenek kullanilan her adimda bastan baslar
         onText: (d) => this.bus.ui({ type: 'partial', delta: d }),
         onStep: (i) => { if (i > 0 && dusunce) dusunce += '\n\n'; this.bus.ui({ type: 'partial', reset: true }); },

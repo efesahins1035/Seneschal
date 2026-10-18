@@ -82,7 +82,7 @@ let liveSteps = [];
 function thoughtBox({ dusunce = '', adimlar = [], mod = null, model = null } = {}, key, live = false) {
   if (!dusunce && !adimlar.length && !live && !mod) return '';
   const n = adimlar.length;
-  const title = (live ? 'Düşünüyor…' : n ? `Düşündü · ${n} adım` : 'Düşündü') + (mod === 'kodlama' ? ` · kodlama modu${model ? ` (${String(model).replace(/:cloud$/, '')})` : ''}` : '');
+  const title = (live ? 'Düşünüyor…' : n ? `Düşündü · ${n} adım` : 'Düşündü') + (mod ? ` · ${mod === 'gorsel' ? 'görsel' : 'kodlama modu'}${model ? ` (${String(model).replace(/:cloud$/, '')})` : ''}` : '');
   const steps = adimlar.map((s) => `<li class="${s.ok === false ? 'bad' : ''}">${esc(STEP[s.ad] || s.ad)}${s.ozet ? ` <span>${esc(s.ozet)}</span>` : ''}</li>`).join('');
   const rawKey = `${key}:ham`;
   const raw = dusunce ? `<details class="raw" data-tk="${rawKey}"${openThoughts.has(rawKey) ? ' open' : ''}><summary>Ham düşünce <small>modelin kendi dili</small></summary><pre>${esc(dusunce)}</pre></details>` : '';
@@ -262,7 +262,8 @@ function renderMessages() {
     lastDay = day;
     lastTs = m.ts;
     if (m.role === 'sahip') {
-      html.push(`<div class="m me">${md(m.text)}<span class="meta">${hm(m.ts)}${m.channel !== 'web' ? ` · ${esc(m.channel)}` : ''}</span></div>`);
+      const imgs = m.meta?.ekler?.length ? `<div class="m-imgs">${m.meta.ekler.map((r) => `<img src="/api/ek?yol=${encodeURIComponent(r)}" alt="Gönderdiğin görsel" loading="lazy">`).join('')}</div>` : '';
+      html.push(`<div class="m me">${imgs}${m.text === '(görsel)' && imgs ? '' : md(m.text)}<span class="meta">${hm(m.ts)}${m.channel !== 'web' ? ` · ${esc(m.channel)}` : ''}</span></div>`);
       if (m.meta) html.push(`<div class="tline">${thoughtBox(m.meta, `m${m.id}`)}</div>`);
       continue;
     }
@@ -324,9 +325,43 @@ function setView(v) {
 }
 
 // ---------- eylemler ----------
-async function send(text) {
-  try { await api('/api/say', { text }); } catch (e) { toast(e.message); }
+async function send(text, gorseller = []) {
+  try { await api('/api/say', { text, gorseller }); } catch (e) { toast(e.message); }
 }
+
+// ---------- gorsel ekleme ----------
+// Atac, yapistirma (Ctrl+V) ya da surukle-birak. Buyukler tarayicida 1600 piksele kucultulur (yukleme ve model kotasi icin).
+let pending = [];
+async function shrink(file) {
+  if (file.type === 'image/gif' && file.size < 4e6) return new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); });
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL(file.type === 'image/png' && k === 1 && file.size < 3e6 ? 'image/png' : 'image/jpeg', 0.86);
+}
+async function addFiles(files) {
+  const imgs = [...files].filter((f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
+  if (!imgs.length) return;
+  for (const f of imgs) {
+    if (pending.length >= 4) { toast('En fazla 4 görsel.'); break; }
+    try { pending.push(await shrink(f)); } catch { toast(`${f.name || 'Görsel'} okunamadı.`); }
+  }
+  renderAttach();
+}
+function renderAttach() {
+  $('#attachRow').innerHTML = pending.map((u, i) => `<div class="att"><img src="${u}" alt=""><button type="button" data-unattach="${i}" aria-label="Kaldır">×</button></div>`).join('');
+  $('#attachRow').classList.toggle('show', pending.length > 0);
+}
+$('#attachBtn').onclick = () => $('#attachInput').click();
+$('#msgs').addEventListener('click', (e) => { const img = e.target.closest('.m-imgs img'); if (img) img.classList.toggle('big'); });
+$('#attachInput').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; };
+$('#attachRow').addEventListener('click', (e) => { const b = e.target.closest('[data-unattach]'); if (b) { pending.splice(Number(b.dataset.unattach), 1); renderAttach(); } });
+$('#t').addEventListener('paste', (e) => { const files = [...(e.clipboardData?.files || [])]; if (files.some((f) => f.type.startsWith('image/'))) { e.preventDefault(); addFiles(files); } });
+$('#composer').addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('#composer').classList.add('drop'); } });
+$('#composer').addEventListener('dragleave', () => $('#composer').classList.remove('drop'));
+$('#composer').addEventListener('drop', (e) => { e.preventDefault(); $('#composer').classList.remove('drop'); addFiles(e.dataTransfer.files); });
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -359,9 +394,11 @@ ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && 
 $('#composer').onsubmit = (e) => {
   e.preventDefault();
   const text = ta.value.trim();
-  if (!text) return;
+  if (!text && !pending.length) return;
+  const imgs = pending;
+  pending = []; renderAttach();
   ta.value = ''; grow();
-  send(text);
+  send(text, imgs);
 };
 document.addEventListener('keydown', (e) => {
   if (e.key === ',' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openSettings(); }
@@ -478,6 +515,7 @@ function renderSettings() {
           <div class="row-s${lockCls('llm.ollamaUrl')}"><div class="lbl"><b>Ollama adresi</b><small>Genelde değiştirmen gerekmez</small></div><input id="fOllamaUrl" value="${esc(c.llm.ollamaUrl)}" ${L('llm.ollamaUrl')}></div>
           <div class="row-s${lockCls('llm.ollamaModel')}"><div class="lbl"><b>Sohbet modeli</b><small>Seninle konuşurken; araç kullanabilen güçlü bir model</small></div><input id="fOllamaModel" list="ollamaModels" value="${esc(c.llm.ollamaModel)}" ${L('llm.ollamaModel')}><datalist id="ollamaModels">${models.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></div>
           <div class="row-s"><div class="lbl"><b>Kodlama modeli</b><small>Kodla ilgili bir şey sorunca otomatik geçer (boş: sohbet modeli)</small></div><input id="fOllamaCode" list="ollamaModels" value="${esc(c.llm.ollamaCodeModel || '')}" placeholder="sohbet modeli"></div>
+          <div class="row-s"><div class="lbl"><b>Görme modeli</b><small>Görsel gönderdiğinde; görsel destekli olmalı (ör. glm-5.3-flash)</small></div><input id="fOllamaVision" list="ollamaModels" value="${esc(c.llm.ollamaVisionModel || '')}" placeholder="glm-5.3-flash:cloud"></div>
           <div class="row-s"><div class="lbl"><b>Arka plan modeli</b><small>Olay süzme, iç ses, özetler; kotanın çoğunu bunlar harcar, daha ucuz bir model seçilebilir (boş: sohbet modeli)</small></div><input id="fOllamaFast" list="ollamaModels" value="${esc(c.llm.ollamaFastModel || '')}" placeholder="sohbet modeli"></div>
         </div>
         <div data-for="anthropic" style="display:${c.llm.provider === 'anthropic' ? 'contents' : 'none'}">
@@ -601,7 +639,7 @@ function bindSettings() {
   });
   on('#saveModel', async (b) => {
     const prov = $('[data-prov].sel')?.dataset.prov;
-    const patch = { provider: prov, ollamaUrl: $('#fOllamaUrl').value.trim(), ollamaModel: $('#fOllamaModel').value.trim(), ollamaCodeModel: ($('#fOllamaCode')?.value || '').trim(), ollamaFastModel: ($('#fOllamaFast')?.value || '').trim(), deepModel: $('#fDeep').value.trim(), fastModel: $('#fFast').value.trim() };
+    const patch = { provider: prov, ollamaUrl: $('#fOllamaUrl').value.trim(), ollamaModel: $('#fOllamaModel').value.trim(), ollamaCodeModel: ($('#fOllamaCode')?.value || '').trim(), ollamaFastModel: ($('#fOllamaFast')?.value || '').trim(), ollamaVisionModel: ($('#fOllamaVision')?.value || '').trim(), deepModel: $('#fDeep').value.trim(), fastModel: $('#fFast').value.trim() };
     if ($('#fKey').value.trim()) patch.anthropicKey = $('#fKey').value.trim();
     for (const k of Object.keys(patch)) if (locked(`llm.${k}`)) delete patch[k];
     b.disabled = true; b.textContent = 'Bağlanıyor…';
@@ -760,7 +798,7 @@ function stream() {
     }
     if (p.type === 'status' && S) { S.status = p.status; renderStatus(); if ($('#settings').open && sec === 'whatsapp' && CFG) renderSettings(); return; }
     if (p.type === 'message' && p.role === 'sahip' && S) {
-      S.messages.push({ role: 'sahip', text: p.text, channel: p.channel, ts: Date.now() });
+      S.messages.push({ role: 'sahip', text: p.text, channel: p.channel, ts: Date.now(), meta: p.ekler?.length ? { ekler: p.ekler } : null });
       if (view === 'sohbet') renderMessages();
       return;
     }
