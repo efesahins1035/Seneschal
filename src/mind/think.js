@@ -33,7 +33,7 @@ const UNLULER = ['a', 'e', 'i', 'o', 'u', 'ı', 'ö', 'ü'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const birthMode = () => `${MODE_BIRTH}\nİstersen ilham için içinde "${pick(SESLER)}${pick(UNLULER)}" sesi geçen bir ad düşün; bağlayıcı değil, ezberden kurtulman için.`;
 
-export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', messageId = null, onText = null, onStep = null, onThink = null, onTool = null }) {
+export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', messageId = null, onText = null, onStep = null, onThink = null, onTool = null, signal = null }) {
   const query = [userText, ...events.map((e) => e.text)].filter(Boolean).join(' ');
   const born = isBorn(store);
   const birth = trigger === 'sahip' && !born;
@@ -68,10 +68,12 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     const last = step === MAX_STEPS - 1;
     if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'sahip' ? "sahibine o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
     onStep?.(step);
-    const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: true, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}) });
+    const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: true, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}), ...(signal ? { signal } : {}) });
     if (!res.toolCalls.length) return { text: res.content.trim(), used };
     messages.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
+    if (signal?.aborted) throw signal.reason;
     for (const call of res.toolCalls) {
+      if (signal?.aborted) throw signal.reason; // araya girildi: kalan yetenekleri calistirma
       const out = await gate.execute(call.name, call.args, ctx);
       used.push({ name: call.name, args: call.args, ok: out.ok });
       onTool?.({ name: call.name, args: call.args, ok: out.ok });

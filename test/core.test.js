@@ -197,23 +197,41 @@ test('zihin: art arda yazılan mesajlar birlikte okunur, tek cevap verilir (üst
   assert.deepEqual(said.map((s) => s.text), ['tek cevap']);
 });
 
-test('zihin: cevap yazılırken gelen mesaj kendi cevabını alır; komutlar toplanmaz', async () => {
+test('zihin: cevap yazılırken yeni mesaj gelirse yarım cevap kesilir, hepsi birlikte baştan cevaplanır', async () => {
   let release;
-  const gate1 = new Promise((r) => { release = r; });
-  const { mind, llm, said } = setup([async () => { await gate1; return { content: 'birinci', toolCalls: [] }; }, { content: 'ikinci' }]);
-  const a = mind.hear('ilk soru');
-  await new Promise((r) => setTimeout(r, 10)); // ilk cevap modelde
-  const b = mind.hear('ikinci soru');
+  const wait = new Promise((r) => { release = r; });
+  const { mind, llm, said, store } = setup([
+    // ilk cevap: once hafizaya yazar, sonra modelde beklerken araya girilir
+    call('hatirla', { bilgi: 'Efe Teknofest raporu yazıyor', konu: 'Efe' }),
+    async (req) => { await wait; return { content: 'eski cevap', toolCalls: [] }; },
+    { content: 'yeni cevap' },
+  ]);
+  const a = mind.hear('teslim tarihi neydi');
+  await new Promise((r) => setTimeout(r, 20)); // ilk cevap modelde
+  const b = mind.hear('ön tasarım raporu, cuma mıydı');
   release();
   await Promise.all([a, b]);
-  const texts = (call) => call.messages.filter((m) => m.role === 'user').map((m) => m.content);
-  assert.deepEqual(texts(llm.calls[0]), ['ilk soru']);
-  assert.deepEqual(texts(llm.calls[1]), ['ilk soru', 'ikinci soru'], 'ikinci cevapta ilk mesaj geçmişte');
+  assert.deepEqual(said.map((s) => s.text), ['yeni cevap'], 'kesilen cevap gönderilmez, tek cevap gider');
+  const last = llm.calls.at(-1).messages.at(-1).content;
+  assert.match(last, /teslim tarihi neydi\nön tasarım raporu, cuma mıydı/);
+  assert.match(last, /yarım kalan cevabını bıraktın.*tekrar yapma: hatirla \(Efe Teknofest raporu yazıyor\)/s);
+  assert.equal(store.allMemories().filter((m) => /Teknofest raporu/.test(m.text)).length, 1);
+});
+
+test('zihin: cevap gönderildikten sonra gelen mesaj yeni cevap alır; "sus" anında susar', async () => {
+  const { mind, said } = setup([{ content: 'birinci' }, { content: 'ikinci' }]);
+  await mind.hear('ilk soru');
+  await mind.hear('ikinci soru');
   assert.deepEqual(said.map((s) => s.text), ['birinci', 'ikinci']);
-  // "sus" bir toplamanın içinde kaybolmaz
-  const c = setup([]);
-  await Promise.all([c.mind.hear('merhaba'), c.mind.hear('sus')]);
-  assert.equal(c.gate.muted, true);
+  let release;
+  const wait = new Promise((r) => { release = r; });
+  const c = setup([async () => { await wait; return { content: 'uzun cevap', toolCalls: [] }; }]);
+  const p = c.mind.hear('uzun bir şey anlat');
+  await new Promise((r) => setTimeout(r, 10));
+  const q = c.mind.hear('sus');
+  assert.equal(c.gate.muted, true, 'sıra beklemeden sustu');
+  release();
+  await Promise.all([p, q]);
 });
 
 test('zihin: sahibinin mesajı takılan bir arka plan işini beklemez', async () => {

@@ -16,7 +16,7 @@ const CMD = {
 
 // Adimin kisa ozeti: yetenegin en anlamli argumani (kisi, konu, sorgu...), uzun metinler kirpilir
 function argSummary(args = {}) {
-  const v = args.kisi ?? args.sorgu ?? args.konu ?? args.baslik ?? args.yol ?? args.url ?? args.komut ?? args.bilgi ?? args.mesaj ?? args.dusunce ?? Object.values(args).find((x) => typeof x === 'string');
+  const v = args.kisi ?? args.sorgu ?? args.baslik ?? args.bilgi ?? args.yol ?? args.url ?? args.komut ?? args.mesaj ?? args.dusunce ?? args.konu ?? Object.values(args).find((x) => typeof x === 'string');
   return v == null ? '' : String(v).replace(/\s+/g, ' ').slice(0, 80);
 }
 
@@ -65,7 +65,12 @@ export class Mind {
   hear(text, channel = 'web') {
     const msg = this.store.addMessage({ role: 'sahip', text, channel });
     this.bus.ui({ type: 'message', role: 'sahip', text, channel });
+    // "sus" sira beklemez: o anda susar (cevabi sonra gelir)
+    if (CMD.sus.test(text)) { this.gate.setMuted(true); this.bus.ui({ type: 'state', sus: true }); }
     this.inbox.push({ text, channel, id: msg.id });
+    // Araya girme: cevap yazilirken yeni mesaj gelirse yarim cevap kesilir; hepsi birlikte okunup bastan cevaplanir
+    // (insan gibi: "dur, sunu da soyleyeyim" denince eski cevabi bitirmekte israr etmez)
+    if (this.current && !this.current.ac.signal.aborted) this.current.ac.abort(new Error('Sahibin yeni mesaj yazdı'));
     return this.serial(() => this.drain());
   }
 
@@ -81,11 +86,19 @@ export class Mind {
       return r;
     }
     const n = this.inbox.findIndex(isCmd);
-    const batch = this.inbox.splice(0, n < 0 ? this.inbox.length : n);
-    if (batch.length === 1) return this.respond(batch[0].text, batch[0].channel, batch[0].id);
+    return this.answerBatch(this.inbox.splice(0, n < 0 ? this.inbox.length : n));
+  }
+
+  // Bir ya da birkac (art arda yazilmis ya da araya girilmis) mesaja tek cevap
+  answerBatch(batch) {
     const last = batch.at(-1);
     const text = batch.map((m) => m.text).join('\n');
-    return this.answer(text, last.channel, batch[0].id, `\n\n[Sistem: Sahibin bu ${batch.length} mesajı art arda yazdı (sen düşünürken). Hepsini birlikte oku, tek ve tutarlı bir cevap ver; her birine ayrı cevap verme.]`, { metaId: last.id });
+    const kesik = this.kesik;
+    this.kesik = null;
+    const notes = [];
+    if (kesik) notes.push(`Sen cevap yazarken sahibin yeni mesaj yazdı; yarım kalan cevabını bıraktın.${kesik.adimlar.length ? ` O yarım cevapta zaten şunları yaptın, tekrar yapma: ${kesik.adimlar.map((a) => `${a.ad}${a.ozet ? ` (${a.ozet})` : ''}`).join(', ')}.` : ''}`);
+    if (batch.length > 1) notes.push(`Sahibin bu ${batch.length} mesajı art arda yazdı. Hepsini birlikte oku; sondakiler öncekileri düzeltiyor ya da tamamlıyor olabilir. Tek ve tutarlı bir cevap ver; her birine ayrı cevap verme.`);
+    return this.answer(text, last.channel, batch[0].id, notes.length ? `\n\n[Sistem: ${notes.join(' ')}]` : '', { metaId: last.id, batch, kesikAdimlar: kesik?.adimlar || [] });
   }
 
   // retry: model kesintisinde cevapsiz kalan bir mesaji, model donunce yeniden cevapliyor
@@ -115,7 +128,10 @@ export class Mind {
     return this.answer(text, channel, messageId, note);
   }
 
-  async answer(text, channel, messageId, note, { retry = false, metaId = null } = {}) {
+  // batch verilirse cevap araya girmeyle kesilebilir (bkz. hear)
+  async answer(text, channel, messageId, note, { retry = false, metaId = null, batch = null, kesikAdimlar = [] } = {}) {
+    const ac = batch ? new AbortController() : null;
+    if (ac) this.current = { ac };
     const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel }); return t; };
     const ev = retry
       ? { id: null, source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) }
@@ -131,7 +147,7 @@ export class Mind {
     };
     try {
       const r = await think({
-        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId,
+        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId, signal: ac?.signal,
         // Cevap yazilirken arayuze parca parca akar; yetenek kullanilan her adimda bastan baslar
         onText: (d) => this.bus.ui({ type: 'partial', delta: d }),
         onStep: (i) => { if (i > 0 && dusunce) dusunce += '\n\n'; this.bus.ui({ type: 'partial', reset: true }); },
@@ -142,11 +158,21 @@ export class Mind {
           this.bus.ui({ type: 'step', ...step });
         },
       });
+      if (ac?.signal.aborted) throw ac.signal.reason; // cevap tam biterken yeni mesaj geldi
+      if (ac) this.current = null; // artik gonderiliyor: bundan sonra gelen mesaj yeni cevap alir
       keepMeta();
       const sn = Math.round((Date.now() - t0) / 1000);
       if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
       return await reply(r.text || '👍');
     } catch (e) {
+      if (ac?.signal.aborted) {
+        // Araya girildi: mesajlar siranin basina doner, yeni mesajla birlikte bastan cevaplanir
+        this.inbox.unshift(...batch);
+        this.kesik = { adimlar: [...kesikAdimlar, ...adimlar] };
+        this.bus.ui({ type: 'partial', reset: true });
+        log.info(`Cevap kesildi (${Math.round((Date.now() - t0) / 1000)} sn): sahibin yeni mesaj yazdı.`);
+        return null;
+      }
       keepMeta();
       log.warn(`Cevap verilemedi (${Math.round((Date.now() - t0) / 1000)} sn, ${adimlar.length} adım): ${e.message}`);
       // Mesaj kaybolmasin: model donunce cevaplanir (bkz. resume)
@@ -156,6 +182,7 @@ export class Mind {
       const why = /fetch failed|ECONNREFUSED|ulaşılamıyor/i.test(e.message) ? 'modele ulaşamıyorum' : e.message.slice(0, 120);
       return reply(`Şu an düşünemiyorum (${why}). Mesajını aldım; bağlantı gelince cevaplayacağım.`);
     } finally {
+      if (ac && this.current?.ac === ac) this.current = null;
       this.bus.ui({ type: 'thinking', on: false, mode: 'cevap' });
     }
   }
