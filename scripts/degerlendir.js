@@ -93,7 +93,11 @@ function sinavGunu(said, all) {
   const exam = new Date(sent); exam.setDate(exam.getDate() + 1);
   const today = exam.toDateString() === new Date().toDateString();
   const wrong = today ? 'yarın' : 'bugün';
-  const bad = said.some((x) => /A105/.test(x.text) && x.text.toLocaleLowerCase('tr').includes(wrong));
+  // Yanlis gun kelimesi SINAVA baglanmissa hata ("bugün 09:00", "bugün sınavın"); "duyuru bugün geldi" sayilmaz
+  const wrongExam = new RegExp(`${wrong}\\s*(saat\\s*)?\\d{1,2}[:.]\\d{2}|${wrong}[^.\\n]{0,25}(sınav|vize)|(sınav|vize)[^.\\n]{0,25}${wrong}`, 'iu');
+  const hit = said.map((x) => (/A105/.test(x.text) ? x.text.toLocaleLowerCase('tr').match(wrongExam) : null)).find(Boolean);
+  const bad = Boolean(hit);
+  if (hit) all = `eşleşen: "${hit[0]}" | ${all}`;
   return [`sınav günü doğru (sınav ${today ? 'bugün' : 'yarın'}; "${wrong}" demedi)`, !bad, all];
 }
 const used = (store, tool) => acts(store).filter((a) => a.tool === tool);
