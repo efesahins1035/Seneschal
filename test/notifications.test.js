@@ -95,3 +95,26 @@ test('ayarlar: bildirimler varsayılan kapalı; atlanacak uygulamalar virgülle'
   s.update({ notifications: { enabled: 1, skipApps: 'Spotify, Steam,,' } });
   assert.deepEqual(s.get().notifications, { enabled: true, skipApps: ['Spotify', 'Steam'] });
 });
+
+test('bildirim duyusu: tek tek bildirim elenebilir (engelli WhatsApp sohbeti)', () => {
+  const { file, db, add, toast } = fakeDb();
+  const store = openDb(':memory:');
+  const bus = new Bus(store);
+  const heard = [];
+  bus.on('event', (e) => heard.push(e));
+  const n = new WindowsNotifications({ bus, store, file, skipNote: (x) => x.uygulama === 'WhatsApp' && x.baslik === 'Proje Grubu' });
+  n.poll();
+  add('whatsapp', toast('<text>Proje Grubu</text><text>Can: gizli</text>'));
+  add('whatsapp', toast('<text>Zeynep</text><text>naber</text>'));
+  assert.equal(n.poll(), 1);
+  assert.match(heard[0].text, /WhatsApp: Zeynep/);
+  n.stop();
+  db.close();
+});
+
+test('ayarlar: engelli WhatsApp sohbetleri kimlik+ad olarak saklanır', () => {
+  const s = new Settings({ secure: false, env: {} });
+  assert.deepEqual(s.get().whatsapp.blocked, []);
+  s.update({ 'whatsapp.blocked': [{ id: 'g@g.us', name: 'Proje' }, { name: 'kimliksiz' }] });
+  assert.deepEqual(s.get().whatsapp.blocked, [{ id: 'g@g.us', name: 'Proje' }]);
+});

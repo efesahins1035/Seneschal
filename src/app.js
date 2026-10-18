@@ -69,6 +69,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     notes = new WindowsNotifications({
       bus, store: app.store,
       skip: () => [...settings.get().notifications.skipApps, ...(settings.get().whatsapp.enabled ? ['WhatsApp'] : [])],
+      skipNote: (n) => n.uygulama === 'WhatsApp' && settings.get().whatsapp.blocked.some((c) => c.name && c.name.toLocaleLowerCase('tr') === n.baslik.toLocaleLowerCase('tr')),
       onStatus: (s) => { status.notifications = s; bus.ui({ type: 'status', status }); },
     });
     notes.start();
@@ -130,6 +131,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     if (!settings.get().whatsapp.enabled) return;
     const wa = new WhatsApp({
       dataDir, bus, store: app.store, inbox: path.join(dataDir, 'gelen'), env,
+      blocked: () => settings.get().whatsapp.blocked,
       onStatus: async (s) => {
         if (whatsapp !== wa) return;
         let qrImg = null;
@@ -148,6 +150,20 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     gate.services.whatsapp = wa;
     wa.start().catch((e) => log.warn('WhatsApp:', e.message));
   }
+  // Ayarlar'daki sohbet listesi (engellemek icin): ad, grup mu, engelli mi
+  app.whatsappChats = async () => {
+    const blocked = settings.get().whatsapp.blocked;
+    if (!whatsapp?.state?.ok) return { ok: false, chats: [], blocked };
+    const chats = (await whatsapp.listChats()).filter((c) => !c.id.endsWith('@newsletter') && !c.id.endsWith('@broadcast'))
+      .map((c) => ({ id: c.id, name: c.name, isGroup: c.isGroup, t: c.t, blocked: whatsapp.isBlocked(c.id, c.name) }));
+    return { ok: true, chats, blocked };
+  };
+  app.whatsappBlock = ({ id, name, on }) => {
+    const list = settings.get().whatsapp.blocked.filter((c) => c.id !== id);
+    if (on) list.push({ id, name });
+    settings.update({ 'whatsapp.blocked': list });
+    return { ok: true, blocked: list };
+  };
   app.whatsappLogout = async () => { try { await whatsapp?.client?.logout(); } catch { /* zaten cikmis */ } settings.update({ whatsapp: { enabled: false } }); };
 
   function startSenses() {

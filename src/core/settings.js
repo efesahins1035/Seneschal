@@ -7,7 +7,7 @@ import { protect, unprotect, mask } from './secret.js';
 export const DEFAULTS = {
   llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', ollamaFastModel: '', ollamaCodeModel: '', ollamaVisionModel: 'glm-5.3-flash:cloud', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5' },
   telegram: { token: '' },
-  whatsapp: { enabled: false },
+  whatsapp: { enabled: false, blocked: [] },
   notifications: { enabled: false, skipApps: [] },
   watchDirs: [],
   pulseMinutes: 120,
@@ -99,6 +99,7 @@ export class Settings extends EventEmitter {
       if (k === 'email.checkMinutes') val = Math.max(1, Math.min(120, Number(v) || 5));
       if (k === 'email.imapPort' || k === 'email.smtpPort') val = Number(v) || getAt(DEFAULTS, k);
       if (k === 'email.enabled' || k === 'whatsapp.enabled' || k === 'notifications.enabled') val = Boolean(v);
+      if (k === 'whatsapp.blocked') val = (Array.isArray(v) ? v : []).filter((c) => c && c.id).map((c) => ({ id: String(c.id).slice(0, 120), name: String(c.name || '').slice(0, 120) })).slice(0, 500);
       if (k === 'notifications.skipApps') val = (Array.isArray(v) ? v : String(v).split(/[,;\n]/)).map((s) => String(s).trim()).filter(Boolean).slice(0, 50);
       if (k === 'llm.provider' && !['ollama', 'anthropic'].includes(val)) throw new Error('Bilinmeyen model sağlayıcısı');
       if (SECRETS.includes(k)) {

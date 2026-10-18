@@ -209,3 +209,23 @@ test('WhatsApp: medya henüz inmemişse birkaç kez dener ve indirir', async () 
   assert.equal(n, 3);
   assert.match(events[0].text, /kaydedildi: .+\.jpeg/);
 });
+
+test('WhatsApp: sahibinin kapattığı sohbet okunmaz — olay yok, dosya inmez, okunamaz, listede yok', async () => {
+  const { wa, events, client } = await setup();
+  let blocked = [{ id: 'g@g.us', name: 'Proje Grubu' }];
+  wa.blocked = () => blocked;
+  let indi = 0;
+  await wa.handle(msg({ from: 'g@g.us', body: 'gizli', group: true, chat: 'Proje Grubu', who: 'Can' }));
+  await wa.handle(msg({ from: '999@lid', body: 'yeni kimlik', group: true, chat: 'Proje Grubu', who: 'Can', type: 'document', hasMedia: true, downloadMedia: async () => { indi++; return { data: 'eA==' }; } }));
+  await wa.handle(msg({ from: 'z@c.us', body: 'merhaba' }));
+  assert.equal(events.length, 1, 'kimlik değişse de ad eşleşir');
+  assert.match(events[0].text, /Zeynep/);
+  assert.equal(indi, 0);
+  await assert.rejects(wa.read('Proje Grubu'), /okumamı istemiyor/);
+  const list = await wa.recentChats();
+  assert.doesNotMatch(list, /Proje Grubu/);
+  assert.match(list, /istemediği 1 sohbet/);
+  blocked = [];
+  client.chatMessages = async () => [];
+  assert.match(await wa.read('Proje Grubu'), /yüklü mesaj yok/);
+});

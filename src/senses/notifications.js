@@ -48,8 +48,9 @@ export function parseToast(xml) {
 }
 
 export class WindowsNotifications {
-  constructor({ bus, store, file = defaultDbFile(), every = 10e3, skip = () => [], onStatus = () => {} }) {
-    Object.assign(this, { bus, store, file, every, skip, onStatus });
+  // skipNote: tek tek bildirimi ele (or. engelli WhatsApp sohbeti)
+  constructor({ bus, store, file = defaultDbFile(), every = 10e3, skip = () => [], skipNote = () => false, onStatus = () => {} }) {
+    Object.assign(this, { bus, store, file, every, skip, skipNote, onStatus });
     this.db = null;
     this.timer = null;
     this.recent = new Map(); // ayni bildirim guncellenince (yeni id, ayni metin) iki kez duyulmasin
@@ -102,7 +103,7 @@ export class WindowsNotifications {
       const uygulama = appName(r.app);
       if (skip.includes(uygulama.toLocaleLowerCase('tr'))) continue;
       const t = parseToast(r.p);
-      if (!t) continue;
+      if (!t || this.skipNote({ uygulama, ...t })) continue;
       const key = `${uygulama}|${t.baslik}|${t.metin}`;
       if (this.recent.has(key)) continue;
       this.recent.set(key, now);

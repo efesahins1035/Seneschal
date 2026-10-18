@@ -86,10 +86,19 @@ export const toIntl = (num) => (num.length === 10 && num.startsWith('5') ? `90${
 
 export class WhatsApp {
   // makeClient: test icin; verilmezse whatsapp-web.js ile gercek istemci
-  constructor({ dataDir, bus, store, inbox, onStatus = () => {}, makeClient = null, env = process.env }) {
-    Object.assign(this, { dataDir, bus, store, inbox, onStatus, makeClient, env });
+  // blocked: sahibinin okunmasini istemedigi sohbetler [{id, name}] (Ayarlar → WhatsApp)
+  constructor({ dataDir, bus, store, inbox, onStatus = () => {}, makeClient = null, env = process.env, blocked = () => [] }) {
+    Object.assign(this, { dataDir, bus, store, inbox, onStatus, makeClient, env, blocked });
     this.state = { ok: null, error: null, qr: null, me: null, syncing: false };
     this.seen = new Set();
+  }
+
+  // Kimlikle; kimlik bicimi degismis olabilir (@lid / @c.us), o yuzden ayni sohbet adi da sayilir
+  isBlocked(id, name) {
+    const list = this.blocked() || [];
+    if (!list.length) return false;
+    const n = name ? norm(name) : null;
+    return list.some((c) => c.id === id || (n && c.name && norm(c.name) === n));
   }
 
   status(patch) {
@@ -197,6 +206,8 @@ export class WhatsApp {
     let contact = null;
     try { chat = await m.getChat(); } catch { chat = (await this.listChats().catch(() => [])).find((c) => c.id === (m.id?.remote || m.from)) || null; }
     try { contact = await m.getContact(); } catch { /* ad mesajdan */ }
+    // Sahibi bu sohbeti okumamasini istedi: olay yok, dosya inmez
+    if (this.isBlocked(m.id?.remote || m.from, chat?.name)) return;
     const who = contact?.name || contact?.pushname || m._data?.notifyName || contact?.number || (chat && !chat.isGroup ? chat.name : null) || m.from;
     const where = chat?.isGroup ? ` (grup: ${chat.name})` : '';
     let file = null;
@@ -299,6 +310,7 @@ export class WhatsApp {
   async read(kisi, n = 20) {
     const id = await this.resolve(kisi);
     const chat = (await this.listChats()).find((c) => c.id === id) || { name: kisi, isGroup: false };
+    if (this.isBlocked(id, chat.name)) throw new Error(`Sahibin ${chat.name} sohbetini okumamı istemiyor (Ayarlar → WhatsApp → Okumayacağı sohbetler).`);
     const msgs = await this.chatMessages(id, Math.max(1, Math.min(50, Number(n) || 20)));
     const fmt = (m) => {
       const t = when(m.t);
@@ -311,8 +323,10 @@ export class WhatsApp {
   }
 
   async recentChats(n = 15) {
-    const chats = (await this.listChats()).filter((c) => !c.archived && !c.id.endsWith('@newsletter')).slice(0, Math.max(1, Math.min(30, Number(n) || 15)));
-    return `Son sohbetler:\n${chats.map((c) => `- ${c.name}${c.isGroup ? ' (grup)' : ''} · ${when(c.t)}${c.unread ? ` · ${c.unread} okunmamış` : ''}${c.last ? ` · ${c.last.fromMe ? 'sen' : 'o'}: ${(c.last.body || `[${c.last.type}]`).slice(0, 80)}` : ''}`).join('\n')}`;
+    const all = (await this.listChats()).filter((c) => !c.archived && !c.id.endsWith('@newsletter'));
+    const chats = all.filter((c) => !this.isBlocked(c.id, c.name)).slice(0, Math.max(1, Math.min(30, Number(n) || 15)));
+    const gizli = all.length - all.filter((c) => !this.isBlocked(c.id, c.name)).length;
+    return `Son sohbetler${gizli ? ` (sahibinin okumamı istemediği ${gizli} sohbet listede yok)` : ''}:\n${chats.map((c) => `- ${c.name}${c.isGroup ? ' (grup)' : ''} · ${when(c.t)}${c.unread ? ` · ${c.unread} okunmamış` : ''}${c.last ? ` · ${c.last.fromMe ? 'sen' : 'o'}: ${(c.last.body || `[${c.last.type}]`).slice(0, 80)}` : ''}`).join('\n')}`;
   }
 
   async send(kisi, mesaj) {

@@ -486,6 +486,22 @@ const locked = (k) => CFG.settings.locked.includes(k);
 const L = (k) => (locked(k) ? 'disabled title=".env dosyasında tanımlı"' : '');
 const lockCls = (k) => (locked(k) ? ' locked' : '');
 const statusbar = (ok, okText, errText, extra = '') => `<div class="statusbar"><i class="dot ${ok === true ? 'ok' : ok === false ? 'err' : ''}"></i><span>${esc(ok === true ? okText : ok === false ? errText : 'Henüz bağlanmadı')}</span>${extra}</div>`;
+// WhatsApp: okumayacagi sohbetler. Liste sayfadan gelir; engellenen sohbetin mesajlari ona hic ulasmaz.
+let WA_CHATS = null;
+let waQuery = '';
+function waChatsCard(blocked) {
+  const list = WA_CHATS?.chats || [];
+  const q = waQuery.toLocaleLowerCase('tr');
+  const shown = list.filter((c) => !q || String(c.name).toLocaleLowerCase('tr').includes(q));
+  // Engelliler hep ustte; listede olmayanlar da (ad degismis, sohbet silinmis) gorunur
+  const extra = blocked.filter((b) => !list.some((c) => c.id === b.id)).map((b) => ({ ...b, blocked: true, gone: true }));
+  const rows = [...extra, ...shown.filter((c) => c.blocked), ...shown.filter((c) => !c.blocked).slice(0, 60)];
+  const row = (c) => `<div class="row-s"><div class="lbl"><b>${esc(c.name || '?')}</b><small>${c.gone ? 'listede yok' : c.isGroup ? 'grup' : 'kişi'}${c.blocked ? ' · okumuyor' : ''}</small></div>${toggle(`data-wablock="${esc(c.id)}" data-waname="${esc(c.name || '')}"`, c.blocked)}</div>`;
+  return `<h3 style="margin-top:22px">Okumayacağı sohbetler</h3><p class="note">Açtığın sohbetlerin mesajları ona hiç ulaşmaz: olay olmaz, dosyaları inmez, istesen de okuyamaz; Windows bildirimlerinde de duymaz. ${blocked.length ? `Şu an ${blocked.length} sohbet kapalı.` : ''}</p>
+    <div class="card"><div class="row-s"><input id="waSearch" type="text" placeholder="Sohbet ara…" value="${esc(waQuery)}" style="width:100%"></div>
+    <div id="waChatRows">${WA_CHATS ? (rows.length ? rows.map(row).join('') : '<div class="row-s"><span class="why">Eşleşen sohbet yok.</span></div>') : '<div class="row-s"><span class="why">Sohbetler yükleniyor…</span></div>'}</div></div>`;
+}
+
 const toggle = (attr, on) => `<button type="button" class="toggle ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${on}"></button>`;
 const secDot = (k) => {
   const st = S?.status || {};
@@ -537,7 +553,7 @@ function renderSettings() {
       ${(() => {
         const w = st.whatsapp || {};
         if (!c.whatsapp?.enabled) return `${statusbar(null, '', '')}<div class="actions"><button class="btn primary" id="waStart">Bağla</button></div>`;
-        if (w.ok) return `${statusbar(true, `Bağlı${w.me ? ` · ${esc(w.me)}` : ''}`, '')}<div class="actions"><button class="btn danger" id="waLogout">Cihaz bağlantısını kaldır</button></div>`;
+        if (w.ok) return `${statusbar(true, `Bağlı${w.me ? ` · ${esc(w.me)}` : ''}`, '')}<div class="actions"><button class="btn danger" id="waLogout">Cihaz bağlantısını kaldır</button></div>${waChatsCard(c.whatsapp.blocked || [])}`;
         const wait = w.syncing ? '<div class="qr"><p>Eşleşti; sohbetler yükleniyor…</p></div>' : w.qrImg
           ? `<div class="qr"><img src="${w.qrImg}" alt="WhatsApp QR kodu"><p>Telefonunda WhatsApp → Ayarlar → Bağlı cihazlar → Cihaz bağla, sonra bu kodu okut. Kod kendiliğinden yenilenir; eşleşince bu ekran değişir.</p></div>`
           : `<div class="qr"><p>${w.error ? `${esc(w.error)}<br>Birazdan kendiliğinden yeniden deneyecek…` : 'QR kodu hazırlanıyor (ilk seferde 10-20 saniye sürebilir)…'}</p></div>`;
@@ -653,6 +669,27 @@ function bindSettings() {
   on('#testModel', async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : r.error); await reopen(); });
   on('#waStart', async () => { await api('/api/settings', { whatsapp: { enabled: true } }); await reopen(); });
   on('#waCancel', async () => { await api('/api/settings', { whatsapp: { enabled: false } }); await reopen(); });
+  if ($('#waSearch')) {
+    if (!WA_CHATS) api('/api/whatsapp/chats').then((r) => { WA_CHATS = r; if (sec === 'whatsapp') renderSettings(); }).catch((e) => { WA_CHATS = { chats: [] }; toast(e.message); });
+    $('#waSearch').oninput = (e) => {
+      waQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      renderSettings();
+      const s = $('#waSearch'); s.focus(); s.setSelectionRange(pos, pos);
+    };
+  }
+  $$('[data-wablock]').forEach((b) => {
+    b.onclick = async () => {
+      try {
+        const on = !b.classList.contains('on');
+        await api('/api/whatsapp/block', { id: b.dataset.wablock, name: b.dataset.waname, on });
+        const c = WA_CHATS?.chats?.find((x) => x.id === b.dataset.wablock);
+        if (c) c.blocked = on;
+        toast(on ? `${b.dataset.waname || 'Sohbet'} artık okunmayacak` : `${b.dataset.waname || 'Sohbet'} yeniden okunacak`);
+        await reopen();
+      } catch (e) { toast(e.message); }
+    };
+  });
   on('#waLogout', async () => { if (!confirm('WhatsApp cihaz bağlantısı kaldırılsın mı? Tekrar bağlamak için QR okutman gerekir.')) return; await api('/api/whatsapp/logout', {}); await reopen(); });
   on('#saveTg', async () => {
     const v = $('#fTg').value.trim();
