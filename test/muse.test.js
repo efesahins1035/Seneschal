@@ -92,3 +92,20 @@ test('iç sesten kendiliğinden bildirim: iki saatte en fazla bir', async () => 
   await mind.museNow();
   assert.equal(said.length, 1);
 });
+
+test('aklından geçen: durum değişmediyse model çağrılmaz; yeni bir şey yoksa PAS yazar, kaydedilmez', async () => {
+  const { mind, store, llm } = setup([{ content: 'PAS' }, { content: 'Yeni bir şey oldu.' }]);
+  mind.museMinutes = () => 15;
+  mind.presence = () => ({ idle: 5, app: 'TFT' });
+  assert.equal(mind.museDue(), true, 'ilk kez');
+  await mind.museNow();
+  assert.equal(llm.calls.length, 1);
+  assert.equal(store.recentMusings(5).length, 0, 'PAS kaydedilmez');
+  store.set('muse_at', Date.now() - 20 * 60e3); // aralik doldu ama durum ayni
+  assert.equal(mind.museDue(), false, 'aynı uygulama, yeni olay yok: çağırma');
+  store.set('muse_at', Date.now() - 20 * 60e3);
+  store.addEvent({ source: 'whatsapp', kind: 'mesaj', text: 'yeni mesaj' });
+  assert.equal(mind.museDue(), true, 'yeni olay geldi: düşün');
+  await mind.museNow();
+  assert.equal(store.recentMusings(5)[0].text, 'Yeni bir şey oldu.');
+});

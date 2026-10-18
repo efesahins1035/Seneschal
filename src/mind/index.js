@@ -255,11 +255,23 @@ export class Mind {
     const every = this.museMinutes?.() ?? 0;
     const p = this.presence?.();
     if (!every || p?.idle == null || p.idle > 600) return false;
-    return now - this.store.get('muse_at', 0) >= every * 60e3;
+    if (now - this.store.get('muse_at', 0) < every * 60e3) return false;
+    // Durum degismediyse (ayni uygulama, yeni olay/mesaj/gundem yok) dusunmeye deger bir sey yok: model cagrilmaz.
+    // En gec 2 saatte bir yine de bakar.
+    const fp = this.museFingerprint(p);
+    const last = this.store.get('muse_fp', null);
+    if (last && last.fp === fp && now - last.at < 2 * 3600e3) { this.store.set('muse_at', now); return false; }
+    return true;
+  }
+
+  museFingerprint(p) {
+    const q = (sql) => this.store.db.prepare(sql).get()?.n ?? 0;
+    return [p?.app || '', q('SELECT MAX(id) AS n FROM events'), q('SELECT MAX(id) AS n FROM messages'), q('SELECT MAX(updated) AS n FROM agenda'), q('SELECT MAX(id) AS n FROM intentions')].join('|');
   }
 
   museNow() {
     this.store.set('muse_at', Date.now());
+    this.store.set('muse_fp', { fp: this.museFingerprint(this.presence?.()), at: Date.now() });
     return this.bg(async () => {
       this.bus.ui({ type: 'thinking', on: true, mode: 'ic' });
       try {

@@ -39,6 +39,14 @@ export function parseWhen(s, now = Date.now()) {
     const mult = /^(m|dk|dakika)$/.test(u) ? 60e3 : /^(h|sa|saat)$/.test(u) ? 3600e3 : 86400e3;
     return now + n * mult;
   }
+  // Turkce bicim: 18.10.2026 17:00 (saniyeli ya da saatsiz da); Turkiye saati
+  const tr = t.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})(?:[ T,]+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?)?$/);
+  if (tr) {
+    const [, g, a, y, h = '9', m = '0'] = tr;
+    const iso = `${y}-${a.padStart(2, '0')}-${g.padStart(2, '0')}T${h.padStart(2, '0')}:${m.padStart(2, '0')}:00+03:00`;
+    const d = Date.parse(iso);
+    return Number.isFinite(d) ? d : null;
+  }
   const d = Date.parse(t);
   return Number.isFinite(d) ? d : null;
 }

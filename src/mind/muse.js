@@ -15,7 +15,8 @@ const MAX_STEPS = 5;
 const MODE = `Şu an kimse seninle konuşmuyor ve dikkatini çeken bir olay yok. Sahibin bilgisayar başında; sen de arka planda onunla birlikte zaman geçiriyorsun. Bu senin iç sesin.
 Etrafına bak: saat, sahibinin şu an hangi uygulamada ve ne kadar süredir olduğu, gündemin, yaklaşan şeyler, son konuşmanız, hafızandaki bilgiler. Aklından geçeni yaz.
 - Gerçek bir şeye bağlı ol. Uydurma; bilmediğin şeyi biliyormuş gibi yazma. Uygulama adından içeriği bilemezsin (Chrome açık diye ne okuduğunu bilmezsin).
-- Önceki düşüncelerini tekrarlama. Durum aynıysa başka bir yanına bak ya da kısaca "hâlâ ..." de.
+- Önceki düşüncelerini tekrarlama. Sahibinin hangi uygulamada kaç dakikadır olduğunu sayıp durma; gözetleyen, süre tutan biri gibi olur. Uygulama ve süreyi ancak bir anlamı varsa (yarın erken sınav varken gece yarısı oyun gibi) ve bir kez söyle.
+- Yeni ve gerçekten aklından geçen bir şey yoksa sadece PAS yaz; hiçbir şey kaydedilmez. Sessiz kalmak boş laftan iyidir.
 - Bu bir bildirim değil; sahibin isterse görür. En fazla iki kısa cümle, birinci tekil şahıs, doğal, kendin gibi. Planını anlatma; aklından geçeni yaz.
 - Bir şey gerçekten şimdi söylenmeye değerse (yaklaşan bir iş unutuluyor gibi, uzun süredir ara vermedi ve yarın erken bir işi var gibi) sahibine_soyle kullanabilirsin; bu nadir olmalı, çoğu zaman sadece düşünürsün.
 - Takip edilecek yeni bir şey fark edersen gündeme ekle ya da kendine not bırak. Aynı konuda zaten notun ya da gündem kalemin varsa yenisini açma; çoğu zaman hiçbir yetenek kullanmadan sadece düşünürsün.`;
@@ -51,7 +52,8 @@ export async function muse({ llm, store, gate }) {
     if (final) messages.push({ role: 'user', content: '[Sistem: Yeter; şimdi sadece aklından geçeni yaz.]' });
     const res = await llm.chat({ system, messages, tools: final ? [] : specs, deep: true, role: 'arka' });
     if (!res.toolCalls.length) {
-      const text = res.content.trim().replace(/^["“]|["”]$/g, '');
+      const raw = res.content.trim().replace(/^["“]|["”]$/g, '');
+      const text = /^pas\b[.!]?$/i.test(raw) ? '' : raw; // yeni bir sey yok
       if (text) store.addMusing(text);
       return { text, used };
     }

@@ -119,7 +119,9 @@ export class WhatsApp {
       c.on('auth_failure', (m) => this.status({ ok: false, qr: null, syncing: false, error: `Giriş başarısız: ${m}` }));
       c.on('ready', () => this.ready(c.info?.pushname || null));
       c.on('disconnected', (r) => { clearInterval(this.poller); this.status({ ok: false, error: `Bağlantı kesildi: ${r}` }); });
-      c.on('message', (m) => this.handle(m).catch(() => {}));
+      // Mesajlar sadece sayfa yoklamasindan gelir (watch). Kutuphanenin 'message' olayi da dinlenince ayni mesaj
+      // iki kimlik bicimiyle (@lid / @c.us) iki kez olay oluyordu; ayrica sistem bildirimleri ve kapaliyken gelen
+      // eski mesajlar da sel gibi akiyordu.
       try { await c.initialize(); mainFrameOnly(c.pupPage); this.watch(c); return; } catch (e) {
         last = e;
         try { await c.destroy(); } catch { /* zaten kapali */ }
@@ -183,7 +185,7 @@ export class WhatsApp {
   }
 
   async handle(m) {
-    if (!m || m.fromMe || m.isStatus || m.from === 'status@broadcast') return;
+    if (!m || m.fromMe || m.isStatus || m.from === 'status@broadcast' || SKIP_TYPES.includes(m.type)) return;
     if (/@(newsletter|broadcast)$/.test(m.from || '')) return;
     const mid = m.id?._serialized || `${m.from}|${m.timestamp || ''}|${m.type}|${String(m.body || '').slice(0, 80)}`;
     if (mid) {
@@ -210,8 +212,15 @@ export class WhatsApp {
     });
   }
 
-  async download(m) {
-    const media = await m.downloadMedia();
+  // Mesaj geldigi anda WhatsApp medyayi henuz cekmemis olabilir ("icerik yok"): hazir olana kadar birkac kez dene
+  async download(m, { tries = 4, waitMs = this.mediaWaitMs ?? 2500 } = {}) {
+    let media = null;
+    let err = null;
+    for (let i = 0; i < tries && !media?.data; i++) {
+      if (i) await new Promise((r) => setTimeout(r, waitMs));
+      try { media = await m.downloadMedia(); err = null; } catch (e) { err = e; }
+    }
+    if (!media?.data && err) throw new Error(err.message || err.name || String(err));
     if (!media?.data) throw new Error('içerik yok');
     const buf = Buffer.from(media.data, 'base64');
     if (buf.length > MAX_MB * 1024 * 1024) throw new Error(`${MAX_MB} MB sınırını aşıyor`);

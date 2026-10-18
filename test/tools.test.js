@@ -91,3 +91,12 @@ test('sesli okuma: emojiler, ten tonları, bayraklar okunmaz', async () => {
   assert.equal(speakable('Ah pardon Efe 😄 kendimi ciddiye almışım 👍🏽 🇹🇷 ❤️ **tamam**'), 'Ah pardon Efe kendimi ciddiye almışım tamam');
   assert.equal(speakable('Bak: https://x.com/a 👨‍👩‍👧'), 'Bak: bağlantı');
 });
+
+test('zaman: Türkçe biçim (18.10.2026 17:00) de anlaşılır; yetenek sonuçları bu biçimde yazıyordu', async () => {
+  const { parseWhen } = await import('../src/hands/tools.js');
+  const now = Date.parse('2026-10-18T12:00:00+03:00');
+  assert.equal(parseWhen('18.10.2026 17:00', now), Date.parse('2026-10-18T17:00:00+03:00'));
+  assert.equal(parseWhen('18.10.2026 17:00:00', now), Date.parse('2026-10-18T17:00:00+03:00'));
+  assert.equal(parseWhen('5.11.2026', now), Date.parse('2026-11-05T09:00:00+03:00'), 'saatsiz: sabah 9');
+  assert.equal(parseWhen('+2h', now), now + 2 * 3600e3);
+});

@@ -30,6 +30,7 @@ async function setup(chats = [['Zeynep', 'z@c.us'], ['Ayşe Yılmaz', 'a@c.us'],
   const inbox = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-wa-'));
   const client = fakeClient(chats);
   const wa = new WhatsApp({ dataDir: inbox, bus, store, inbox, makeClient: () => client });
+  wa.mediaWaitMs = 5;
   await wa.start();
   return { wa, client, events, store, inbox };
 }
@@ -191,4 +192,20 @@ test('WhatsApp: gönderme yetki kapısından; gölgede gitmez, "yap" ile gider',
   wa.state.ok = false;
   const t = await import('../src/hands/tools.js');
   assert.match(await t.toolMap.get('baskasina_mesaj').run({ kisi: 'Zeynep', kanal: 'whatsapp', mesaj: 'x' }, { gate }), /WhatsApp bağlı değil/);
+});
+
+test('WhatsApp: tek yol — kütüphanenin mesaj olayı dinlenmez; sistem bildirimleri olay olmaz', async () => {
+  const { wa, client, events } = await setup();
+  assert.equal(client.listenerCount('message'), 0, 'mesajlar sadece sayfa yoklamasından');
+  for (const type of ['notification_template', 'e2e_notification', 'gp2', 'ciphertext']) await wa.handle(msg({ type, body: '' }));
+  assert.equal(events.length, 0);
+});
+
+test('WhatsApp: medya henüz inmemişse birkaç kez dener ve indirir', async () => {
+  const { wa, events } = await setup();
+  let n = 0;
+  await wa.handle(msg({ type: 'image', hasMedia: true, body: '',
+    downloadMedia: async () => (++n < 3 ? undefined : { mimetype: 'image/jpeg', data: Buffer.from('jpg').toString('base64') }) }));
+  assert.equal(n, 3);
+  assert.match(events[0].text, /kaydedildi: .+\.jpeg/);
 });
