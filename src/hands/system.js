@@ -53,6 +53,10 @@ export async function toast(title, message, { loud = false } = {}) {
   { env: { TT: String(title).slice(0, 120), TM: String(message).slice(0, 400) }, timeoutMs: 15000 });
 }
 
+// Sesli okunacak metin: isaretler, baglantilar ve emojiler atilir ("dişlerini göstererek gülen yüz" demesin)
+export const speakable = (text) => String(text).replace(/[*_`#>]/g, '').replace(/https?:\/\/\S+/g, 'bağlantı')
+  .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu, '').replace(/\s{2,}/g, ' ').trim();
+
 // Bilgisayardan sesli soyleme: Windows'un yeni ses motoru (OneCore; Turkce "Tolga" gibi sesler burada).
 // Turkce ses yoksa sistemin varsayilan sesi kullanilir.
 export async function speakAloud(text) {
@@ -68,7 +72,7 @@ export async function speakAloud(text) {
     $reader = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
     $f = Join-Path $env:TEMP ('seneschal-' + [guid]::NewGuid() + '.wav'); $fs = [IO.File]::Create($f); $reader.CopyTo($fs); $fs.Close()
     try { (New-Object System.Media.SoundPlayer $f).PlaySync() } finally { Remove-Item $f -ErrorAction SilentlyContinue }`,
-  { env: { TM: String(text).replace(/[*_`#>]/g, '').replace(/https?:\/\/\S+/g, 'bağlantı').slice(0, 400) }, timeoutMs: 90000 });
+  { env: { TM: speakable(text).slice(0, 400) }, timeoutMs: 90000 });
 }
 
 export function expandPath(p) {

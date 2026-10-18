@@ -85,3 +85,9 @@ test('internet araçları kayda geçer', () => {
   assert.notEqual(toolMap.get('web_ara').log, false);
   assert.notEqual(toolMap.get('sayfa_oku').log, false);
 });
+
+test('sesli okuma: emojiler, ten tonları, bayraklar okunmaz', async () => {
+  const { speakable } = await import('../src/hands/system.js');
+  assert.equal(speakable('Ah pardon Efe 😄 kendimi ciddiye almışım 👍🏽 🇹🇷 ❤️ **tamam**'), 'Ah pardon Efe kendimi ciddiye almışım tamam');
+  assert.equal(speakable('Bak: https://x.com/a 👨‍👩‍👧'), 'Bak: bağlantı');
+});

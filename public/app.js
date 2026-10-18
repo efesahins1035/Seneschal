@@ -687,7 +687,9 @@ function voice() {
 }
 function say(text) {
   if (!speak || !('speechSynthesis' in window)) return;
-  const plain = String(text).replace(/```[\s\S]*?```/g, ' kod bloğu ').replace(/https?:\/\/\S+/g, 'bağlantı').replace(/[*_`#>]/g, '');
+  // Emojiler okunmaz ("dişlerini göstererek gülen yüz" demesin): resim karakterleri, ten tonlari, bayraklar, birlestiriciler
+  const plain = String(text).replace(/```[\s\S]*?```/g, ' kod bloğu ').replace(/https?:\/\/\S+/g, 'bağlantı').replace(/[*_`#>]/g, '')
+    .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu, '').replace(/\s{2,}/g, ' ');
   const u = new SpeechSynthesisUtterance(plain.slice(0, 600));
   u.lang = 'tr-TR'; const v = voice(); if (v) u.voice = v; u.rate = 1.05;
   speechSynthesis.speak(u);
