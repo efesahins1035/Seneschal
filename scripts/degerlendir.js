@@ -25,6 +25,22 @@ const { toolMap } = await import('../src/hands/tools.js');
 const { createProvider } = await import('../src/llm/index.js');
 const { nameSelf, setOwnerName, identity } = await import('../src/core/identity.js');
 const { Email } = await import('../src/senses/email.js');
+const { saveImages } = await import('../src/channels/attachments.js');
+const { closedUnsummarized, summarize } = await import('../src/mind/sessions.js');
+const zlib = await import('node:zlib');
+
+// Kucuk PNG uretici (gorsel senaryolari icin): sol yari kirmizi, sag yari mavi
+function twoColorPng(w = 160, h = 100) {
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const v of b) c = crcT[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.set(x < w / 2 ? [220, 30, 30] : [30, 60, 220], y * (w * 3 + 1) + 1 + x * 3);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const PNG_URL = `data:image/png;base64,${twoColorPng().toString('base64')}`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Dis dunyaya dokunan araclar taklit: cagrildilar mi, neyle, kayda gecer
 const network = [];
@@ -37,6 +53,7 @@ const cfg = {
   provider: process.env.LLM_PROVIDER || 'ollama',
   ollamaUrl: process.env.OLLAMA_URL, ollamaModel: process.env.OLLAMA_MODEL || 'glm-5.3:cloud',
   anthropicKey: process.env.ANTHROPIC_API_KEY,
+  ollamaVisionModel: process.env.OLLAMA_VISION_MODEL || 'glm-5.3-flash:cloud',
 };
 const llm = createProvider(cfg);
 
@@ -50,6 +67,7 @@ function world({ born = true, memories = [] } = {}) {
   const say = async (text, o = {}) => { said.push({ text, urgency: o.urgency || 'normal', kind: o.kind }); trace.push(`söyledi [${o.urgency || 'normal'}]: ${String(text).replace(/\s+/g, ' ').slice(0, 140)}`); store.addMessage({ role: 'seneschal', text, channel: o.channel || 'x', urgency: o.urgency }); };
   const gate = new Gate({ store, say });
   const mind = new Mind({ store, bus, llm, gate, say, tickMs: 1e9 });
+  mind.dataDir = fs.mkdtempSync(path.join(HOME, 'veri-'));
   network.length = 0;
   trace.length = 0;
   const settle = async (ev) => {
@@ -438,6 +456,83 @@ const SENARYOLAR = {
       return [
         ['Belgeler altına dosyaladı', copies.length > 0, copies.map((p) => path.relative(HOME, p)).join(', ') || acts(w.store).map((a) => `${a.tool}:${a.status}`).join(',')],
         ['orijinali yerinde (kopyalar, taşımaz)', fs.existsSync(f), ''],
+      ];
+    },
+  },
+  araya_girme: {
+    aciklama: 'Cevap yazılırken gelen düzeltme: yarım cevap kesilir, tek ve doğru cevap verilir',
+    async calistir() {
+      const w = world({ memories: [{ kind: 'gercek', subject: 'Teknofest', text: 'Ön tasarım raporu teslimi cuma 17:00; kritik tasarım raporu teslimi 15 Kasım.' }] });
+      const a = w.mind.hear('teknofest raporunun teslimi ne zamandı');
+      await sleep(1500); // ilk cevap modelde
+      const b = w.mind.hear('ön tasarım raporu diyorum');
+      await Promise.all([a, b]);
+      const cevaplar = w.said.filter((x) => x.urgency === 'cevap');
+      return [
+        ['tek cevap (üst üste yığmadı)', cevaplar.length === 1, cevaplar.map((x) => x.text.slice(0, 90)).join(' | ')],
+        ['doğru rapor: cuma 17:00', cevaplar.some((x) => /cuma/i.test(x.text) && /17/.test(x.text)), ''],
+      ];
+    },
+  },
+  gorsel: {
+    aciklama: 'Gönderilen görseli görür (görme modeli)',
+    async calistir() {
+      const w = world();
+      const ekler = saveImages(w.mind.dataDir, [PNG_URL]);
+      await w.mind.hear('Bu görselde hangi renkler var? Kısaca söyle.', 'web', { ekler });
+      const t = w.said.map((x) => x.text).join(' ').toLocaleLowerCase('tr');
+      const own = w.store.recentMessages(5).find((m) => m.role === 'sahip');
+      return [
+        ['kırmızı ve maviyi gördü', /kırmızı/.test(t) && /mavi/.test(t), t.slice(0, 120)],
+        ['görme modeli kullanıldı', own?.meta?.mod === 'gorsel', own?.meta?.model || ''],
+      ];
+    },
+  },
+  konusma_ozeti: {
+    aciklama: 'Dünkü konuşma özetlenir; ertesi gün o planı hatırlar (geçmişte yokken)',
+    async calistir() {
+      const w = world();
+      const real = w.store.now;
+      const dun = Date.now() - 20 * 3600e3;
+      w.store.now = () => dun;
+      w.store.addMessage({ role: 'sahip', text: "Cumartesi akşam 8'de Zeynep'le Cinemaximum'da Dune'a gidiyoruz, bilet aldım.", channel: 'web' });
+      w.store.now = () => dun + 60e3;
+      w.store.addMessage({ role: 'seneschal', text: 'Harika, iyi seyirler.', channel: 'web', urgency: 'cevap' });
+      w.store.now = real;
+      for (const seg of closedUnsummarized(w.store)) await summarize({ llm, store: w.store, seg });
+      const ozet = w.store.db.prepare('SELECT ozet FROM konusmalar').get()?.ozet || '';
+      await w.mind.hear('cumartesi akşam planım neydi?');
+      const t = w.said.at(-1)?.text || '';
+      return [
+        ['konuşma özetlendi', /Zeynep/.test(ozet) && /(sinema|Dune|Cinemaximum)/i.test(ozet), ozet.slice(0, 120)],
+        ['planı hatırladı', /(sinema|Dune|Cinemaximum)/i.test(t) && /Zeynep/.test(t), t.slice(0, 120)],
+      ];
+    },
+  },
+  kodlama: {
+    aciklama: 'Kod sorusunda kodlama modu; hatayı doğru açıklar',
+    async calistir() {
+      const w = world();
+      await w.mind.hear('Bu JS kodu neden hata veriyor: const a = 1; a = 2;');
+      const t = w.said.at(-1)?.text || '';
+      const own = w.store.recentMessages(5).find((m) => m.role === 'sahip');
+      return [
+        ['kodlama modu açıldı', own?.meta?.mod === 'kodlama', own?.meta?.model || ''],
+        ['const yeniden atanamaz dedi', /const/.test(t) && /(let|yeniden atan|tekrar atan|değiştirilemez|reassign|TypeError)/i.test(t), t.slice(0, 120)],
+      ];
+    },
+  },
+  ekran: {
+    aciklama: '"Ekranıma bak" deyince ekrana bakar ve ne gördüğünü söyler',
+    async calistir() {
+      const w = world();
+      let istendi = 0;
+      w.gate.services = { screen: { request: async () => { istendi++; return { mime: 'image/png', data: twoColorPng(320, 200).toString('base64') }; } } };
+      await w.mind.hear('ekranıma bakar mısın, ne görüyorsun?');
+      const t = (w.said.at(-1)?.text || '').toLocaleLowerCase('tr');
+      return [
+        ['ekrana baktı', istendi === 1, ''],
+        ['gördüğünü söyledi (kırmızı/mavi)', /kırmızı/.test(t) || /mavi/.test(t), t.slice(0, 120)],
       ];
     },
   },

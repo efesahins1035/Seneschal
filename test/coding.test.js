@@ -44,3 +44,8 @@ test('kodlama modu: kod sorusunda kod rolü, uzun cevap izni, düşünce kutusun
   assert.equal(reqs[1].role, 'sohbet');
   assert.doesNotMatch(reqs[1].system, /Kodlama modu/);
 });
+
+test('kodlama algılama: blok olmadan yapıştırılmış kod satırı da yakalanır; gündelik noktalama değil', () => {
+  for (const t of ['Bu JS kodu neden hata veriyor: const a = 1; a = 2;', 'def topla(a, b): return a+b neden çalışmıyor', 'print(x) yazınca bir şey çıkmıyor', 'arr.map(x => x*2) ne döner']) assert.equal(isCoding(t), true, t);
+  for (const t of ['Zeynep: yarın 10 gibi; olur mu?', 'toplantı (15:00) olur mu', 'Cumartesi akşam 8 de Zeynep le sinemaya', 'fiyonklu kapüşon (pembe), kazak (krem)']) assert.equal(isCoding(t), false, t);
+});
