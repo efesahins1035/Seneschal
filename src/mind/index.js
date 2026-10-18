@@ -7,6 +7,7 @@ import { reflect, shouldReflect } from './reflect.js';
 import { muse } from './muse.js';
 import { closedUnsummarized, summarize } from './sessions.js';
 import { isCoding } from './coding.js';
+import { isHazard } from './hazard.js';
 import { imageData } from '../channels/attachments.js';
 import { log } from '../core/log.js';
 
@@ -294,10 +295,22 @@ export class Mind {
     });
   }
 
+  // Tehlike olayi icin acil bildirim gitmediyse (model sessiz/normal dediyse ya da dusunemediyse) kendisi gonderir.
+  // "sus" ve gece kurallari bunu engellemez: say yetki kapisindan gecmez.
+  async ensureAlarm(hazards) {
+    for (const e of hazards) {
+      const sent = this.store.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ?").get(e.ts).n;
+      if (sent) continue;
+      log.warn(`Tehlike olayı #${e.id}: acil bildirim zorunlu gönderiliyor.`);
+      await this.say(`🚨 ${e.text}\n(Tehlike işareti gördüm; gece ya da "sus" olsa da acil haber veriyorum. Polisi/acil servisi ben aramam; gerekiyorsa sen ara.)`, { urgency: 'acil' }).catch(() => {});
+    }
+  }
+
   async process(events) {
     // Kendine biraktigi notlar dikkatten gecmez: zaten onemli oldugunu kendisi soylemis
     // Kendine biraktigi notlar ve gunun ritmi (gune baslama, donus, aksam) dikkatten gecmez: zaten 'simdi dusun' demekler
-    const direct = (e) => ['kendim', 'ritim', 'gorunum'].includes(e.source);
+    // Tehlike olaylari da (duman, yangin, gaz...) dikkatten gecmez: her zaman dusunulur
+    const direct = (e) => ['kendim', 'ritim', 'gorunum'].includes(e.source) || isHazard(e);
     const own = events.filter(direct);
     const rest = events.filter((e) => !direct(e));
     const judged = rest.length ? await triage({ llm: this.llm, store: this.store, events: rest }) : [];
@@ -309,7 +322,10 @@ export class Mind {
     for (let i = 0; i < hot.length; i += 8) {
       const group = hot.slice(i, i + 8);
       this.bus.ui({ type: 'thinking', on: true, mode: 'olay' });
-      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: group, trigger: 'olay' }).finally(() => this.bus.ui({ type: 'thinking', on: false, mode: 'olay' }));
+      // Tehlike: model ne derse desin (ya da hata verse bile) sahibine acil bildirim gitmis olmali
+      const hazards = group.filter(isHazard);
+      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: group, trigger: 'olay' })
+        .finally(() => { this.bus.ui({ type: 'thinking', on: false, mode: 'olay' }); return this.ensureAlarm(hazards); });
       for (const e of group) this.store.markEvent(e.id, { status: 'dusunuldu', why: (r.text || '').slice(0, 400) });
       this.bus.ui({ type: 'thought', events: group.map((e) => e.id), text: r.text, used: r.used });
     }
