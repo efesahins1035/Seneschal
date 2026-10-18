@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { protect, unprotect, mask } from './secret.js';
 
 export const DEFAULTS = {
-  llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5' },
+  llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', ollamaFastModel: '', ollamaCodeModel: '', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5' },
   telegram: { token: '' },
   whatsapp: { enabled: false },
   watchDirs: [],

@@ -79,10 +79,10 @@ const STEP = {
 const openThoughts = new Set(); // kullanicinin actigi kutular yeniden cizimde kapanmasin
 let liveThink = '';
 let liveSteps = [];
-function thoughtBox({ dusunce = '', adimlar = [] } = {}, key, live = false) {
-  if (!dusunce && !adimlar.length && !live) return '';
+function thoughtBox({ dusunce = '', adimlar = [], mod = null, model = null } = {}, key, live = false) {
+  if (!dusunce && !adimlar.length && !live && !mod) return '';
   const n = adimlar.length;
-  const title = live ? 'Düşünüyor…' : n ? `Düşündü · ${n} adım` : 'Düşündü';
+  const title = (live ? 'Düşünüyor…' : n ? `Düşündü · ${n} adım` : 'Düşündü') + (mod === 'kodlama' ? ` · kodlama modu${model ? ` (${String(model).replace(/:cloud$/, '')})` : ''}` : '');
   const steps = adimlar.map((s) => `<li class="${s.ok === false ? 'bad' : ''}">${esc(STEP[s.ad] || s.ad)}${s.ozet ? ` <span>${esc(s.ozet)}</span>` : ''}</li>`).join('');
   const rawKey = `${key}:ham`;
   const raw = dusunce ? `<details class="raw" data-tk="${rawKey}"${openThoughts.has(rawKey) ? ' open' : ''}><summary>Ham düşünce <small>modelin kendi dili</small></summary><pre>${esc(dusunce)}</pre></details>` : '';
@@ -476,7 +476,9 @@ function renderSettings() {
         <div class="row-s${lockCls('llm.provider')}"><div class="lbl"><b>Sağlayıcı</b><small>Nerede düşüneceği</small></div><div class="seg">${[['ollama', 'Ollama'], ['anthropic', 'Claude']].map(([v, t]) => `<button type="button" data-prov="${v}" class="${c.llm.provider === v ? 'sel' : ''}" ${L('llm.provider')}>${t}</button>`).join('')}</div></div>
         <div data-for="ollama" style="display:${c.llm.provider === 'ollama' ? 'contents' : 'none'}">
           <div class="row-s${lockCls('llm.ollamaUrl')}"><div class="lbl"><b>Ollama adresi</b><small>Genelde değiştirmen gerekmez</small></div><input id="fOllamaUrl" value="${esc(c.llm.ollamaUrl)}" ${L('llm.ollamaUrl')}></div>
-          <div class="row-s${lockCls('llm.ollamaModel')}"><div class="lbl"><b>Model</b><small>Araç kullanabilen güçlü bir model</small></div><input id="fOllamaModel" list="ollamaModels" value="${esc(c.llm.ollamaModel)}" ${L('llm.ollamaModel')}><datalist id="ollamaModels">${models.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></div>
+          <div class="row-s${lockCls('llm.ollamaModel')}"><div class="lbl"><b>Sohbet modeli</b><small>Seninle konuşurken; araç kullanabilen güçlü bir model</small></div><input id="fOllamaModel" list="ollamaModels" value="${esc(c.llm.ollamaModel)}" ${L('llm.ollamaModel')}><datalist id="ollamaModels">${models.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></div>
+          <div class="row-s"><div class="lbl"><b>Kodlama modeli</b><small>Kodla ilgili bir şey sorunca otomatik geçer (boş: sohbet modeli)</small></div><input id="fOllamaCode" list="ollamaModels" value="${esc(c.llm.ollamaCodeModel || '')}" placeholder="sohbet modeli"></div>
+          <div class="row-s"><div class="lbl"><b>Arka plan modeli</b><small>Olay süzme, iç ses, özetler; kotanın çoğunu bunlar harcar, daha ucuz bir model seçilebilir (boş: sohbet modeli)</small></div><input id="fOllamaFast" list="ollamaModels" value="${esc(c.llm.ollamaFastModel || '')}" placeholder="sohbet modeli"></div>
         </div>
         <div data-for="anthropic" style="display:${c.llm.provider === 'anthropic' ? 'contents' : 'none'}">
           <div class="row-s${lockCls('llm.anthropicKey')}"><div class="lbl"><b>API anahtarı</b><small>${c.llm.anthropicKey.set ? `Kayıtlı: ${esc(c.llm.anthropicKey.hint)}` : 'console.anthropic.com → API Keys'}</small></div><input id="fKey" type="password" autocomplete="off" placeholder="${c.llm.anthropicKey.set ? 'Değiştirmek için yeni anahtar' : 'sk-ant-…'}" ${L('llm.anthropicKey')}></div>
@@ -599,7 +601,7 @@ function bindSettings() {
   });
   on('#saveModel', async (b) => {
     const prov = $('[data-prov].sel')?.dataset.prov;
-    const patch = { provider: prov, ollamaUrl: $('#fOllamaUrl').value.trim(), ollamaModel: $('#fOllamaModel').value.trim(), deepModel: $('#fDeep').value.trim(), fastModel: $('#fFast').value.trim() };
+    const patch = { provider: prov, ollamaUrl: $('#fOllamaUrl').value.trim(), ollamaModel: $('#fOllamaModel').value.trim(), ollamaCodeModel: ($('#fOllamaCode')?.value || '').trim(), ollamaFastModel: ($('#fOllamaFast')?.value || '').trim(), deepModel: $('#fDeep').value.trim(), fastModel: $('#fFast').value.trim() };
     if ($('#fKey').value.trim()) patch.anthropicKey = $('#fKey').value.trim();
     for (const k of Object.keys(patch)) if (locked(`llm.${k}`)) delete patch[k];
     b.disabled = true; b.textContent = 'Bağlanıyor…';

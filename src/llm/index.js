@@ -6,7 +6,10 @@
 
 export class OllamaProvider {
   // idleMs: akista sessizlik siniri; streamMs/deepMs/fastMs: toplam sinir (akisli / akissiz derin / akissiz hizli)
-  constructor({ url = 'http://127.0.0.1:11434', model = 'glm-5.3:cloud', fastModel, idleMs = 60e3, streamMs = 240e3, deepMs = 180e3, fastMs = 90e3 } = {}) {
+  // Roller: sohbet (sahibiyle konusma), kod (kodlama modu), arka (olay, ic ses, yansitma), hizli (suzme, ozet).
+  // fastModel arka plan ve hizli islerde, codeModel kodlama modunda; verilmezse ana model.
+  constructor({ url = 'http://127.0.0.1:11434', model = 'glm-5.3:cloud', fastModel, codeModel, idleMs = 60e3, streamMs = 240e3, deepMs = 180e3, fastMs = 90e3 } = {}) {
+    this.codeModel = codeModel || model;
     Object.assign(this, { idleMs, streamMs, deepMs, fastMs });
     this.url = url.replace(/\/$/, '');
     this.model = model;
@@ -24,7 +27,14 @@ export class OllamaProvider {
   }
 
   // onText verilirse cevap parca parca akar (sahibi beklemesin); onThink: modelin dusuncesi (glm-5.3 ayri alanda verir)
-  async chat({ system, messages, tools = [], deep = true, signal, onText, onThink }) {
+  modelFor(role, deep = true) {
+    if (role === 'kod') return this.codeModel;
+    if (role === 'arka' || role === 'hizli') return this.fastModel;
+    if (role === 'sohbet') return this.model;
+    return deep ? this.model : this.fastModel;
+  }
+
+  async chat({ system, messages, tools = [], deep = true, role, signal, onText, onThink }) {
     const msgs = [{ role: 'system', content: system }];
     for (const m of messages) {
       if (m.role === 'tool') msgs.push({ role: 'tool', content: m.content, tool_name: m.name });
@@ -34,7 +44,7 @@ export class OllamaProvider {
     }
     const stream = typeof onText === 'function' || typeof onThink === 'function';
     const body = JSON.stringify({
-      model: deep ? this.model : this.fastModel,
+      model: this.modelFor(role, deep),
       messages: msgs,
       tools: tools.map((t) => ({ type: 'function', function: t })),
       stream,
@@ -130,7 +140,9 @@ export class AnthropicProvider {
     } catch (e) { return { ok: false, error: `Claude API'ye ulaşılamıyor: ${e.message}` }; }
   }
 
-  async chat({ system, messages, tools = [], deep = true, signal }) {
+  modelFor(role, deep = true) { return role === 'hizli' || (!role && !deep) ? this.fastModel : this.deepModel; }
+
+  async chat({ system, messages, tools = [], deep = true, role, signal }) {
     const msgs = [];
     const push = (role, block) => {
       const last = msgs[msgs.length - 1];
@@ -147,7 +159,7 @@ export class AnthropicProvider {
     // Gecmis Seneschal'in kendiliginden yazdigi bir mesajla baslayabilir; API ilk mesajin kullanicidan olmasini ister
     if (msgs[0]?.role === 'assistant') msgs.unshift({ role: 'user', content: [{ type: 'text', text: '(Önceki konuşmanın devamı.)' }] });
     const body = JSON.stringify({
-      model: deep ? this.deepModel : this.fastModel,
+      model: this.modelFor(role, deep),
       max_tokens: deep ? 4096 : 1500,
       system,
       messages: msgs,
@@ -194,7 +206,7 @@ export function createProvider(cfg = {}) {
     if (!cfg.anthropicKey) return new MissingProvider('Claude API anahtarı girilmemiş (Ayarlar → Model).');
     return new AnthropicProvider({ apiKey: cfg.anthropicKey, fastModel: cfg.fastModel || undefined, deepModel: cfg.deepModel || undefined });
   }
-  return new OllamaProvider({ url: cfg.ollamaUrl || undefined, model: cfg.ollamaModel || 'glm-5.3:cloud', fastModel: cfg.ollamaFastModel || undefined });
+  return new OllamaProvider({ url: cfg.ollamaUrl || undefined, model: cfg.ollamaModel || 'glm-5.3:cloud', fastModel: cfg.ollamaFastModel || undefined, codeModel: cfg.ollamaCodeModel || undefined });
 }
 
 class MissingProvider {
@@ -209,6 +221,7 @@ export class SwitchableLLM {
   set(inner) { this.inner = inner; }
   get name() { return this.inner.name; }
   chat(req) { return this.inner.chat(req); }
+  modelFor(role, deep = true) { return this.inner.modelFor?.(role, deep) || this.inner.name; }
   health() { return this.inner.health ? this.inner.health() : Promise.resolve({ ok: true }); }
 }
 

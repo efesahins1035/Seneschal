@@ -56,7 +56,7 @@ export async function reflect({ llm, store, gate }) {
   for (let step = 0; step < MAX_STEPS; step++) {
     const final = step === MAX_STEPS - 1;
     if (final) messages.push({ role: 'user', content: '[Sistem: Yeter; şimdi sadece özeti yaz (ne yaptığını değil, sahibin ve ilişkiniz hakkında bildiklerini).]' });
-    const res = await llm.chat({ system, messages, tools: final ? [] : specs, deep: true });
+    const res = await llm.chat({ system, messages, tools: final ? [] : specs, deep: true, role: 'arka' });
     if (!res.toolCalls.length) {
       const ozet = res.content.trim();
       if (ozet) store.set('ozet', ozet.slice(0, 2000));

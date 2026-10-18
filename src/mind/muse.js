@@ -49,7 +49,7 @@ export async function muse({ llm, store, gate }) {
   for (let step = 0; step < MAX_STEPS; step++) {
     const final = step === MAX_STEPS - 1;
     if (final) messages.push({ role: 'user', content: '[Sistem: Yeter; şimdi sadece aklından geçeni yaz.]' });
-    const res = await llm.chat({ system, messages, tools: final ? [] : specs, deep: true });
+    const res = await llm.chat({ system, messages, tools: final ? [] : specs, deep: true, role: 'arka' });
     if (!res.toolCalls.length) {
       const text = res.content.trim().replace(/^["“]|["”]$/g, '');
       if (text) store.addMusing(text);

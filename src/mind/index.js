@@ -6,6 +6,7 @@ import { isBorn } from '../core/identity.js';
 import { reflect, shouldReflect } from './reflect.js';
 import { muse } from './muse.js';
 import { closedUnsummarized, summarize } from './sessions.js';
+import { isCoding } from './coding.js';
 import { log } from '../core/log.js';
 
 const CMD = {
@@ -143,12 +144,15 @@ export class Mind {
     // Dusunce ve adimlar: canli olarak arayuze akar, sonra sahibinin mesajina baglanip saklanir ("Dusundu" kutusu)
     let dusunce = '';
     const adimlar = [];
+    // Kodlama modu: mesajdan ve ondeki uygulamadan anlasilir; kod modeli kullanilir
+    const coding = isCoding(text, this.presence?.()?.app);
+    const model = this.llm.modelFor?.(coding ? 'kod' : 'sohbet') || null;
     const keepMeta = () => {
-      if ((metaId || messageId) && (dusunce.trim() || adimlar.length)) this.store.setMessageMeta(metaId || messageId, { dusunce: dusunce.trim().slice(0, 20000), adimlar });
+      if ((metaId || messageId) && (dusunce.trim() || adimlar.length || coding)) this.store.setMessageMeta(metaId || messageId, { dusunce: dusunce.trim().slice(0, 20000), adimlar, ...(coding ? { mod: 'kodlama', model } : {}) });
     };
     try {
       const r = await think({
-        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId, signal: ac?.signal,
+        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId, signal: ac?.signal, coding,
         // Cevap yazilirken arayuze parca parca akar; yetenek kullanilan her adimda bastan baslar
         onText: (d) => this.bus.ui({ type: 'partial', delta: d }),
         onStep: (i) => { if (i > 0 && dusunce) dusunce += '\n\n'; this.bus.ui({ type: 'partial', reset: true }); },

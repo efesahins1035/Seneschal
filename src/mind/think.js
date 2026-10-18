@@ -9,6 +9,10 @@ import { identityText, isBorn } from '../core/identity.js';
 
 const PERSONA = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
 const MAX_STEPS = 8;
+const MAX_STEPS_KOD = 12;
+
+// Kodlama modu: teknik soruda kisa konusma kurali kalkar
+const MODE_KOD = `Kodlama modu: Sahibin kodla ilgili bir şey soruyor. Burada "kısa yaz" kuralı geçerli değil: teknik ve kesin ol, kodu kod bloğunda ver, gerekiyorsa adım adım açıkla. Emin olmadığın API'yi uydurma; bilmiyorsan söyle ya da web'de bak. Dosya okuman gerekiyorsa dosya_oku ile oku. Projesindeki dosyaları kendiliğinden değiştirmezsin; değişikliği önerirsin.`;
 
 const MODE_SAHIP = `Şu an sahibin seninle doğrudan konuşuyor. Cevabını doğrudan yaz (kısa, doğal, sahibinin dilinde). Gerekirse önce yeteneklerini kullan.
 Önce cevap ver: Sahibin beklemesin. Birkaç adımda bulamayacağın bir araştırma gerekiyorsa şimdi kısaca cevapla, gerisini kendime_not ile sonra yap.
@@ -34,7 +38,7 @@ const UNLULER = ['a', 'e', 'i', 'o', 'u', 'ı', 'ö', 'ü'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const birthMode = () => `${MODE_BIRTH}\nİstersen ilham için içinde "${pick(SESLER)}${pick(UNLULER)}" sesi geçen bir ad düşün; bağlayıcı değil, ezberden kurtulman için.`;
 
-export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', messageId = null, onText = null, onStep = null, onThink = null, onTool = null, signal = null }) {
+export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', messageId = null, onText = null, onStep = null, onThink = null, onTool = null, signal = null, coding = false }) {
   const query = [userText, ...events.map((e) => e.text)].filter(Boolean).join(' ');
   const born = isBorn(store);
   const birth = trigger === 'sahip' && !born;
@@ -42,6 +46,7 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     PERSONA,
     identityText(store),
     birth ? birthMode() : trigger === 'sahip' ? MODE_SAHIP : MODE_EVENT,
+    coding && trigger === 'sahip' && !birth ? MODE_KOD : '',
     nowText(),
     memoryContext(store, query),
     situation(store, gate?.services, { recent: trigger === 'sahip' ? 0 : 4 }),
@@ -70,11 +75,14 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     : tools.filter((t) => !t.birthOnly && !t.museOnly && (trigger === 'sahip' || !t.sahipOnly)));
   const ctx = { trigger, event: events[0], channel };
   const used = [];
-  for (let step = 0; step < MAX_STEPS; step++) {
-    const last = step === MAX_STEPS - 1;
+  // Model rolu: sahibiyle konusma (kodlamada kod modeli) ya da arka plan
+  const role = trigger === 'sahip' ? (coding ? 'kod' : 'sohbet') : 'arka';
+  const maxSteps = coding ? MAX_STEPS_KOD : MAX_STEPS;
+  for (let step = 0; step < maxSteps; step++) {
+    const last = step === maxSteps - 1;
     if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'sahip' ? "sahibine o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
     onStep?.(step);
-    const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: true, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}), ...(signal ? { signal } : {}) });
+    const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: true, role, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}), ...(signal ? { signal } : {}) });
     if (!res.toolCalls.length) return { text: res.content.trim(), used };
     messages.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
     if (signal?.aborted) throw signal.reason;
