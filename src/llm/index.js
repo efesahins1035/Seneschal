@@ -189,6 +189,85 @@ export class AnthropicProvider {
   }
 }
 
+// OpenAI uyumlu "chat completions" arayuzu: OpenAI (ChatGPT modelleri) ve Google Gemini (OpenAI uyumluluk adresi).
+// Ikisi de gorsel anlar; ayri gorme modeli gerekmez. Model adlari surekli degistigi icin baglanti kontrolu
+// API'den gercek listeyi ceker; secilen model listede yoksa bunu acikca soyler.
+export const COMPAT = {
+  openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-5.5', keyHint: 'platform.openai.com → API keys' },
+  gemini: { label: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.6-flash', keyHint: 'aistudio.google.com → Get API key' },
+};
+
+export class OpenAICompatProvider {
+  constructor({ kind = 'openai', apiKey, model, fastModel, codeModel, base, timeoutMs = 180e3, fetchImpl = (...a) => fetch(...a) }) {
+    const k = COMPAT[kind];
+    if (!k) throw new Error(`Bilinmeyen sağlayıcı: ${kind}`);
+    Object.assign(this, { kind, apiKey, timeoutMs, fetch: fetchImpl });
+    this.base = (base || k.base).replace(/\/$/, '');
+    this.model = model || k.model;
+    this.fastModel = fastModel || this.model;
+    this.codeModel = codeModel || this.model;
+    this.name = `${kind}:${this.model}`;
+  }
+
+  headers() { return { 'Content-Type': 'application/json', Authorization: `Bearer ${this.apiKey}` }; }
+
+  async health() {
+    const label = COMPAT[this.kind].label;
+    try {
+      const r = await this.fetch(`${this.base}/models`, { headers: this.headers(), signal: AbortSignal.timeout(10000) });
+      if (r.status === 401 || r.status === 403) return { ok: false, error: `${label} API anahtarı geçersiz ya da yetkisiz.` };
+      if (!r.ok) return { ok: false, error: `${label} API HTTP ${r.status}` };
+      // Gemini kimlikleri "models/..." onekiyle gelir
+      const models = ((await r.json()).data || []).map((m) => String(m.id).replace(/^models\//, '')).sort();
+      const missing = [this.model, this.fastModel, this.codeModel].filter((m, i, a) => a.indexOf(m) === i && models.length && !models.includes(m));
+      if (missing.length) return { ok: false, error: `${label} hesabında "${missing.join('", "')}" modeli yok; listeden birini seç.`, models };
+      return { ok: true, models };
+    } catch (e) { return { ok: false, error: `${label} API'ye ulaşılamıyor: ${e.message}` }; }
+  }
+
+  // Sohbet ve gorsel ana modelde; arka plan ve hizli isler hizli modelde; kod kod modelinde
+  modelFor(role, deep = true) {
+    if (role === 'kod') return this.codeModel;
+    if (role === 'arka' || role === 'hizli' || (!role && !deep)) return this.fastModel;
+    return this.model;
+  }
+
+  async chat({ system, messages, tools = [], deep = true, role, signal }) {
+    const msgs = [{ role: 'system', content: system }];
+    for (const m of messages) {
+      if (m.role === 'tool') msgs.push({ role: 'tool', tool_call_id: m.toolCallId, content: String(m.content) });
+      else if (m.role === 'assistant') {
+        const calls = (m.toolCalls || []).map((t) => ({ id: t.id, type: 'function', function: { name: t.name, arguments: JSON.stringify(t.args || {}) } }));
+        msgs.push({ role: 'assistant', content: m.content || (calls.length ? null : ''), ...(calls.length ? { tool_calls: calls } : {}) });
+      } else if (m.images?.length) {
+        msgs.push({ role: 'user', content: [{ type: 'text', text: m.content }, ...m.images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.data}` } }))] });
+      } else msgs.push({ role: 'user', content: m.content });
+    }
+    // Sicaklik ve en fazla jeton verilmez: yeni akil yuruten modeller bunlari reddedebiliyor
+    const body = JSON.stringify({
+      model: this.modelFor(role, deep),
+      messages: msgs,
+      ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
+    });
+    const timeout = AbortSignal.timeout(this.timeoutMs);
+    const res = await retrying(() => this.fetch(`${this.base}/chat/completions`, {
+      method: 'POST', headers: this.headers(), body,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    }));
+    if (!res.ok) throw new Error(`${COMPAT[this.kind].label} HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    const msg = (await res.json()).choices?.[0]?.message || {};
+    const toolCalls = (msg.tool_calls || []).map((tc, i) => {
+      let args = tc.function?.arguments ?? {};
+      if (typeof args === 'string') { try { args = JSON.parse(args || '{}'); } catch { args = { _raw: args }; } }
+      return { id: tc.id || `c${Date.now()}_${i}`, name: tc.function?.name, args };
+    });
+    const text = typeof msg.content === 'string' ? msg.content : (msg.content || []).map((p) => p.text || '').join('');
+    let thinking = msg.reasoning_content || msg.reasoning || '';
+    for (const t of text.matchAll(/<think>([\s\S]*?)<\/think>/g)) thinking += t[1];
+    return { content: stripThink(text), toolCalls, thinking: String(thinking).trim() };
+  }
+}
+
 function stripThink(s) { return s.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }
 
 const RETRYABLE = new Set([429, 500, 502, 503, 529]);
@@ -210,6 +289,12 @@ export function createProvider(cfg = {}) {
   if (cfg.provider === 'anthropic') {
     if (!cfg.anthropicKey) return new MissingProvider('Claude API anahtarı girilmemiş (Ayarlar → Model).');
     return new AnthropicProvider({ apiKey: cfg.anthropicKey, fastModel: cfg.fastModel || undefined, deepModel: cfg.deepModel || undefined });
+  }
+  if (cfg.provider === 'openai' || cfg.provider === 'gemini') {
+    const p = cfg.provider;
+    const key = p === 'openai' ? cfg.openaiKey : cfg.geminiKey;
+    if (!key) return new MissingProvider(`${COMPAT[p].label} API anahtarı girilmemiş (Ayarlar → Model).`);
+    return new OpenAICompatProvider({ kind: p, apiKey: key, model: cfg[`${p}Model`] || undefined, fastModel: cfg[`${p}FastModel`] || undefined, codeModel: cfg[`${p}CodeModel`] || undefined });
   }
   return new OllamaProvider({ url: cfg.ollamaUrl || undefined, model: cfg.ollamaModel || 'glm-5.3:cloud', fastModel: cfg.ollamaFastModel || undefined, codeModel: cfg.ollamaCodeModel || undefined, visionModel: cfg.ollamaVisionModel || undefined });
 }

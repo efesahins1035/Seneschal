@@ -523,10 +523,10 @@ function renderSettings() {
     gorunum: lookSection,
     model: () => {
       const models = st.model?.models || [];
-      return `<h2>Model</h2><p class="lead">Düşünmesini sağlayan yapay zekâ. Ollama bilgisayarında çalışır ve ücretsizdir; Claude daha hızlı ve güçlüdür, ücretli bir API anahtarı ister.</p>
+      return `<h2>Model</h2><p class="lead">Düşünmesini sağlayan yapay zekâ. Ollama ücretsiz başlar; Claude, OpenAI ve Gemini kendi ücretli API anahtarınla çalışır.</p>
       ${statusbar(st.model?.ok, `Bağlı · ${st.model?.name || ''}`, st.model?.error || 'Bağlantı yok', '<button class="btn" id="testModel">Test et</button>')}
       <div class="card">
-        <div class="row-s${lockCls('llm.provider')}"><div class="lbl"><b>Sağlayıcı</b><small>Nerede düşüneceği</small></div><div class="seg">${[['ollama', 'Ollama'], ['anthropic', 'Claude']].map(([v, t]) => `<button type="button" data-prov="${v}" class="${c.llm.provider === v ? 'sel' : ''}" ${L('llm.provider')}>${t}</button>`).join('')}</div></div>
+        <div class="row-s${lockCls('llm.provider')}"><div class="lbl"><b>Sağlayıcı</b><small>Nerede düşüneceği</small></div><div class="seg">${[['ollama', 'Ollama'], ['anthropic', 'Claude'], ['openai', 'OpenAI'], ['gemini', 'Gemini']].map(([v, t]) => `<button type="button" data-prov="${v}" class="${c.llm.provider === v ? 'sel' : ''}" ${L('llm.provider')}>${t}</button>`).join('')}</div></div>
         <div data-for="ollama" style="display:${c.llm.provider === 'ollama' ? 'contents' : 'none'}">
           <div class="row-s${lockCls('llm.ollamaUrl')}"><div class="lbl"><b>Ollama adresi</b><small>Genelde değiştirmen gerekmez</small></div><input id="fOllamaUrl" value="${esc(c.llm.ollamaUrl)}" ${L('llm.ollamaUrl')}></div>
           <div class="row-s${lockCls('llm.ollamaModel')}"><div class="lbl"><b>Sohbet modeli</b><small>Seninle konuşurken; araç kullanabilen güçlü bir model</small></div><input id="fOllamaModel" list="ollamaModels" value="${esc(c.llm.ollamaModel)}" ${L('llm.ollamaModel')}><datalist id="ollamaModels">${models.map((m) => `<option value="${esc(m)}">`).join('')}</datalist></div>
@@ -539,6 +539,13 @@ function renderSettings() {
           <div class="row-s${lockCls('llm.deepModel')}"><div class="lbl"><b>Derin düşünme</b><small>Kararlar ve konuşma</small></div><input id="fDeep" value="${esc(c.llm.deepModel)}" ${L('llm.deepModel')}></div>
           <div class="row-s${lockCls('llm.fastModel')}"><div class="lbl"><b>Hızlı bakış</b><small>Gelen her şeye ilk bakış</small></div><input id="fFast" value="${esc(c.llm.fastModel)}" ${L('llm.fastModel')}></div>
         </div>
+        ${[['openai', 'OpenAI', 'platform.openai.com → API keys', 'sk-…', 'gpt-5.5'], ['gemini', 'Gemini', 'aistudio.google.com → Get API key', 'AIza…', 'gemini-3.6-flash']].map(([p, label, where, ph, def]) => `
+        <div data-for="${p}" style="display:${c.llm.provider === p ? 'contents' : 'none'}">
+          <div class="row-s${lockCls(`llm.${p}Key`)}"><div class="lbl"><b>API anahtarı</b><small>${c.llm[`${p}Key`].set ? `Kayıtlı: ${esc(c.llm[`${p}Key`].hint)}` : where}</small></div><input id="f_${p}Key" type="password" autocomplete="off" placeholder="${c.llm[`${p}Key`].set ? 'Değiştirmek için yeni anahtar' : ph}" ${L(`llm.${p}Key`)}></div>
+          <div class="row-s"><div class="lbl"><b>Sohbet modeli</b><small>Seninle konuşma ve görseller (boş: ${def}). Kaydedince hesabındaki modeller listelenir.</small></div><input id="f_${p}Model" list="ollamaModels" value="${esc(c.llm[`${p}Model`] || '')}" placeholder="${def}"></div>
+          <div class="row-s"><div class="lbl"><b>Kodlama modeli</b><small>Kodla ilgili sorularda (boş: sohbet modeli)</small></div><input id="f_${p}CodeModel" list="ollamaModels" value="${esc(c.llm[`${p}CodeModel`] || '')}" placeholder="sohbet modeli"></div>
+          <div class="row-s"><div class="lbl"><b>Arka plan modeli</b><small>Olay süzme, iç ses, özetler. Maliyetin çoğu burada; küçük ve ucuz bir model seç (boş: sohbet modeli)</small></div><input id="f_${p}FastModel" list="ollamaModels" value="${esc(c.llm[`${p}FastModel`] || '')}" placeholder="sohbet modeli"></div>
+        </div>`).join('')}
       </div>
       <div class="actions"><button class="btn primary" id="saveModel">Kaydet</button></div>
       <p class="note">Anahtarlar bu bilgisayarda Windows şifrelemesiyle saklanır ve hiçbir yere gösterilmez.</p>`;
@@ -672,6 +679,11 @@ function bindSettings() {
     const prov = $('[data-prov].sel')?.dataset.prov;
     const patch = { provider: prov, ollamaUrl: $('#fOllamaUrl').value.trim(), ollamaModel: $('#fOllamaModel').value.trim(), ollamaCodeModel: ($('#fOllamaCode')?.value || '').trim(), ollamaFastModel: ($('#fOllamaFast')?.value || '').trim(), ollamaVisionModel: ($('#fOllamaVision')?.value || '').trim(), deepModel: $('#fDeep').value.trim(), fastModel: $('#fFast').value.trim() };
     if ($('#fKey').value.trim()) patch.anthropicKey = $('#fKey').value.trim();
+    for (const p of ['openai', 'gemini']) {
+      for (const f of ['Model', 'FastModel', 'CodeModel']) patch[`${p}${f}`] = ($(`#f_${p}${f}`)?.value || '').trim();
+      const k = ($(`#f_${p}Key`)?.value || '').trim();
+      if (k) patch[`${p}Key`] = k;
+    }
     for (const k of Object.keys(patch)) if (locked(`llm.${k}`)) delete patch[k];
     b.disabled = true; b.textContent = 'Bağlanıyor…';
     await api('/api/settings', { llm: patch });

@@ -28,7 +28,7 @@ test('ayarlar: varsayılan < dosya < ortam; gizliler maskeli, ortamdan gelenler 
   // dosyadan geri okunur
   const s2 = new Settings({ file, env: {}, secure: false });
   assert.equal(s2.get().llm.provider, 'anthropic');
-  assert.throws(() => s.update({ llm: { provider: 'openai' } }), /Bilinmeyen/);
+  assert.throws(() => s.update({ llm: { provider: 'bilinmeyen' } }), /Bilinmeyen/);
 });
 
 test('ayarlar: ipucu gizli değerin en fazla dörtte birini gösterir', async () => {

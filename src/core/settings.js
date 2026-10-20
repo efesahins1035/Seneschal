@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { protect, unprotect, mask } from './secret.js';
 
 export const DEFAULTS = {
-  llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', ollamaFastModel: '', ollamaCodeModel: '', ollamaVisionModel: 'glm-5.3-flash:cloud', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5' },
+  llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', ollamaFastModel: '', ollamaCodeModel: '', ollamaVisionModel: 'glm-5.3-flash:cloud', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5', openaiKey: '', openaiModel: '', openaiFastModel: '', openaiCodeModel: '', geminiKey: '', geminiModel: '', geminiFastModel: '', geminiCodeModel: '' },
   telegram: { token: '' },
   whatsapp: { enabled: false, blocked: [] },
   notifications: { enabled: false, skipApps: [] },
@@ -17,10 +17,10 @@ export const DEFAULTS = {
   email: { enabled: false, user: '', password: '', imapHost: '', imapPort: 993, smtpHost: '', smtpPort: 465, checkMinutes: 5 },
 };
 
-const SECRETS = ['llm.anthropicKey', 'telegram.token', 'email.password', 'calendar.icalUrl'];
+const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl'];
 const ENV = {
   'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
-  'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
+  'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.openaiKey': 'OPENAI_API_KEY', 'llm.geminiKey': 'GEMINI_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
   'telegram.token': 'TELEGRAM_BOT_TOKEN', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES', museMinutes: 'MUSE_MINUTES',
 };
 
@@ -103,7 +103,7 @@ export class Settings extends EventEmitter {
       if (k === 'email.enabled' || k === 'whatsapp.enabled' || k === 'notifications.enabled') val = Boolean(v);
       if (k === 'whatsapp.blocked') val = (Array.isArray(v) ? v : []).filter((c) => c && c.id).map((c) => ({ id: String(c.id).slice(0, 120), name: String(c.name || '').slice(0, 120) })).slice(0, 500);
       if (k === 'notifications.skipApps') val = (Array.isArray(v) ? v : String(v).split(/[,;\n]/)).map((s) => String(s).trim()).filter(Boolean).slice(0, 50);
-      if (k === 'llm.provider' && !['ollama', 'anthropic'].includes(val)) throw new Error('Bilinmeyen model sağlayıcısı');
+      if (k === 'llm.provider' && !['ollama', 'anthropic', 'openai', 'gemini'].includes(val)) throw new Error('Bilinmeyen model sağlayıcısı');
       if (SECRETS.includes(k)) {
         val = String(val || '').replace(/[\s​-‍﻿]/g, '');
         this.cache.delete(getAt(this.stored, k));
