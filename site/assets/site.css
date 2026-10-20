@@ -64,6 +64,18 @@ footer.foot a:hover { color: var(--ink); }
 .panel h2 { margin-bottom: 20px; }
 .panel .lede { margin: 0 0 30px; }
 
+.pill { justify-self: start; display: inline-flex; align-items: center; gap: 10px; margin-bottom: 26px; padding: 5px 14px 5px 5px; border: 1px solid var(--line-2); border-radius: 999px; background: rgba(15, 21, 38, .6); backdrop-filter: blur(8px); color: var(--ink-2); font-size: 13.5px; text-decoration: none; transition: border-color .2s, color .2s; }
+.pill:hover { border-color: var(--frost); color: var(--ink); }
+.pill b { padding: 3px 10px; border-radius: 999px; background: var(--ember-soft); color: var(--ember); font-weight: 500; font-size: 12.5px; }
+.hero .meta { margin: 18px 0 0; color: var(--muted); font-size: 14px; }
+.eyebrow { margin: 0 0 16px; font: 500 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ember); }
+.more { display: inline-flex; gap: 8px; margin-top: 22px; color: var(--ink-2); font-size: 15px; text-decoration: none; border-bottom: 1px solid var(--line-2); padding-bottom: 3px; transition: color .2s, border-color .2s; }
+.more:hover { color: var(--ink); border-color: var(--ember); }
+.home .cta { justify-items: center; text-align: center; }
+.cta > div { max-width: 640px; padding: 48px 0; }
+.cta h2 { margin-bottom: 20px; }
+.cta .lede { margin: 0 auto; }
+.cta .actions { justify-content: center; }
 .panel.wide { max-width: 640px; }
 .sources { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; border-top: 1px solid var(--line); }
 .sources div { padding: 14px 0; border-bottom: 1px solid var(--line); }
