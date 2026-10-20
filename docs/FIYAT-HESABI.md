@@ -46,13 +46,28 @@ Model dışı giderler (tahmin): sunucu kişi başı ~$1,5 (~74 TL; WhatsApp iç
 3. **Model dahil plan yalnızca Haiku sınıfı bir modelle mümkündür.** Orta kullanıcının gideri ~579 TL (model 505 + sunucu 74). 899 TL'lik bir fiyat ~723 TL net bırakır (~%20 pay) ve aylık bir kullanım sınırı gerektirir. Yoğun kullanıcı ek paket almalı ya da kendi anahtarına geçmelidir.
 4. **Sonnet, Gemini veya GPT sınıfı bir model dahil plan, Türkiye fiyatlarıyla sürdürülebilir değildir** (orta kullanıcı için 3.800 TL'nin üstü). Bu modeller için doğru yol kendi anahtarını getirmektir.
 
+## Opus 5.5 + Haiku 5.5
+
+Sohbet Opus 5.5 (4 $ / 20 $, önbellekten okuma 0,20 $), arka plan Haiku 5.5. Düşünme jetonları için varsayılan çarpanlar: effort low ~1,5 kat, medium ~3 kat, high ~5 kat (tahmin; Opus 5.5'te varsayılan medium). Önbellek: araç döngüsünde girdinin ~%72'si önbellekten okunur.
+
+| Düzen | Hafif | Orta | Yoğun |
+|---|---|---|---|
+| Opus her sohbette, effort medium, önbelleksiz | 2.960 TL | 7.413 TL | 17.746 TL |
+| Opus her sohbette, effort low + önbellek | 1.298 TL | 3.250 TL | 7.767 TL |
+| Haiku varsayılan, sohbetlerin %10'unda Opus (low + önbellek) | 245 TL | 618 TL | 1.450 TL |
+| Haiku varsayılan, sohbetlerin %20'sinde Opus (low + önbellek) | 362 TL | 911 TL | 2.152 TL |
+
+Opus'un her sohbette kullanıldığı bir plan Türkiye fiyatlarıyla satılamaz. Uygulanabilir düzen yönlendirmedir: Haiku 5.5 varsayılan; Opus 5.5 yalnızca kodlama modunda ve karmaşık isteklerde, effort low ile ve önbellek açık. Bu düzenle orta kullanıcı için 1.299 TL'lik bir plan (~1.045 TL net) sunucuyla birlikte karşılanır (%10 Opus'ta ~%34, %20'de ~%6 pay). Yoğun kullanıcıya kullanım sınırı gerekir.
+
+Bunun için uygulamada yapılması gerekenler: Anthropic sağlayıcısında effort ayarı, istem önbelleği ve rol bazlı yönlendirme (kod ve karmaşık istekler Opus'a, kalanı Haiku'ya). Şu an hiçbiri yok.
+
 ## Önerilen plan yapısı (taslak)
 
 | Plan | Fiyat | Model | Not |
 |---|---|---|---|
 | Yerel | 0 TL | Kullanıcının bilgisayarı, kendi anahtarı ya da Ollama | Bugünkü sürüm |
 | Bulut, kendi anahtarınızla | 249 TL / ay (5 $) | Kullanıcının anahtarı (Claude, OpenAI, Gemini) | 7/24 çekirdek |
-| Bulut, model dahil | 899 TL / ay | Haiku sınıfı | Aylık kullanım sınırı ~740 TL model gideri; aşımda ek paket |
+| Bulut, model dahil | 1.299 TL / ay | Haiku 5.5 varsayılan, zor işlerde Opus 5.5 | Kullanım sınırı; aşımda ek paket. Yalnızca Haiku ile 899 TL de mümkün |
 
 ## Belirsizlikler
 
