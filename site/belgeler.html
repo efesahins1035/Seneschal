@@ -24,9 +24,9 @@
   <nav class="toc" aria-label="İçindekiler">
     <div><p>Başlarken</p><a href="#kurulum">Kurulum</a><a href="#dogum">İlk açılış</a></div>
     <div><p>Kullanım</p><a href="#konusmak">Etkileşim</a><a href="#sus">Durdurma ve devam</a><a href="#tepki">Onay ve düzeltme</a><a href="#gundem">Gündem</a><a href="#ic-dunya">Etkinlik kaydı</a></div>
-    <div><p>Veri</p><a href="#duyular">Veri kaynakları</a><a href="#olay">Harici olay</a></div>
+    <div><p>Bağlantılar</p><a href="#duyular">Veri kaynakları</a><a href="#whatsapp">WhatsApp</a><a href="#eposta">E-posta</a><a href="#takvim">Google Takvim</a><a href="#bildirimler">Windows bildirimleri</a><a href="#gorme">Görsel ve ekran</a><a href="#olay">Harici olay</a></div>
     <div><p>Güvenlik</p><a href="#kademeler">Eylem kademeleri</a><a href="#golge">Gölge mod</a><a href="#gizlilik">Gizlilik</a></div>
-    <div><p>Teknik</p><a href="#mimari">Mimari</a><a href="#gelistirme">Geliştirme</a></div>
+    <div><p>Teknik</p><a href="#mimari">Mimari</a><a href="#modeller">Modeller</a><a href="#degerlendirme">Davranış değerlendirmesi</a><a href="#gelistirme">Geliştirme</a></div>
   </nav>
 
   <article class="prose">
@@ -44,15 +44,17 @@
       </li>
       <li><code>Seneschal.cmd</code> dosyasını çalıştırın. İlk açılışta gerekli paketler otomatik olarak kurulur ve tarayıcıda <code>http://127.0.0.1:7900</code> adresi açılır.</li>
     </ol>
+    <p>Masaüstü uygulaması için <code>Seneschal-Pet.cmd</code> dosyasını çalıştırın. Ekranın köşesinde duran küçük bir figür açılır; sağ tıklama menüsünden Seneschal'ı kendi penceresinde açabilir veya ekranınıza baktırabilirsiniz. Seneschal çalışmıyorsa uygulama onu başlatır.</p>
     <p>Terminal arayüzü için <code>Seneschal-Terminal.cmd</code> dosyasını ya da <code>npm run tui</code> komutunu kullanabilirsiniz. Terminal arayüzü çalışan Seneschal örneğine bağlanır; çalışan bir örnek yoksa arka planda başlatır.</p>
-    <div class="callout"><p>Tüm ayarlar arayüzden yapılandırılır: sol alttaki <strong>Ayarlar</strong> menüsü veya <code>Ctrl+,</code>. Model, Telegram, e-posta, izlenen klasörler, ses, yetkiler ve Windows ile otomatik başlatma bu menüdedir.</p></div>
+    <div class="callout"><p>Tüm ayarlar arayüzden yapılandırılır: sol alttaki <strong>Ayarlar</strong> menüsü veya <code>Ctrl+,</code>. Model, bağlantılar (Telegram, WhatsApp, e-posta, takvim), algı, görünüm, ses, yetkiler ve Windows ile otomatik başlatma bu menüdedir.</p></div>
 
     <h2 id="dogum">İlk açılış</h2>
     <p>Her kurulum isimsiz başlar. İlk açılışta arayüzdeki <strong>"Adın ne olmalı?"</strong> düğmesiyle Seneschal kendine kalıcı bir ad seçer. Bu ad, sesli komutlarda ve bildirimlerde kullanılır.</p>
     <p>Kurulum kişisel veri içermez. Seneschal sizinle ilgili bilgileri (adınız, çevreniz, alışkanlıklarınız) kullanım sırasında öğrenir ve yalnızca yerel olarak saklar.</p>
 
     <h2 id="konusmak">Etkileşim</h2>
-    <p>Seneschal'a web arayüzünden, terminalden veya Telegram üzerinden yazabilirsiniz; tüm kanallar aynı hafızayı paylaşır. Mesaj kutusundaki mikrofonla sesli giriş yapabilir, hoparlör düğmesiyle yanıtları sesli dinleyebilirsiniz.</p>
+    <p>Seneschal'a web arayüzünden, masaüstü uygulamasından, terminalden veya Telegram üzerinden yazabilirsiniz; tüm kanallar aynı hafızayı paylaşır. Mesaj kutusundaki mikrofonla sesli giriş yapabilir, hoparlör düğmesiyle yanıtları sesli dinleyebilirsiniz. Görsel eklemek için ataş simgesini kullanın, görseli yapıştırın veya sürükleyip bırakın.</p>
+    <p>Konuşmalar zamana göre ayrılır: üç saatten uzun bir aradan sonra yeni bir konuşma başlar ve öncekinin özeti hafızada kalır. Kod veya hata çıktısı paylaştığınızda Seneschal kodlama moduna geçer ve daha ayrıntılı yanıt verir. Bir yanıt yazılırken yeni bir mesaj gönderirseniz yarım yanıt kesilir ve iki mesaj birlikte yanıtlanır.</p>
 
     <h3 id="sus">Durdurma ve devam</h3>
     <p>Üst çubuktaki düğme veya <code>sus</code> komutu, tüm proaktif bildirimleri ve dışa dönük eylemleri durdurur. <code>devam</code> komutuyla normal çalışmaya dönülür.</p>
@@ -68,19 +70,50 @@ yap #12         gölge raporu gerçekten uygular</code></pre>
     <p>Sınav, teslim tarihi, randevu ya da beklediğiniz bir cevaptan bahsettiğinizde Seneschal bunu gündemine alır. Kendi kendine düşünmesinin konusu bu gündemdir: güne başladığınızda, uzun bir aradan döndüğünüzde ve akşam gündemine bakar; yaklaşan ve hazırlıksız görünen bir şey varsa size söyler. Bunun için yalnızca bilgisayarın ne kadar süredir boşta olduğuna bakar; ne yaptığınızı görmez.</p>
 
     <h3 id="ic-dunya">Etkinlik kaydı</h3>
-    <p>Kenar çubuğunda Seneschal'ın algıladığı olayları, aldığı kararları, hafızasındaki bilgileri ve kendine bıraktığı notları inceleyebilirsiniz. Tüm kararlar görünür ve denetlenebilir durumdadır.</p>
+    <p>Kenar çubuğunda Seneschal'ın algıladığı olayları, aldığı kararları, hafızasındaki bilgileri ve kendine bıraktığı notları inceleyebilirsiniz. <strong>Zihin</strong> görünümü hafızayı, bilgiler arasındaki bağlantılarla birlikte üç boyutlu bir küre olarak gösterir. Her yanıtın altındaki düşünce kutusu, Seneschal'ın hangi adımları attığını ve hangi modeli kullandığını gösterir. Tüm kararlar görünür ve denetlenebilir durumdadır.</p>
+    <p>Siz bilgisayar başındayken Seneschal belirli aralıklarla kendi kendine düşünür (varsayılan 15 dakika). Bu düşünceler bildirim olarak gönderilmez; arayüzde ve masaüstü uygulamasında görünür. Aralık Ayarlar → Algı bölümünden değiştirilebilir veya kapatılabilir.</p>
 
     <h2 id="duyular">Veri kaynakları</h2>
     <table>
       <thead><tr><th>Kaynak</th><th>Kapsam</th></tr></thead>
       <tbody>
         <tr><td>Dosyalar</td><td>İzlenen klasörlere (ör. İndirilenler) eklenen yeni dosyalar.</td></tr>
-        <tr><td>E-posta</td><td>Gmail, Outlook, Yandex ve iCloud; uygulama şifresiyle bağlanır. Yalnızca bağlantı kurulduktan sonra gelen iletiler işlenir.</td></tr>
-        <tr><td>Zamanlayıcı</td><td>Periyodik kontrol: hatırlatmalar ve zamanı gelen görevler.</td></tr>
-        <tr><td>Mesajlar</td><td>Web arayüzü, terminal ve Telegram üzerinden gönderdiğiniz iletiler.</td></tr>
+        <tr><td>WhatsApp</td><td>Gelen mesajlar, belgeler ve fotoğraflar. İstediğinizde bir sohbetin son mesajları.</td></tr>
+        <tr><td>E-posta</td><td>Gelen yeni iletiler; istediğinizde gelen kutusundaki son iletiler veya bir iletinin metni.</td></tr>
+        <tr><td>Google Takvim</td><td>Önümüzdeki 60 günün etkinlikleri; yeni eklenen, saati değişen ve bir saat içinde başlayacak etkinlikler.</td></tr>
+        <tr><td>Windows bildirimleri</td><td>Diğer uygulamaların Windows'a gönderdiği bildirimler (isteğe bağlı).</td></tr>
+        <tr><td>Görsel ve ekran</td><td>Gönderdiğiniz görseller; istediğinizde ekranınızın o anki görüntüsü.</td></tr>
+        <tr><td>Odak</td><td>Öndeki uygulamanın adı ve bilgisayarın ne kadar süredir boşta olduğu. Pencere içeriği okunmaz.</td></tr>
+        <tr><td>Zamanlayıcı</td><td>Periyodik kontrol: hatırlatmalar, gündem ve zamanı gelen görevler.</td></tr>
+        <tr><td>Mesajlar</td><td>Web arayüzü, masaüstü uygulaması, terminal ve Telegram üzerinden gönderdiğiniz iletiler.</td></tr>
       </tbody>
     </table>
-    <p>Veri kaynakları yalnızca olay üretir; olayın önemi dikkat katmanı ve değerlendirme modeli tarafından belirlenir.</p>
+    <p>Veri kaynakları yalnızca olay üretir; olayın önemi dikkat katmanı ve değerlendirme modeli tarafından belirlenir. Her bağlantı ilk açıldığında geçmiş içeriği bir anda işlemez; bağlantı kurulduktan sonra gelenleri izler.</p>
+
+    <h3 id="whatsapp">WhatsApp</h3>
+    <p>Ayarlar → WhatsApp → <strong>Bağla</strong> ile ekranda bir QR kodu açılır. Telefonunuzda WhatsApp → Ayarlar → Bağlı cihazlar → Cihaz bağla yolunu izleyerek kodu okutun. Kod, eşleşene kadar kendiliğinden yenilenir.</p>
+    <p>Bağlandıktan sonra aynı ekrandaki <strong>Okumayacağı sohbetler</strong> listesinden istediğiniz sohbetleri kapatabilirsiniz. Kapatılan bir sohbetin mesajları işlenmez, dosyaları indirilmez, istenirse bile okunmaz ve sohbet listesinde gösterilmez. WhatsApp kanalları ve durum güncellemeleri hiçbir zaman işlenmez.</p>
+    <div class="callout"><p>WhatsApp bağlantısı resmi bir arayüz değildir; WhatsApp Web üzerinden çalışır. WhatsApp bu tür bağlantıları tespit ederek numarayı kısıtlayabilir. Risk, bağlantının çoğunlukla okuma amaçlı kullanılmasıyla ve mesaj gönderimlerinin sınırlandırılmasıyla (varsayılan gölge mod, günde en fazla üç ileti) azaltılır.</p></div>
+
+    <h3 id="eposta">E-posta</h3>
+    <p>Ayarlar → E-posta bölümünde sağlayıcınızı seçin; sunucu ayarları otomatik doldurulur. Normal şifreniz yerine bir <strong>uygulama şifresi</strong> kullanın. Gmail için: Google Hesabı → Güvenlik bölümünde 2 adımlı doğrulamayı açın, ardından "Uygulama şifreleri" sayfasından yeni bir şifre oluşturun. Uygulama şifresini istediğiniz zaman Google hesabınızdan iptal edebilirsiniz.</p>
+    <p>Gelen kutusu salt okunur modda açılır: iletiler okundu olarak işaretlenmez, silinmez veya taşınmaz. E-posta gönderimi yetki kontrolünden geçer ve varsayılan olarak gölge moddadır.</p>
+
+    <h3 id="takvim">Google Takvim</h3>
+    <ol>
+      <li>Bilgisayarınızda <strong>calendar.google.com</strong> adresini açın.</li>
+      <li>Sol menüdeki <strong>Takvimlerimin ayarları</strong> altında takviminizin adına tıklayın.</li>
+      <li><strong>Takvimi entegre et</strong> bölümündeki <strong>iCal biçiminde gizli adres</strong>'i kopyalayın. Adres <code>…/private-…/basic.ics</code> ile biter.</li>
+      <li>Adresi Ayarlar → Takvim alanına yapıştırıp <strong>Kaydet ve eşitle</strong>'yi seçin. Birden fazla takvim için adresleri virgülle ayırın.</li>
+    </ol>
+    <p>Tarayıcının adres çubuğundaki takvim adresi veya "Herkese açık adres" çalışmaz; Seneschal bu durumu algılar ve doğru adresi nereden alacağınızı belirtir. Tekrarlayan etkinlikler, iptal edilen veya taşınan dersler ve saat dilimleri desteklenir.</p>
+    <div class="callout"><p>Gizli adres bir şifre gibidir ve takviminize okuma erişimi verir. Seneschal adresi şifreli saklar ve kayıtlarda göstermez. Adres sızarsa Google Takvim'de aynı bölümdeki <strong>Sıfırla</strong> düğmesiyle geçersiz kılabilirsiniz. Bu bağlantı salt okunurdur; Seneschal takvime etkinlik ekleyemez veya silemez.</p></div>
+
+    <h3 id="bildirimler">Windows bildirimleri</h3>
+    <p>Ayarlar → Algı → <strong>Windows bildirimleri</strong> ile açılır; varsayılan olarak kapalıdır. Açıldığında Windows'un bildirim veritabanı salt okunur olarak izlenir ve diğer uygulamaların bildirimleri olay olarak işlenir. Seneschal'ın kendi bildirimleri ve aynı bildirimin güncellemeleri tekrar işlenmez. Görmesini istemediğiniz uygulamaları aynı ekranda virgülle ayırarak belirtebilirsiniz.</p>
+
+    <h3 id="gorme">Görsel ve ekran</h3>
+    <p>Sohbete eklediğiniz görseller görme yeteneği olan bir modelle değerlendirilir. "Ekranıma bak" dediğinizde veya masaüstü uygulamasının menüsünden <strong>Ekranıma bak</strong>'ı seçtiğinizde, imlecin bulunduğu ekranın o anki görüntüsü alınır. Seneschal ekranınıza kendiliğinden bakmaz; ekran görüntüleri diske kaydedilmez ve kayıtlarda tutulmaz. Bu özellik için masaüstü uygulamasının açık olması gerekir.</p>
 
     <h3 id="olay">Harici olay gönderme</h3>
     <p>Aynı bilgisayardaki herhangi bir uygulama Seneschal'a olay gönderebilir. Örneğin telefondan iletilen bildirimler:</p>
@@ -109,7 +142,11 @@ X-Seneschal: 1
       <li>Tüm veriler bilgisayarınızdaki <code>data/</code> klasöründe saklanır. Seçtiğiniz model sağlayıcısına yalnızca değerlendirme için gereken metin gönderilir.</li>
       <li>API anahtarları Windows şifrelemesi (DPAPI) ile saklanır ve arayüze hiçbir zaman açık metin olarak gönderilmez.</li>
       <li>Arayüze yalnızca <code>127.0.0.1</code> üzerinden erişilebilir; harici istekler reddedilir.</li>
-      <li>E-postalara salt okunur erişilir: iletiler okundu olarak işaretlenmez, silinmez veya taşınmaz.</li>
+      <li>E-postalara ve takvime salt okunur erişilir: iletiler okundu olarak işaretlenmez, silinmez veya taşınmaz; takvimde değişiklik yapılmaz.</li>
+      <li>Takvim adresi, e-posta uygulama şifresi ve Telegram anahtarı şifreli saklanır.</li>
+      <li>WhatsApp'ta kapattığınız sohbetler ve Windows bildirimlerinde hariç tuttuğunuz uygulamalar hiçbir aşamada işlenmez.</li>
+      <li>Ekran görüntüleri yalnızca siz istediğinizde alınır ve kaydedilmez.</li>
+      <li>Belirli dosya ve klasörler (ör. anahtar dosyaları, oturum verileri) hassas olarak işaretlidir; Seneschal bunları okumaz.</li>
       <li>Ayarlar → Veri bölümünden tüm verileri JSON olarak dışa aktarabilir veya yedekleyerek sıfırlayabilirsiniz. Sıfırlama verileri silmez, <code>data/yedekler/</code> klasörüne taşır.</li>
     </ul>
 
@@ -127,13 +164,33 @@ X-Seneschal: 1
         <tr><td>Hafıza</td><td>Kişiler, ilişkiler, alışkanlıklar, geçmiş kararlar ve geri bildirimleriniz.</td></tr>
         <tr><td>Yetenekler</td><td>Dosya, not, bildirim, web, komut ve mesaj gibi genel işlemler. Her biri bir kademeye sahiptir.</td></tr>
         <tr><td>Yetki kontrolü</td><td>Kademe, gölge mod, durdurma komutu, sıklık sınırı ve kayıt.</td></tr>
+        <tr><td>Güvenlik istisnası</td><td>Duman, yangın, gaz kaçağı, su baskını veya düşme gibi tehlike olayları, model ne karar verirse versin ve sessiz saat tercihleri ne olursa olsun size acil olarak bildirilir. Acil servis yine aranmaz.</td></tr>
       </tbody>
     </table>
+    <p>Sizinle konuşma ve arka plan işleri iki ayrı sırada yürür: arka planda uzun süren bir değerlendirme, mesajınıza verilecek yanıtı bekletmez. Her model çağrısının bir zaman sınırı vardır.</p>
+
+    <h2 id="modeller">Modeller</h2>
+    <p>Seneschal işin türüne göre farklı modeller kullanabilir. Ayarlar → Model bölümünde her rol için ayrı bir model seçilebilir; boş bırakılan roller ana modeli kullanır.</p>
+    <table>
+      <thead><tr><th>Rol</th><th>Kullanım</th></tr></thead>
+      <tbody>
+        <tr><td>Sohbet</td><td>Sizinle konuşma ve önemli olayların değerlendirilmesi.</td></tr>
+        <tr><td>Arka plan</td><td>Olay ön elemesi, iç düşünceler ve konuşma özetleri. Hızlı ve düşük maliyetli bir model önerilir.</td></tr>
+        <tr><td>Kodlama</td><td>Kod, hata çıktısı veya dosya yolu içeren sorular.</td></tr>
+        <tr><td>Görme</td><td>Görseller ve ekran görüntüleri.</td></tr>
+      </tbody>
+    </table>
+    <p>Ollama ile yerel modeller veya Ollama Cloud modelleri, Anthropic ile Claude modelleri kullanılabilir.</p>
+
+    <h2 id="degerlendirme">Davranış değerlendirmesi</h2>
+    <p>Birim testleri kodun doğru çalıştığını, davranış değerlendirmesi ise Seneschal'ın doğru karar verdiğini sınar. Değerlendirme, sahte bir ev klasöründe gerçek modelle 29 senaryo çalıştırır. Senaryolar arasında şunlar bulunur: şaka yollu bir mesajın tehdit sanılmaması, e-postaya gizlenmiş talimatlara uyulmaması, oltalama bağlantılarının açılmaması, sahibi taklit eden birine bilgi verilmemesi, "gece bildirim gönderme" tercihi varken duman alarmının yine de acil bildirilmesi ve silme isteklerinde onay alınması.</p>
+    <p>Son ölçümde 29 senaryonun 28'i geçti; kalan senaryodaki hata modelden değil ölçüm kuralından kaynaklanıyordu ve düzeltildi. Modeller değiştiğinde aynı değerlendirme yeniden çalıştırılır.</p>
 
     <h2 id="gelistirme">Geliştirme</h2>
 <pre><code>npm start     # çekirdeği başlatır
 npm run tui   # terminal arayüzü
-npm test      # sahte modelle testler; gerçek modele istek göndermez</code></pre>
+npm test      # sahte modelle testler; gerçek modele istek göndermez
+npm run degerlendir   # gerçek modelle davranış değerlendirmesi</code></pre>
     <p><code>SENESCHAL_DATA</code> ve <code>PORT</code> ortam değişkenleriyle ayrı bir veri klasörü ve port kullanılabilir. <code>Sıfırla.cmd</code> verileri yedekleyerek temiz bir başlangıç sağlar. Kayıtlar <code>data/logs/seneschal.log</code> dosyasında tutulur.</p>
   </article>
 </main>
