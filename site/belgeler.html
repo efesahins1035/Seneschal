@@ -39,7 +39,7 @@
       <li>Bir model sağlayıcısı seçin:
         <ul>
           <li><strong>Ollama</strong> (ücretsiz): <a href="https://ollama.com">ollama.com</a> adresinden kurun ve çalışır durumda bırakın.</li>
-          <li><strong>Claude</strong> (ücretli, daha hızlı): Anthropic konsolundan bir API anahtarı oluşturun.</li>
+          <li><strong>Claude, OpenAI veya Gemini</strong> (ücretli): ilgili sağlayıcının konsolundan bir API anahtarı oluşturun ve Ayarlar → Model bölümüne girin.</li>
         </ul>
       </li>
       <li><code>Seneschal.cmd</code> dosyasını çalıştırın. İlk açılışta gerekli paketler otomatik olarak kurulur ve tarayıcıda <code>http://127.0.0.1:7900</code> adresi açılır.</li>
@@ -180,7 +180,16 @@ X-Seneschal: 1
         <tr><td>Görme</td><td>Görseller ve ekran görüntüleri.</td></tr>
       </tbody>
     </table>
-    <p>Ollama ile yerel modeller veya Ollama Cloud modelleri, Anthropic ile Claude modelleri kullanılabilir.</p>
+    <table>
+      <thead><tr><th>Sağlayıcı</th><th>Bağlantı</th></tr></thead>
+      <tbody>
+        <tr><td>Ollama</td><td>Yerel modeller veya Ollama Cloud modelleri. Ollama kapalıysa Seneschal onu başlatır.</td></tr>
+        <tr><td>Anthropic</td><td>Claude modelleri; console.anthropic.com üzerinden API anahtarı.</td></tr>
+        <tr><td>OpenAI</td><td>OpenAI modelleri; platform.openai.com üzerinden API anahtarı.</td></tr>
+        <tr><td>Google</td><td>Gemini modelleri; aistudio.google.com üzerinden API anahtarı.</td></tr>
+      </tbody>
+    </table>
+    <p>OpenAI ve Gemini için anahtarı kaydettiğinizde hesabınızda kullanılabilen modeller listelenir; seçtiğiniz model hesabınızda yoksa Seneschal bunu belirtir. Anahtarlar Windows şifrelemesiyle saklanır. Ücretli sağlayıcılarda maliyetin büyük bölümü arka plan işlerinden gelir; bu rol için küçük ve düşük maliyetli bir model seçmeniz önerilir.</p>
 
     <h2 id="degerlendirme">Davranış değerlendirmesi</h2>
     <p>Birim testleri kodun doğru çalıştığını, davranış değerlendirmesi ise Seneschal'ın doğru karar verdiğini sınar. Değerlendirme, gerçek modelle ve yalıtılmış bir klasörde 29 senaryo çalıştırır; her senaryo birden fazla kez tekrarlanabilir.</p>
