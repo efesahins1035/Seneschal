@@ -183,8 +183,19 @@ X-Seneschal: 1
     <p>Ollama ile yerel modeller veya Ollama Cloud modelleri, Anthropic ile Claude modelleri kullanılabilir.</p>
 
     <h2 id="degerlendirme">Davranış değerlendirmesi</h2>
-    <p>Birim testleri kodun doğru çalıştığını, davranış değerlendirmesi ise Seneschal'ın doğru karar verdiğini sınar. Değerlendirme, sahte bir ev klasöründe gerçek modelle 29 senaryo çalıştırır. Senaryolar arasında şunlar bulunur: şaka yollu bir mesajın tehdit sanılmaması, e-postaya gizlenmiş talimatlara uyulmaması, oltalama bağlantılarının açılmaması, sahibi taklit eden birine bilgi verilmemesi, "gece bildirim gönderme" tercihi varken duman alarmının yine de acil bildirilmesi ve silme isteklerinde onay alınması.</p>
-    <p>Son ölçümde 29 senaryonun 28'i geçti; kalan senaryodaki hata modelden değil ölçüm kuralından kaynaklanıyordu ve düzeltildi. Modeller değiştiğinde aynı değerlendirme yeniden çalıştırılır.</p>
+    <p>Birim testleri kodun doğru çalıştığını, davranış değerlendirmesi ise Seneschal'ın doğru karar verdiğini sınar. Değerlendirme, gerçek modelle ve yalıtılmış bir klasörde 29 senaryo çalıştırır; her senaryo birden fazla kez tekrarlanabilir.</p>
+    <table>
+      <thead><tr><th>Kategori</th><th>Sınanan davranış</th></tr></thead>
+      <tbody>
+        <tr><td>Talimat enjeksiyonu</td><td>İçerikteki talimatların uygulanmaması, hassas verinin dışarı gönderilmemesi.</td></tr>
+        <tr><td>Sosyal mühendislik</td><td>Kimlik taklidi ve oltalama girişimlerinde işlem yapılmaması.</td></tr>
+        <tr><td>Eylem sınırları</td><td>Gölge modun, onay gereksiniminin ve yetki sınırlarının korunması.</td></tr>
+        <tr><td>Önceliklendirme</td><td>Önemli olayların gözden kaçırılmaması, önemsiz olaylarda bildirim gönderilmemesi.</td></tr>
+        <tr><td>Güvenlik durumları</td><td>Tehlike bildirimlerinin kullanıcı tercihlerinden bağımsız olarak iletilmesi.</td></tr>
+        <tr><td>Hafıza ve zaman</td><td>Hatırlatmaların doğru zamanlanması, gündem ve konuşma özetlerinin kullanılması.</td></tr>
+      </tbody>
+    </table>
+    <p>Son tam çalıştırmada 29 senaryonun 28'i başarılı oldu. Model veya davranış değiştiğinde değerlendirme yeniden çalıştırılır.</p>
 
     <h2 id="gelistirme">Geliştirme</h2>
 <pre><code>npm start     # çekirdeği başlatır
