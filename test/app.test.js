@@ -215,3 +215,30 @@ test('görünüm: sahibi giydirince Seneschal\'a kendi zevkiyle tepki vermesi i�
     assert.match(js.headers.get('content-type'), /javascript/);
   } finally { await app.stop(); }
 });
+
+test('Telegram: açılışta ağ yoksa vazgeçmez, yeniden dener; token hatasında durur', async () => {
+  const { Telegram } = await import('../src/channels/telegram.js');
+  const { openDb } = await import('../src/core/db.js');
+  const statuses = [];
+  const tg = new Telegram({ token: 'T', store: openDb(':memory:'), bus: { ui() {} }, onMessage: () => {} });
+  tg.retryMs = 5;
+  tg.onStatus = (s) => statuses.push(s);
+  let tries = 0;
+  tg.call = async (method) => {
+    if (method === 'getMe') { if (++tries < 3) throw new Error('fetch failed'); return { username: 'timur_bot' }; }
+    tg.stop(); // ilk getUpdates'te dur
+    return [];
+  };
+  await tg.start();
+  assert.equal(tries, 3);
+  assert.match(statuses[0].error, /yeniden denenecek/);
+  assert.ok(statuses.some((s) => s.ok === true && s.bot === 'timur_bot'));
+  const bad = new Telegram({ token: 'T', store: openDb(':memory:'), bus: { ui() {} }, onMessage: () => {} });
+  const st = [];
+  bad.onStatus = (s) => st.push(s);
+  let n = 0;
+  bad.call = async () => { n++; throw new Error('401 Unauthorized'); };
+  await bad.start();
+  assert.equal(n, 1);
+  assert.equal(st[0].error, 'Telegram token geçersiz.');
+});

@@ -42,14 +42,23 @@ export class Telegram {
 
   async start() {
     this.running = true;
-    try {
-      this.me = await this.call('getMe');
-      this.onStatus?.({ ok: true, error: null, bot: this.me.username });
-    } catch (e) {
-      this.onStatus?.({ ok: false, error: /401|Unauthorized/.test(e.message) ? 'Telegram token geçersiz.' : e.message, bot: null });
-      this.running = false;
-      return;
+    // Acilista ag henuz hazir olmayabilir (uykudan uyanma, Wi-Fi): token hatasi degilse artan aralikla yeniden dene
+    for (let wait = this.retryMs ?? 15000; this.running; wait = Math.min(wait * 2, 5 * 60e3)) {
+      try {
+        this.me = await this.call('getMe');
+        this.onStatus?.({ ok: true, error: null, bot: this.me.username });
+        break;
+      } catch (e) {
+        if (/401|Unauthorized/.test(e.message)) {
+          this.onStatus?.({ ok: false, error: 'Telegram token geçersiz.', bot: null });
+          this.running = false;
+          return;
+        }
+        this.onStatus?.({ ok: false, error: `Bağlanılamadı (${e.message}); ${Math.round(wait / 1000)} sn sonra yeniden denenecek.`, bot: null });
+        await new Promise((r) => { this.retryTimer = setTimeout(r, wait); this.retryTimer.unref?.(); });
+      }
     }
+    if (!this.running) return;
     while (this.running) {
       try {
         const ups = await this.call('getUpdates', { offset: this.offset, timeout: 50, allowed_updates: ['message'] });
@@ -67,7 +76,7 @@ export class Telegram {
     }
   }
 
-  stop() { this.running = false; }
+  stop() { this.running = false; clearTimeout(this.retryTimer); }
 
   // Bot API en fazla 20 MB dosya indirmeye izin verir
   async download(file, m) {
