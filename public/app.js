@@ -119,6 +119,8 @@ async function load() {
   try {
     const first = !S;
     S = await api('/api/state');
+    calInvalidate();
+    wardInvalidate();
     catchOpinion();
     applyTilsim(S);
     speakNew(S.messages, first);
@@ -160,8 +162,336 @@ function render() {
   $$('#nav button').forEach((b) => b.classList.toggle('sel', b.dataset.view === view));
   document.body.dataset.view = view;
   renderStatus();
-  if (view === 'sohbet') renderMessages(); else if (view === 'zihin') renderZihin(); else renderList();
+  if (view === 'sohbet') renderMessages(); else if (view === 'zihin') renderZihin(); else if (view === 'takvim') renderTakvim(); else if (view === 'wards') renderWards(); else renderList();
 }
+
+// ---------- takvim ----------
+// Tek bilesen: sohbetteki takvim karti ve Takvim ekrani ayni veriden (/api/takvim) ve ayni cizimden gelir.
+// Veri canli: kart, mesaj yazildigi andaki listeyi degil, takvimin su anki halini gosterir.
+const TZ = 'Europe/Istanbul';
+const CAL = { off: 0, span: Number(store.get('calSpan', 1)) === 7 ? 7 : 1 };
+const calCache = new Map(); // anahtar -> { at, data }
+const dayKey = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: TZ });
+const calDayName = (ms) => {
+  const k = dayKey(ms), today = dayKey(Date.now()), tomorrow = dayKey(Date.now() + 864e5), yesterday = dayKey(Date.now() - 864e5);
+  const long = new Date(ms).toLocaleDateString('tr-TR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  return k === today ? `Bugün · ${long}` : k === tomorrow ? `Yarın · ${long}` : k === yesterday ? `Dün · ${long}` : long;
+};
+const calTime = (ms) => new Date(ms).toLocaleTimeString('tr-TR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+async function calData(q, { fresh = false } = {}) {
+  const key = new URLSearchParams(q).toString();
+  const hit = calCache.get(key);
+  if (hit && !fresh && Date.now() - hit.at < 30e3) return hit.data;
+  const data = await api(`/api/takvim?${key}`);
+  calCache.set(key, { at: Date.now(), data });
+  return data;
+}
+function calHtml(d) {
+  const now = Date.now();
+  const days = [];
+  for (let t = d.from; t < d.to; t += 864e5) days.push({ key: dayKey(t + 3600e3), ms: t + 3600e3, items: [] });
+  const byKey = new Map(days.map((x) => [x.key, x]));
+  for (const it of d.items) {
+    const k = it.tur === 'gecikmis' ? dayKey(now) : dayKey(Math.max(it.bas, d.from));
+    (byKey.get(k) || days[0])?.items.push(it);
+  }
+  return days.map((day) => {
+    const isToday = day.key === dayKey(now);
+    let nowDone = !isToday;
+    const rows = [];
+    for (const it of day.items) {
+      const past = (it.bit || it.bas) < now && it.tur !== 'gecikmis' && !it.tumGun;
+      if (!nowDone && !it.tumGun && it.tur !== 'gecikmis' && it.bas > now) { rows.push('<div class="cal-now" title="Şimdi"></div>'); nowDone = true; }
+      const when = it.tumGun ? 'Tüm gün' : it.tur === 'gecikmis' ? 'Gecikti' : calTime(it.bas) + (it.bit && it.bit > it.bas ? `<br>${calTime(it.bit)}` : '');
+      const tag = { gundem: 'gündem', hatirlatma: 'hatırlatma', gecikmis: dt(it.bas) }[it.tur];
+      const sub = [it.yer, it.takvim, it.not].filter(Boolean).map(esc).join(' · ');
+      const key = calKey(it);
+      calSeen.set(key, it);
+      const open = calOpen.has(key);
+      rows.push(`<div class="cal-row t-${it.tur}${past ? ' past' : ''}" data-calitem="${esc(key)}" role="button" tabindex="0" aria-expanded="${open}"><time>${when}</time><i aria-hidden="true"></i><div><b>${esc(it.baslik)}</b>${tag ? `<span class="tag">${esc(tag)}</span>` : ''}${sub && !open ? `<small>${sub}</small>` : ''}</div>${open ? calDetailHtml(it) : ''}</div>`);
+    }
+    if (!nowDone && rows.length) rows.push('<div class="cal-now" title="Şimdi"></div>');
+    return `<section class="cal-day${isToday ? ' today' : ''}"><h3>${esc(calDayName(day.ms))}</h3><div class="cal-list">${rows.length ? rows.join('') : '<div class="cal-empty">Bu gün için bir şey yok.</div>'}</div></section>`;
+  }).join('');
+}
+// Uygulama icinde ayrinti: Google'a gitmeden etkinligin saati, yeri, aciklamasi; gundemi buradan kapatma
+const calSeen = new Map(); // anahtar -> kalem (son cizimden)
+const calOpen = new Set(); // acik ayrintilar
+const calKey = (it) => `${it.tur}:${it.id ?? ''}:${it.bas}:${it.baslik}`;
+function calDetailHtml(it) {
+  const tarih = new Date(it.bas).toLocaleDateString('tr-TR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  const saat = it.tumGun ? 'Tüm gün' : `${calTime(it.bas)}${it.bit && it.bit > it.bas ? ` – ${calTime(it.bit)}` : ''}`;
+  const kalan = !it.tumGun && it.bas > Date.now() ? relTime(it.bas) : '';
+  const rows = [
+    ['Ne zaman', `${tarih}, ${saat}${kalan ? ` · ${kalan}` : ''}`],
+    it.yer && ['Yer', it.yer],
+    it.takvim && ['Takvim', it.takvim + (it.tekrar ? ' · tekrarlayan' : '')],
+    it.tur !== 'etkinlik' && ['Tür', { gundem: 'Gündem kalemi', gecikmis: 'Gündem kalemi (gecikmiş)', hatirlatma: 'Seneschal\'ın hatırlatması' }[it.tur]],
+    it.not && ['Not', it.not],
+    it.aciklama && ['Açıklama', it.aciklama],
+  ].filter(Boolean);
+  const acts = it.tur === 'gundem' || it.tur === 'gecikmis'
+    ? `<div class="acts"><button class="btn primary" data-caldone="${it.id}">Tamamlandı</button><button class="btn" data-calcancel="${it.id}">İptal et</button></div>`
+    : '';
+  return `<div class="cal-detail"><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${acts}</div>`;
+}
+function relTime(ms) {
+  const m = Math.round((ms - Date.now()) / 60e3);
+  if (m < 60) return `${m} dakika sonra`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h} saat${m % 60 ? ` ${m % 60} dakika` : ''} sonra` : `${Math.round(h / 24)} gün sonra`;
+}
+function calRerender() {
+  if (view === 'takvim') renderTakvim(); else if (view === 'sohbet') renderMessages();
+}
+
+function calCardHtml(w) {
+  const q = { from: w.from, to: w.to };
+  const hit = calCache.get(new URLSearchParams(q).toString());
+  const multi = w.to - w.from > 864e5 + 3600e3;
+  const title = multi ? `${new Date(w.from + 3600e3).toLocaleDateString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long' })} – ${new Date(w.to - 3600e3).toLocaleDateString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long' })}` : calDayName(w.from + 3600e3);
+  return `<div class="calcard${multi ? ' multi' : ''}" data-calfrom="${w.from}" data-calto="${w.to}"><div class="cal-cardhead"><b>${esc(title)}</b><button type="button" data-opencal="${w.from}">Takvimi aç ›</button></div><div class="cal-in">${hit ? calHtml(hit.data) : '<div class="cal-empty">Takvim yükleniyor…</div>'}</div></div>`;
+}
+function hydrateCalCards(box, stick) {
+  box.querySelectorAll('.calcard').forEach(async (el) => {
+    const q = { from: el.dataset.calfrom, to: el.dataset.calto };
+    try {
+      const d = await calData(q);
+      const html = calHtml(d);
+      const inner = el.querySelector('.cal-in');
+      if (inner.innerHTML !== html) { inner.innerHTML = html; if (stick) box.scrollTop = box.scrollHeight; }
+    } catch (e) { el.querySelector('.cal-in').innerHTML = `<div class="cal-empty">Takvim okunamadı: ${esc(e.message)}</div>`; }
+  });
+}
+async function renderTakvim({ fresh = false } = {}) {
+  $$('[data-calspan]').forEach((b) => b.classList.toggle('sel', Number(b.dataset.calspan) === CAL.span));
+  const body = $('#calBody');
+  try {
+    const d = await calData({ gun_sonra: CAL.off, gun: CAL.span }, { fresh });
+    const first = d.from + 3600e3;
+    $('#calTitle').textContent = CAL.span === 1
+      ? calDayName(first)
+      : `${new Date(first).toLocaleDateString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long' })} – ${new Date(d.to - 3600e3).toLocaleDateString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long' })}`;
+    $('#calSub').textContent = d.google
+      ? `Google Takvim, gündem ve hatırlatmalar${d.esitleme ? ` · son eşitleme ${hm(d.esitleme)}` : ''}`
+      : 'Gündem ve hatırlatmalar · Google Takvim bağlı değil (Ayarlar → Takvim)';
+    body.innerHTML = calHtml(d);
+    const today = d.items.filter((i) => dayKey(i.bas) === dayKey(Date.now()) && i.tur !== 'gecikmis').length;
+    if (CAL.off === 0) $('#n-takvim').textContent = today || '';
+  } catch (e) { body.innerHTML = `<div class="cal-empty">Takvim okunamadı: ${esc(e.message)}</div>`; }
+}
+document.addEventListener('keydown', (e) => {
+  const row = e.target.closest?.('[data-calitem]');
+  if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); row.click(); }
+});
+document.addEventListener('click', (e) => {
+  const mv = e.target.closest('[data-calmove]');
+  if (mv) { const n = Number(mv.dataset.calmove); CAL.off = n === 0 ? 0 : CAL.off + n * CAL.span; renderTakvim(); return; }
+  const sp = e.target.closest('[data-calspan]');
+  if (sp) { CAL.span = Number(sp.dataset.calspan); store.set('calSpan', CAL.span); if (CAL.span === 7) CAL.off = 0; renderTakvim(); return; }
+  const done = e.target.closest('[data-caldone], [data-calcancel]');
+  if (done) {
+    const id = done.dataset.caldone || done.dataset.calcancel;
+    api('/api/gundem/durum', { id: Number(id), durum: done.dataset.caldone ? 'bitti' : 'iptal' })
+      .then(() => { calCache.clear(); toast(done.dataset.caldone ? 'Tamamlandı' : 'İptal edildi'); calRerender(); })
+      .catch((err) => toast(err.message));
+    return;
+  }
+  if (e.target.closest('.cal-detail')) return;
+  const row = e.target.closest('[data-calitem]');
+  if (row) { const k = row.dataset.calitem; if (calOpen.has(k)) calOpen.delete(k); else calOpen.add(k); calRerender(); return; }
+  const op = e.target.closest('[data-opencal]');
+  if (op) {
+    // Kartin gunune git
+    const diff = Math.round((new Date(dayKey(Number(op.dataset.opencal) + 3600e3)) - new Date(dayKey(Date.now()))) / 864e5);
+    CAL.off = diff; CAL.span = 1; view = 'takvim'; store.set('view', view); render();
+  }
+});
+$('#calAdd').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/gundem', { baslik: $('#calAddTitle').value.trim(), zaman: new Date($('#calAddTime').value).toISOString() });
+    $('#calAddTitle').value = '';
+    calCache.clear();
+    toast('Eklendi');
+    renderTakvim({ fresh: true });
+  } catch (err) { toast(err.message); }
+});
+// Gelen her guncellemede (yeni etkinlik, gundem degisikligi) takvim verisi tazelenir
+// Silmek yerine eskit: kart eski veriyi gostermeye devam eder, arkadan tazelenir (titreme yok)
+const calInvalidate = () => { for (const v of calCache.values()) v.at = 0; };
+
+// ---------- wards ----------
+// Ward tarifini cizer. Guvenlik: tarif ve veriden gelen her metin esc() ile kacislanir; tarifte HTML yoktur.
+// Eylemler yalnizca "blok, eylem, kalem" olarak sunucuya gider; hangi skill'in calisacagina sunucu karar verir.
+const wardCache = new Map(); // id -> { at, data }
+const wardInvalidate = () => { for (const v of wardCache.values()) v.at = 0; };
+const WD = { open: null, importing: false, preview: null };
+async function wardData(id, { fresh = false } = {}) {
+  const hit = wardCache.get(id);
+  if (hit && !fresh && Date.now() - hit.at < 30e3) return hit.data;
+  const data = await api(`/api/ward?id=${encodeURIComponent(id)}`);
+  wardCache.set(id, { at: Date.now(), data });
+  return data;
+}
+const wDate = (ms) => (ms ? new Date(ms).toLocaleString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const W_COLS = { baslik: 'Başlık', bas: 'Zaman', bit: 'Bitiş', yer: 'Yer', not: 'Not', durum: 'Durum', konu: 'Konu', takvim: 'Takvim' };
+const W_DURUM = { acik: 'açık', bitti: 'bitti', iptal: 'iptal' };
+function wardCell(col, it) {
+  const v = it[col];
+  if (v == null || v === '') return '';
+  if (col === 'bas' || col === 'bit') return esc(wDate(v));
+  if (col === 'durum') return esc(W_DURUM[v] || v);
+  return esc(v);
+}
+function wardHtml(w) {
+  const wid = w.id;
+  return `<div class="ward">${w.tarif.bloklar.map((b, bi) => {
+    const d = w.veri[bi];
+    const head = b.baslik ? `<h4>${esc(b.baslik)}</h4>` : '';
+    if (b.tip === 'baslik') return `<h3 class="w-h">${esc(b.metin)}</h3>`;
+    if (b.tip === 'metin') return `<p class="w-p">${esc(b.metin).replace(/\n/g, '<br>')}</p>`;
+    if (b.tip === 'zaman') return `<div class="w-block">${head}${calHtml(d)}</div>`;
+    if (b.tip === 'sayi') return `<div class="w-block"><div class="w-stat"><b>${d.items.length}</b><span>${esc(b.etiket)}</span></div></div>`;
+    if (b.tip === 'tablo') {
+      if (!d.items.length) return `<div class="w-block">${head}<div class="w-empty">Boş.</div></div>`;
+      return `<div class="w-block">${head}<table><thead><tr>${b.sutunlar.map((c) => `<th>${esc(W_COLS[c] || c)}</th>`).join('')}</tr></thead><tbody>${d.items.map((it) => `<tr>${b.sutunlar.map((c) => `<td>${wardCell(c, it)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    }
+    if (b.tip === 'liste' || b.tip === 'onay') {
+      if (!d.items.length) return `<div class="w-block">${head}<div class="w-empty">${esc(b.bos || 'Boş.')}</div></div>`;
+      const rows = d.items.map((it) => {
+        const sub = [it.bas ? wDate(it.bas) : '', it.yer, it.not, it.konu].filter(Boolean).map(esc).join(' · ');
+        const done = it.durum === 'bitti';
+        const canAct = it.id != null;
+        const check = b.tip === 'onay'
+          ? `<input type="checkbox" class="w-check" ${done ? 'checked disabled' : canAct ? `data-wact="${wid}" data-blok="${bi}" data-oge="${esc(it.id)}"` : 'disabled'} aria-label="${esc(b.isaretle.etiket)}">`
+          : '';
+        const acts = b.tip === 'liste' && canAct && b.eylemler.length
+          ? `<div class="w-acts">${b.eylemler.map((a, ei) => `<button class="btn" data-wact="${wid}" data-blok="${bi}" data-eylem="${ei}" data-oge="${esc(it.id)}">${esc(a.etiket)}</button>`).join('')}</div>`
+          : '';
+        return `<div class="w-item${done ? ' done' : ''}">${check}<div><b>${esc(it.baslik)}</b>${sub ? `<small>${sub}</small>` : ''}</div>${acts}</div>`;
+      }).join('');
+      return `<div class="w-block">${head}<div class="w-list">${rows}</div></div>`;
+    }
+    if (b.tip === 'dugme') return `<div class="w-block"><button class="btn primary" data-wact="${wid}" data-blok="${bi}">${esc(b.eylem.etiket)}</button></div>`;
+    if (b.tip === 'form') {
+      const type = { metin: 'text', zaman: 'datetime-local', sayi: 'number' };
+      return `<div class="w-block">${head}<form class="w-form" data-wform="${wid}" data-blok="${bi}">${b.alanlar.map((f) => `<label>${esc(f.etiket)}<input name="${esc(f.ad)}" type="${type[f.tur]}" maxlength="500"></label>`).join('')}<button class="btn primary" type="submit">${esc(b.gonder.etiket)}</button></form></div>`;
+    }
+    return '';
+  }).join('')}</div>`;
+}
+function wardCardHtml(w) {
+  const hit = wardCache.get(w.id);
+  return `<div class="wardcard" data-ward="${Number(w.id)}">${hit ? wardCardInner(hit.data) : '<div class="w-empty">Ward yükleniyor…</div>'}</div>`;
+}
+function wardCardInner(d) {
+  const save = d.kayitli ? '<button class="btn" disabled>Kayıtlı ✓</button>' : `<button class="btn primary" data-wsave="${d.id}">Wards'a kaydet</button>`;
+  return `<div class="w-cardhead"><b>${esc(d.ad)}</b><div class="acts">${save}<button class="btn" data-wopen="${d.id}">Aç ›</button></div></div>${wardHtml(d)}`;
+}
+function hydrateWardCards(box, stick) {
+  box.querySelectorAll('.wardcard').forEach(async (el) => {
+    const id = Number(el.dataset.ward);
+    try {
+      const html = wardCardInner(await wardData(id));
+      if (el.innerHTML !== html) { el.innerHTML = html; if (stick) box.scrollTop = box.scrollHeight; }
+    } catch (e) { el.innerHTML = `<div class="w-empty">${/bulunamadı/.test(e.message) ? 'Bu ward silinmiş.' : `Ward açılamadı: ${esc(e.message)}`}</div>`; }
+  });
+}
+async function renderWards() {
+  const page = $('#wardsPage');
+  if (WD.open) {
+    try {
+      const d = await wardData(WD.open);
+      page.innerHTML = `<div class="ward-detail-head"><button class="icon-btn" data-wback aria-label="Wards">‹</button><h2>${esc(d.ad)}</h2><div class="acts">
+        ${d.kayitli ? '' : `<button class="btn primary" data-wsave="${d.id}">Kaydet</button>`}
+        <button class="btn" data-wrename="${d.id}">Yeniden adlandır</button><button class="btn" data-wshare="${d.id}">Paylaş</button><button class="btn danger" data-wdel="${d.id}">Sil</button></div></div>
+        <p class="ward-perm">${d.kaynak === 'paylasilan' ? 'Paylaşılan ward · ' : ''}${esc(d.izin.metin)}</p>${wardHtml(d)}`;
+    } catch (e) { WD.open = null; toast(e.message); renderWards(); }
+    return;
+  }
+  let list = [];
+  try { list = (await api('/api/wards')).wards; } catch (e) { toast(e.message); }
+  $('#n-wards').textContent = list.length || '';
+  const imp = WD.importing ? `<div class="ward-import"><b>Paylaşılan bir ward'ı içe al</b><textarea id="wImport" placeholder='{"v":1,"ad":"…","bloklar":[…]}' spellcheck="false"></textarea>
+    ${WD.preview ? `<div class="perm">"<b>${esc(WD.preview.tarif.ad)}</b>" kurulursa: ${esc(WD.preview.izin.metin)}. Kendi verini görürsün; paylaşan kişinin verisi gelmez.</div>` : ''}
+    <div class="acts"><button class="btn" data-wpreview>Önizle</button>${WD.preview ? '<button class="btn primary" data-winstall>Kur</button>' : ''}<button class="btn" data-wimportclose>Vazgeç</button></div></div>` : '';
+  page.innerHTML = `<div class="wards-head"><div><h2>Wards</h2><p>Seneschal'ın senin için kurduğu ekranlar. Sohbette "bana … gösteren bir ekran yap" de; beğendiğini buraya kaydet.</p></div><div class="acts"><button class="btn" data-wimport>İçe al</button></div></div>
+    ${imp}${list.length ? `<div class="ward-grid">${list.map((w) => `<button class="ward-tile" data-wopen="${w.id}"><b>${esc(w.ad)}</b>${w.aciklama ? `<span>${esc(w.aciklama)}</span>` : ''}<small>${w.kaynak === 'paylasilan' ? 'paylaşılan · ' : ''}${esc(w.izin)}</small></button>`).join('')}</div>` : '<div class="ward-empty">Henüz kayıtlı bir ward yok.</div>'}`;
+  if (WD.importing && WD.draft) $('#wImport').value = WD.draft;
+}
+async function wardAct(payload) {
+  try {
+    const out = await api('/api/ward/eylem', payload);
+    toast(out.ok ? 'Tamam' : out.text.slice(0, 160));
+  } catch (e) { toast(e.message); }
+  wardCache.delete(Number(payload.id));
+  calInvalidate();
+  if (view === 'wards') renderWards(); else renderMessages();
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  const act = t.closest('[data-wact]');
+  if (act) {
+    if (act.type === 'checkbox') act.disabled = true;
+    else act.disabled = true;
+    return wardAct({ id: Number(act.dataset.wact), blok: Number(act.dataset.blok), eylem: act.dataset.eylem != null ? Number(act.dataset.eylem) : undefined, oge: act.dataset.oge });
+  }
+  const open = t.closest('[data-wopen]');
+  if (open) { WD.open = Number(open.dataset.wopen); view = 'wards'; store.set('view', view); return render(); }
+  if (t.closest('[data-wback]')) { WD.open = null; return renderWards(); }
+  const save = t.closest('[data-wsave]');
+  if (save) {
+    try { await api('/api/ward/kaydet', { id: Number(save.dataset.wsave), kayitli: true }); wardCache.delete(Number(save.dataset.wsave)); toast("Wards'a kaydedildi"); } catch (err) { toast(err.message); }
+    return view === 'wards' ? renderWards() : renderMessages();
+  }
+  const ren = t.closest('[data-wrename]');
+  if (ren) {
+    const ad = prompt('Yeni ad', $('.ward-detail-head h2')?.textContent || '');
+    if (!ad) return;
+    try { await api('/api/ward/adlandir', { id: Number(ren.dataset.wrename), ad }); wardCache.delete(Number(ren.dataset.wrename)); } catch (err) { toast(err.message); }
+    return renderWards();
+  }
+  const del = t.closest('[data-wdel]');
+  if (del) {
+    if (!confirm('Bu ward silinsin mi? Verilerine dokunulmaz, yalnızca ekran silinir.')) return;
+    try { await api('/api/ward/sil', { id: Number(del.dataset.wdel) }); WD.open = null; toast('Silindi'); } catch (err) { toast(err.message); }
+    return renderWards();
+  }
+  const share = t.closest('[data-wshare]');
+  if (share) {
+    try {
+      const { tarif } = await api(`/api/ward/disa?id=${Number(share.dataset.wshare)}`);
+      const json = JSON.stringify(tarif);
+      try { await navigator.clipboard.writeText(json); toast('Tarif kopyalandı. Yalnızca tarif paylaşılır, verin değil.'); }
+      catch { prompt('Tarifi kopyala (verin değil, yalnızca ekran tarifi):', json); }
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  if (t.closest('[data-wimport]')) { WD.importing = true; WD.preview = null; WD.draft = ''; return renderWards(); }
+  if (t.closest('[data-wimportclose]')) { WD.importing = false; WD.preview = null; return renderWards(); }
+  if (t.closest('[data-wpreview]')) {
+    WD.draft = $('#wImport').value;
+    try { WD.preview = await api('/api/ward/onizle', { tarif: WD.draft }); } catch (err) { WD.preview = null; toast(err.message); }
+    return renderWards();
+  }
+  if (t.closest('[data-winstall]') && WD.preview) {
+    try { const r = await api('/api/ward/ice', { tarif: WD.preview.tarif }); WD.importing = false; WD.preview = null; WD.open = r.id; toast('Ward kuruldu'); } catch (err) { toast(err.message); }
+    return renderWards();
+  }
+});
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('[data-wform]');
+  if (!f) return;
+  e.preventDefault();
+  const form = {};
+  for (const inp of f.querySelectorAll('input[name]')) {
+    if (!inp.value) continue;
+    form[inp.name] = inp.type === 'datetime-local' ? new Date(inp.value).toISOString() : inp.value;
+  }
+  f.querySelector('button[type=submit]').disabled = true;
+  wardAct({ id: Number(f.dataset.wform), blok: Number(f.dataset.blok), form });
+});
 
 // ---------- zihin kuresi ----------
 // Kure bir kez kurulur (her yeniden cizimde degil); veri /api/zihin'den, renk tilsimdan.
@@ -276,10 +606,13 @@ function renderMessages() {
       ? `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="yap">Yap</button></div>`
       : `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="evet">Evet</button><button class="btn" data-decide="${a.id}" data-k="hayir">Hayır</button></div>`;
     const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : '<span class="chip gold">kendiliğinden</span>';
-    html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span></div><div class="content">${md(m.text)}</div>${btns}</div></div>`);
+    const cards = (m.meta?.widgets || []).map((w) => (w.tur === 'takvim' ? calCardHtml(w) : w.tur === 'ward' ? wardCardHtml(w) : '')).join('');
+    html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span></div><div class="content">${md(m.text)}</div>${cards}${btns}</div></div>`);
   }
   html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}" id="typing">${SIGIL}<div><div class="tlive">${thinking.cevap ? thoughtBox({ dusunce: liveThink, adimlar: liveSteps }, 'live', true) : ''}</div><div class="content">${partial ? md(stripThink(partial)) : '<span class="dots"><i></i><i></i><i></i></span>'}</div></div></div>`);
   box.innerHTML = html.join('');
+  hydrateCalCards(box, nearBottom || thinking.cevap);
+  hydrateWardCards(box, nearBottom || thinking.cevap);
   if (nearBottom || thinking.cevap) box.scrollTop = box.scrollHeight;
 }
 

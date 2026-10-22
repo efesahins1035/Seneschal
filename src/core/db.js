@@ -58,6 +58,14 @@ CREATE TABLE IF NOT EXISTS musings (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL,
 CREATE TABLE IF NOT EXISTS konusmalar (id INTEGER PRIMARY KEY, start INTEGER NOT NULL, "end" INTEGER NOT NULL, n INTEGER NOT NULL, ozet TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
+
+-- Wards: Seneschal'in kurdugu ekranlarin tarifleri (bkz. docs/WARD.md). kayitli=0 gecici (sohbette), 1 Wards sekmesinde.
+CREATE TABLE IF NOT EXISTS wards (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, updated INTEGER NOT NULL,
+  ad TEXT NOT NULL, tarif TEXT NOT NULL, kayitli INTEGER NOT NULL DEFAULT 0,
+  kaynak TEXT NOT NULL DEFAULT 'seneschal',      -- seneschal | paylasilan
+  silindi INTEGER                                -- Seneschal sildiyse zaman (7 gun sonra temizlenir)
+);
 `;
 
 export function openDb(file) {
@@ -189,6 +197,37 @@ export class Store {
   recentMusings(limit = 20) { return this.db.prepare('SELECT * FROM musings ORDER BY id DESC LIMIT ?').all(limit); }
   recentAgenda(days = 7) {
     return this.db.prepare("SELECT * FROM agenda WHERE status = 'acik' OR updated >= ? ORDER BY status = 'acik' DESC, due IS NULL, due, id DESC LIMIT 60").all(this.now() - days * 86400e3);
+  }
+
+  // ---------- wards ----------
+  addWard({ ad, tarif, kaynak = 'seneschal', kayitli = false }) {
+    const t = this.now();
+    // Kaydedilmemis gecici ward'lar ve silineli 7 gun olanlar temizlenir
+    this.db.prepare('DELETE FROM wards WHERE (kayitli = 0 AND updated < ?) OR (silindi IS NOT NULL AND silindi < ?)').run(t - 7 * 86400e3, t - 7 * 86400e3);
+    return Number(this.db.prepare('INSERT INTO wards(ts, updated, ad, tarif, kayitli, kaynak) VALUES (?, ?, ?, ?, ?, ?)').run(t, t, ad, J(tarif), kayitli ? 1 : 0, kaynak).lastInsertRowid);
+  }
+  getWard(id) { const r = this.db.prepare('SELECT * FROM wards WHERE id = ? AND silindi IS NULL').get(Number(id)); return r ? { ...r, tarif: P(r.tarif), kayitli: Boolean(r.kayitli) } : null; }
+  updateWard(id, { ad, tarif, kayitli } = {}) {
+    const cur = this.getWard(id);
+    if (!cur) return false;
+    this.db.prepare('UPDATE wards SET ad = ?, tarif = ?, kayitli = ?, updated = ? WHERE id = ?')
+      .run(ad ?? cur.ad, J(tarif ?? cur.tarif), (kayitli ?? cur.kayitli) ? 1 : 0, this.now(), cur.id);
+    return true;
+  }
+  listWards({ kayitli = true } = {}) {
+    return this.db.prepare('SELECT * FROM wards WHERE silindi IS NULL AND kayitli >= ? ORDER BY updated DESC LIMIT 100').all(kayitli ? 1 : 0)
+      .map((r) => ({ ...r, tarif: P(r.tarif), kayitli: Boolean(r.kayitli) }));
+  }
+  findWard(ad) {
+    const q = String(ad || '').toLocaleLowerCase('tr').trim();
+    return this.listWards({ kayitli: false }).find((w) => w.ad.toLocaleLowerCase('tr') === q)
+      || this.listWards({ kayitli: false }).find((w) => w.ad.toLocaleLowerCase('tr').includes(q)) || null;
+  }
+  // Sahibi arayuzden siler: kalici. Seneschal silerse (sahibi isteyince) once copa: 7 gun sonra temizlenir.
+  deleteWard(id, { soft = false } = {}) {
+    return soft
+      ? this.db.prepare('UPDATE wards SET silindi = ? WHERE id = ? AND silindi IS NULL').run(this.now(), Number(id)).changes > 0
+      : this.db.prepare('DELETE FROM wards WHERE id = ?').run(Number(id)).changes > 0;
   }
 
   // ---------- konusma ----------

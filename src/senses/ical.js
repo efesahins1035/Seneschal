@@ -171,7 +171,7 @@ export function expand(events, from, to) {
   const out = [];
   const push = (e, start) => {
     if (e.status === 'CANCELLED') return;
-    out.push({ key: `${e.uid}|${start}`, uid: e.uid, title: e.title, start, end: start + e.length, allDay: e.start.allDay, location: e.location || null, calendar: e.calendar || null, recurring: Boolean(e.rrule) });
+    out.push({ key: `${e.uid}|${start}`, uid: e.uid, title: e.title, start, end: start + e.length, allDay: e.start.allDay, location: e.location || null, calendar: e.calendar || null, description: e.description || null, recurring: Boolean(e.rrule) });
   };
   for (const e of events) {
     if (e.recurrenceId != null) continue;

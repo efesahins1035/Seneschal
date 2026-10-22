@@ -29,6 +29,8 @@
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="i-speak" viewBox="0 0 24 24"><path d="M11 5 6.5 9H3.5v6h3L11 19z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-ward" viewBox="0 0 24 24"><path d="M4 20V9l2-1V5h2v2h2V5h4v2h2V5h2v3l2 1v11z M10 20v-4a2 2 0 0 1 4 0v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
   </defs>
 </svg>
@@ -41,6 +43,8 @@
   <button class="status" id="statusPill" title="Bağlantı durumu"><span class="dot" id="statusDot"></span><span id="statusText">Bağlanıyor…</span></button>
   <nav id="nav">
     <button data-view="sohbet" class="sel"><svg><use href="#i-chat"/></svg><span>Sohbet</span></button>
+    <button data-view="takvim"><svg><use href="#i-cal"/></svg><span>Takvim</span><em id="n-takvim"></em></button>
+    <button data-view="wards"><svg><use href="#i-ward"/></svg><span>Wards</span><em id="n-wards"></em></button>
     <div class="navlabel">İç dünya</div>
     <button data-view="zihin"><svg><use href="#i-orb"/></svg><span>Zihin</span></button>
     <button data-view="ic"><svg><use href="#i-muse"/></svg><span>Aklından geçenler</span><em id="n-ic"></em></button>
@@ -94,6 +98,28 @@
       <div class="ztip" id="ztip"></div>
       <aside class="zdetail" id="zdetail"></aside>
     </div>
+  </section>
+  <section id="v-takvim" class="view">
+    <div class="cal-page">
+      <header class="cal-head">
+        <div><h2 id="calTitle">Takvim</h2><p id="calSub"></p></div>
+        <div class="cal-nav">
+          <button class="icon-btn" data-calmove="-1" aria-label="Önceki">‹</button>
+          <button class="btn" data-calmove="0">Bugün</button>
+          <button class="icon-btn" data-calmove="1" aria-label="Sonraki">›</button>
+          <div class="seg"><button type="button" data-calspan="1">Gün</button><button type="button" data-calspan="7">Hafta</button></div>
+        </div>
+      </header>
+      <div id="calBody" class="cal-body"></div>
+      <form class="cal-add" id="calAdd">
+        <input id="calAddTitle" type="text" placeholder="Ekle: teslim, randevu, hatırlatma…" maxlength="200" required>
+        <input id="calAddTime" type="datetime-local" required>
+        <button class="btn primary" type="submit">Ekle</button>
+      </form>
+    </div>
+  </section>
+  <section id="v-wards" class="view">
+    <div class="wards-page" id="wardsPage"></div>
   </section>
   <section id="v-list" class="view">
     <div class="list-head"><h2 id="listTitle"></h2><p id="listLead"></p><input id="q" type="search" placeholder="Ara…"></div>

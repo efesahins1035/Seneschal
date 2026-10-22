@@ -11,6 +11,9 @@ import { focusText } from '../senses/rhythm.js';
 import { mindGraph } from '../mind/graph.js';
 import { saveImages, resolveImage, MIME } from './attachments.js';
 import { lookView, lookState, setPrefs, wear, dislike, currentOutfit, outfitText } from '../look/index.js';
+import { calendarItems, dayRange } from '../senses/calendar.js';
+import { validateWard, permissions } from '../ward/schema.js';
+import { resolveWard, runWardAction } from '../ward/index.js';
 import * as autostart from '../core/autostart.js';
 
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
@@ -102,6 +105,81 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     'POST /api/email/check': async () => app.email.check(),
     'POST /api/calendar/sync': async () => app.calendar.sync(),
+    // Takvim: verilen aralik (ms) ya da gun_sonra/gun; karti ve Takvim ekranini besler
+    'GET /api/takvim': ({ from, to, gun_sonra, gun } = {}) => {
+      const r = from && to ? { from: Number(from), to: Number(to) } : dayRange(app.store.now(), Number(gun_sonra) || 0, Number(gun) || 1);
+      if (!Number.isFinite(r.from) || !Number.isFinite(r.to) || r.to <= r.from || r.to - r.from > 62 * 86400e3) throw new Error('Geçersiz aralık');
+      const cal = app.store.get('takvim', null);
+      return { ...r, items: calendarItems(app.store, r.from, r.to), google: Boolean(app.calendar?.ready), esitleme: cal?.at || null };
+    },
+    // ---------- wards (bkz. docs/WARD.md): tarif dogrulanir, veri ve eylem sunucuda cozulur ----------
+    'GET /api/wards': () => ({
+      wards: app.store.listWards().map((w) => {
+        let izin = null;
+        try { izin = permissions(validateWard(w.tarif)).metin; } catch { izin = 'tarif geçersiz'; }
+        return { id: w.id, ad: w.ad, aciklama: w.tarif?.aciklama || null, kaynak: w.kaynak, updated: w.updated, izin };
+      }),
+    }),
+    'GET /api/ward': ({ id } = {}) => {
+      const w = app.store.getWard(id);
+      if (!w) throw new Error('Ward bulunamadı');
+      const spec = validateWard(w.tarif); // kayitli tarif de her acilista yeniden dogrulanir
+      return { id: w.id, ad: w.ad, kayitli: w.kayitli, kaynak: w.kaynak, tarif: spec, izin: permissions(spec), veri: resolveWard(app.store, spec) };
+    },
+    'POST /api/ward/kaydet': ({ id, kayitli = true } = {}) => {
+      if (!app.store.updateWard(id, { kayitli: Boolean(kayitli) })) throw new Error('Ward bulunamadı');
+      bus.ui({ type: 'refresh' });
+      return { ok: true };
+    },
+    'POST /api/ward/adlandir': ({ id, ad } = {}) => {
+      const w = app.store.getWard(id);
+      if (!w) throw new Error('Ward bulunamadı');
+      const spec = validateWard({ ...w.tarif, ad: String(ad || '').trim() });
+      app.store.updateWard(w.id, { ad: spec.ad, tarif: spec });
+      bus.ui({ type: 'refresh' });
+      return { ok: true };
+    },
+    'POST /api/ward/sil': ({ id } = {}) => {
+      if (!app.store.deleteWard(id)) throw new Error('Ward bulunamadı');
+      bus.ui({ type: 'refresh' });
+      return { ok: true };
+    },
+    'POST /api/ward/eylem': async ({ id, blok, eylem, oge, form } = {}) => {
+      const w = app.store.getWard(id);
+      if (!w) throw new Error('Ward bulunamadı');
+      const out = await runWardAction({ store: app.store, gate, ward: w, istek: { blok, eylem, oge, form } });
+      bus.ui({ type: 'refresh' });
+      return { ok: out.ok, text: out.text };
+    },
+    // Paylasim: yalnizca tarif gider, veri gitmez
+    'GET /api/ward/disa': ({ id } = {}) => {
+      const w = app.store.getWard(id);
+      if (!w) throw new Error('Ward bulunamadı');
+      return { tarif: validateWard(w.tarif) };
+    },
+    'POST /api/ward/onizle': ({ tarif } = {}) => {
+      const spec = validateWard(tarif);
+      return { tarif: spec, izin: permissions(spec) };
+    },
+    'POST /api/ward/ice': ({ tarif } = {}) => {
+      const spec = validateWard(tarif);
+      const id = app.store.addWard({ ad: spec.ad, tarif: spec, kaynak: 'paylasilan', kayitli: true });
+      bus.ui({ type: 'refresh' });
+      return { ok: true, id };
+    },
+    'POST /api/gundem/durum': async ({ id, durum } = {}) => {
+      if (!['acik', 'bitti', 'iptal'].includes(durum)) throw new Error('Durum: acik | bitti | iptal');
+      if (!app.store.updateAgenda(Number(id), { status: durum })) throw new Error('Gündem kalemi bulunamadı');
+      bus.ui({ type: 'refresh' });
+      return { ok: true };
+    },
+    'POST /api/gundem': async ({ baslik, zaman, not } = {}) => {
+      const due = zaman ? Number(new Date(zaman)) : null;
+      if (zaman && !Number.isFinite(due)) throw new Error('Zaman anlaşılamadı');
+      const id = app.store.addAgenda({ title: String(baslik || ''), due, note: not ? String(not).slice(0, 500) : null });
+      bus.ui({ type: 'refresh' });
+      return { ok: true, id };
+    },
     'GET /api/whatsapp/chats': () => app.whatsappChats(),
     'POST /api/whatsapp/block': (b) => app.whatsappBlock({ id: String(b?.id || ''), name: String(b?.name || ''), on: Boolean(b?.on) }),
     'POST /api/whatsapp/logout': async () => { await app.whatsappLogout(); return { ok: true }; },
@@ -140,7 +218,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
         return res.end(JSON.stringify(app.exportData(), null, 2));
       }
       const route = routes[`${req.method} ${p}`];
-      if (route) return json(res, 200, await route(req.method === 'POST' ? await readBody(req) : {}));
+      if (route) return json(res, 200, await route(req.method === 'POST' ? await readBody(req) : Object.fromEntries(url.searchParams)));
 
       let m;
       if (req.method === 'POST' && (m = p.match(/^\/api\/action\/(\d+)$/))) {

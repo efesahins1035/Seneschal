@@ -15,6 +15,8 @@ import { nameSelf, setOwnerName, identity } from '../core/identity.js';
 import { KAPUSON, UST, AKSESUAR, RENK } from '../look/wardrobe.js';
 import { lookState, wear, dislike, outfitText } from '../look/index.js';
 import { whenText, calItemText as itemText } from '../mind/context.js';
+import { dayRange, calendarItems, calendarText } from '../senses/calendar.js';
+import { validateWard, permissions } from '../ward/schema.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
@@ -346,9 +348,77 @@ export const tools = [
       return gate.services.email.send(args);
     },
   },
+  // ---------------- ward: sahibine kurulan ekranlar (bkz. docs/WARD.md) ----------------
+  {
+    name: 'ward_kur',
+    description: "Sahibine bir ekran (ward) kurar; sohbette kart olarak açılır, sahibi isterse Wards sekmesine kaydeder. Program, liste, takip, pano gibi görsel bir yapıdan fayda gören isteklerde kullan; her soruda değil. Tarif JSON: {v:1, ad, aciklama?, bloklar:[...]}. Bloklar: baslik{metin} · metin{metin} · zaman{baslik?, kaynak:{ad:'takvim', gun_sonra, gun}} · liste{baslik?, kaynak, bos?, eylemler?:[{etiket, skill, girdi}] (en fazla 3)} · onay{baslik?, kaynak, isaretle:{etiket, skill, girdi}} · tablo{baslik?, kaynak, sutunlar:[baslik|bas|bit|yer|not|durum|konu|takvim]} · sayi{etiket, kaynak} · dugme{eylem:{etiket, skill, girdi}} · form{baslik?, alanlar:[{ad, etiket, tur: metin|zaman|sayi}], gonder:{etiket, skill, girdi}}. Kaynaklar: takvim{gun_sonra, gun} · gundem{durum: acik|bitti|hepsi, gun} · hatirlatmalar · hafiza{konu, ara, adet}. Eylemlerde kullanılabilen skill'ler: gundem_ekle{baslik, ne_zaman, not} · gundem_guncelle{id, durum, ne_zaman, not} · kendime_not{ne_zaman, dusunce} · hatirla{konu, bilgi, tur}. Girdi değeri sabit ya da '$oge.alan' (listedeki kalem) / '$form.alan'. Başka blok, kaynak ya da skill yok: istenen şey bunlarla yapılamıyorsa kurmaya çalışma, sahibine neyin eksik olduğunu söyle. Kart ekranda görünür; içeriğini cevabında tekrar etme.",
+    parameters: { type: 'object', properties: { tarif: { type: 'object', description: 'Ward tarifi (JSON)' } }, required: ['tarif'] },
+    tier: 'serbest', sahipOnly: true,
+    run({ tarif }, { store }) {
+      const spec = validateWard(tarif);
+      const id = store.addWard({ ad: spec.ad, tarif: spec });
+      return { text: `Ward #${id} "${spec.ad}" kuruldu ve sahibine kart olarak gösterildi (${permissions(spec).metin}). Kalıcı olması için sahibi "Wards'a kaydet" der.`, widget: { tur: 'ward', id } };
+    },
+  },
+  {
+    name: 'ward_guncelle',
+    description: "Var olan bir ward'ın tarifini değiştirir (sahibi 'şunu kaldır', 'tamamlananları da göster' gibi bir şey isteyince). ad ya da id ile bulunur; tarif tam ve yeni tariftir (ward_kur ile aynı biçim).",
+    parameters: { type: 'object', properties: { ad: { type: 'string' }, id: { type: 'number' }, tarif: { type: 'object' } }, required: ['tarif'] },
+    tier: 'serbest', sahipOnly: true,
+    run({ ad, id, tarif }, { store }) {
+      const w = id ? store.getWard(id) : store.findWard(ad);
+      if (!w) throw new Error(`"${ad || id}" adında bir ward yok.`);
+      const spec = validateWard(tarif);
+      store.updateWard(w.id, { ad: spec.ad, tarif: spec });
+      return { text: `Ward #${w.id} güncellendi.`, widget: { tur: 'ward', id: w.id } };
+    },
+  },
+  {
+    name: 'ward_ac',
+    description: "Sahibinin kaydettiği ya da az önce kurulan bir ward'ı adıyla sohbette açar ('Teknofest panosunu aç'). Yoksa var olanların adlarını döndürür.",
+    parameters: { type: 'object', properties: { ad: { type: 'string' } }, required: ['ad'] },
+    tier: 'serbest', sahipOnly: true, log: false,
+    run({ ad }, { store }) {
+      const w = store.findWard(ad);
+      if (!w) {
+        const names = store.listWards().map((x) => x.ad);
+        return names.length ? `"${ad}" adında bir ward yok. Kayıtlı olanlar: ${names.join(', ')}.` : 'Henüz kayıtlı bir ward yok.';
+      }
+      return { text: `Ward #${w.id} "${w.ad}" açıldı (kart ekranda; içeriğini tekrar etme).`, widget: { tur: 'ward', id: w.id } };
+    },
+  },
+  {
+    name: 'ward_sil',
+    description: "Bir ward'ı siler. Yalnızca sahibi açıkça silmeni isterse kullan. Silinen ward 7 gün sonra tamamen temizlenir.",
+    parameters: { type: 'object', properties: { ad: { type: 'string' } }, required: ['ad'] },
+    tier: 'serbest', sahipOnly: true,
+    run({ ad }, { store }) {
+      const w = store.findWard(ad);
+      if (!w) throw new Error(`"${ad}" adında bir ward yok.`);
+      store.deleteWard(w.id, { soft: true });
+      return `Ward "${w.ad}" silindi.`;
+    },
+  },
+  {
+    name: 'takvimi_goster',
+    description: "Sahibine takvimini kart olarak gösterir: 'bugün programım ne', 'yarın ne var', 'bu hafta neler var' gibi sorularda bunu kullan. Kart; takvim etkinliklerini, gündem kalemlerini ve hatırlatmaları içerir ve ekranda kendiliğinden çizilir. gun_sonra: bugünden kaç gün sonra (0 = bugün, 1 = yarın), gun: kaç gün (1 = tek gün, 7 = hafta).",
+    parameters: { type: 'object', properties: { gun_sonra: { type: 'number' }, gun: { type: 'number' } } },
+    tier: 'serbest', log: false,
+    run({ gun_sonra = 0, gun = 1 } = {}, { store, channel } = {}) {
+      const { from, to } = dayRange(store.now(), Math.max(-30, Math.min(365, Number(gun_sonra) || 0)), Math.max(1, Math.min(31, Number(gun) || 1)));
+      const items = calendarItems(store, from, to);
+      const list = calendarText(items);
+      const kart = !channel || channel === 'web';
+      // Kart cizilen kanalda listeyi tekrar etme; Telegram gibi kanallarda liste cevabin kendisi
+      const yonerge = kart
+        ? 'Kart sahibinin ekranında gösteriliyor; listeyi cevabında tekrar etme. Bir iki cümleyle öne çıkanı söyle (yaklaşan, çakışan, gecikmiş ya da hazırlık isteyen bir şey varsa). Boşsa kısaca söyle.'
+        : 'Bu kanalda kart yok: listeyi kısa ve okunur biçimde cevabında yaz.';
+      return { text: `${list}\n\n[${yonerge}]`, widget: { tur: 'takvim', from, to } };
+    },
+  },
   {
     name: 'takvim_oku',
-    description: "Sahibinin Google Takviminden (salt okunur) bir tarih aralığındaki etkinlikleri okur: gun_sonra (bugünden kaç gün sonra başlasın, 0 = bugün), gun (kaç gün; en fazla 60). Önümüzdeki 7 gün zaten bağlamında; daha ilerisi ya da tam liste için kullan. Takvime yazamaz.",
+    description: "Sahibinin Google Takviminden (salt okunur) bir tarih aralığındaki etkinlikleri okur: gun_sonra (bugünden kaç gün sonra başlasın, 0 = bugün), gun (kaç gün; en fazla 60). Kendi düşünmen için metin olarak okur, kart çizmez; sahibine programını göstermek için takvimi_goster kullan. Takvime yazamaz.",
     parameters: { type: 'object', properties: { gun_sonra: { type: 'number' }, gun: { type: 'number' } } },
     tier: 'serbest',
     async run({ gun_sonra = 0, gun = 7 } = {}, { gate } = {}) {

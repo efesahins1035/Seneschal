@@ -81,6 +81,7 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
   const maxSteps = coding ? MAX_STEPS_KOD : MAX_STEPS;
   const said = []; // yetenek adimlarinda yazilan metinler
   const seen = []; // yeteneklerden gelen gorseller
+  const widgets = []; // sahibine gosterilecek kartlar (takvim...)
   for (let step = 0; step < maxSteps; step++) {
     const last = step === maxSteps - 1;
     if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'sahip' ? "sahibine o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
@@ -91,7 +92,7 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
       // eskiden sadece son adimin metni gidiyordu, bu kisim kayboluyordu
       const final = res.content.trim();
       const before = trigger === 'sahip' ? said.filter((t) => !final.includes(t)) : [];
-      return { text: [...before, final].filter(Boolean).join('\n\n'), used };
+      return { text: [...before, final].filter(Boolean).join('\n\n'), used, widgets };
     }
     if (res.content?.trim()) said.push(res.content.trim());
     messages.push({ role: 'assistant', content: res.content, toolCalls: res.toolCalls });
@@ -103,6 +104,7 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
       onTool?.({ name: call.name, args: call.args, ok: out.ok });
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text });
       if (out.images?.length) seen.push(...out.images);
+      if (out.widget && trigger === 'sahip') widgets.push(out.widget);
     }
     // Yetenekten gelen gorsel (or. ekran goruntusu): bir sonraki adimda modele verilir, gorme modeline gecilir
     if (seen.length) {
@@ -110,5 +112,5 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
       role = 'gorsel';
     }
   }
-  return { text: trigger === 'sahip' ? 'Toparlayamadım, biraz daha açar mısın?' : 'adım sınırı doldu', used };
+  return { text: trigger === 'sahip' ? 'Toparlayamadım, biraz daha açar mısın?' : 'adım sınırı doldu', used, widgets };
 }

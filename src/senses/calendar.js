@@ -2,7 +2,7 @@
 // Belli araliklarla adres(ler)i ceker, onumuzdeki 60 gunun etkinliklerini depoya yazar (baglam ve takvim_oku
 // buradan okur). Ilk esitlemede eskileri sel gibi akitmaz; sonra yeni eklenen ya da saati degisen etkinlikler
 // ve bir saat icinde baslayacak olanlar olay olur. Ne yapacagina zihin karar verir.
-import { parseIcs, expand } from './ical.js';
+import { parseIcs, expand, tzToUtc } from './ical.js';
 import { calTimeText as timeText, calItemText as itemText } from '../mind/context.js';
 
 const DAY = 86400e3;
@@ -17,6 +17,40 @@ export function parseUrls(raw) {
 }
 
 export { itemText };
+
+// Turkiye saatine gore gun araligi: bugunden gunSonra gun sonra baslayan, gun gunluk [from, to)
+export function dayRange(now, gunSonra = 0, gun = 1) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+  const base = { y: +p.year, mo: +p.month, d: +p.day + Math.trunc(gunSonra) };
+  return { from: tzToUtc(base), to: tzToUtc({ ...base, d: base.d + Math.max(1, Math.trunc(gun)) }) };
+}
+
+// Seneschal'in kendi takvimi: Google etkinlikleri, gundem kalemleri ve kendine biraktigi hatirlatmalar tek listede.
+// Sohbetteki takvim karti ve Takvim ekrani buradan cizilir; model bu listeyi yazmaz.
+export function calendarItems(store, from, to, now = store.now()) {
+  const out = [];
+  for (const i of store.get('takvim', null)?.items || []) {
+    if (i.end > from && i.start < to) out.push({ tur: 'etkinlik', baslik: i.title, bas: i.start, bit: i.end, tumGun: Boolean(i.allDay), yer: i.location || null, takvim: i.calendar || null, aciklama: i.description || null, tekrar: Boolean(i.recurring) });
+  }
+  const today = from <= now && now < to;
+  for (const a of store.openAgenda(200)) {
+    if (!a.due) continue;
+    if (a.due >= from && a.due < to) out.push({ tur: 'gundem', id: a.id, baslik: a.title, bas: a.due, not: a.note || null });
+    else if (today && a.due < from) out.push({ tur: 'gecikmis', id: a.id, baslik: a.title, bas: a.due, not: a.note || null });
+  }
+  for (const n of store.openIntentions()) if (n.due >= from && n.due < to) out.push({ tur: 'hatirlatma', id: n.id, baslik: n.text, bas: n.due });
+  const rank = (x) => (x.tur === 'gecikmis' ? 0 : x.tumGun ? 1 : 2);
+  return out.sort((a, b) => rank(a) - rank(b) || a.bas - b.bas);
+}
+
+// Model icin kisa metin (karti olmayan kanallarda liste olarak da kullanilir)
+export function calendarText(items) {
+  if (!items.length) return 'Bu aralıkta takvimde bir şey yok.';
+  const t = (ms) => new Date(ms).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const label = { etkinlik: '', gundem: ' [gündem]', gecikmis: ' [gecikmiş]', hatirlatma: ' [hatırlatma]' };
+  return items.map((i) => `- ${i.tumGun ? 'Tüm gün' : t(i.bas)} · ${i.baslik}${label[i.tur]}${i.yer ? ` · ${i.yer}` : ''}`).join('\n');
+}
 
 // Sik yapilan yanlis: tarayici adres cubugundaki ya da gomme adresi yapistirmak. Cekmeden once soyle.
 const WRONG = "Bu adres takvimin tarayıcıdaki adresi, iCal adresi değil. Google Takvim → takviminin yanındaki ⋮ → Ayarlar ve paylaşım → en altta \"Takvimi entegre et\" → \"iCal biçiminde gizli adres\"i kopyala (…/calendar/ical/…/private-…/basic.ics).";

@@ -140,7 +140,7 @@ export class Mind {
   async answer(text, channel, messageId, note, { retry = false, metaId = null, batch = null, kesikAdimlar = [], ekler = [] } = {}) {
     const ac = batch ? new AbortController() : null;
     if (ac) this.current = { ac };
-    const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel }); return t; };
+    const reply = async (t, widgets = []) => { await this.say(t, { urgency: 'cevap', channel, widgets }); return t; };
     const ev = retry
       ? { id: null, source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) }
       : this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });
@@ -177,7 +177,7 @@ export class Mind {
       keepMeta();
       const sn = Math.round((Date.now() - t0) / 1000);
       if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
-      return await reply(r.text || '👍');
+      return await reply(r.text || '👍', r.widgets || []);
     } catch (e) {
       if (ac?.signal.aborted) {
         // Araya girildi: mesajlar siranin basina doner, yeni mesajla birlikte bastan cevaplanir
