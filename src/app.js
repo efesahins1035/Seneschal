@@ -28,6 +28,12 @@ import { ScreenBridge } from './hands/screen.js';
 
 export const VERSION = '0.3.0';
 
+// WhatsApp yeniden deneme beklemesi: takilmada once kisa, sonra giderek uzar (en fazla 5 dk)
+export function waBackoff(fails, stuck = false) {
+  const steps = stuck ? [2e3, 10e3, 30e3, 60e3, 120e3] : [30e3, 60e3, 120e3];
+  return fails < steps.length ? steps[fails] : 5 * 60e3;
+}
+
 export async function createApp({ dataDir, env = process.env, port = 7900, host = '127.0.0.1', web = true, notify } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const settings = new Settings({ file: path.join(dataDir, 'ayarlar.json'), env });
@@ -40,6 +46,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   let telegram = null;
   let whatsapp = null;
   let waRetry = null;
+  let waFails = 0; // ust uste basarisiz WhatsApp denemesi
   const app = {};
   const say = createSay({ ref: app, bus, notify, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t) => (telegram?.owner ? telegram.send(t) : Promise.resolve()) } });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
@@ -140,10 +147,14 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
         if (s.qr) { try { qrImg = await (await import('qrcode')).default.toDataURL(s.qr, { margin: 1, width: 240 }); } catch { /* QR cizilemedi */ } }
         status.whatsapp = { ok: s.ok, error: s.error, me: s.me, syncing: s.syncing, qrImg };
         bus.ui({ type: 'status', status });
-        // Eslesene ya da sahibi vazgecene kadar: hata ya da kopma olursa 30 sn sonra yeniden (yeni QR)
+        if (s.ok === true) waFails = 0;
+        // Eslesene ya da sahibi vazgecene kadar yeniden dener; her basarisizlikta bekleme uzar
+        // (eskiden 2 sn'de bir yeniden baslatiyordu: her seferinde yeni bir tarayici, takilinca yuzlerce)
         if (s.ok === false && !waRetry) {
           const stuck = /hazır olmadı/.test(s.error || '');
-          waRetry = setTimeout(() => { waRetry = null; if (whatsapp === wa && settings.get().whatsapp.enabled) startWhatsApp(); }, stuck ? 2e3 : 30e3);
+          const wait = waBackoff(waFails++, stuck);
+          if (waFails > 1) log.warn(`WhatsApp: ${waFails}. deneme başarısız; ${Math.round(wait / 1000)} sn sonra yeniden.`);
+          waRetry = setTimeout(() => { waRetry = null; if (whatsapp === wa && settings.get().whatsapp.enabled) startWhatsApp(); }, wait);
           waRetry.unref?.();
         }
       },

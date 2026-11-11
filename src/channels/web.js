@@ -114,10 +114,11 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     // ---------- wards (bkz. docs/WARD.md): tarif dogrulanir, veri ve eylem sunucuda cozulur ----------
     'GET /api/wards': () => ({
-      wards: app.store.listWards().map((w) => {
+      // Kaydedilmemis (gecici) ward'lar da listelenir: sohbette kurulup kaydedilmeyenler kaybolmasin
+      wards: app.store.listWards({ kayitli: false }).map((w) => {
         let izin = null;
         try { izin = permissions(validateWard(w.tarif)).metin; } catch { izin = 'tarif geçersiz'; }
-        return { id: w.id, ad: w.ad, aciklama: w.tarif?.aciklama || null, kaynak: w.kaynak, updated: w.updated, izin };
+        return { id: w.id, ad: w.ad, aciklama: w.tarif?.aciklama || null, kaynak: w.kaynak, kayitli: w.kayitli, updated: w.updated, izin };
       }),
     }),
     'GET /api/ward': ({ id } = {}) => {

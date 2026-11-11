@@ -1,10 +1,13 @@
 // Giris noktasi: ortami yukler, tek kopya calistigindan emin olur, uygulamayi baslatir ve duzgun kapatir.
+// Ilk import: arka planda baslatilan programlar cmd penceresi acmasin (bkz. core/hide-windows.js)
+import './core/hide-windows.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { exec, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { initLog, log } from './core/log.js';
+import { otherStarting, takeLock } from './core/lock.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 loadEnv(path.join(ROOT, '.env'));
@@ -26,6 +29,14 @@ try {
     process.exit(0);
   }
 } catch { /* calismiyor, devam */ }
+
+// Acilis yavas olabilir: o sirada baslatilan ikinci kopya (or. pet) cikmali (bkz. core/lock.js)
+const LOCK = path.join(DATA, 'calisiyor.kilit');
+if (otherStarting(LOCK)) {
+  log.info('Başka bir kopya zaten açılıyor; bu kopya kapanıyor.');
+  process.exit(0);
+}
+takeLock(LOCK);
 
 let app;
 try {

@@ -100,6 +100,9 @@ body[data-view="sohbet"] #v-sohbet, body[data-view="zihin"] #v-zihin, body[data-
 .ward-tile span { color: var(--muted); font-size: 13px; }
 .ward-tile small { color: var(--muted); font-size: 12px; }
 .ward-empty { color: var(--muted); padding: 24px 0; }
+.wards-sub { margin: 10px 0 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.wards-subnote { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.ward-grid.temp .ward-tile { border-style: dashed; }
 .ward-import { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .ward-import textarea { min-height: 140px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
 .ward-import .perm { font-size: 13.5px; }

@@ -2,7 +2,7 @@
 // Gizli degerler dosyada sifreli durur, arayuze asla tam hali gonderilmez.
 import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
-import { protect, unprotect, mask } from './secret.js';
+import { protect, unprotectMany, mask } from './secret.js';
 
 export const DEFAULTS = {
   llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', ollamaFastModel: '', ollamaCodeModel: '', ollamaVisionModel: 'glm-5.3-flash:cloud', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5', openaiKey: '', openaiModel: '', openaiFastModel: '', openaiCodeModel: '', geminiKey: '', geminiModel: '', geminiFastModel: '', geminiCodeModel: '' },
@@ -60,11 +60,11 @@ export class Settings extends EventEmitter {
   // Calisan sistemin kullandigi tam ayarlar (gizliler cozulmus)
   get() {
     const out = clone(this.stored);
-    for (const k of SECRETS) {
-      const raw = getAt(this.stored, k);
-      if (!this.cache.has(raw)) this.cache.set(raw, unprotect(raw));
-      setAt(out, k, this.cache.get(raw));
-    }
+    // Cozulmemis gizliler tek seferde (tek PowerShell) cozulur
+    const raws = SECRETS.map((k) => getAt(this.stored, k));
+    const missing = [...new Set(raws.filter((r) => !this.cache.has(r)))];
+    if (missing.length) unprotectMany(missing).forEach((plain, i) => this.cache.set(missing[i], plain));
+    SECRETS.forEach((k, i) => setAt(out, k, this.cache.get(raws[i])));
     for (const k of Object.keys(ENV)) { const v = this.envValue(k); if (v !== undefined) setAt(out, k, v); }
     return out;
   }

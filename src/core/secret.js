@@ -20,6 +20,21 @@ export function unprotect(stored) {
   } catch { return ''; }
 }
 
+// Birden fazla degeri TEK PowerShell cagrisinda cozer. Her PowerShell acilisi 1-3 sn surer ve beklerken
+// Seneschal'i kilitler; eskiden acilista her gizli deger icin ayri ayri acildigindan acilis 30 sn surebiliyordu.
+export function unprotectMany(list, ps = PS) {
+  const out = list.map((v) => (!v || !String(v).startsWith('dpapi:') ? v || '' : null));
+  const todo = list.map((v, i) => [v, i]).filter(([, i]) => out[i] === null);
+  if (!todo.length) return out;
+  try {
+    const json = ps("$in = $env:SEN_IN | ConvertFrom-Json; $r = @(foreach ($s in $in) { try { [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($s), $null, 'CurrentUser')) } catch { '' } }); ConvertTo-Json -Compress -InputObject $r",
+      JSON.stringify(todo.map(([v]) => String(v).slice(6))));
+    const plain = JSON.parse(json || '[]');
+    todo.forEach(([, i], k) => { out[i] = typeof plain[k] === 'string' ? plain[k] : ''; });
+  } catch { todo.forEach(([v, i]) => { out[i] = unprotect(v); }); }
+  return out;
+}
+
 // Arayuzde tanimak icin ipucu: degerin en fazla dortte biri gorunur (16 haneli uygulama sifresinde 4 hane)
 export function mask(s) {
   if (!s) return '';

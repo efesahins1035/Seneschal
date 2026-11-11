@@ -412,12 +412,16 @@ async function renderWards() {
   }
   let list = [];
   try { list = (await api('/api/wards')).wards; } catch (e) { toast(e.message); }
-  $('#n-wards').textContent = list.length || '';
+  const saved = list.filter((w) => w.kayitli);
+  const temp = list.filter((w) => !w.kayitli);
+  $('#n-wards').textContent = saved.length || '';
+  const tile = (w) => `<button class="ward-tile" data-wopen="${w.id}"><b>${esc(w.ad)}</b>${w.aciklama ? `<span>${esc(w.aciklama)}</span>` : ''}<small>${w.kaynak === 'paylasilan' ? 'paylaşılan · ' : ''}${esc(w.izin)}</small></button>`;
   const imp = WD.importing ? `<div class="ward-import"><b>Paylaşılan bir ward'ı içe al</b><textarea id="wImport" placeholder='{"v":1,"ad":"…","bloklar":[…]}' spellcheck="false"></textarea>
     ${WD.preview ? `<div class="perm">"<b>${esc(WD.preview.tarif.ad)}</b>" kurulursa: ${esc(WD.preview.izin.metin)}. Kendi verini görürsün; paylaşan kişinin verisi gelmez.</div>` : ''}
     <div class="acts"><button class="btn" data-wpreview>Önizle</button>${WD.preview ? '<button class="btn primary" data-winstall>Kur</button>' : ''}<button class="btn" data-wimportclose>Vazgeç</button></div></div>` : '';
   page.innerHTML = `<div class="wards-head"><div><h2>Wards</h2><p>Seneschal'ın senin için kurduğu ekranlar. Sohbette "bana … gösteren bir ekran yap" de; beğendiğini buraya kaydet.</p></div><div class="acts"><button class="btn" data-wimport>İçe al</button></div></div>
-    ${imp}${list.length ? `<div class="ward-grid">${list.map((w) => `<button class="ward-tile" data-wopen="${w.id}"><b>${esc(w.ad)}</b>${w.aciklama ? `<span>${esc(w.aciklama)}</span>` : ''}<small>${w.kaynak === 'paylasilan' ? 'paylaşılan · ' : ''}${esc(w.izin)}</small></button>`).join('')}</div>` : '<div class="ward-empty">Henüz kayıtlı bir ward yok.</div>'}`;
+    ${imp}${saved.length ? `<div class="ward-grid">${saved.map(tile).join('')}</div>` : `<div class="ward-empty">Henüz kayıtlı bir ward yok.${temp.length ? ' Aşağıdakileri açıp kaydedebilirsin.' : ''}</div>`}
+    ${temp.length ? `<h3 class="wards-sub">Kaydedilmemiş</h3><p class="wards-subnote">Sohbette kurulan ama kaydedilmeyen ward'lar. Kaydetmezsen 7 gün sonra silinir.</p><div class="ward-grid temp">${temp.map(tile).join('')}</div>` : ''}`;
   if (WD.importing && WD.draft) $('#wImport').value = WD.draft;
 }
 async function wardAct(payload) {
