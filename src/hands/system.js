@@ -2,12 +2,20 @@
 import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { stripVoiceTags } from '../channels/voice-tags.js';
 
-export function powershell(command, { timeoutMs = 60000, env = {} } = {}) {
+// Alt sürece gizli anahtar/jeton geçmesin (model komutla `echo $env:...` ile okuyamasın)
+export function cleanEnv(src = process.env) {
+  const out = {};
+  for (const [k, v] of Object.entries(src)) if (!/(^|_)(KEY|TOKEN|SECRET|PASSWORD|PASSWD)$|^(ANTHROPIC|OPENAI|GEMINI)_/i.test(k)) out[k] = v;
+  return out;
+}
+
+export function powershell(command, { timeoutMs = 60000, env = {}, stripSecrets = false } = {}) {
   return new Promise((resolve) => {
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
       `[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; ${command}`],
-    { timeout: timeoutMs, windowsHide: true, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...env }, cwd: os.homedir() },
+    { timeout: timeoutMs, windowsHide: true, maxBuffer: 10 * 1024 * 1024, env: { ...(stripSecrets ? cleanEnv(process.env) : process.env), ...env }, cwd: os.homedir() },
     (err, stdout, stderr) => resolve({ code: err ? (err.code ?? 1) : 0, stdout: String(stdout), stderr: String(stderr) }));
   });
 }
@@ -54,14 +62,53 @@ export async function toast(title, message, { loud = false } = {}) {
 }
 
 // Sesli okunacak metin: isaretler, baglantilar ve emojiler atilir ("dişlerini göstererek gülen yüz" demesin)
-export const speakable = (text) => String(text).replace(/[*_`#>]/g, '').replace(/https?:\/\/\S+/g, 'bağlantı')
+// Kod bloklarinin icerigi okunmaz (kredi ve zaman yer): " kod bloğu " denir; satir ici kod kisaysa metni kalir
+export const speakable = (text, { keepTags = false } = {}) => (keepTags ? String(text) : stripVoiceTags(text)).replace(/```[\s\S]*?(```|$)/g, ' kod bloğu ')
+  .replace(/`([^`\n]{1,40})`/g, '$1').replace(/`[^`\n]*`/g, ' kod parçası ').replace(/[*_`#>]/g, '').replace(/https?:\/\/\S+/g, 'bağlantı')
   .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu, '').replace(/\s{2,}/g, ' ').trim();
 
 // Bilgisayardan sesli soyleme: Windows'un yeni ses motoru (OneCore; Turkce "Tolga" gibi sesler burada).
 // Turkce ses yoksa sistemin varsayilan sesi kullanilir.
-export async function speakAloud(text) {
-  if (process.platform !== 'win32') return;
-  await powershell(`Add-Type -AssemblyName System.Runtime.WindowsRuntime
+// wav: istege bagli, onceden uretilmis ses (ElevenLabs). Verilirse Windows motoru yerine o calinir.
+// Sira: ayni anda tek ses calar (ust uste binmez). stopSpeaking() calani keser ve siradakileri iptal eder.
+let speakQueue = Promise.resolve();
+let speakEpoch = 0;
+let speakChild = null;
+export function stopSpeaking() {
+  speakEpoch++;
+  const c = speakChild;
+  speakChild = null;
+  if (c && c.exitCode === null) { try { c.kill(); } catch { /* zaten bitti */ } }
+}
+function playPs(command, env, timeoutMs, epoch) {
+  return new Promise((resolve, reject) => {
+    if (epoch !== speakEpoch) return resolve();
+    const child = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
+      `[Console]::OutputEncoding=[Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue'; ${command}`],
+    { timeout: timeoutMs, windowsHide: true, env: { ...cleanEnv(process.env), ...env }, cwd: os.homedir() },
+    (err) => { if (speakChild === child) speakChild = null; return err && epoch === speakEpoch ? reject(err) : resolve(); });
+    speakChild = child;
+  });
+}
+export function speakAloud(text, { wav = null } = {}) {
+  if (process.platform !== 'win32') return Promise.resolve();
+  const epoch = speakEpoch;
+  const job = speakQueue.then(() => speakNow(text, wav, epoch));
+  speakQueue = job.catch(() => {});
+  return job;
+}
+async function speakNow(text, wav, epoch) {
+  if (epoch !== speakEpoch) return;
+  if (wav) {
+    const fs = await import('node:fs');
+    const f = path.join(os.tmpdir(), `seneschal-${process.pid}-${Date.now()}.wav`);
+    fs.writeFileSync(f, wav);
+    try {
+      await playPs('(New-Object System.Media.SoundPlayer $env:WF).PlaySync()', { WF: f }, 90000, epoch);
+    } finally { fs.rmSync(f, { force: true }); }
+    return;
+  }
+  await playPs(`Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
     function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
     $null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
@@ -72,7 +119,7 @@ export async function speakAloud(text) {
     $reader = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
     $f = Join-Path $env:TEMP ('seneschal-' + [guid]::NewGuid() + '.wav'); $fs = [IO.File]::Create($f); $reader.CopyTo($fs); $fs.Close()
     try { (New-Object System.Media.SoundPlayer $f).PlaySync() } finally { Remove-Item $f -ErrorAction SilentlyContinue }`,
-  { env: { TM: speakable(text).slice(0, 400) }, timeoutMs: 90000 });
+  { TM: speakable(text).slice(0, 400) }, 90000, epoch);
 }
 
 export function expandPath(p) {

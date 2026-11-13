@@ -4,18 +4,37 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function otherStarting(file, { now = Date.now(), alive = isAlive } = {}) {
+export function otherStarting(file, { now = Date.now(), alive = isAlive, self = process.pid } = {}) {
   try {
     const { pid, ts } = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!pid || pid === process.pid || now - ts > 2 * 60e3) return false;
+    if (!pid || pid === self || now - ts > 2 * 60e3) return false;
     return alive(pid);
   } catch { return false; }
 }
 
-export function takeLock(file) {
+// Atomik alma: 'wx' ile dosya yoksa olusturulur (iki kopya ayni anda yazamaz). Var ve canliysa false;
+// bayatsa silinip bir kez daha denenir.
+export function takeLock(file, { pid = process.pid, now = Date.now(), alive = isAlive, exit = true, dogrulaMs = 100, araya = null } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ pid: process.pid, ts: Date.now() }));
-  process.on('exit', () => releaseLock(file));
+  for (let deneme = 0; deneme < 2; deneme++) {
+    try {
+      const fd = fs.openSync(file, 'wx');
+      try { fs.writeSync(fd, JSON.stringify({ pid, ts: now })); } finally { fs.closeSync(fd); }
+      // Yaris: iki kopya ayni bayat kilidi gorup ikisi de yazmis olabilir. Kisa sure sonra tekrar oku; son yazan kazanir.
+      if (dogrulaMs > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, dogrulaMs);
+      if (araya) araya();
+      let kimde = null;
+      try { kimde = JSON.parse(fs.readFileSync(file, 'utf8')).pid; } catch { /* okunamadi: bizim degil */ }
+      if (kimde !== pid) return false;
+      if (exit) process.on('exit', () => releaseLock(file));
+      return true;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      if (otherStarting(file, { now, alive, self: pid })) return false;
+      try { fs.unlinkSync(file); } catch { /* baska kopya sildi */ }
+    }
+  }
+  return false;
 }
 
 export function releaseLock(file) {

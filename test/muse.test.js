@@ -80,9 +80,9 @@ test('tanışma sorusu: ilk hafta, gündüz, günde bir; sadece iç sesten', asy
   assert.equal(said.length, 1, 'aynı gün ikinci soru gitmez');
   const fromChat = await gate.execute('tanisma_sorusu', q, { trigger: 'olay' });
   assert.equal(fromChat.ok, false);
-  const late = setup([], { now: Date.parse('2026-10-18T23:30:00+03:00') });
+  const late = setup([], { now: Date.parse('2026-10-18T03:00:00+03:00') });
   const r = await late.gate.execute('tanisma_sorusu', q, { trigger: 'aklimdan' });
-  assert.match(r.text, /gündüz/);
+  assert.match(r.text, /essiz saat/);
 });
 
 test('iç sesten kendiliğinden bildirim: iki saatte en fazla bir', async () => {
@@ -104,8 +104,11 @@ test('aklından geçen: durum değişmediyse model çağrılmaz; yeni bir şey y
   store.set('muse_at', Date.now() - 20 * 60e3); // aralik doldu ama durum ayni
   assert.equal(mind.museDue(), false, 'aynı uygulama, yeni olay yok: çağırma');
   store.set('muse_at', Date.now() - 20 * 60e3);
-  store.addEvent({ source: 'whatsapp', kind: 'mesaj', text: 'yeni mesaj' });
-  assert.equal(mind.museDue(), true, 'yeni olay geldi: düşün');
+  const ev = store.addEvent({ source: 'whatsapp', kind: 'mesaj', text: 'yeni mesaj' });
+  assert.equal(mind.museDue(), false, 'henüz düşünülmemiş (yeni) olay ic sesi uyandırmaz');
+  store.set('muse_at', Date.now() - 20 * 60e3);
+  store.markEvent(ev.id, { status: 'dusunuldu' });
+  assert.equal(mind.museDue(), true, 'düşünülen olay geldi: düşün');
   await mind.museNow();
   assert.equal(store.recentMusings(5)[0].text, 'Yeni bir şey oldu.');
 });

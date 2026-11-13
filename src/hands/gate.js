@@ -2,6 +2,9 @@
 // Zihin ne isterse istesin, her eylem buradan gecer: kademe, "sus" freni, siklik siniri, golge mod, kayit.
 import fs from 'node:fs';
 import { toolMap } from './tools.js';
+import { hasVoiceTags, stripVoiceTags } from '../channels/voice-tags.js';
+import { ayar } from '../core/ayar.js';
+import { aralikta } from '../core/zaman.js';
 
 // 'sorarak' kademesindeki yetenekler icin mod: golge (sadece raporla) | sor (sahibine sor, onayla yap) | izinli
 const DEFAULT_PERMS = {
@@ -23,11 +26,13 @@ export const PERM_TOOLS = [
   ['web_ara', 'Kendi kararıyla internette aramak (sen sormadan)'],
 ];
 
-const LIMITS = {
-  sahibine_soyle: { perHour: 4 }, // proaktif bildirim (acil haric); sahibinin mesajina cevap sayilmaz
-  baskasina_mesaj: { perDay: 3 },
-  eposta_gonder: { perDay: 5 },
-};
+// Sayilar Ayarlar'dan okunur (bildirim.saatteEnFazla, yetki.mesajGunluk, yetki.epostaGunluk)
+function limitOf(name) {
+  if (name === 'sahibine_soyle') return { perHour: ayar('bildirim.saatteEnFazla') }; // proaktif bildirim (acil haric); sahibinin mesajina cevap sayilmaz
+  if (name === 'baskasina_mesaj') return { perDay: ayar('yetki.mesajGunluk') };
+  if (name === 'eposta_gonder') return { perDay: ayar('yetki.epostaGunluk') };
+  return null;
+}
 
 export class Gate {
   constructor({ store, say, permsFile = null }) {
@@ -61,13 +66,13 @@ export class Gate {
 
   get muted() { return Boolean(this.store.get('sus', false)); }
 
-  // Gece (Turkiye saatiyle 00-07) bir olay yuzunden dogan izin sorusu ya da golge rapor uyandirmaz:
+  // Sessiz saatlerde (Ayarlar > Bildirim; varsayilan 00:00-07:00) bir olay yuzunden dogan izin sorusu ya da golge rapor uyandirmaz:
   // akisa dugmeleriyle sessizce duser, sahibi sabah gorur. Sahibin kendi istegine cevap her zaman bildirimlidir.
   quiet(fromOwner) {
     if (fromOwner) return 'normal';
-    const h = Number(new Date(this.store.now()).toLocaleString('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Istanbul' }));
-    return h < 7 ? 'sessiz' : 'normal';
+    return this.inQuietHours() ? 'sessiz' : 'normal';
   }
+  inQuietHours() { return aralikta(ayar('bildirim.sessizBas'), ayar('bildirim.sessizBit'), this.store.now()); }
   setMuted(v) { this.store.set('sus', Boolean(v)); }
 
   // ctx: { event, trigger: 'sahip' | 'olay', channel }
@@ -77,10 +82,12 @@ export class Gate {
     const tier = typeof tool.tier === 'function' ? tool.tier(args, ctx) : tool.tier;
     const base = { event_id: ctx.event?.id ?? null, tool: name, args, tier };
     const fromOwner = ctx.trigger === 'sahip';
+    // Sahip turunda gate'in kendi mesajlari da sorunun sorulduğu oturuma gider (kendiliginden turda alan eklenmez)
+    const sayOpt = fromOwner && ctx.oturum != null ? { oturum: ctx.oturum } : {};
 
     if (tier === 'asla') {
       const id = this.store.addAction({ ...base, status: 'engellendi', reason: 'asla kademesi: acil servis/polis kendi kararıyla aranmaz' });
-      await this.say(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, { urgency: 'normal', kind: 'rapor' });
+      await this.say(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, { urgency: this.quiet(false), kind: 'rapor', ...sayOpt });
       return { ok: false, text: "ENGELLENDİ: Acil servis/polis asla kendi kararınla aranmaz. Durumu sahibine açıkça anlat; gerekirse sahibine_soyle ile acil bildir." };
     }
     if (tool.museOnly && ctx?.trigger !== 'aklimdan') return { ok: false, text: 'Bu yetenek sadece kendi kendine düşünürken kullanılır.' };
@@ -93,25 +100,40 @@ export class Gate {
     const proactiveSpeak = tool.outward === 'sahip' && !fromOwner && args.aciliyet !== 'sessiz';
     if (this.muted && (tool.outward === 'baska' || proactiveSpeak)) {
       if (proactiveSpeak) {
-        this.store.addMessage({ role: 'seneschal', text: args.mesaj, channel: 'sessiz', urgency: 'sus' });
+        const ses = hasVoiceTags(args.mesaj) ? String(args.mesaj) : null;
+        const m = this.store.addMessage({ role: 'seneschal', text: ses ? stripVoiceTags(args.mesaj) : args.mesaj, channel: 'sessiz', urgency: 'sus' });
+        if (ses) this.store.setMessageMeta(m.id, { ses });
         return { ok: true, text: "Sahibin 'sus' dedi: bildirim gönderilmedi, sadece akışa sessiz not düştü." };
       }
       this.store.addAction({ ...base, status: 'engellendi', reason: 'sus freni açık' });
       return { ok: false, text: "Sahibin 'sus' dedi: dışa dönük eylemler durduruldu." };
     }
 
+    // Sessiz saatte 'acil' proaktif bildirim, ayar kapaliysa yalniz akisa duser (tehlike alarmi gate'ten gecmez, etkilenmez)
+    let quietedUrgent = false;
+    // Sessiz saatte kendiliginden 'normal' bildirim de uyandirmaz: akisa duser, sabah gorulur
+    if (name === 'sahibine_soyle' && !fromOwner && this.inQuietHours()
+      && ((args.aciliyet === 'acil' && !ayar('bildirim.acilSessizde')) || (!args.aciliyet || args.aciliyet === 'normal'))) {
+      args = { ...args, aciliyet: 'sessiz' };
+      quietedUrgent = true;
+    }
+
     // Siklik siniri
-    const lim = LIMITS[name];
+    const lim = limitOf(name);
     if (lim && !(name === 'sahibine_soyle' && (fromOwner || args.aciliyet === 'acil' || args.aciliyet === 'sessiz'))) {
-      const since = this.store.now() - (lim.perHour ? 3600e3 : 86400e3);
+      const hourly = 'perHour' in lim;
+      const since = this.store.now() - (hourly ? 3600e3 : 86400e3);
       const n = this.store.countActions({ tool: name, since, statuses: ['yapildi', 'golge', 'onay_bekliyor'] });
-      if (n >= (lim.perHour || lim.perDay)) {
+      if (n >= (hourly ? lim.perHour : lim.perDay)) {
         this.store.addAction({ ...base, status: 'engellendi', reason: 'sıklık sınırı' });
-        return { ok: false, text: `Sıklık sınırı: ${name} için son ${lim.perHour ? 'saatte' : 'günde'} ${n} kez kullanıldı. Bekle ya da sessiz not düş.` };
+        return { ok: false, text: `Sıklık sınırı: ${name} için son ${hourly ? 'saatte' : 'günde'} ${n} kez kullanıldı. Bekle ya da sessiz not düş.` };
       }
     }
 
-    if (tier === 'serbest') return this.run(tool, args, ctx, base);
+    if (tier === 'serbest') {
+      const r = await this.run(tool, args, ctx, base);
+      return quietedUrgent && r.ok ? { ...r, text: `${r.text} (Sessiz saat: bildirim yalnız akışa düştü; sesli/Telegram/Windows gitmedi, sabah görülecek.)` } : r;
+    }
 
     // sorarak
     const risk = tool.risk?.(args);
@@ -119,14 +141,23 @@ export class Gate {
     if (mode === 'izinli' && risk?.level === 'danger') mode = 'sor'; // tehlikeli komutlar hic otomatik yapilmaz
     if (mode === 'izinli') return this.run(tool, args, ctx, base);
 
+    // Ayni turda (ayni ctx) bir izin sorusu zaten acildiysa ikincisi acilmaz: sahibi once birinciye cevap versin
+    // Sessizce yutulmaz: ok:false doner, "ertelendi" kaydi ve (olay turunda) tekrar dusunme niyeti birakilir
+    if (mode === 'sor' && ctx.izinAcildi) {
+      const ozet = name === 'komut_calistir' ? kisaKomut(args.komut) : describe(name, args).slice(0, 120);
+      this.store.addAction({ ...base, status: 'ertelendi', reason: `turda ikinci izin; ilk izin #${ctx.izinAcildi} bekliyor` });
+      if (!fromOwner) this.store.addIntention({ due: this.store.now() + 30 * 60e3, text: `Ertelenen istek (${name}: ${ozet}): ilk izin #${ctx.izinAcildi} kapandıysa gerekiyorsa tekrar düşün.` });
+      return { ok: false, text: 'Bu istek sorulmadı: sahibin önce ilk izne cevap vermesi gerekiyor. İlk izne cevap gelince tekrar iste.' };
+    }
     const status = mode === 'sor' ? 'onay_bekliyor' : 'golge';
     const id = this.store.addAction({ ...base, status, reason: args.neden || risk?.reason || null });
-    const what = describe(name, args);
     if (status === 'golge') {
-      await this.say(`👤 Gölge: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}\n(Yapmadım. Yapmamı istersen "yap #${id}" de.)`, { urgency: this.quiet(fromOwner), kind: 'rapor', actionId: id });
+      await this.say(golgeMetni(name, args, risk),{ urgency: this.quiet(fromOwner), kind: 'rapor', actionId: id, ...sayOpt });
       return { ok: true, text: `GÖLGE MOD: eylem #${id} yapılmadı, sahibine "şunu yapardım" diye raporlandı. İsterse "yap" der; ısrar etme.` };
     }
-    await this.say(`❓ İzin: ${what}${args.neden ? `\nNeden: ${args.neden}` : ''}${risk?.level === 'danger' ? '\n⚠️ Riskli bir işlem.' : ''}\n("evet #${id}" / "hayır #${id}")`, { urgency: this.quiet(fromOwner), kind: 'onay', actionId: id });
+    ctx.izinAcildi = id;
+    // Dogal metin: once gerekce, sonra TAM komut (kod blogu), sonra risk sebebi (her zaman). Dugmeler kanala gore eklenir.
+    await this.say(izinMetni(name, args, risk),{ urgency: this.quiet(fromOwner), kind: 'onay', actionId: id, ...sayOpt });
     return { ok: true, text: `Sahibine soruldu (eylem #${id}). Onay gelene kadar yapılmayacak.` };
   }
 
@@ -151,35 +182,114 @@ export class Gate {
   //   dogru -> "dogru dusunmussun": sadece ogrenir, hicbir sey yapmaz
   //   evet  -> izin sorusunda (onay_bekliyor) yap; golge raporda "dogru" ile ayni (golge mod disa dokunmaz)
   //   yap   -> acikca "yap": golge rapor da olsa yapilir
-  async decide(id, karar) {
+  // Yapisal sonuc: { ok, durum, metin }. durum: onaylandi | reddedildi | not_edildi | zaman_asimi | bulunamadi | zaten_karar | hata
+  // maxYasMs verilirse bu kadar eski eylem uygulanmaz (zaman_asimi).
+  async karar(id, karar, { maxYasMs = 0 } = {}) {
+    const son = (ok, durum, metin) => ({ ok, durum, metin });
     const a = this.store.action(id);
-    if (!a) return `#${id} diye bir eylem yok.`;
-    if (!['onay_bekliyor', 'golge'].includes(a.status)) return `#${id} zaten "${a.status}".`;
-    if (a.feedback === 'olumlu' && karar !== 'yap') return `#${id} için zaten "doğru" dedin; yapmamı istersen "yap #${id}".`;
+    if (!a) return son(false, 'bulunamadi', `#${id} diye bir eylem yok.`);
+    if (!['onay_bekliyor', 'golge'].includes(a.status)) return son(false, 'zaten_karar', `#${id} zaten "${a.status}".`);
+    if (maxYasMs && this.store.now() - a.ts > maxYasMs) return son(false, 'zaman_asimi', `#${id} eskidi; gerekirse yeniden sorarım.`);
+    if (a.feedback === 'olumlu' && karar !== 'yap') return son(false, 'zaten_karar', `#${id} için zaten "doğru" dedin; yapmamı istersen "yap #${id}".`);
     const tool = toolMap.get(a.tool);
     if (karar !== 'evet' && karar !== 'yap' && karar !== 'dogru') {
       this.store.updateAction(id, { status: 'reddedildi', feedback: 'olumsuz' });
-      return `#${id} reddedildi; yapılmadı.`;
+      return son(true, 'reddedildi', `#${id} reddedildi; yapılmadı.`);
     }
     if (karar === 'dogru' || (karar === 'evet' && a.status === 'golge')) {
       this.store.updateAction(id, { feedback: 'olumlu' });
-      return `#${id}: doğru düşünmüşüm diye not ettim. Gölge moddayım; yapmadım. Yapmamı istersen "yap #${id}".`;
+      return son(true, 'not_edildi', `#${id}: doğru düşünmüşüm diye not ettim. Gölge moddayım; yapmadım. Yapmamı istersen "yap #${id}".`);
     }
-    this.store.updateAction(id, { feedback: 'olumlu' });
+    // Eszamanli ikinci onay '#id zaten ...' donsun: tool.run'dan once, esit zamanli (await'siz) isaretle
+    this.store.updateAction(id, { status: 'yapiliyor', feedback: 'olumlu' });
     try {
       const out = String(await tool.run(a.args, { store: this.store, say: this.say, gate: this }));
       this.store.updateAction(id, { status: 'yapildi', result: out.slice(0, 2000) });
-      return `#${id} sahibinin onayıyla yapıldı: ${out}`;
+      return son(true, 'onaylandi', `#${id} sahibinin onayıyla yapıldı: ${out}`);
     } catch (e) {
       this.store.updateAction(id, { status: 'hata', result: e.message });
-      return `#${id} denendi ama hata: ${e.message}`;
+      return son(false, 'hata', `#${id} denendi ama hata: ${e.message}`);
     }
   }
+
+  // Geriye uyumlu: yalniz metin (web, zihin ve arac bunu bekler)
+  async decide(id, karar) { return (await this.karar(id, karar)).metin; }
+}
+
+// Komutun tek satirlik kisa ozeti: bosluklar toplanir, boru hatti ve uzunluk '…' ile kesilir
+export function kisaKomut(komut, max = 100) {
+  let t = String(komut ?? '').replace(/\s+/g, ' ').trim();
+  const bar = t.indexOf(' | ');
+  let cut = false;
+  if (bar > 0) { t = t.slice(0, bar); cut = true; }
+  if (t.length > max) { t = t.slice(0, max).trimEnd(); cut = true; }
+  return cut ? `${t} …` : t;
+}
+
+// Uzun komut okunsun diye '|' ve ';' sonrasi yeni satir (tirnak, parantez ve suslu icinde bolunmez)
+export function komutSatirla(komut) {
+  const t = String(komut ?? '').replace(/\r\n?/g, '\n').trim();
+  let out = '';
+  let q = null;
+  let d = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    out += c;
+    if (q) { if (c === q) q = null; continue; }
+    if (c === "'" || c === '"') { q = c; continue; }
+    if ('{(['.includes(c)) d++;
+    else if ('})]'.includes(c)) d = Math.max(0, d - 1);
+    else if ((c === ';' || (c === '|' && t[i + 1] !== '|' && t[i - 1] !== '|')) && d === 0 && t[i + 1] !== '\n') {
+      out += '\n';
+      if (/[ \t]/.test(t[i + 1] ?? '')) i++;
+    }
+  }
+  // Kod blogunu bozmasin
+  return out.replace(/```/g, "'''");
+}
+
+// Cok uzun komutun ortasi kisalir; basi ve sonu gorunur (Telegram 4096 sinirina sigsin)
+const KOMUT_MAX = 3300;
+function komutBlogu(komut) {
+  const t = komutSatirla(komut);
+  if (t.length <= KOMUT_MAX) return { blok: t, kisaldi: false };
+  const y = Math.floor(KOMUT_MAX / 2) - 20;
+  return { blok: `${t.slice(0, y).trimEnd()}\n…\n${t.slice(-y).trimStart()}`, kisaldi: true };
+}
+
+// Risk sebebi her zaman gosterilir (confirm'de de); salt okuma "sebep" sayilmaz
+function riskSatiri(risk) {
+  if (!risk?.reason || risk.level === 'safe') return '';
+  return `${risk.level === 'danger' ? '⚠️ ' : ''}Neden soruyorum: ${risk.reason}`;
+}
+
+// Komut metni: once gerekce, sonra TAM komut (kod blogu), sonra risk sebebi
+function komutMetni(bas, a, risk, son = '') {
+  const { blok, kisaldi } = komutBlogu(a.komut);
+  const neden = String(a.neden || '').trim().slice(0, 300);
+  return [
+    `${bas}${neden || 'şu komutu çalıştırmak istiyorum:'}`,
+    '```', blok, '```',
+    kisaldi ? '(ortası kısaltıldı, tam hali panelde)' : '',
+    riskSatiri(risk),
+    son,
+  ].filter(Boolean).join('\n');
+}
+
+function izinMetni(name, a, risk) {
+  if (name === 'komut_calistir') return komutMetni('❓ İzin istiyorum: ', a, risk);
+  const r = riskSatiri(risk);
+  return `❓ İzin istiyorum: ${a.neden ? `${a.neden}\n` : ''}${describe(name, a)}${r ? `\n${r}` : ''}`;
+}
+
+function golgeMetni(name, a, risk) {
+  if (name === 'komut_calistir') return komutMetni('👤 Gölge: ', a, risk, '(Yapmadım.)');
+  return `👤 Gölge: ${describe(name, a)}${a.neden ? `\nNeden: ${a.neden}` : ''}\n(Yapmadım.)`;
 }
 
 function describe(name, a) {
   if (name === 'baskasina_mesaj') return `${a.kisi} kişisine${a.kanal ? ` (${a.kanal})` : ''} şunu yazardım: "${a.mesaj}"`;
-  if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${a.komut}`;
+  if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${kisaKomut(a.komut)}`;
   if (name === 'sayfa_oku') return `Şu sayfayı açmak istiyorum: ${a.url}`;
   if (name === 'web_ara') return `İnternette şunu aramak istiyorum: "${a.sorgu}"`;
   if (name === 'eposta_gonder') return `${a.kime} adresine şu e-postayı gönderirdim:

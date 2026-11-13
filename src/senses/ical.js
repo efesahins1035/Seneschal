@@ -1,7 +1,9 @@
 // iCal (.ics) okuyucu: Google Takvim'in gizli adresinden gelen metni etkinliklere cevirir.
 // Tekrarlayanlar (ders programi: RRULE), istisnalar (EXDATE), tek seferlik degisiklikler (RECURRENCE-ID),
 // tum gun etkinlikleri ve saat dilimleri (TZID) desteklenir. Dis kutuphane yok.
-const DEFAULT_TZ = 'Europe/Istanbul';
+import { TZ } from '../core/zaman.js';
+// Saat dilimi belirtilmemis (yuzen) saatler sahibin saat dilimine gore yorumlanir
+const defTz = () => TZ();
 const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 
 // Satir katlama: bosluk ya da sekmeyle baslayan satir oncekinin devamidir
@@ -27,10 +29,10 @@ function tzFormatter(tz) {
   if (!fmtCache.has(tz)) fmtCache.set(tz, new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
   return fmtCache.get(tz);
 }
-const validTz = (tz) => { try { tzFormatter(tz); return tz; } catch { return DEFAULT_TZ; } };
+const validTz = (tz) => { try { tzFormatter(tz); return tz; } catch { return defTz(); } };
 
 // Duvar saatinin (o dilimde) UTC karsiligi
-export function tzToUtc({ y, mo, d, h = 0, mi = 0, s = 0 }, tz = DEFAULT_TZ) {
+export function tzToUtc({ y, mo, d, h = 0, mi = 0, s = 0 }, tz = defTz()) {
   const f = tzFormatter(validTz(tz));
   const offset = (t) => {
     const p = Object.fromEntries(f.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
@@ -49,8 +51,8 @@ export function parseDate(value, params = {}) {
   const wall = { y: +m[1], mo: +m[2], d: +m[3], h: +(m[4] || 0), mi: +(m[5] || 0), s: +(m[6] || 0) };
   const allDay = params.VALUE === 'DATE' || !m[4];
   if (m[7]) return { wall, tz: 'UTC', allDay: false, utc: Date.UTC(wall.y, wall.mo - 1, wall.d, wall.h, wall.mi, wall.s) };
-  const tz = validTz(params.TZID || DEFAULT_TZ);
-  return { wall, tz, allDay, utc: tzToUtc(wall, allDay ? DEFAULT_TZ : tz) };
+  const tz = validTz(params.TZID || defTz());
+  return { wall, tz, allDay, utc: tzToUtc(wall, allDay ? defTz() : tz) };
 }
 
 function parseDuration(v) {
@@ -107,13 +109,14 @@ const daysIn = (y, mo) => new Date(Date.UTC(y, mo, 0)).getUTCDate();
 function occurrences(e, from, to, cap = 3000) {
   const r = e.rrule;
   const { wall, tz, allDay } = e.start;
-  const zone = allDay ? DEFAULT_TZ : tz;
+  const zone = allDay ? defTz() : tz;
   const toUtc = (w) => (tz === 'UTC' ? Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s) : tzToUtc(w, zone));
   const interval = Math.max(1, Number(r.INTERVAL) || 1);
   const count = r.COUNT ? Number(r.COUNT) : Infinity;
   const until = r.UNTIL ? parseDate(r.UNTIL, {})?.utc ?? Infinity : Infinity;
   const byday = (r.BYDAY || '').split(',').filter(Boolean).map((x) => { const m = x.match(/^([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)$/); return m ? { n: m[1] ? Number(m[1]) : null, wd: DAYS.indexOf(m[2]) } : null; }).filter(Boolean);
   const bymonthday = (r.BYMONTHDAY || '').split(',').filter(Boolean).map(Number);
+  const lim = Number.isFinite(count) ? Math.min(50000, Math.max(cap, count + 5)) : cap; // COUNT'lu seri cap'e takilip kesilmesin
   const out = [];
   let seen = 0;
   const take = (w) => {
@@ -125,18 +128,32 @@ function occurrences(e, from, to, cap = 3000) {
     return t <= to;
   };
   let guard = 0;
+  // Pencereden onceki donemleri tek tek gezmeden aritmetikle atla (cap eski etkinlikleri yutmasin).
+  // Pay: sure + birkac gun (saat dilimi/yaz saati/hafta basi kaymasi); atlanan ornekler COUNT'a sayilir.
+  const payGun = 3 + Math.ceil(Math.max(0, e.length) / 86400e3);
+  const gunFark = Math.max(0, Math.floor((from - e.start.utc) / 86400e3) - payGun);
   if (r.FREQ === 'DAILY') {
-    for (let w = wall; guard++ < cap; w = addDays(w, interval)) if (!take(w)) break;
+    const k = Math.floor(gunFark / interval);
+    seen += k;
+    for (let w = addDays(wall, k * interval); guard++ < lim; w = addDays(w, interval)) if (!take(w)) break;
   } else if (r.FREQ === 'WEEKLY') {
     const days = byday.length ? byday.map((b) => b.wd) : [weekday(wall)];
     const order = (wd) => (wd + 6) % 7; // pazartesi basli hafta
     days.sort((a, b) => order(a) - order(b));
     let monday = addDays(wall, -order(weekday(wall)));
-    outer: for (; guard++ < cap; monday = addDays(monday, 7 * interval)) {
+    const kw = Math.floor(gunFark / 7 / interval);
+    if (kw > 0) {
+      // Ilk hafta baslangictan once kalan gunler sayilmaz; sonraki haftalar tam
+      seen += days.filter((wd) => order(wd) >= order(weekday(wall))).length + (kw - 1) * days.length;
+      monday = addDays(monday, 7 * interval * kw);
+    }
+    outer: for (; guard++ < lim; monday = addDays(monday, 7 * interval)) {
       for (const wd of days) if (!take(addDays(monday, order(wd)))) break outer;
     }
   } else if (r.FREQ === 'MONTHLY') {
-    for (let k = 0; guard++ < cap; k += interval) {
+    // COUNT yoksa baslangictan pencereye kadar olan aylari atla (COUNT'ta ay basi sayisi degisken: bastan say)
+    const ayAtla = count === Infinity ? Math.floor(Math.max(0, gunFark / 31 - 1) / interval) * interval : 0;
+    for (let k = ayAtla; guard++ < lim; k += interval) {
       const y = wall.y + Math.floor((wall.mo - 1 + k) / 12);
       const mo = ((wall.mo - 1 + k) % 12) + 1;
       const dim = daysIn(y, mo);
@@ -154,10 +171,22 @@ function occurrences(e, from, to, cap = 3000) {
       if (stop) break;
     }
   } else if (r.FREQ === 'YEARLY') {
-    for (let k = 0; guard++ < cap; k += interval) {
+    const yilAtla = count === Infinity ? Math.floor(Math.max(0, gunFark / 366 - 1) / interval) * interval : 0;
+    for (let k = yilAtla; guard++ < lim; k += interval) {
       const y = wall.y + k;
       if (wall.d > daysIn(y, wall.mo)) continue; // 29 Subat
       if (!take({ ...wall, y })) break;
+    }
+  } else if (r.FREQ === 'HOURLY' || r.FREQ === 'MINUTELY') {
+    // Mutlak sure adimi (saat dilimi etkisiz); BYxxx filtreleri desteklenmez, cap ile guvenli sinir
+    const step = interval * (r.FREQ === 'HOURLY' ? 3600e3 : 60e3);
+    const k = Math.max(0, Math.floor((from - e.length - e.start.utc) / step) - 1);
+    seen += k;
+    for (let t = e.start.utc + k * step; guard++ < lim; t += step) {
+      if (t > until || seen >= count) break;
+      seen++;
+      if (t + e.length >= from && t <= to) out.push(t);
+      if (t > to) break;
     }
   } else if (e.start.utc + e.length >= from && e.start.utc <= to) out.push(e.start.utc);
   const ex = new Set(e.exdates);

@@ -74,4 +74,4 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
 .bubble .dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes dot { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
 
-@media (prefers-reduced-motion: reduce) { .pet *, .bubble { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .pet, .pet *, .bubble, .bubble *, .bubble::after, .bubble *::after, .bubble::before { animation: none !important; transition: none !important; } }

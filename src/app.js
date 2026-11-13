@@ -5,6 +5,7 @@ import path from 'node:path';
 import { openDb } from './core/db.js';
 import { Bus } from './core/bus.js';
 import { Settings } from './core/settings.js';
+import { setAyarKaynagi } from './core/ayar.js';
 import { log } from './core/log.js';
 import { createProvider, SwitchableLLM } from './llm/index.js';
 import { findOllama, startOllama, isLocalUrl } from './llm/ollama-start.js';
@@ -13,6 +14,8 @@ import { identity } from './core/identity.js';
 import { Gate } from './hands/gate.js';
 import { Mind } from './mind/index.js';
 import { createSay } from './channels/index.js';
+import { elevenReady, elevenSpeech, pcmToWav, countEleven } from './channels/eleven.js';
+import { speakAloud, stopSpeaking } from './hands/system.js';
 import { Telegram } from './channels/telegram.js';
 import { WhatsApp } from './channels/whatsapp.js';
 import { startWeb } from './channels/web.js';
@@ -26,7 +29,7 @@ import { lookView } from './look/index.js';
 import { tidyIfDue } from './core/maintenance.js';
 import { ScreenBridge } from './hands/screen.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 // WhatsApp yeniden deneme beklemesi: takilmada once kisa, sonra giderek uzar (en fazla 5 dk)
 export function waBackoff(fails, stuck = false) {
@@ -34,9 +37,10 @@ export function waBackoff(fails, stuck = false) {
   return fails < steps.length ? steps[fails] : 5 * 60e3;
 }
 
-export async function createApp({ dataDir, env = process.env, port = 7900, host = '127.0.0.1', web = true, notify } = {}) {
+export async function createApp({ dataDir, env = process.env, port = 7900, host = '127.0.0.1', web = true, notify, kapanisButcesi = 8000 } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const settings = new Settings({ file: path.join(dataDir, 'ayarlar.json'), env });
+  setAyarKaynagi(() => settings.get());
   let store = openDb(path.join(dataDir, 'seneschal.db'));
   seedMemory(store);
   const bus = new Bus(store);
@@ -48,9 +52,25 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   let waRetry = null;
   let waFails = 0; // ust uste basarisiz WhatsApp denemesi
   const app = {};
-  const say = createSay({ ref: app, bus, notify, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t) => (telegram?.owner ? telegram.send(t) : Promise.resolve()) } });
+  // Bilgisayardan sesli soyleme: ElevenLabs ayarliysa Seneschal'in kendi sesi, olmazsa Windows sesi
+  const speak = async (text) => {
+    const v = settings.get().voice;
+    if (elevenReady(v)) {
+      let wav = null;
+      try { wav = pcmToWav(await elevenSpeech({ key: v.elevenKey, voiceId: v.elevenVoice, model: v.elevenModel, text, format: 'pcm_24000', onUsage: (n) => countEleven(app.store, n) })); } catch (e) { log.warn('ElevenLabs sesi olmadı, Windows sesine düşüldü:', e.message); }
+      if (wav) {
+        // çalma hatasında aynı metin Windows sesiyle tekrar okunmaz
+        try { return await speakAloud(text, { wav }); } catch (e) { log.warn('Ses çalınamadı:', e.message); return; }
+      }
+    }
+    return speakAloud(text);
+  };
+  const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()) } });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
   gate.perms();
+  // "sus" (sohbetten, arayuzden, TUI'den; hepsi gate.setMuted'tan gecer) calan sesi de keser
+  const setMuted = gate.setMuted.bind(gate);
+  gate.setMuted = (v) => { setMuted(v); if (v) stopSpeaking(); };
   const mind = new Mind({ store, bus, llm, gate, say });
   const email = new Email({ settings, bus, store, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
   const calendar = new Calendar({ settings, bus, store, onStatus: (s) => { status.calendar = s; bus.ui({ type: 'status', status }); } });
@@ -114,6 +134,15 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     return status.model;
   }
 
+  // Telegram izin dugmesi: eylem hala bekliyorsa karar uygulanir
+  async function telegramKarar({ karar, id }) {
+    const a = app.store.action(id);
+    if (!a || !['onay_bekliyor', 'golge'].includes(a.status)) return { kapandi: true };
+    const r = await gate.karar(id, karar);
+    bus.ui({ type: 'refresh' });
+    return { ok: r.ok, durum: r.durum, text: r.metin };
+  }
+
   function startTelegram() {
     telegram?.stop();
     telegram = null;
@@ -121,7 +150,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const token = settings.get().telegram.token;
     status.telegram = { ok: null, error: null, bot: null };
     if (!token) return;
-    telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram') });
+    telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram'), onCallback: telegramKarar });
     telegram.onStatus = (s) => { status.telegram = s; bus.ui({ type: 'status', status }); };
     telegram.start();
     gate.services.telegram = telegram;
@@ -203,6 +232,20 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     bus.ui({ type: 'refresh' });
   });
 
+  // Kanallari yeniden baslat (Hermes'teki "Restart Gateway"): uygulamayi kapatmadan baglantilari bastan kurar
+  app.restartChannels = async () => {
+    log.info('Kanallar yeniden başlatılıyor');
+    startTelegram();
+    waFails = 0;
+    await startWhatsApp();
+    email.start();
+    startNotifications();
+    calendar.start();
+    checkModel();
+    bus.ui({ type: 'status', status });
+    return { ok: true };
+  };
+
   app.watchedDirs = () => watcher?.dirs || [];
   app.pulse = () => clock?.beat?.();
   app.checkModel = checkModel;
@@ -219,6 +262,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     notlar: store.db.prepare('SELECT * FROM intentions ORDER BY id').all(),
     gundem: store.db.prepare('SELECT * FROM agenda ORDER BY id').all(),
     konusmalar: store.db.prepare('SELECT * FROM konusmalar ORDER BY id').all(),
+    oturumlar: store.db.prepare('SELECT * FROM oturumlar ORDER BY id').all(),
   });
 
   // Sifirlama: veri silinmez, yedege tasinir; yeni ve adsiz bir Seneschal dogar
@@ -226,12 +270,15 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const backup = path.join(dataDir, 'yedekler', stamp);
     fs.mkdirSync(backup, { recursive: true });
+    // Yeniden dogan kisiliktir, sahip degil: sahibin kanal baglantilari ve okunmus e-posta isareti korunur
+    const korunan = store.db.prepare("SELECT key, value FROM state WHERE key = 'telegram_owner' OR key LIKE 'email_last_uid:%'").all();
     store.db.close();
     for (const f of ['seneschal.db', 'seneschal.db-wal', 'seneschal.db-shm', 'yetkiler.json']) {
       const src = path.join(dataDir, f);
       if (fs.existsSync(src)) fs.renameSync(src, path.join(backup, f));
     }
     store = openDb(path.join(dataDir, 'seneschal.db'));
+    for (const { key, value } of korunan) store.db.prepare('INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)').run(key, value);
     seedMemory(store);
     for (const o of [bus, gate, mind, app, email, calendar]) o.store = store;
     gate.perms();
@@ -244,6 +291,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   };
 
   app.start = async () => {
+    // Once HTTP portu: ikinci kopya EADDRINUSE ile burada duser; calisan kopyanin eylemlerine dokunmaz, kanal/Chromium acmaz
+    if (web) app.server = await startWeb({ port, host, app });
+    try { const n = store.yaridaKalanlariKapat(); if (n) log.warn(`${n} yarıda kalan eylem hataya çevrildi.`); } catch (e) { log.warn('Yarıda kalan eylemler:', e.message); }
     startSenses();
     startTelegram();
     startWhatsApp();
@@ -254,31 +304,48 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     checkModel();
     app.healthTimer = setInterval(checkModel, 5 * 60e3);
     // Bakim: gunde bir (acilista ve 6 saatte bir kontrol)
-    const bakim = () => { try { const r = tidyIfDue(app.store); if (r) log.info('Bakım:', JSON.stringify(r)); } catch (e) { log.warn('Bakım:', e.message); } };
+    const bakim = () => { try { const r = tidyIfDue(app.store); if (r) log.info('Bakım:', JSON.stringify(r)); const g = settings.get().oturum?.otoArsivGun || 0; if (g) { const n = app.store.archiveIdle(g); if (n) log.info('Oturum arşivi:', n); } } catch (e) { log.warn('Bakım:', e.message); } };
     bakim();
     app.tidyTimer = setInterval(bakim, 6 * 3600e3);
     app.tidyTimer.unref?.();
     app.healthTimer.unref?.();
-    if (web) app.server = await startWeb({ port, host, app });
     log.info(`${identity(store).ad || 'Yeni bir Seneschal (henüz adı yok)'} uyandı → http://${host}:${port} (model: ${llm.name})`);
     return app;
   };
 
+  // Kapanis: her parca ayri ve zaman sinirli; biri takilsa ya da hata verse digerleri ve DB kapanisi calisir
   app.stop = async () => {
-    mind.stop();
-    clearInterval(app.healthTimer);
-    clearInterval(app.tidyTimer);
-    watcher?.close();
-    clock?.stop();
-    rhythm?.stop();
-    telegram?.stop();
-    clearTimeout(waRetry);
-    await whatsapp?.stop();
-    email.stop();
-    notes?.stop();
-    calendar.stop();
-    await new Promise((r) => (app.server ? app.server.close(() => r()) : r()));
-    try { store.db.close(); } catch { /* zaten kapali */ }
+    // Toplam butce (varsayilan 8 sn): adim sureleri kalan butceyle sinirlanir; DB kapanisi her durumda butce icinde calisir
+    const bitis = Date.now() + kapanisButcesi;
+    const adim = async (ad, fn, ms = 1000) => {
+      ms = Math.max(0, Math.min(ms, bitis - Date.now() - 200));
+      let t;
+      try { await Promise.race([Promise.resolve().then(fn), new Promise((r) => { t = setTimeout(() => { log.warn(`Kapanış: ${ad} ${ms / 1000} sn içinde bitmedi.`); r(); }, ms); })]); }
+      catch (e) { log.warn(`Kapanış: ${ad}:`, e?.message); }
+      finally { clearTimeout(t); }
+    };
+    try {
+      await adim('web', () => new Promise((r) => {
+        if (!app.server) return r();
+        app.server.close(() => r());
+        app.server.endStreams?.();
+        app.server.closeAllConnections?.();
+      }), 2000);
+      await adim('zihin', () => mind.stop(), 2000);
+      clearInterval(app.healthTimer);
+      clearInterval(app.tidyTimer);
+      clearTimeout(waRetry);
+      await adim('dosya izleme', () => watcher?.close());
+      await adim('saat', () => clock?.stop());
+      await adim('ritim', () => rhythm?.stop());
+      await adim('telegram', () => telegram?.stop());
+      await adim('whatsapp', () => whatsapp?.stop());
+      await adim('e-posta', () => email.stop());
+      await adim('bildirimler', () => notes?.stop());
+      await adim('takvim', () => calendar.stop());
+    } finally {
+      try { store.db.close(); } catch { /* zaten kapali */ }
+    }
   };
 
   return app;

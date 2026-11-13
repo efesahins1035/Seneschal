@@ -109,6 +109,8 @@ test('veri: dışa aktar ve yedekleyerek sıfırla', async () => {
   try {
     nameSelf(app.store, 'Mira', 'test');
     app.store.remember({ kind: 'kisi', subject: 'Can', text: 'arkadaşı' });
+    app.store.set('telegram_owner', 4242);
+    app.store.set('email_last_uid:a@b.c', 77);
     const ex = await fetch(`${base}/api/export`);
     assert.match(ex.headers.get('content-disposition'), /Mira-/);
     const data = await ex.json();
@@ -121,6 +123,9 @@ test('veri: dışa aktar ve yedekleyerek sıfırla', async () => {
     assert.equal(st.kimlik.ad, null, 'yeni ve adsız doğar');
     assert.ok(!st.memories.some((m) => m.subject === 'Can'));
     assert.ok(r.yedek.startsWith(dir));
+    // Yeniden dogan kisilik; sahibin Telegram baglantisi ve okunmus e-posta isareti korunur
+    assert.equal(app.store.get('telegram_owner', null), 4242);
+    assert.equal(app.store.get('email_last_uid:a@b.c', null), 77);
   } finally { await app.stop(); }
 });
 

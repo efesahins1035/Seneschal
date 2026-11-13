@@ -36,7 +36,10 @@ if (otherStarting(LOCK)) {
   log.info('Başka bir kopya zaten açılıyor; bu kopya kapanıyor.');
   process.exit(0);
 }
-takeLock(LOCK);
+if (!takeLock(LOCK)) {
+  log.info('Başka bir kopya zaten açılıyor; bu kopya kapanıyor.');
+  process.exit(0);
+}
 
 let app;
 try {
@@ -54,7 +57,12 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) {
     if (closing) return;
     closing = true;
     log.info('Kapanıyor…');
-    await app.stop().catch(() => {});
+    // Kapanis asilirsa 10 sn sonra zorla cik (SSE/kanal takilmasi kapanmayi engellemesin)
+    let zaman;
+    const sinir = new Promise((r) => { zaman = setTimeout(() => r('sure'), 10e3); });
+    const r = await Promise.race([app.stop().then(() => 'tamam', (e) => { log.warn('Kapanış hatası:', e?.message); return 'hata'; }), sinir]);
+    clearTimeout(zaman);
+    if (r === 'sure') log.warn('Kapanış 10 sn içinde bitmedi; zorla çıkılıyor.');
     process.exit(0);
   });
 }

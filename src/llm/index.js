@@ -4,14 +4,31 @@
 //   tools:    [{ name, description, parameters (JSON Schema) }]
 // deep=false: dikkat katmani (hizli/ucuz), deep=true: muhakeme (guclu).
 
+import { ayar } from '../core/ayar.js';
+import { log } from '../core/log.js';
+
+// Ayarlar > Model: zaman asimi (sn, 180 = eski varsayilanlar) ve dusunme derinligi; cagri aninda okunur
+const zamanOrani = () => (Number(ayar('model.zamanAsimiSn')) || 180) / 180;
+const dusunme = () => { const v = ayar('model.dusunme'); return v === 'hizli' || v === 'derin' ? v : 'normal'; };
+// hizli: sohbet ve arka plan hizli modelde (kod ve gorsel modeline dokunmaz); derin: arka plan isleri de ana modelde
+function etkinRol(role, deep) {
+  const d = dusunme();
+  if (d === 'hizli' && (role === 'sohbet' || role === 'arka' || (!role && deep))) return 'hizli';
+  if (d === 'derin' && role === 'arka') return 'sohbet';
+  return role;
+}
+const VARSAYILAN_MS = { idleMs: 60e3, streamMs: 240e3, deepMs: 180e3, fastMs: 90e3 };
+
+
 export class OllamaProvider {
   // idleMs: akista sessizlik siniri; streamMs/deepMs/fastMs: toplam sinir (akisli / akissiz derin / akissiz hizli)
   // Roller: sohbet (sahibiyle konusma), kod (kodlama modu), arka (olay, ic ses, yansitma), hizli (suzme, ozet).
   // fastModel arka plan ve hizli islerde, codeModel kodlama modunda; verilmezse ana model.
-  constructor({ url = 'http://127.0.0.1:11434', model = 'glm-5.3:cloud', fastModel, codeModel, visionModel, idleMs = 60e3, streamMs = 240e3, deepMs = 180e3, fastMs = 90e3 } = {}) {
+  constructor({ url = 'http://127.0.0.1:11434', model = 'glm-5.3:cloud', fastModel, codeModel, visionModel, idleMs, streamMs, deepMs, fastMs } = {}) {
     this.codeModel = codeModel || model;
     this.visionModel = visionModel || model; // gorsel iceren mesajlar (gormeyen modelde gorsel yok sayilir)
-    Object.assign(this, { idleMs, streamMs, deepMs, fastMs });
+    this.sabit = { idleMs, streamMs, deepMs, fastMs }; // verilenler ayari ezer; verilmeyenler zamanAsimiSn ile olceklenir
+    Object.assign(this, { idleMs: idleMs ?? VARSAYILAN_MS.idleMs, streamMs: streamMs ?? VARSAYILAN_MS.streamMs, deepMs: deepMs ?? VARSAYILAN_MS.deepMs, fastMs: fastMs ?? VARSAYILAN_MS.fastMs });
     this.url = url.replace(/\/$/, '');
     this.model = model;
     this.fastModel = fastModel || model;
@@ -22,13 +39,16 @@ export class OllamaProvider {
     try {
       const r = await fetch(`${this.url}/api/tags`, { signal: AbortSignal.timeout(5000) });
       const names = ((await r.json()).models || []).map((m) => m.name);
-      if (!names.includes(this.model)) return { ok: false, error: `Ollama açık ama "${this.model}" modeli yüklü değil.`, models: names };
+      // /api/tags adlari etiketle doner (qwen3:latest); etiketsiz ad ':latest' sayilir
+      const etiketli = this.model.includes(':') ? this.model : `${this.model}:latest`;
+      if (!names.includes(this.model) && !names.includes(etiketli)) return { ok: false, error: `Ollama açık ama "${this.model}" modeli yüklü değil.`, models: names };
       return { ok: true, models: names };
     } catch { return { ok: false, error: `Ollama'ya ulaşılamıyor (${this.url}). Ollama açık mı?` }; }
   }
 
   // onText verilirse cevap parca parca akar (sahibi beklemesin); onThink: modelin dusuncesi (glm-5.3 ayri alanda verir)
   modelFor(role, deep = true) {
+    role = etkinRol(role, deep);
     if (role === 'kod') return this.codeModel;
     if (role === 'gorsel') return this.visionModel;
     if (role === 'arka' || role === 'hizli') return this.fastModel;
@@ -52,7 +72,7 @@ export class OllamaProvider {
       stream,
       // glm-5.3: think kapaliyken dusuncesini cevaba karistiriyor
       think: true,
-      options: { temperature: deep ? 0.4 : 0.1, num_ctx: 32768 },
+      options: { temperature: dusunme() === 'hizli' ? 0.1 : dusunme() === 'derin' && deep ? 0.5 : deep ? 0.4 : 0.1, num_ctx: 32768 },
     });
     // Zaman siniri: takilan tek bir cagri zihni dakikalarca kilitliyordu (eskiden 3 dk + yeniden denemeler).
     // Akista 60 sn hic parca gelmezse ya da toplam 4 dk dolarsa kes; akissiz hizli cagrilar (suzme) en fazla 90 sn.
@@ -60,7 +80,7 @@ export class OllamaProvider {
     const fail = (why) => ac.abort(new Error(why));
     const total = setTimeout(() => fail(`Model ${Math.round(this.totalMs(deep, stream) / 1000)} sn içinde bitiremedi`), this.totalMs(deep, stream));
     let idle = null;
-    const kick = () => { if (!stream) return; clearTimeout(idle); idle = setTimeout(() => fail(`Model ${this.idleMs / 1000} sn yanıt vermedi`), this.idleMs); };
+    const kick = () => { if (!stream) return; clearTimeout(idle); idle = setTimeout(() => fail(`Model ${this.idleLimit() / 1000} sn yanıt vermedi`), this.idleLimit()); };
     signal?.addEventListener('abort', () => fail('İptal edildi'), { once: true });
     try {
       return await this.request({ body, stream, kick, signal: ac.signal, onText, onThink });
@@ -69,7 +89,9 @@ export class OllamaProvider {
     } finally { clearTimeout(total); clearTimeout(idle); }
   }
 
-  totalMs(deep, stream) { return stream ? this.streamMs : deep ? this.deepMs : this.fastMs; }
+  limit(k) { return this.sabit[k] ?? VARSAYILAN_MS[k] * zamanOrani(); }
+  idleLimit() { return this.limit('idleMs'); }
+  totalMs(deep, stream) { return this.limit(stream ? 'streamMs' : deep ? 'deepMs' : 'fastMs'); }
 
   async request({ body, stream, kick, signal, onText, onThink }) {
     kick();
@@ -122,8 +144,9 @@ export class OllamaProvider {
 }
 
 export class AnthropicProvider {
-  constructor({ apiKey, fastModel = 'claude-haiku-5-5', deepModel = 'claude-sonnet-5-5', fetchImpl = (...a) => fetch(...a) }) {
+  constructor({ apiKey, fastModel = 'claude-haiku-5-5', deepModel = 'claude-sonnet-5-5', timeoutMs, fetchImpl = (...a) => fetch(...a) }) {
     this.fetch = fetchImpl;
+    this.timeoutMs = timeoutMs;
     this.apiKey = apiKey;
     this.fastModel = fastModel;
     this.deepModel = deepModel;
@@ -142,7 +165,9 @@ export class AnthropicProvider {
     } catch (e) { return { ok: false, error: `Claude API'ye ulaşılamıyor: ${e.message}` }; }
   }
 
-  modelFor(role, deep = true) { return role === 'hizli' || (!role && !deep) ? this.fastModel : this.deepModel; }
+  timeoutNow() { return this.timeoutMs ?? 120e3 * zamanOrani(); }
+
+  modelFor(role, deep = true) { role = etkinRol(role, deep); return role === 'hizli' || (!role && !deep) ? this.fastModel : this.deepModel; }
 
   async chat({ system, messages, tools = [], deep = true, role, signal }) {
     const msgs = [];
@@ -165,17 +190,18 @@ export class AnthropicProvider {
     if (msgs[0]?.role === 'assistant') msgs.unshift({ role: 'user', content: [{ type: 'text', text: '(Önceki konuşmanın devamı.)' }] });
     const body = JSON.stringify({
       model: this.modelFor(role, deep),
-      max_tokens: deep ? 4096 : 1500,
+      max_tokens: dusunme() === 'hizli' ? 1500 : dusunme() === 'derin' ? (deep ? 8192 : 3000) : deep ? 4096 : 1500,
       system,
       messages: msgs,
       tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
     });
     // Gecici hatalarda (asiri yuk, hiz siniri) kisa bekleyip tekrar dene
+    const timeout = AbortSignal.timeout(this.timeoutNow());
     const res = await retrying(() => this.fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': this.apiKey, 'anthropic-version': '2023-06-01' },
       body,
-      signal: signal || AbortSignal.timeout(120000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     }));
     if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const j = await res.json();
@@ -198,7 +224,7 @@ export const COMPAT = {
 };
 
 export class OpenAICompatProvider {
-  constructor({ kind = 'openai', apiKey, model, fastModel, codeModel, base, timeoutMs = 180e3, fetchImpl = (...a) => fetch(...a) }) {
+  constructor({ kind = 'openai', apiKey, model, fastModel, codeModel, base, timeoutMs, fetchImpl = (...a) => fetch(...a) }) {
     const k = COMPAT[kind];
     if (!k) throw new Error(`Bilinmeyen sağlayıcı: ${kind}`);
     Object.assign(this, { kind, apiKey, timeoutMs, fetch: fetchImpl });
@@ -226,7 +252,10 @@ export class OpenAICompatProvider {
   }
 
   // Sohbet ve gorsel ana modelde; arka plan ve hizli isler hizli modelde; kod kod modelinde
+  timeoutNow() { return this.timeoutMs ?? 180e3 * zamanOrani(); }
+
   modelFor(role, deep = true) {
+    role = etkinRol(role, deep);
     if (role === 'kod') return this.codeModel;
     if (role === 'arka' || role === 'hizli' || (!role && !deep)) return this.fastModel;
     return this.model;
@@ -247,9 +276,10 @@ export class OpenAICompatProvider {
     const body = JSON.stringify({
       model: this.modelFor(role, deep),
       messages: msgs,
+      ...(dusunme() === 'hizli' ? { reasoning_effort: 'low' } : dusunme() === 'derin' ? { reasoning_effort: 'high' } : {}),
       ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
     });
-    const timeout = AbortSignal.timeout(this.timeoutMs);
+    const timeout = AbortSignal.timeout(this.timeoutNow());
     const res = await retrying(() => this.fetch(`${this.base}/chat/completions`, {
       method: 'POST', headers: this.headers(), body,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
@@ -305,12 +335,49 @@ class MissingProvider {
   async health() { return { ok: false, error: this.reason }; }
 }
 
+// Yedek saglayici (Ayarlar > Model > yedek): ana saglayici yeniden denemeler tukendikten sonra hala
+// ag/model kesintisiyle (429/5xx/baglanti/zaman asimi) dusuyorsa bir kez denenir.
+const KESINTI = /(HTTP (429|5\d\d)|fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ENETUNREACH|network|socket|terminated|ulaşılamıyor|bitiremedi|yanıt vermedi|zaman aşımı|timed? ?out|aborted due to timeout)/i;
+const kesintiMi = (e) => e?.name === 'TimeoutError' || KESINTI.test(`${e?.message || ''} ${e?.cause?.code || ''} ${e?.cause?.message || ''}`);
+
 // Calisirken saglayici degistirilebilsin diye ince bir sarmalayici
 export class SwitchableLLM {
-  constructor(inner) { this.inner = inner; }
+  constructor(inner, { yedekFabrika = createProvider } = {}) { this.inner = inner; this.yedekFabrika = yedekFabrika; }
   set(inner) { this.inner = inner; }
   get name() { return this.inner.name; }
-  chat(req) { return this.inner.chat(req); }
+
+  async chat(req) {
+    let yazildi = false;
+    const onText = req?.onText ? (d) => { yazildi = true; req.onText(d); } : null;
+    const onThink = req?.onThink ? (d) => { yazildi = true; req.onThink(d); } : null;
+    try {
+      return await this.inner.chat(onText || onThink ? { ...req, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}) } : req);
+    } catch (e) {
+      const y = yazildi ? null : this.#yedek(e, req); // cevap yarim akmissa ikinci bir cevap karisir: denenmez
+      if (!y) throw e;
+      log.warn(`Ana model kesintisi (${String(e?.message).slice(0, 120)}); yedek sağlayıcı deneniyor: ${y.ad}`);
+      try {
+        const r = await y.p.chat(req);
+        log.info(`Cevap yedek sağlayıcıdan geldi: ${y.p.name || y.ad}`);
+        return { ...r, yedek: y.ad };
+      } catch (e2) {
+        log.warn(`Yedek sağlayıcı da başarısız (${y.ad}): ${String(e2?.message).slice(0, 120)}`);
+        throw e;
+      }
+    }
+  }
+
+  #yedek(e, req) {
+    const ad = ayar('model.yedek');
+    if (!ad || !kesintiMi(e) || req?.signal?.aborted) return null;
+    const cfg = ayar('llm') || {};
+    if (String(this.inner.name).split(':')[0] === ad || (cfg.provider || 'ollama') === ad) return null; // yedek = ana
+    let p;
+    try { p = this.yedekFabrika({ ...cfg, provider: ad }); } catch { return null; }
+    if (!p || p instanceof MissingProvider) return null; // anahtari yok
+    return { ad, p };
+  }
+
   modelFor(role, deep = true) { return this.inner.modelFor?.(role, deep) || this.inner.name; }
   health() { return this.inner.health ? this.inner.health() : Promise.resolve({ ok: true }); }
 }

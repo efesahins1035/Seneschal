@@ -2,8 +2,9 @@
 // Sahibi begenmezse o parca "begenilmeyen" olur ve Seneschal onu bir daha kendiliginden giymez.
 // Sahibi elle de giydirebilir. Gecmis (son 14 gun) tekrari onlemek icin modele gosterilir.
 import { normalize, renderFigure, VARSAYILAN, hoods, UST, AKSESUAR, RENK, isColor, isHex, TILSIM_VARSAYILAN } from './wardrobe.js';
+import { TZ } from '../core/zaman.js';
 
-const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' });
+const day = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ() });
 const PARTS = [['kapuson', 'kapuson'], ['kapusonRenk', 'renk'], ['ust', 'ust'], ['ustRenk', 'renk'], ['aksesuar', 'aksesuar']];
 
 export function lookState(store) {

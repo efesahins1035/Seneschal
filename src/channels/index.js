@@ -4,25 +4,53 @@
 //   normal -> akis + Windows bildirimi + Telegram
 //   acil   -> akis + sesli bildirim + Telegram (telefon aramasi kanali ileride)
 import { toast, speakAloud } from '../hands/system.js';
+import { hasVoiceTags, stripVoiceTags } from './voice-tags.js';
 import { identity } from '../core/identity.js';
+import { ayar } from '../core/ayar.js';
+
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Kod bloklu (```) izin metni Telegram'da <pre> olarak gider; digerleri duz metin
+function tgHtml(t) {
+  if (!/```[\s\S]*?```/.test(t)) return null;
+  return t.split(/```\n?([\s\S]*?)\n?```/).map((p, i) => (i % 2 ? `<pre>${esc(p)}</pre>` : esc(p))).join('');
+}
 
 export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
-  return async function say(text, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [] } = {}) {
+  return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false } = {}) {
     const store = ref?.store || initial;
+    // Ses etiketleri yalniz sesi etkiler: ekranda, kayitta, Telegram'da ve bildirimde gorunmez
+    const ses = hasVoiceTags(raw) ? String(raw) : null;
+    const text = ses ? stripVoiceTags(raw) : raw;
     // Sessiz bir izin sorusu ya da golge rapor yine de kendi kanalinda kalir: arayuz dugmeleri ona gore cizer
     const ch = urgency === 'cevap' ? (channel || 'web') : urgency === 'sessiz' && !['rapor', 'onay'].includes(kind) ? 'sessiz' : kind;
-    const msg = store.addMessage({ role: 'seneschal', text, channel: ch, urgency });
+    const msg = store.addMessage({ role: 'seneschal', text, channel: ch, urgency, oturum });
     // Kart (takvim...) mesaja baglanir; arayuz veriyi canli ceker, model listeyi yazmaz
+    if (ses) store.setMessageMeta(msg.id, { ses });
+    // Metinde "#N" yok: arayuz Evet/Hayir/Yap dugmesini bu alandan cizer
+    if (actionId != null && ['onay', 'rapor'].includes(kind)) store.setMessageMeta(msg.id, { actionId });
     if (widgets?.length) store.setMessageMeta(msg.id, { widgets: widgets.slice(0, 3) });
-    bus.ui({ type: 'message', role: 'seneschal', text, channel: ch, urgency, actionId, id: msg.id });
+    bus.ui({ type: 'message', role: 'seneschal', text, channel: ch, urgency, actionId, id: msg.id, ...(ses ? { ses } : {}) });
+    // Izin sorusu Evet/Hayir, golge rapor Yap dugmesiyle gider (yazili cevap da calisir)
+    const buttons = actionId == null ? null : kind === 'onay'
+      ? [[{ text: 'Evet', callback_data: `k:evet:${actionId}` }, { text: 'Hayır', callback_data: `k:hayir:${actionId}` }]]
+      : kind === 'rapor' ? [[{ text: 'Yap', callback_data: `k:yap:${actionId}` }]] : null;
+    const tgSend = (t) => {
+      const html = ['onay', 'rapor'].includes(kind) && t === text ? tgHtml(t) : null;
+      if (html) return telegram.send(html, { ...(buttons ? { buttons } : {}), html: true, duz: t });
+      return buttons ? telegram.send(t, { buttons }) : telegram.send(t);
+    };
     const tasks = [];
     if (urgency === 'cevap') {
-      if (channel === 'telegram' && telegram) tasks.push(telegram.send(text));
+      if (channel === 'telegram' && telegram) tasks.push(tgSend(text));
     } else if (urgency !== 'sessiz') {
-      tasks.push(notify(identity(store).ad || 'Seneschal', text, { loud: urgency === 'acil' }));
-      if (telegram) tasks.push(telegram.send(urgency === 'acil' ? `🚨 ${text}` : text));
-      if (urgency === 'acil' && speakUrgent()) tasks.push(speak(text));
+      // Windows bildirimi ayari yalniz normal mesajlari susturur; acil her zaman bildirir
+      if (urgency === 'acil' || zorunlu || ayar('bildirim.windows')) tasks.push(notify(identity(store).ad || 'Seneschal', text, { loud: urgency === 'acil' }));
+      // Telegram: bildirim.telegram en dusuk onemi belirler ('cevap' etkilenmez); zorunlu (tehlike alarmi) hicbir filtreye takilmaz
+      const tg = ayar('bildirim.telegram');
+      const tgOk = zorunlu || tg === 'normal' || (tg === 'acil' && urgency === 'acil');
+      if (telegram && tgOk) tasks.push(tgSend(urgency === 'acil' ? `🚨 ${text}` : text));
+      if (urgency === 'acil' && speakUrgent()) tasks.push(speak(ses || text));
     }
     await Promise.allSettled(tasks);
   };

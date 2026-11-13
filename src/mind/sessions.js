@@ -3,11 +3,14 @@
 // girer; biten konusmalar 1-3 cumleyle ozetlenir ve sonrakilere ozet olarak tasinir.
 // Baskalarinin mesajlari (WhatsApp...) sohbet degil, olaydir; buraya karismaz.
 import { whenText } from './context.js';
+import { ayar } from '../core/ayar.js';
+import { TZ } from '../core/zaman.js';
 
-export const GAP = 3 * 3600e3;
+// Konusma arasi (Ayarlar > Oturum > araSaat); cagri aninda okunur
+export const gapMs = () => ayar('oturum.araSaat') * 3600e3;
 
 // Mesajlari (eskiden yeniye) aralara gore konusmalara boler
-export function segment(msgs, gap = GAP) {
+export function segment(msgs, gap = gapMs()) {
   const out = [];
   for (const m of msgs) {
     const cur = out.at(-1);
@@ -17,14 +20,29 @@ export function segment(msgs, gap = GAP) {
   return out;
 }
 
-// Su anki konusma: son mesajdan geriye, ara 3 saati gecene kadar (en fazla 200 mesaj)
-export function currentSession(store, now = store.now()) {
+// Su anki konusma: AKTIF sohbet oturumunun son mesajlarindan, ara 3 saati gecene kadar (en fazla 200 mesaj).
+// Sahibi eski bir oturumu acikca sectiyse (son 3 saatte) bosluk kurali uygulanmaz: oturumun son mesajlari.
+// oturum verilirse (cevap, sorunun sorulduğu oturumdan kurulur) ve o oturum aktif degilse: o oturumun son mesajlari.
+// Silinmisse aktif oturuma dusulur.
+export const SECILI_MAX = 60;
+const seciliMax = () => Math.max(SECILI_MAX, ayar('hafiza.gecmisMesaj'));
+export function currentSession(store, now = store.now(), { oturum = null } = {}) {
+  const aktif = store.activeSession();
+  const hedef = oturum != null && oturum !== aktif?.id ? store.getSession(oturum) : null;
+  if (hedef) {
+    const m = store.sessionMessages(hedef.id, seciliMax());
+    return { start: m[0]?.ts ?? now, messages: m, prevGap: null };
+  }
   const recent = store.recentMessages(200); // meta (ekler, dusunce) ayristirilmis haliyle
+  const secildi = store.get('oturum_secildi_ts', 0);
+  if (secildi && now - secildi < gapMs() && now >= secildi) { const m = recent.slice(-seciliMax()); return { start: m[0]?.ts ?? now, messages: m, prevGap: null }; }
   const segs = segment(recent);
   const last = segs.at(-1);
-  if (!last || now - last.at(-1).ts >= GAP) return { start: now, messages: [], prevGap: last ? now - last.at(-1).ts : null };
+  if (!last || now - last.at(-1).ts >= gapMs()) return { start: now, messages: [], prevGap: last ? now - last.at(-1).ts : null };
   const prev = segs.at(-2);
-  return { start: last[0].ts, messages: last, prevGap: prev ? last[0].ts - prev.at(-1).ts : null };
+  // Bu oturumda onceki konusma yoksa (yeni oturum) baska oturumlardaki son mesaja bakilir
+  const oncekiTs = prev ? prev.at(-1).ts : store.db.prepare('SELECT MAX(ts) AS t FROM messages WHERE ts < ? AND oturum != ?').get(last[0].ts, store.activeSession()?.id ?? -1)?.t;
+  return { start: last[0].ts, messages: last, prevGap: oncekiTs ? last[0].ts - oncekiTs : null };
 }
 
 // Ozetlenmeyi bekleyen, bitmis konusmalar
@@ -32,11 +50,11 @@ export function closedUnsummarized(store, now = store.now()) {
   const lastEnd = store.db.prepare('SELECT MAX("end") AS e FROM konusmalar').get().e || 0;
   const msgs = store.db.prepare('SELECT * FROM messages WHERE ts > ? ORDER BY id').all(lastEnd);
   const segs = segment(msgs);
-  if (segs.length && now - segs.at(-1).at(-1).ts < GAP) segs.pop(); // son konusma suruyor
+  if (segs.length && now - segs.at(-1).at(-1).ts < gapMs()) segs.pop(); // son konusma suruyor
   return segs;
 }
 
-const line = (m) => `${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' })} ${m.role === 'sahip' ? 'Sahibin' : 'Sen'}${m.channel && !['web', 'cevap'].includes(m.channel) ? ` (${m.channel})` : ''}: ${m.text.replace(/\s+/g, ' ').slice(0, 300)}`;
+const line = (m) => `${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ() })} ${m.role === 'sahip' ? 'Sahibin' : 'Sen'}${m.channel && !['web', 'cevap'].includes(m.channel) ? ` (${m.channel})` : ''}: ${m.text.replace(/\s+/g, ' ').slice(0, 300)}`;
 
 const SYSTEM = `Sahibinle aranda geçen bir konuşmayı kendine not olarak özetliyorsun. 1-3 kısa cümle, birinci tekil şahıs ("konuştuk", "söz verdim").
 Neler konuşuldu, ne karar verildi, ne söz verdin, açık kalan ne var. Selamlaşma ve küçük lafları atla. Uydurma; sadece konuşmada olan.
@@ -52,11 +70,12 @@ export async function summarize({ llm, store, seg }) {
 const ago = (ms) => (ms >= 86400e3 ? `${Math.round(ms / 86400e3)} gün` : ms >= 3600e3 ? `${Math.round(ms / 3600e3)} saat` : `${Math.max(1, Math.round(ms / 60e3))} dakika`);
 
 // Muhakemeye: su anki konusma ne zaman basladi, onceki konusmalarin ozetleri
-export function sessionText(store, now = store.now(), { recent = 0 } = {}) {
+// oturum verilirse (ornegin Telegram turu) baglam o oturumdan kurulur, panelin aktif oturumundan degil
+export function sessionText(store, now = store.now(), { recent = 0, oturum = null } = {}) {
   const parts = [];
-  const past = store.db.prepare('SELECT * FROM konusmalar ORDER BY "end" DESC LIMIT 5').all().reverse();
+  const past = store.db.prepare('SELECT * FROM konusmalar ORDER BY "end" DESC LIMIT ?').all(ayar('hafiza.oncekiOzet')).reverse();
   if (past.length) parts.push(`Önceki konuşmalarınız (kendi özetlerin, eskiden yeniye):\n${past.map((k) => `- ${whenText(k.start)}: ${k.ozet}`).join('\n')}`);
-  const cur = currentSession(store, now);
+  const cur = currentSession(store, now, { oturum });
   if (cur.messages.length) {
     parts.push(`Şu anki konuşma ${whenText(cur.start)} başladı${cur.prevGap ? ` (öncekinden ${ago(cur.prevGap)} sonra)` : ''}.${recent ? ` Son mesajlar:\n${cur.messages.slice(-recent).map(line).join('\n')}` : ''}`);
   } else if (cur.prevGap != null) parts.push(`Sahibinle son konuşmanızın üzerinden ${ago(cur.prevGap)} geçti; şu an süren bir konuşma yok.`);

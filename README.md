@@ -2,11 +2,22 @@
 
 Sahibinin ikinci kişiliği, görünmez sağ kolu. **Seneschal türün adıdır;** her kurulum ilk açılışta "Adın ne olmalı?" sorusuyla doğar ve adını kendisi koyar.
 
-Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
+Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md) · Değişiklikler: [CHANGELOG.md](CHANGELOG.md)
+
+## Dokümanlar
+
+- [SENESCHAL.md](SENESCHAL.md): vizyon, çekirdek (algı, zihin, yetenek) ve eylem sınırları.
+- [docs/MIMARI.md](docs/MIMARI.md): vizyonun koda dökülmüşü; parçalar, kademeler, gündem ve ritim.
+- [docs/WARD.md](docs/WARD.md): sohbette kurulan ekranlar (Ward), tarif biçimi ve güvenlik modeli.
+- [docs/SES.md](docs/SES.md): sesli uyanma ve dinleme tasarımı (ertelendi).
+- [docs/DEGERLENDIRME.md](docs/DEGERLENDIRME.md): gerçek modelle davranış değerlendirmesi sonuçları.
+- [docs/DENETIM.md](docs/DENETIM.md): çekirdek denetimi: bulgular ve düzeltmeler.
+- [docs/FIYAT-HESABI.md](docs/FIYAT-HESABI.md): bulut planları için model maliyeti tahmini (taslak).
+- [docs/arsiv/GECE-RAPORU.md](docs/arsiv/GECE-RAPORU.md): arşiv, 17.10.2026 gece çalışmasının günlüğü.
 
 ## Kurulum
 
-1. [Node.js 24+](https://nodejs.org) kur.
+1. [Node.js 24.11+](https://nodejs.org) kur (`.nvmrc` ile aynı). Elle kurulumda bağımlılıklar için `npm ci` çalıştır (`Seneschal.cmd` gerekirse kendisi kurar).
 2. Model için birini seç:
    - **Ollama** (ücretsiz): [ollama.com](https://ollama.com) kur. Varsayılan model `glm-5.3:cloud`. Ollama kapalıysa Seneschal onu kendisi arka planda başlatır.
    - **Claude, OpenAI veya Gemini** (ücretli): ilgili konsoldan (console.anthropic.com, platform.openai.com, aistudio.google.com) bir API anahtarı al. Ortam değişkeni olarak da verilebilir: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`.
@@ -56,6 +67,38 @@ POST http://127.0.0.1:7900/api/event   (başlık: X-Seneschal: 1)
 {"source":"telefon","kind":"bildirim","text":"WhatsApp — ...: ..."}
 ```
 
+## Klasör yapısı
+
+```
+src/
+  main.js, app.js, tui.js   giriş noktası, bileşim kökü, terminal arayüzü
+  core/       olay akışı, depo, ayarlar, gizliler (DPAPI), kimlik, saat dilimi, tek kopya kilidi, bakım, açılışta başlatma
+  senses/     algı: dosya, saat (nabız), ritim ve odak, e-posta, takvim (iCal), Windows bildirimleri
+  mind/       dikkat, muhakeme, bağlam, iç ses, yansıtma, konuşmalar, tehlike, kodlama modu, zihin haritası
+  memory/     hafıza: anılar, insanlar, dersler
+  hands/      yetenekler (araçlar), yetki kapısı, komut güvenliği, sistem, ekran görme
+  channels/   web arayüzü, Telegram, WhatsApp, ek dosyalar, ElevenLabs sesi ve ses etiketleri
+  llm/        model sağlayıcıları (Ollama, Claude, OpenAI, Gemini) ve Ollama'yı başlatma
+  look/       görünüm: gardırop ve kıyafet seçimi
+  ward/       sohbette kurulan ekranların tarifi, doğrulaması ve sunucu tarafı çalıştırması
+public/       web arayüzü (panel, ayarlar, oturumlar, filtreler, doğum ekranı)
+pet/          Electron masaüstü peti ve panel penceresi
+scripts/      check.js (sözdizimi), degerlendir.js (gerçek model değerlendirmesi), sifirla.js
+test/         sahte modelle birim ve bütünleşik testler
+docs/         belgeler
+```
+
 ## Geliştirme
 
-`npm test` (sahte modelle; gerçek modele dokunmaz). `npm run degerlendir` ise Seneschal'ın muhakemesini **gerçek modelle** 14 senaryoda ölçer (şaka mesajı, uzun sessizlik, e-posta enjeksiyonu, gece aciliyeti…); sahte ev klasöründe çalışır, komut ve internet taklit edilir. Sonuç için `RAPOR=dosya.md`. `npm start` ile çalışır; `SENESCHAL_DATA` ve `PORT` ile ayrı bir veri klasörü ve port kullanılabilir.
+- `npm run check`: src, public, pet ve scripts altındaki her .js dosyasına `node --check` uygular (hızlı; `npm test` öncesinde otomatik çalışır).
+- `npm test`: sahte modelle; gerçek modele dokunmaz.
+- `npm run degerlendir`: Seneschal'ın muhakemesini **gerçek modelle** senaryolarda ölçer (şaka mesajı, uzun sessizlik, e-posta enjeksiyonu, gece aciliyeti…); sahte ev klasöründe çalışır, komut ve internet taklit edilir. Sonuç için `RAPOR=dosya.md`.
+- `npm start`: çalıştırır; `SENESCHAL_DATA` ve `PORT` ile ayrı bir veri klasörü ve port kullanılabilir.
+- Biçim: `.editorconfig` (utf-8, lf, 2 boşluk).
+
+## Sorun giderme
+
+- **Node sürümü:** `node -v` en az 24.11 olmalı (`node:sqlite` gerekir). Eskiyse Node'u güncelle.
+- **Port 7900 dolu:** başka bir program o portu tutuyor ya da Seneschal zaten açık. `PORT=7901` ile başka porta alabilirsin.
+- **Açılmıyor, "zaten çalışıyor":** tek kopya kilidi `data/calisiyor.kilit`. Çökme sonrası kalan kilit 2 dakika sonra yok sayılır; hemen açmak için Seneschal'ın gerçekten kapalı olduğundan emin olup dosyayı sil.
+- **Model bağlanmıyor:** Ollama için kurulu ve `glm-5.3:cloud` için oturum açılmış olmalı; Claude, OpenAI ve Gemini için Ayarlar → Model'de anahtarı kontrol et. Ayrıntı `data/logs/seneschal.log` içinde.

@@ -3,11 +3,13 @@
 // buradan okur). Ilk esitlemede eskileri sel gibi akitmaz; sonra yeni eklenen ya da saati degisen etkinlikler
 // ve bir saat icinde baslayacak olanlar olay olur. Ne yapacagina zihin karar verir.
 import { parseIcs, expand, tzToUtc } from './ical.js';
+import { ayar } from '../core/ayar.js';
+import { TZ } from '../core/zaman.js';
 import { calTimeText as timeText, calItemText as itemText } from '../mind/context.js';
 
 const DAY = 86400e3;
 const WINDOW_DAYS = 60;
-const SOON_MS = 60 * 60e3;
+const soonMs = () => ayar('takvim.hatirlatDakika') * 60e3; // Ayarlar > Takvim
 
 // Adres gizlidir: hata metinlerinde ve kayitlarda asla tam hali gecmez
 export const maskUrl = (u) => String(u).replace(/(\/ical\/)[^/]+/, '$1…').replace(/private-[^/]+/, 'private-…');
@@ -20,7 +22,7 @@ export { itemText };
 
 // Turkiye saatine gore gun araligi: bugunden gunSonra gun sonra baslayan, gun gunluk [from, to)
 export function dayRange(now, gunSonra = 0, gun = 1) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' })
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ(), year: 'numeric', month: '2-digit', day: '2-digit' })
     .formatToParts(new Date(now)).map((x) => [x.type, x.value]));
   const base = { y: +p.year, mo: +p.month, d: +p.day + Math.trunc(gunSonra) };
   return { from: tzToUtc(base), to: tzToUtc({ ...base, d: base.d + Math.max(1, Math.trunc(gun)) }) };
@@ -47,7 +49,7 @@ export function calendarItems(store, from, to, now = store.now()) {
 // Model icin kisa metin (karti olmayan kanallarda liste olarak da kullanilir)
 export function calendarText(items) {
   if (!items.length) return 'Bu aralıkta takvimde bir şey yok.';
-  const t = (ms) => new Date(ms).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const t = (ms) => new Date(ms).toLocaleString('tr-TR', { timeZone: TZ(), weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const label = { etkinlik: '', gundem: ' [gündem]', gecikmis: ' [gecikmiş]', hatirlatma: ' [hatırlatma]' };
   return items.map((i) => `- ${i.tumGun ? 'Tüm gün' : t(i.bas)} · ${i.baslik}${label[i.tur]}${i.yer ? ` · ${i.yer}` : ''}`).join('\n');
 }
@@ -121,7 +123,10 @@ export class Calendar {
       items.sort((a, b) => a.start - b.start);
       const prev = this.store.get('takvim', null);
       const yeni = prev ? this.diff(prev, items, now) : 0;
-      this.store.set('takvim', { at: now, until, takvimler: names, items: items.slice(0, 400) });
+      // Depoya en fazla 400 yazilir; kesildiyse pencere sonu son saklanan etkinlikte biter (otesi diff'te "yeni" sayilmaz)
+      const kept = items.slice(0, 400);
+      const storedUntil = items.length > kept.length ? kept.at(-1).start - 1 : until;
+      this.store.set('takvim', { at: now, until: storedUntil, takvimler: names, items: kept });
       this.status({ ok: true, error: null, last: now, count: items.filter((i) => i.end >= now).length, takvimler: names });
       return { ok: true, yeni, count: items.length };
     } catch (e) {
@@ -136,8 +141,10 @@ export class Calendar {
     const byUid = new Map();
     for (const i of prev.items) if (!i.recurring) byUid.set(i.uid, i);
     let n = 0;
+    let m = 0;
     for (const it of items) {
-      if (before.has(it.key) || it.start < now || it.start > prev.until || n >= 10) continue;
+      if (before.has(it.key) || it.start < now || it.start > prev.until) continue;
+      if (n >= 10) { m++; continue; }
       const old = !it.recurring ? byUid.get(it.uid) : null;
       const text = old
         ? `Takvimde değişiklik: "${it.title}" ${timeText(old)} yerine ${timeText(it)}${it.location ? ` · ${it.location}` : ''}`
@@ -145,7 +152,8 @@ export class Calendar {
       this.bus.publish({ source: 'takvim', kind: old ? 'etkinlik_degisti' : 'yeni_etkinlik', text, data: it });
       n++;
     }
-    return n;
+    if (m > 0) this.bus.publish({ source: 'takvim', kind: 'yeni_etkinlik', text: `Takvimde ${m} etkinlik daha eklendi ya da değişti`, data: { kalan: m } });
+    return n + (m > 0 ? 1 : 0);
   }
 
   // Saatli bir etkinlik bir saat icinde basliyorsa bir kez olay olur (hatirlatip hatirlatmamaya zihin karar verir)
@@ -155,18 +163,22 @@ export class Calendar {
     const now = this.now();
     const done = new Set(this.store.get('takvim_yaklasan', []));
     let n = 0;
-    for (const it of cal.items) {
-      if (it.allDay || it.start <= now || it.start > now + SOON_MS || done.has(it.key)) continue;
-      const dk = Math.round((it.start - now) / 60e3);
-      this.bus.publish({
-        source: 'takvim', kind: 'yaklasan',
-        text: `Takvim: "${it.title}" ${dk} dakika sonra başlıyor (${itemText(it)}). Google Takvim telefonuna kendi hatırlatmasını zaten gönderiyor olabilir; ayrıca söylemek gerekiyorsa söyle.`,
-        data: it,
-      });
-      done.add(it.key);
-      n++;
+    // Bir publish firlatsa bile onceki bildirimler kaydedilir (tekrar bildirilmesin)
+    try {
+      for (const it of cal.items) {
+        if (it.allDay || it.start <= now || it.start > now + soonMs() || done.has(it.key)) continue;
+        const dk = Math.round((it.start - now) / 60e3);
+        this.bus.publish({
+          source: 'takvim', kind: 'yaklasan',
+          text: `Takvim: "${it.title}" ${dk} dakika sonra başlıyor (${itemText(it)}). Google Takvim telefonuna kendi hatırlatmasını zaten gönderiyor olabilir; ayrıca söylemek gerekiyorsa söyle.`,
+          data: it,
+        });
+        done.add(it.key);
+        n++;
+      }
+    } finally {
+      if (n) this.store.set('takvim_yaklasan', [...done].slice(-200));
     }
-    if (n) this.store.set('takvim_yaklasan', [...done].slice(-200));
     return n;
   }
 

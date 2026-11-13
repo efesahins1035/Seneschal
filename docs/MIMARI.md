@@ -1,4 +1,4 @@
-# Seneschal mimarisi (v0.3)
+# Seneschal mimarisi (v0.3+)
 
 Bu doküman `SENESCHAL.md`'deki vizyonun koda dökülmüş hâlidir. İlke: **modül yok, döngü var.**
 Seneschal'ın tek bir davranışı vardır ve her şey bunun sonucudur:
@@ -13,7 +13,7 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 
 | Klasör | Ne yapar | Neden genel |
 |---|---|---|
-| `src/senses/` | Dünyadan olay üretir: dosya sistemi, saat (nabız), günün ritmi ve odak, e-posta. | Bir duyu sadece "şu oldu" der; ne anlama geldiğine karar vermez. Yeni duyu = yeni olay kaynağı. |
+| `src/senses/` | Dünyadan olay üretir: dosya sistemi, saat (nabız), günün ritmi ve odak, e-posta, takvim (`calendar.js`, `ical.js`: Google Takvim'in gizli iCal adresi, salt okunur), Windows bildirimleri (`notifications.js`, salt okunur). | Bir duyu sadece "şu oldu" der; ne anlama geldiğine karar vermez. Yeni duyu = yeni olay kaynağı. |
 | `src/core/bus.js` | Olaylar tek bir akışa düşer ve kalıcı olarak kaydedilir. | Her şey aynı kapıdan girer. |
 | `src/mind/attention.js` | Ucuz/hızlı ilk bakış: "Bu sahibim için önemli mi?" Önemsizleri toplu not eder, önemlileri derin düşünceye yollar. | Kural yok; ölçüt sahibini tanıyan bağlam. |
 | `src/mind/think.js` | Derin muhakeme: hafıza, kişilik, son olaylar ve yeteneklerle ne yapılacağına karar verir. | Önceden tanımlı görev yok, genel yetenekler var. |
@@ -22,6 +22,12 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 | `src/hands/gate.js` | Yetki kapısı: kademe + gölge mod + "sus" freni + sıklık sınırı + kayıt. | Muhakeme ile yetki ayrıdır (4.1/1). |
 | `src/channels/` | Sahibiyle konuşma: yerel web arayüzü (yazı + ses), Windows bildirimi, Telegram, WhatsApp (görür; göndermek yetki kapısından), acil durumda bilgisayardan sesli söyleme. | Kanal da muhakemenin seçtiği bir şey. |
 | `src/app.js` | Bileşim kökü: parçaları birleştirir, ayar değişince ilgili parçayı yeniden kurar, dışa aktarma ve sıfırlama. | Tek yer, test edilebilir. |
+| `src/mind/` (diğer) | `context.js` bağlam kurar; `muse.js` iç ses; `reflect.js` gece yansıtması; `sessions.js` konuşmalar ve özetler; `hazard.js` tehlike olayları; `coding.js` kodlama modu; `graph.js` zihin haritası. | Hepsi aynı döngünün parçası; ayrı görev değil. |
+| `src/ward/` | Sohbette kurulan ekranların (Ward) tarifi (`schema.js`, beyaz liste doğrulama) ve sunucu tarafı veri/eylem çözümü (`index.js`). Bkz. `docs/WARD.md`. | Ekran bir arayüz kodu değil, doğrulanmış veridir. |
+| `src/look/` | Görünüm: cinsiyet, kıyafet, tılsım rengi (`index.js`); SVG çizimi tek kaynakta (`wardrobe.js`). | Sunucu, arayüz ve pet aynı çizimi kullanır. |
+| `src/llm/` | Model sağlayıcıları (Ollama, Claude, OpenAI, Gemini), çalışırken değiştirilebilir; `ollama-start.js` kapalı Ollama'yı başlatır. | Sağlayıcı bir ayardır, mimari değil. |
+| `src/channels/` (ses ve ekler) | `eleven.js` ElevenLabs sesi (yalnız söylenecek metin gider, hata olursa yerel sese düşer); `voice-tags.js` ses etiketleri; `attachments.js` sohbete eklenen görseller. | Ses de bir kanaldır. |
+| `src/core/` (diğer) | `ayar.js` ayarlara tek erişim noktası; `zaman.js` saat dilimi tek kaynağı; `db.js` kalıcı depo; `lock.js` tek kopya kilidi; `maintenance.js` günlük bakım; `autostart.js` Windows'la başlatma; `secret.js` DPAPI gizliler; `hide-windows.js` alt programları gizli pencereyle başlatır; `log.js` kayıtlar. | Ortak altyapı; davranış içermez. |
 | `src/core/settings.js` | Ayarlar: varsayılan < `data/ayarlar.json` < ortam. Gizliler DPAPI ile şifreli (`secret.js`). | Kurulum arayüzden, dosya düzenlemeden. |
 
 ## Kimlik ve doğum

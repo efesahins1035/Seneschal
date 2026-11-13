@@ -3,12 +3,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Izin sonucunun durumu: once yapisal alan (gate.karar), yoksa eylemin kayitli son durumu, en son (eski cagiranlar) metin.
+// Donus: onaylandi | reddedildi | not_edildi | zaman_asimi | bulunamadi | zaten_karar | hata | null (bilinmiyor)
+export function izinDurumu(r, eylem = null) {
+  if (r?.durum) return r.durum;
+  if (r?.kapandi) return 'zaten_karar';
+  const kayit = { yapildi: 'onaylandi', reddedildi: 'reddedildi', hata: 'hata' }[eylem?.status];
+  if (kayit) return kayit;
+  const t = String(r?.text || '');
+  if (/zaten "|diye bir eylem yok/.test(t)) return 'zaten_karar';
+  if (/denendi ama hata/.test(t)) return 'hata';
+  return null;
+}
+
 export class Telegram {
-  constructor({ token, store, bus, onMessage, inbox = null }) {
-    Object.assign(this, { token, store, bus, onMessage, inbox });
+  // onCallback({ karar, id, messageId }) => { ok?, kapandi?, text? }: izin dugmesi (evet | hayir | yap) basildi
+  constructor({ token, store, bus, onMessage, inbox = null, onCallback = null }) {
+    Object.assign(this, { token, store, bus, onMessage, inbox, onCallback });
     this.api = `https://api.telegram.org/bot${token}`;
     this.offset = store.get('telegram_offset', 0);
     this.running = false;
+    this.ac = new AbortController(); // stop() surmekte olan uzun yoklamayi keser
   }
 
   get owner() { return this.store.get('telegram_owner', null); }
@@ -16,16 +31,69 @@ export class Telegram {
   async call(method, body) {
     const r = await fetch(`${this.api}/${method}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
-      signal: AbortSignal.timeout(method === 'getUpdates' ? 65000 : 20000),
+      signal: AbortSignal.any([AbortSignal.timeout(method === 'getUpdates' ? 65000 : 20000), this.ac.signal]),
     });
     const j = await r.json();
     if (!j.ok) throw new Error(`Telegram ${method}: ${j.description}`);
     return j.result;
   }
 
-  async send(text, chatId = this.owner) {
+  // arg: sohbet kimligi ya da { chatId, buttons } (buttons: inline_keyboard satirlari; son parcaya eklenir)
+  async send(text, arg = this.owner) {
+    const o = arg && typeof arg === 'object' ? arg : { chatId: arg };
+    const chatId = o.chatId ?? this.owner;
     if (!chatId) return;
-    for (let i = 0; i < text.length; i += 3900) await this.call('sendMessage', { chat_id: chatId, text: text.slice(i, i + 3900) });
+    const markup = o.buttons?.length ? { reply_markup: { inline_keyboard: o.buttons } } : {};
+    // html: kod bloklu izin metni tek parca <pre> olarak gider (parcalamak etiketi bozar); olmazsa duz metne duser
+    if (o.html) {
+      try { return await this.call('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', ...markup }); } catch (e) {
+        if (!o.duz) throw e;
+        text = o.duz;
+      }
+    }
+    for (let i = 0; i < text.length; i += 3900) {
+      const son = i + 3900 >= text.length;
+      await this.call('sendMessage', { chat_id: chatId, text: text.slice(i, i + 3900), ...(son ? markup : {}) });
+    }
+  }
+
+  // Izin dugmesi: yalniz sahip sohbetinden. Karar verilir, dugmeler kalkar, mesajin sonuna sonuc eklenir.
+  async handleCallback(q) {
+    const m = q?.message;
+    if (!m || m.chat?.type !== 'private' || !this.owner || m.chat.id !== this.owner) return; // yabancilar yok sayilir
+    const cevapla = (text) => this.call('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});
+    const kaldir = { inline_keyboard: [] };
+    const kapat = () => this.call('editMessageReplyMarkup', { chat_id: m.chat.id, message_id: m.message_id, reply_markup: kaldir }).catch(() => {});
+    const k = /^k:(evet|hayir|yap):(\d+)$/.exec(q.data || '');
+    if (!k) return cevapla(); // eslesmeyen veri: dugme donup durmasin
+    const [, karar, id] = k;
+    // 24 saatten eski izin: bekleyen sayilmaz, dugmeyle uygulanmaz
+    const a = this.store.action?.(Number(id));
+    if (a && (this.store.now?.() ?? Date.now()) - a.ts > 24 * 3600e3) {
+      await cevapla('Bu izin eskidi, gerekirse yeniden sorarım');
+      return kapat();
+    }
+    let r = {};
+    try { r = (await this.onCallback?.({ karar, id: Number(id), messageId: m.message_id })) || {}; } catch (e) { r = { hata: e.message }; }
+    const durum = izinDurumu(r, this.store.action?.(Number(id)));
+    if (['zaten_karar', 'bulunamadi', 'zaman_asimi'].includes(durum)) {
+      await cevapla(durum === 'zaman_asimi' ? 'Bu izin eskidi, gerekirse yeniden sorarım' : 'Bu izin zaten kapandı');
+      return kapat();
+    }
+    if (r.hata) return cevapla('Olmadı, tekrar dene');
+    // komut calismadiysa "Onaylandi/Yapildi" yazilmaz
+    if (durum === 'hata') {
+      await cevapla('Olmadı: komut hata verdi');
+      return this.call('editMessageText', { chat_id: m.chat.id, message_id: m.message_id, text: `${m.text || ''}
+
+✕ Çalıştırılamadı (hata)`, reply_markup: kaldir }).catch(() => {});
+    }
+    const red = durum ? durum === 'reddedildi' : karar === 'hayir';
+    await cevapla(red ? 'Vazgeçildi' : 'Tamam');
+    const son = red ? '✕ Reddedildi' : durum === 'not_edildi' ? '✓ Not edildi' : karar === 'yap' ? '✓ Yapıldı' : '✓ Onaylandı';
+    return this.call('editMessageText', { chat_id: m.chat.id, message_id: m.message_id, text: `${m.text || ''}
+
+${son}`, reply_markup: kaldir }).catch(() => {});
   }
 
   // expectedId: arayuzde gosterilen adayin sohbet kimligi. Aday arada degistiyse (baskasi yazdiysa)
@@ -41,6 +109,7 @@ export class Telegram {
   }
 
   async start() {
+    if (this.ac.signal.aborted) this.ac = new AbortController(); // stop()'tan sonra yeniden baslatma
     this.running = true;
     // Acilista ag henuz hazir olmayabilir (uykudan uyanma, Wi-Fi): token hatasi degilse artan aralikla yeniden dene
     for (let wait = this.retryMs ?? 15000; this.running; wait = Math.min(wait * 2, 5 * 60e3)) {
@@ -54,6 +123,7 @@ export class Telegram {
           this.running = false;
           return;
         }
+        if (!this.running) return; // stop() cagrildi: bekleyip yeniden deneme
         this.onStatus?.({ ok: false, error: `Bağlanılamadı (${e.message}); ${Math.round(wait / 1000)} sn sonra yeniden denenecek.`, bot: null });
         await new Promise((r) => { this.retryTimer = setTimeout(r, wait); this.retryTimer.unref?.(); });
       }
@@ -61,11 +131,16 @@ export class Telegram {
     if (!this.running) return;
     while (this.running) {
       try {
-        const ups = await this.call('getUpdates', { offset: this.offset, timeout: 50, allowed_updates: ['message'] });
+        const ups = await this.call('getUpdates', { offset: this.offset, timeout: 50, allowed_updates: ['message', 'callback_query'] });
+        if (!this.running) break; // durmus ornek gelen guncellemeyi islemez, offset yazmaz
         for (const u of ups) {
+          if (!this.running) break;
           this.offset = u.update_id + 1;
           this.store.set('telegram_offset', this.offset);
-          await this.handle(u.message);
+          // decide 60 sn'ye kadar surebilir: callback guncelleme dongusunu bloke etmez, hata yakalanir
+          if (u.callback_query) this.handleCallback(u.callback_query).catch(() => {});
+          else await this.handle(u.message);
+          if (!this.running) break;
           this.onStatus?.({ ok: true, error: null, bot: this.me.username });
         }
       } catch (e) {
@@ -76,7 +151,7 @@ export class Telegram {
     }
   }
 
-  stop() { this.running = false; clearTimeout(this.retryTimer); }
+  stop() { this.running = false; clearTimeout(this.retryTimer); this.ac.abort(); }
 
   // Bot API en fazla 20 MB dosya indirmeye izin verir
   async download(file, m) {

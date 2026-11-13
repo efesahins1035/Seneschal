@@ -7,8 +7,14 @@
 <meta name="theme-color" content="#060912">
 <title>Seneschal</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="sessions.css">
+<link rel="stylesheet" href="filters.css">
+<link rel="stylesheet" href="dogum.css">
 </head>
 <body data-view="sohbet">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -25,6 +31,7 @@
     <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.1-8.1a3.4 3.4 0 0 1 4.8 4.8l-8.1 8.1a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6.5 9H3.5v6h3L11 19z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="i-speak" viewBox="0 0 24 24"><path d="M11 5 6.5 9H3.5v6h3L11 19z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
@@ -44,7 +51,7 @@
   <nav id="nav">
     <button data-view="sohbet" class="sel"><svg><use href="#i-chat"/></svg><span>Sohbet</span></button>
     <button data-view="takvim"><svg><use href="#i-cal"/></svg><span>Takvim</span><em id="n-takvim"></em></button>
-    <button data-view="wards"><svg><use href="#i-ward"/></svg><span>Wards</span><em id="n-wards"></em></button>
+    <button data-view="wards" title="Ward: sohbette kurduğu küçük ekran"><svg><use href="#i-ward"/></svg><span>Wards</span><em id="n-wards"></em></button>
     <div class="navlabel">İç dünya</div>
     <button data-view="zihin"><svg><use href="#i-orb"/></svg><span>Zihin</span></button>
     <button data-view="ic"><svg><use href="#i-muse"/></svg><span>Aklından geçenler</span><em id="n-ic"></em></button>
@@ -54,8 +61,9 @@
     <button data-view="not"><svg><use href="#i-clock"/></svg><span>Gündem</span><em id="n-not"></em></button>
   </nav>
   <div class="foot">
-    <button id="pulse" class="item" title="Şimdi etrafa bir bak"><svg><use href="#i-pulse"/></svg><span>Nabız</span></button>
+    <button id="pulse" class="item" title="Şimdi etrafa bir bak"><svg><use href="#i-pulse"/></svg><span>Etrafa baksın</span></button>
     <button id="sus" class="item" title="Bütün bildirimleri ve dışa dönük eylemleri durdurur"><svg><use href="#i-mute"/></svg><span>Sus</span><i class="switch" id="susSwitch"></i></button>
+    <button id="restartChannels" class="item" hidden title="Bir bağlantı (Telegram, WhatsApp, e-posta, takvim, bildirim) koptu; baştan kurar"><svg><use href="#i-restart"/></svg><span>Bağlantıları onar</span></button>
     <button id="openSettings" class="item"><svg><use href="#i-gear"/></svg><span>Ayarlar</span></button>
   </div>
 </aside>
@@ -129,12 +137,31 @@
 
 <dialog id="settings">
   <div class="dlg">
-    <nav id="setNav"><div class="dlg-title">Ayarlar</div></nav>
+    <aside class="set-side">
+      <div class="dlg-title">Ayarlar</div>
+      <div class="set-search"><input id="setSearch" type="search" placeholder="Ayarlarda ara…" autocomplete="off" spellcheck="false" aria-label="Ayarlarda ara"></div>
+      <div id="setNav" role="navigation" aria-label="Ayar bölümleri"></div>
+      <input type="file" id="setImportFile" accept="application/json,.json" hidden>
+    </aside>
     <div class="body" id="setBody"></div>
   </div>
+  <span id="setTip" class="set-tip" role="status"></span>
   <button class="icon-btn close" id="closeSettings" aria-label="Kapat">✕</button>
 </dialog>
-<div id="toast" role="status"></div>
+<dialog id="onayDlg" class="onay-dlg" aria-labelledby="onayBaslik" aria-describedby="onayGovde">
+  <form method="dialog" class="onay" id="onayForm">
+    <h3 id="onayBaslik"></h3>
+    <div id="onayGovde" class="onay-govde"></div>
+    <input id="onayGirdi" type="text" maxlength="80" autocomplete="off" spellcheck="false" hidden>
+    <div class="acts"><button type="button" class="btn" id="onayIptal">Vazgeç</button><button type="submit" class="btn primary" id="onayTamam">Tamam</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" popover="manual"></div>
+<script src="yardim.js"></script>
 <script src="app.js"></script>
+<script src="filters.js"></script>
+<script src="sessions.js"></script>
+<script src="settings.js"></script>
+<script src="dogum.js"></script>
 </body>
 </html>

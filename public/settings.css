@@ -1,0 +1,108 @@
+/* Ayarlar ekrani: gruplu menu, arama, otomatik kayit. app.css'teki degiskenleri ve .card/.row-s/.seg/.toggle'i kullanir. */
+.dlg { grid-template-columns: 236px 1fr; }
+.set-side { background: var(--side); border-right: 1px solid var(--line); padding: 20px 10px 10px; display: flex; flex-direction: column; min-height: 0; gap: 8px; }
+.set-search { padding: 0 2px; }
+.set-search input { width: 100%; background: var(--panel); border: 1px solid var(--line-2); border-radius: 9px; padding: 8px 10px; font-size: var(--fs-md); }
+.set-search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+#setNav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.set-group { font-size: var(--fs-2xs); letter-spacing: .16em; text-transform: uppercase; color: var(--faint); padding: 14px 10px 5px; }
+.set-sep { height: 0; }
+.set-item, .set-res { display: flex; align-items: center; gap: 10px; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 9px; color: var(--ink-2); font-size: var(--fs-md); width: 100%; }
+.set-item:hover, .set-res:hover, .set-res:focus-visible { background: var(--raise); }
+.set-item:focus-visible, .set-res:focus-visible { outline-offset: -2px; }
+.set-item.sel { background: var(--raise); color: var(--ink); box-shadow: inset 2px 0 0 var(--accent); }
+.set-item.sub { padding-left: 38px; font-size: var(--fs-sm); }
+.set-item.sub.sel { color: var(--ink); }
+.set-item .dot { margin-left: auto; }
+.set-res { flex-direction: column; align-items: flex-start; gap: 1px; }
+.set-res .set-crumb-s { color: var(--accent); font-size: var(--fs-2xs); letter-spacing: .04em; }
+.set-res b { font-weight: 600; font-size: var(--fs-md); color: var(--ink); }
+.set-res small { color: var(--muted); font-size: var(--fs-xs); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.set-empty { color: var(--muted); font-size: var(--fs-sm); padding: 10px; }
+.set-foot { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.set-foot .linkbtn { padding: 3px 10px; }
+
+.sf .sf-ctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
+.sf.stack .sf-ctl { max-width: none; justify-content: stretch; }
+.sf.stack .sf-ctl > * { flex: 1; }
+.sf-mask { font: var(--fs-sm) var(--mono); color: var(--muted); background: var(--raise); border: 1px solid var(--line); border-radius: 7px; padding: 3px 8px; }
+.sf-err { color: var(--red); font-size: var(--fs-sm); margin-top: 3px; }
+.sf-err:empty { display: none; }
+.sf.has-err input, .sf.has-err textarea, .sf.has-err select { border-color: var(--red); }
+.sf select:disabled, .sf input:disabled, .sf textarea:disabled { opacity: .6; }
+
+/* Iki seviyeli menu: simgeli ana baslik, katlanir alt sayfalar */
+.set-top { display: flex; flex-direction: column; }
+.set-row { display: flex; align-items: center; gap: 2px; }
+.set-row .set-toph { flex: 1; min-width: 0; }
+.set-ico { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.set-toph:hover .set-ico, .set-toph.sel .set-ico, .set-toph.here .set-ico { color: var(--accent); }
+.set-toph.here { color: var(--ink); }
+.set-lbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-chev { flex: none; width: 28px; height: 32px; border: 0; background: transparent; color: var(--faint); border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
+.set-chev:hover { background: var(--raise); color: var(--ink); }
+.set-chev:focus-visible { outline-offset: -2px; }
+.set-chev svg { width: 15px; height: 15px; transition: transform .15s; }
+.set-top.open .set-chev svg { transform: rotate(90deg); }
+.set-kids { display: none; flex-direction: column; gap: 1px; margin: 1px 0 4px; position: relative; }
+.set-kids::before { content: ""; position: absolute; left: 19px; top: 2px; bottom: 2px; width: 1px; background: var(--line-2); }
+.set-top.open .set-kids { display: flex; }
+.set-pre { display: none; }
+.dlg nav.set-crumb { display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); margin: 0 0 6px; padding: 0; background: none; border: 0; overflow: visible; letter-spacing: .02em; }
+.set-crumb i { font-style: normal; color: var(--faint); }
+.set-crumb span:last-child { color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .set-chev svg { transition: none; } }
+
+@keyframes sfGlow { 0% { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); } 70% { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); } 100% { background: transparent; box-shadow: none; } }
+.setting-field-highlight { animation: sfGlow 1.6s ease-out; border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) { .setting-field-highlight { animation: none; } }
+
+.set-tip { position: absolute; top: 20px; right: 58px; font-size: var(--fs-sm); color: var(--green); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.set-tip.show { opacity: 1; }
+.set-tip.busy { color: var(--muted); }
+.set-tip.err { color: var(--red); }
+#setBody h3 { font: 600 14px var(--sans); margin: 0 0 4px; }
+
+@media (max-width: 860px) {
+  .dlg { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .set-side { border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 10px 6px; max-height: 46vh; }
+  .set-side .dlg-title, .set-foot { display: none; }
+  #setNav { flex: none; flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  #setNav .set-group { display: none; }
+  .set-item { white-space: nowrap; width: auto; }
+  .set-item.sub { padding-left: 10px; font-size: var(--fs-md); }
+  /* dar ekranda menu duz seritte: ana basliklar gizlenir, alt sayfalar "Ust › Alt" ile gorunur */
+  #setNav .set-top, #setNav .set-row, #setNav .set-top .set-kids { display: contents; }
+  #setNav .set-kids::before, #setNav .set-chev, #setNav .set-toph.haskids, #setNav .set-ico { display: none; }
+  #setNav .set-top .set-kids { display: contents; }
+  .set-pre { display: inline; color: var(--muted); }
+  .set-item.sub.sel .set-pre { color: var(--ink-2); }
+  #setNav:has(.set-res) { flex-direction: column; overflow-y: auto; max-height: 30vh; }
+  .sf .sf-ctl { max-width: none; justify-content: flex-start; width: 100%; }
+  .set-tip { top: auto; bottom: 10px; right: 16px; background: var(--raise); padding: 3px 10px; border-radius: 8px; }
+}
+
+.sf-warn { color: var(--accent); font-size: var(--fs-sm); margin-top: 3px; }
+.adv { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 10px; }
+.adv summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
+.statusbar { flex-wrap: wrap; }
+.statusbar span { min-width: 140px; }
+
+/* Gelismis alanlar: bolum basina katlanir, varsayilan kapali */
+.adv-fields { margin-top: 16px; }
+.adv-fields > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); padding: 6px 8px 8px 2px; margin-left: -2px; user-select: none; list-style: none; display: flex; align-items: center; gap: 6px; border-radius: 8px; width: fit-content; }
+.adv-fields > summary::-webkit-details-marker { display: none; }
+.adv-fields > summary::marker { content: ""; }
+.adv-fields > summary:hover { color: var(--ink); background: var(--raise); }
+.adv-fields > summary:focus-visible { outline-offset: 1px; }
+.adv-fields .adv-chev { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.adv-fields[open] > summary { color: var(--ink-2); }
+.adv-fields[open] .adv-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .adv-fields .adv-chev { transition: none; } }
+.adv-fields .adv-n { display: inline-block; min-width: 16px; padding: 0 5px; margin-left: 4px; border-radius: 8px; background: var(--raise); font-size: var(--fs-2xs); text-align: center; }
+.keys { display: inline-flex; align-items: center; gap: 4px; }
+.keys i { font-style: normal; color: var(--faint); font-size: var(--fs-xs); }
+kbd { font: var(--fs-xs) var(--mono); color: var(--ink-2); background: var(--raise); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
+.sf-pair { display: inline-flex; align-items: center; gap: 8px; }
+.sf-dash { color: var(--muted); }
+.sf-count { display: block; text-align: right; color: var(--muted); font-size: var(--fs-xs); margin-top: 3px; }

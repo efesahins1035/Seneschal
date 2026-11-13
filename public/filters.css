@@ -1,0 +1,27 @@
+/* Liste filtre cubugu: kompakt, listenin ustunde */
+.fbar { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; }
+.fb-row { display: flex; align-items: center; gap: 8px; }
+.fb-q { display: block; flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 7px 12px; font-size: var(--fs-md); }
+.fb-q:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.fb-badge { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: var(--fs-xs); font-weight: 600; display: inline-grid; place-items: center; }
+.fb-badge[hidden], .fb-clear[hidden] { display: none; }
+.fb-clear { flex: none; min-height: 24px; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-sm); padding: 4px 6px; border-radius: 7px; }
+.fb-clear:hover { color: var(--ink); background: var(--raise); }
+.fb-count { flex: none; font-size: var(--fs-xs); color: var(--faint); min-width: 0; font-variant-numeric: tabular-nums; }
+.fb-chips { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.fb-chips:empty { display: none; }
+.fb-g { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.fb-gl { font-size: var(--fs-2xs); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); margin-right: 2px; }
+.fb-chip { border: 1px solid var(--line-2); background: transparent; color: var(--ink-2); border-radius: 99px; padding: 2px 10px; font-size: var(--fs-xs); line-height: 1.6; min-height: 24px; }
+.fb-chip:hover { border-color: var(--accent); }
+.fb-chip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
+.fbar[hidden] { display: none; }
+.list-head #q { display: none !important; }
+mark { background: color-mix(in srgb, var(--accent) 32%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* sayfa ici cubuklar (Takvim, Wards, Sohbet) */
+#fb-wards { margin: 16px clamp(16px, 4vw, 48px) 0; max-width: 900px; width: calc(100% - 2 * clamp(16px, 4vw, 48px)); align-self: center; }
+#fb-takvim { margin: 0; }
+#fb-sohbet { margin: 4px max(24px, calc((100% - 760px) / 2)) 6px; }
+@media (max-width: 760px) { #fb-sohbet { margin-left: 16px; margin-right: 16px; } }
+.list-head .fb-q { display: block; width: auto; margin: 0; }

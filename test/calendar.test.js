@@ -174,3 +174,81 @@ test('takvim: Google giriş sayfasına yönlenirse aynı açık hata', async () 
   cal.fetchFn = async () => ({ ok: true, status: 200, url: 'https://accounts.google.com/v3/signin', text: async () => '<!doctype html>' });
   await assert.rejects(cal.sync(), /tarayıcıdaki adresi/);
 });
+
+const utc = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, '');
+
+test('takvim: 400 sınırını aşan etkinlikler her senkronda yeni sayılmaz', async () => {
+  const base = ist('2026-10-19T10:00:00');
+  const evs = Array.from({ length: 500 }, (_, i) => [`UID:e${i}`, `SUMMARY:E${i}`, `DTSTART:${utc(base + i * 3600e3)}`]);
+  const { cal, events } = setup(ics(...evs));
+  await cal.sync();
+  assert.equal((await cal.sync()).yeni, 0);
+  assert.equal((await cal.sync()).yeni, 0);
+  assert.equal(events.length, 0);
+});
+
+test('takvim: yaklaşan etkinlik bildirimi bir publish fırlatsa da öncekiler tekrarlanmaz', async () => {
+  const { cal, events, clock } = setup(ics(
+    ['UID:a', 'SUMMARY:A', 'DTSTART;TZID=Europe/Istanbul:20261019T100000'],
+    ['UID:b', 'SUMMARY:B', 'DTSTART;TZID=Europe/Istanbul:20261019T101000'],
+  ));
+  clock.t = ist('2026-10-19T08:30:00');
+  await cal.sync();
+  clock.t = ist('2026-10-19T09:15:00');
+  let failed = false;
+  cal.bus.publish = (e) => { if (/"B"/.test(e.text) && !failed) { failed = true; throw new Error('boom'); } events.push(e); return e; };
+  assert.throws(() => cal.checkSoon(), /boom/);
+  cal.checkSoon();
+  assert.deepEqual(events.map((e) => e.data.title), ['A', 'B']);
+});
+
+test('takvim: 10 sınırını aşan yeni etkinlikler tek özet olayla bildirilir', async () => {
+  const base = ist('2026-10-20T10:00:00');
+  const mk = (n) => Array.from({ length: n }, (_, i) => [`UID:n${i}`, `SUMMARY:N${i}`, `DTSTART:${utc(base + i * 3600e3)}`]);
+  const { cal, events, res } = setup(ics(['UID:x', 'SUMMARY:X', `DTSTART:${utc(base - 86400e3 / 2)}`]));
+  await cal.sync();
+  res.body = ics(['UID:x', 'SUMMARY:X', `DTSTART:${utc(base - 86400e3 / 2)}`], ...mk(15));
+  await cal.sync();
+  assert.equal(events.length, 11);
+  assert.match(events.at(-1).text, /5 etkinlik daha/);
+  assert.equal(events.at(-1).data.kalan, 5);
+});
+
+test('iCal tekrar: 8+ yıl önce başlayan COUNT/UNTIL\'siz günlük etkinlik pencerede görünür (cap\'e takılmaz)', () => {
+  const ev = parseIcs(ics(['UID:eski', 'SUMMARY:Günlük', 'DTSTART;TZID=Europe/Istanbul:20170301T090000', 'DTEND;TZID=Europe/Istanbul:20170301T093000', 'RRULE:FREQ=DAILY']));
+  const items = expand(ev, ist('2026-11-01T00:00:00'), ist('2026-11-04T00:00:00'));
+  assert.deepEqual(items.map((i) => i.start), [ist('2026-11-01T09:00:00'), ist('2026-11-02T09:00:00'), ist('2026-11-03T09:00:00')]);
+});
+
+test('iCal tekrar: aralıklı (INTERVAL) eski günlük ve haftalık BYDAY atlayınca da hizalı kalır', () => {
+  const g = parseIcs(ics(['UID:g3', 'SUMMARY:3 günde', 'DTSTART;TZID=Europe/Istanbul:20170301T090000', 'DTEND;TZID=Europe/Istanbul:20170301T093000', 'RRULE:FREQ=DAILY;INTERVAL=3']));
+  const gun = Math.round((ist('2026-11-01T09:00:00') - ist('2017-03-01T09:00:00')) / 86400e3);
+  const ilk = expand(g, ist('2026-11-01T00:00:00'), ist('2026-11-08T00:00:00')).map((i) => i.start);
+  assert.ok(ilk.length >= 2);
+  for (const t of ilk) assert.equal(Math.round((t - ist('2017-03-01T09:00:00')) / 86400e3) % 3, 0);
+  assert.ok(gun > 3000);
+  const h = parseIcs(ics(['UID:h', 'SUMMARY:Ders', 'DTSTART;TZID=Europe/Istanbul:20170306T100000', 'DTEND;TZID=Europe/Istanbul:20170306T110000', 'RRULE:FREQ=WEEKLY;BYDAY=MO,WE']));
+  const it = expand(h, ist('2026-11-09T00:00:00'), ist('2026-11-16T00:00:00')).map((i) => i.start);
+  assert.deepEqual(it, [ist('2026-11-09T10:00:00'), ist('2026-11-11T10:00:00')]);
+});
+
+test('iCal tekrar: COUNT\'lu eski etkinlik atlamayla uzamaz (bitenler pencerede yok, sürenler tam sayıda)', () => {
+  const bitti = parseIcs(ics(['UID:c', 'SUMMARY:Bitti', 'DTSTART;TZID=Europe/Istanbul:20170301T090000', 'DTEND;TZID=Europe/Istanbul:20170301T093000', 'RRULE:FREQ=DAILY;COUNT=4000']));
+  // 4000 gun = ~2028-02'ye kadar; 2026-11 icinde gorunur ve toplam tam 4000 ornek
+  const hepsi = expand(bitti, ist('2017-01-01T00:00:00'), ist('2040-01-01T00:00:00'));
+  assert.equal(hepsi.length, 4000, 'COUNT kadar örnek');
+  const kisa = parseIcs(ics(['UID:k', 'SUMMARY:Kisa', 'DTSTART;TZID=Europe/Istanbul:20170301T090000', 'DTEND;TZID=Europe/Istanbul:20170301T093000', 'RRULE:FREQ=DAILY;COUNT=10']));
+  assert.equal(expand(kisa, ist('2026-11-01T00:00:00'), ist('2026-12-01T00:00:00')).length, 0);
+  const hafta = parseIcs(ics(['UID:w', 'SUMMARY:W', 'DTSTART;TZID=Europe/Istanbul:20170306T100000', 'DTEND;TZID=Europe/Istanbul:20170306T110000', 'RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=1000']));
+  const hw = expand(hafta, ist('2017-01-01T00:00:00'), ist('2040-01-01T00:00:00'));
+  assert.equal(hw.length, 1000);
+  const son = hw.at(-1).start;
+  assert.equal(expand(hafta, son - 1000, son + 1000).length, 1, 'atlayarak sayınca son örnek aynı');
+  assert.equal(expand(hafta, son + 86400e3, son + 86400e3 * 400).length, 0, 'COUNT sonrası uzamaz');
+});
+
+test('iCal tekrar: saatlik/dakikalık tekrar tek örneğe düşmez, makul şekilde açılır', () => {
+  const ev = parseIcs(ics(['UID:s', 'SUMMARY:Saatlik', 'DTSTART:20261110T060000Z', 'DTEND:20261110T061000Z', 'RRULE:FREQ=HOURLY;INTERVAL=2']));
+  const it = expand(ev, Date.UTC(2026, 10, 10, 0), Date.UTC(2026, 10, 10, 12));
+  assert.deepEqual(it.map((i) => i.start), [6, 8, 10, 12].map((h) => Date.UTC(2026, 10, 10, h)));
+});

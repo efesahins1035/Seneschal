@@ -31,3 +31,50 @@ test('dosya duyusu: klasörü açmak (dokunup değiştirmemek) yeni dosya sayıl
     assert.match(events[1].text, /eski foto\.png/);
   } finally { w.close(); }
 });
+
+// Sahte izleyici: 'error' yayabilir; kurulus sayisi izlenir
+import { EventEmitter } from 'node:events';
+function sahteWatch() {
+  const kurulan = [];
+  const fn = (dir) => { const w = new EventEmitter(); w.closed = false; w.close = () => { w.closed = true; }; kurulan.push({ dir, w }); return w; };
+  return { fn, kurulan };
+}
+
+test('dosya duyusu: izleyici error verirse süreç düşmez, kapatılır ve yeniden kurma planlanır', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-izle-err-'));
+  const { fn, kurulan } = sahteWatch();
+  const planlar = [];
+  const w = watchFiles({ bus: { publish() {} }, dirs: [dir], settleMs: 10, watchImpl: fn, setTimer: (f, ms) => { planlar.push({ f, ms }); return { unref() {} }; } });
+  try {
+    assert.equal(kurulan.length, 1);
+    assert.doesNotThrow(() => kurulan[0].w.emit('error', new Error('EPERM: klasör silindi')));
+    assert.equal(kurulan[0].w.closed, true, 'bozuk izleyici kapatıldı');
+    assert.equal(planlar.length, 1, 'yeniden kurma planlandı');
+    assert.ok(planlar[0].ms >= 30e3, 'birkaç saniye değil, makul bekleme');
+    planlar[0].f(); // zamanlayici tetiklenir: klasor var, yeniden kurulur
+    assert.equal(kurulan.length, 2);
+    // Klasor hala yoksa yeniden planlanir
+    fs.rmSync(dir, { recursive: true });
+    kurulan[1].w.emit('error', new Error('yok'));
+    planlar[1].f();
+    assert.equal(kurulan.length, 2, 'klasör yokken kurulmaz');
+    assert.equal(planlar.length, 3, 'tekrar planlandı');
+  } finally { w.close(); }
+});
+
+test('dosya duyusu: close() bekleyen yeniden kurma zamanlayıcısını da iptal eder', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-izle-err2-'));
+  const { fn, kurulan } = sahteWatch();
+  const iptal = [];
+  const w = watchFiles({ bus: { publish() {} }, dirs: [dir], watchImpl: fn, setTimer: () => 't1', clearTimer: (t) => iptal.push(t) });
+  kurulan[0].w.emit('error', new Error('x'));
+  w.close();
+  assert.deepEqual(iptal.includes('t1'), true);
+});
+
+test('dosya duyusu: açılış fotoğrafı klasör başına en çok 5000 dosyayı alır (sınırsız büyümez)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-izle-cok-'));
+  for (let i = 0; i < 60; i++) fs.writeFileSync(path.join(dir, `d${i}.txt`), 'x');
+  const w = watchFiles({ bus: { publish() {} }, dirs: [dir], seenMax: 10 });
+  try { assert.ok(w.seenSize() <= 10, `seen ${w.seenSize()}`); } finally { w.close(); }
+});

@@ -13,16 +13,88 @@ export const DEFAULTS = {
   watchDirs: [],
   pulseMinutes: 120,
   museMinutes: 15,
-  voice: { speakUrgent: false },
+  voice: { speakUrgent: false, elevenKey: '', elevenVoice: '', elevenModel: 'eleven_v4_turbo' },
   email: { enabled: false, user: '', password: '', imapHost: '', imapPort: 993, smtpHost: '', smtpPort: 465, checkMinutes: 5 },
+  oturum: { otoArsivGun: 0, araSaat: 3 }, // otoArsivGun 0 = kapali; araSaat: bu kadar sessizlikten sonra yeni konusma
+  // Asagidakiler 2026-11-13'te ayar oldu (once kodda sabitti). Okuma: src/core/ayar.js ayar('bolum.alan')
+  genel: { saatDilimi: 'Europe/Istanbul', ekNot: '' },
+  bildirim: { sessizBas: '00:00', sessizBit: '07:00', acilSessizde: true, saatteEnFazla: 4, telegram: 'normal', windows: true },
+  hafiza: { gecmisMesaj: 20, baglamAnisi: 12, oncekiOzet: 5, yansitmaSaat: 6, olaySaklamaGun: 30, yariOmurGun: 7, esikCanlilik: 0.15, odakGun: 3 },
+  model: { dusunme: 'normal', kodaGec: true, yedek: '', zamanAsimiSn: 180, adimSiniri: 8 },
+  algi: { basindaSn: 600, dosyaBeklemeSn: 4, yokSay: ['.crdownload', '.tmp', '.part', '.lnk'] },
+  takvim: { hatirlatDakika: 60 },
+  ses: { sinirKarakter: 600, dakikadaUretim: 20 },
+  kanal: { dosyaSinirMb: 25, epostaKb: 300 },
+  yetki: { mesajGunluk: 3, epostaGunluk: 5 },
 };
 
-const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl'];
+// Yeni ayarlarin dogrulamasi (tek tablo): int [min,max] | enum | time (SS:DD) | bool | text (en fazla) | list | tz
+export const RULES = {
+  'oturum.araSaat': { int: [1, 48] },
+  'genel.saatDilimi': { tz: true },
+  'genel.ekNot': { text: 800 },
+  'bildirim.sessizBas': { time: true }, 'bildirim.sessizBit': { time: true },
+  'bildirim.acilSessizde': { bool: true }, 'bildirim.windows': { bool: true },
+  'bildirim.saatteEnFazla': { int: [1, 20] },
+  'bildirim.telegram': { enum: ['normal', 'acil', 'hic'] },
+  'hafiza.gecmisMesaj': { int: [4, 100] }, 'hafiza.baglamAnisi': { int: [0, 40] },
+  'hafiza.oncekiOzet': { int: [0, 20] },
+  'hafiza.yansitmaSaat': { int: [0, 72] }, 'hafiza.olaySaklamaGun': { int: [7, 365] },
+  'hafiza.yariOmurGun': { int: [1, 365] }, 'hafiza.esikCanlilik': { num: [0, 1] }, 'hafiza.odakGun': { int: [1, 30] },
+  'model.dusunme': { enum: ['hizli', 'normal', 'derin'] }, 'model.kodaGec': { bool: true },
+  'model.yedek': { enum: ['', 'ollama', 'anthropic', 'openai', 'gemini'] },
+  'model.zamanAsimiSn': { int: [30, 600] }, 'model.adimSiniri': { int: [2, 24] },
+  'algi.basindaSn': { int: [60, 3600] }, 'algi.dosyaBeklemeSn': { int: [1, 30] }, 'algi.yokSay': { list: 30 },
+  'takvim.hatirlatDakika': { int: [5, 1440] },
+  'ses.sinirKarakter': { int: [100, 2000] }, 'ses.dakikadaUretim': { int: [1, 60] },
+  'kanal.dosyaSinirMb': { int: [1, 200] }, 'kanal.epostaKb': { int: [50, 5000] },
+  'yetki.mesajGunluk': { int: [0, 20] }, 'yetki.epostaGunluk': { int: [0, 20] },
+};
+
+export function checkRule(k, v) {
+  const r = RULES[k];
+  if (!r) return v;
+  if (r.int) {
+    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < r.int[0] || n > r.int[1]) throw new Error(`${r.int[0]}-${r.int[1]} arası tam sayı olmalı`);
+    return n;
+  }
+  if (r.num) {
+    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < r.num[0] || n > r.num[1]) throw new Error(`${r.num[0]}-${r.num[1]} arası sayı olmalı`);
+    return n;
+  }
+  if (r.enum) { if (!r.enum.includes(v)) throw new Error('Geçersiz seçim'); return v; }
+  if (r.bool) {
+    if (v === true || v === 'true') return true;
+    if (v === false || v === 'false') return false;
+    throw new Error('Açık ya da kapalı olmalı');
+  }
+  if (r.time) { const s = String(v || '').trim(); if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s)) throw new Error('Saat SS:DD biçiminde olmalı'); return s; }
+  if (r.text) return String(v ?? '').replace(/[\u0000-\u0008\u000B-\u001F]/g, '').slice(0, r.text);
+  if (r.list) return (Array.isArray(v) ? v : String(v).split(/[,;\n]/)).map((s) => String(s).trim()).filter(Boolean).slice(0, r.list);
+  if (r.tz) { const s = String(v || '').trim(); try { new Intl.DateTimeFormat('tr-TR', { timeZone: s }); } catch { throw new Error('Bilinmeyen saat dilimi'); } return s; }
+  return v;
+}
+
+const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey'];
 const ENV = {
   'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
   'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.openaiKey': 'OPENAI_API_KEY', 'llm.geminiKey': 'GEMINI_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
-  'telegram.token': 'TELEGRAM_BOT_TOKEN', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES', museMinutes: 'MUSE_MINUTES',
+  'telegram.token': 'TELEGRAM_BOT_TOKEN', 'voice.elevenKey': 'ELEVENLABS_API_KEY', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES', museMinutes: 'MUSE_MINUTES',
 };
+
+// Arayuzun "varsayilana don" icin bildigi varsayilanlar: gizli alanlar yok (anahtarlar ve sifreler hic sifirlanmaz)
+export function publicDefaults() {
+  const out = JSON.parse(JSON.stringify(DEFAULTS));
+  for (const k of SECRETS) {
+    const ps = k.split('.'); const last = ps.pop();
+    const o = ps.reduce((a, p) => a?.[p], out);
+    if (o) delete o[last];
+  }
+  if (out.whatsapp) delete out.whatsapp.blocked; // engelli kisi listesi gizlilik tercihi: "varsayilana don" ile sifirlanmaz
+  return out;
+}
 
 const getAt = (o, k) => k.split('.').reduce((a, p) => a?.[p], o);
 const setAt = (o, k, v) => { const ps = k.split('.'); const last = ps.pop(); ps.reduce((a, p) => (a[p] ??= {}), o)[last] = v; };
@@ -36,7 +108,23 @@ export class Settings extends EventEmitter {
     this.env = env;
     this.stored = clone(DEFAULTS);
     if (file && fs.existsSync(file)) {
-      try { this.merge(this.stored, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch { /* bozuk dosya: varsayilanla devam */ }
+      try {
+        const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+        this.merge(this.stored, raw);
+        // Goc: kanal.telegramGonder kalkti; kapaliysa bildirim.telegram='hic' ayni isi yapar
+        if (raw?.kanal?.telegramGonder === false) this.stored.bildirim.telegram = 'hic';
+        // Elle bozulmus degerler varsayilana doner
+        for (const k of Object.keys(RULES)) {
+          try { setAt(this.stored, k, checkRule(k, getAt(this.stored, k))); } catch { setAt(this.stored, k, getAt(DEFAULTS, k)); }
+        }
+      } catch {
+        // Bozuk dosya: varsayilanla devam; ama sonraki kayit uzerine yazmadan once yedegini al (gizliler kaybolmasin)
+        try {
+          let bak = `${file}.bozuk`;
+          if (fs.existsSync(bak)) bak = `${file}.bozuk-${Date.now()}`;
+          fs.copyFileSync(file, bak);
+        } catch { /* yedek alinamadi */ }
+      }
     }
     this.cache = new Map(); // cozulmus gizli degerler
   }
@@ -90,7 +178,8 @@ export class Settings extends EventEmitter {
       }
     };
     walk(patch);
-    const changed = [];
+    // Once hepsi dogrulanir/donusturulur (hata olursa hicbiri uygulanmaz), sonra uygulanir
+    const next = [];
     for (const [k, v] of Object.entries(flat)) {
       if (getAt(DEFAULTS, k) === undefined) continue; // bilinmeyen alan
       let val = v;
@@ -103,16 +192,33 @@ export class Settings extends EventEmitter {
       if (k === 'email.enabled' || k === 'whatsapp.enabled' || k === 'notifications.enabled') val = Boolean(v);
       if (k === 'whatsapp.blocked') val = (Array.isArray(v) ? v : []).filter((c) => c && c.id).map((c) => ({ id: String(c.id).slice(0, 120), name: String(c.name || '').slice(0, 120) })).slice(0, 500);
       if (k === 'notifications.skipApps') val = (Array.isArray(v) ? v : String(v).split(/[,;\n]/)).map((s) => String(s).trim()).filter(Boolean).slice(0, 50);
+      if (k === 'oturum.otoArsivGun') {
+        const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > 365) throw new Error('Otomatik arşiv günü 0-365 arası tam sayı olmalı');
+        val = n;
+      }
+      if (RULES[k]) val = checkRule(k, v);
       if (k === 'llm.provider' && !['ollama', 'anthropic', 'openai', 'gemini'].includes(val)) throw new Error('Bilinmeyen model sağlayıcısı');
+      if (k === 'voice.elevenVoice') { val = String(v || '').trim(); if (val && !/^[A-Za-z0-9]{10,40}$/.test(val)) throw new Error('Ses kodu harf ve rakamlardan oluşmalı'); }
+      if (k === 'voice.elevenModel' && !['eleven_flash_v2_5', 'eleven_v4_turbo', 'eleven_v4', 'eleven_multilingual_v2', 'eleven_v3', 'eleven_v3_conversational'].includes(val)) throw new Error('Bilinmeyen ses modeli');
       if (SECRETS.includes(k)) {
         val = String(val || '').replace(/[\s​-‍﻿]/g, '');
-        this.cache.delete(getAt(this.stored, k));
+        if (k === 'voice.elevenKey' && val && !val.startsWith('sk_')) throw new Error("Bu anahtarın kimliği (key ID). ElevenLabs'ta anahtarı oluştururken bir kez gösterilen, sk_ ile başlayan anahtarın kendisini gir.");
         if (this.secure) val = protect(val);
       }
+      next.push([k, val]);
+    }
+    const changed = [];
+    for (const [k, val] of next) {
+      if (SECRETS.includes(k)) this.cache.delete(getAt(this.stored, k));
       setAt(this.stored, k, val);
       changed.push(k);
     }
-    if (this.file) fs.writeFileSync(this.file, JSON.stringify(this.stored, null, 2));
+    if (this.file) {
+      const tmp = `${this.file}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.stored, null, 2));
+      fs.renameSync(tmp, this.file);
+    }
     if (changed.length) this.emit('change', changed);
     return changed;
   }

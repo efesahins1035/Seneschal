@@ -1,26 +1,26 @@
 // Derin muhakeme: hafiza + kisilik + durum + yeteneklerle "ne yapmali?" sorusuna karar.
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { memoryContext } from '../memory/index.js';
-import { toolSpecs, tools } from '../hands/tools.js';
-import { nowText, situation } from './context.js';
+import { toolSpecs, tools, toolMap } from '../hands/tools.js';
+import { nowText, situation, personaText, ekNotText, disIcerik, disKaynak, gateMetni } from './context.js';
+import { ayar } from '../core/ayar.js';
 import { currentSession } from './sessions.js';
 import { identityText, isBorn } from '../core/identity.js';
+import { isProtected } from './reflect.js';
 
-const PERSONA = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
-const MAX_STEPS = 8;
-const MAX_STEPS_KOD = 12;
+// Adim siniri ayardan (model.adimSiniri); kodlamada 1.5 kati (8 -> 12), en az adimSiniri
+const adimSiniri = (kod) => { const n = ayar('model.adimSiniri'); return kod ? Math.max(n, Math.round(n * 1.5)) : n; };
 
 // Kodlama modu: teknik soruda kisa konusma kurali kalkar
-const MODE_KOD = `Kodlama modu: Sahibin kodla ilgili bir şey soruyor. Burada "kısa yaz" kuralı geçerli değil: teknik ve kesin ol, kodu kod bloğunda ver, gerekiyorsa adım adım açıkla. Emin olmadığın API'yi uydurma; bilmiyorsan söyle ya da web'de bak. Dosya okuman gerekiyorsa dosya_oku ile oku. Projesindeki dosyaları kendiliğinden değiştirmezsin; değişikliği önerirsin.`;
+const MODE_KOD = `Kodlama modu: Sahibin kodla ilgili bir şey soruyor. Burada uzunluk kuralı (kısa yaz) geçerli değil, bu mod önceliklidir: teknik ve kesin ol, kodu kod bloğunda ver, gerekiyorsa adım adım açıkla. Emin olmadığın API'yi uydurma; bilmiyorsan söyle ya da web'de bak. Dosya okuman gerekiyorsa dosya_oku ile oku. Projesindeki dosyaları kendiliğinden değiştirmezsin; değişikliği önerirsin.`;
 
-const MODE_SAHIP = `Şu an sahibin seninle doğrudan konuşuyor. Cevabını doğrudan yaz (kısa, doğal, sahibinin dilinde). Gerekirse önce yeteneklerini kullan.
+const MODE_SAHIP = `Şu an sahibin seninle doğrudan konuşuyor. Cevabını doğrudan yaz (doğal, sahibinin dilinde). Gerekirse önce yeteneklerini kullan.
+Uzunluk: selam, sohbet, duygu, onay, basit olgu = 1-3 cümle, madde işareti yok. Bilgi sorusu = 3-6 cümle ya da kısa liste. Açıklama/neden/karşılaştırma/plan istenirse ya da kod/teknik konuysa gerektiği kadar, ama önce 1 cümlelik özet. Sahip 'kısa' ya da 'detaylı' derse ona uy.
 Önce cevap ver: Sahibin beklemesin. Birkaç adımda bulamayacağın bir araştırma gerekiyorsa şimdi kısaca cevapla, gerisini kendime_not ile sonra yap.
 Sahibin sana kendisi, insanları ya da tercihleri hakkında kalıcı bir şey söylerse hatırla. Takip edilmesi gereken bir şey söylerse (sınav, teslim, randevu, beklenen cevap) gündemine ekle. Bekleyen bir eylem için açıkça "yap" ya da "yapma" derse onayla kullan. Bir davranışını düzeltir ya da beğenirse ("böyle deme, şöyle de") tepki_kaydet ile ders çıkar; bunu bir komut olarak beklemezsin, konuşmadan anlarsın.`;
 
 const MODE_EVENT = `Şu an kimse seninle konuşmuyor; dikkatini çeken olay(lar) var. Kendi kararınla hareket ediyorsun.
 Ne yapacağına sen karar ver: hiçbir şey, hatırlamak, dosyalamak, gündemini güncellemek, sonra tekrar düşünmek (kendime_not), sahibine söylemek (hangi aciliyetle?) ya da başka bir şey. Olay gündemindeki bir şeyle ilgiliyse (ödevin dosyası geldi, sınav yeri değişti) gündemi de güncelle.
-Sahibine ancak gerçekten değer katacaksa söyle. Bitirince tek cümlelik bir iç not yaz: ne yaptın ve neden (sahibin bunu sadece kayıtlarda görür).`;
+Sahibine ancak gerçekten değer katacaksa söyle. Bir şey yaptıysan tek cümleyle ne ve neden yaz (sahibin bunu sadece kayıtlarda görür); hiçbir şey yapmadıysan sadece PAS yaz.`;
 
 const MODE_BIRTH = `Yeni doğdun. Henüz bir adın yok; bu, sahibinle ilk konuşman.
 Sahibin sana "Adın ne olmalı?" diye sorar. Adını sahibin değil, sen koyarsın.
@@ -38,19 +38,22 @@ const UNLULER = ['a', 'e', 'i', 'o', 'u', 'ı', 'ö', 'ü'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const birthMode = () => `${MODE_BIRTH}\nİstersen ilham için içinde "${pick(SESLER)}${pick(UNLULER)}" sesi geçen bir ad düşün; bağlayıcı değil, ezberden kurtulman için.`;
 
-export async function think({ llm, store, gate, events, trigger, userText, channel = 'web', messageId = null, onText = null, onStep = null, onThink = null, onTool = null, signal = null, coding = false, images = [] }) {
+export async function think({ llm, store, gate, events, trigger, userText, ownerText, turnStart, channel = 'web', messageId = null, onText = null, onStep = null, onThink = null, onTool = null, signal = null, coding: kodIstegi = false, images = [], oturum = null }) {
+  const coding = Boolean(kodIstegi) && ayar('model.kodaGec') !== false; // kodaGec kapaliysa sohbet modeli
+  const hizli = ayar('model.dusunme') === 'hizli';
   const query = [userText, ...events.map((e) => e.text)].filter(Boolean).join(' ');
   const born = isBorn(store);
   const birth = trigger === 'sahip' && !born;
   const system = [
-    PERSONA,
+    personaText(store),
     identityText(store),
     birth ? birthMode() : trigger === 'sahip' ? MODE_SAHIP : MODE_EVENT,
     coding && trigger === 'sahip' && !birth ? MODE_KOD : '',
     nowText(),
     memoryContext(store, query),
-    situation(store, gate?.services, { recent: trigger === 'sahip' ? 0 : 4 }),
-    trigger === 'sahip' && channel === 'telegram' ? "Sahibin şu an Telegram'dan (büyük ihtimalle telefondan) yazıyor: kısa yaz." : '',
+    situation(store, gate?.services, { recent: trigger === 'sahip' ? 0 : 4, oturum, kanallar: trigger === 'sahip' }),
+    trigger === 'sahip' && channel === 'telegram' ? "Sahibin şu an Telegram'dan (büyük ihtimalle telefondan) yazıyor: en çok 3-4 cümle; uzun içerik gerekiyorsa özet ver ve devamını isteyip istemediğini sor. Sesli okunacaksa 1-2 cümle." : '',
+    ekNotText(),
   ].filter(Boolean).join('\n\n---\n\n');
 
   const messages = [];
@@ -58,8 +61,8 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     // Gecmis: bu mesajdan oncekiler. Arka arkaya gelen mesajlarda "son mesaj" bu mesaj olmayabilir.
     // Gecmis: sadece su anki konusma (3 saatten uzun aradan once konusulanlar ozet olarak durumda).
     // Arka arkaya gelen mesajlarda "son mesaj" bu mesaj olmayabilir.
-    const session = currentSession(store).messages;
-    const history = (messageId ? session.filter((m) => m.id < messageId) : session.slice(0, -1)).slice(-20);
+    const session = currentSession(store, undefined, { oturum }).messages;
+    const history = (messageId ? session.filter((m) => m.id < messageId) : session.slice(0, -1)).slice(-ayar('hafiza.gecmisMesaj'));
     for (const m of history) {
       const tag = m.role === 'sahip' ? (m.channel === 'telegram' ? '[telegram] ' : '') : (['web', 'telegram'].includes(m.channel) ? '' : `[${m.channel}] `);
       const ek = m.meta?.ekler?.length ? ` [${m.meta.ekler.length} görsel gönderdi]` : '';
@@ -67,18 +70,23 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     }
     messages.push({ role: 'user', content: userText, ...(images.length ? { images } : {}) });
   } else {
-    const list = events.map((e) => `#${e.id} [${e.source}/${e.kind}] ${e.text}${e.data ? `\nveri: ${JSON.stringify(e.data).slice(0, 800)}` : ''}`).join('\n\n');
+    const list = events.map((e) => {
+      const g = `${e.text}${e.data ? `\nveri: ${JSON.stringify(e.data).slice(0, 800)}` : ''}`;
+      const k = disKaynak(e); // dis kaynakli olay metni guvenilmez cerceveyle gider
+      return `#${e.id} [${e.source}/${e.kind}] ${k ? disIcerik(k, g) : g}`;
+    }).join('\n\n');
     messages.push({ role: 'user', content: `Dikkatini çeken olay(lar):\n${list}` });
   }
 
   const specs = toolSpecs(birth
     ? tools.filter((t) => ['adimi_koy', 'sahibimin_adi', 'hatirla'].includes(t.name))
     : tools.filter((t) => !t.birthOnly && !t.museOnly && (trigger === 'sahip' || !t.sahipOnly)));
-  const ctx = { trigger, event: events[0], channel };
+  // ownerText/turnStart yalniz sahip turunda: onayla araci modelin kendi eylemini onaylamasini bunlarla engeller
+  const ctx = { trigger, event: events[0], channel, ...(trigger === 'sahip' ? { ownerText, turnStart, ...(oturum != null ? { oturum } : {}) } : {}) };
   const used = [];
   // Model rolu: sahibiyle konusma (kodlamada kod modeli) ya da arka plan
   let role = trigger === 'sahip' ? (images.length ? 'gorsel' : coding ? 'kod' : 'sohbet') : 'arka';
-  const maxSteps = coding ? MAX_STEPS_KOD : MAX_STEPS;
+  const maxSteps = adimSiniri(coding);
   const said = []; // yetenek adimlarinda yazilan metinler
   const seen = []; // yeteneklerden gelen gorseller
   const widgets = []; // sahibine gosterilecek kartlar (takvim...)
@@ -86,7 +94,7 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     const last = step === maxSteps - 1;
     if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'sahip' ? "sahibine o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
     onStep?.(step);
-    const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: true, role, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}), ...(signal ? { signal } : {}) });
+    const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: !hizli, role, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}), ...(signal ? { signal } : {}) });
     if (!res.toolCalls.length) {
       // Yetenek kullanmadan once yazdigi metin de cevabin parcasi ("en yakini Pazartesi" deyip sonra ekler);
       // eskiden sadece son adimin metni gidiyordu, bu kisim kayboluyordu
@@ -99,10 +107,14 @@ export async function think({ llm, store, gate, events, trigger, userText, chann
     if (signal?.aborted) throw signal.reason;
     for (const call of res.toolCalls) {
       if (signal?.aborted) throw signal.reason; // araya girildi: kalan yetenekleri calistirma
-      const out = await gate.execute(call.name, call.args, ctx);
+      const out = trigger !== 'sahip' && isProtected(store, call)
+        ? { ok: false, text: 'Bu kayıt korunuyor (temel bilgi ya da sahibinin tepkisinden ders); olay turunda değiştirilmez.' }
+        : await gate.execute(call.name, call.args, ctx);
       used.push({ name: call.name, args: call.args, ok: out.ok });
       onTool?.({ name: call.name, args: call.args, ok: out.ok });
-      messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text });
+      // Dis icerik donduren yetenegin sonucu guvenilmez cerceveyle gider
+      const dis = toolMap.get(call.name)?.dis;
+      messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: dis && out.ok !== false && !gateMetni(out.text) ? disIcerik(dis, out.text) : out.text });
       if (out.images?.length) seen.push(...out.images);
       if (out.widget && trigger === 'sahip') widgets.push(out.widget);
     }

@@ -1,0 +1,1197 @@
+'use strict';
+// Ayarlar ekrani. Tek sema kaynagi: SET_SCHEMA. Her alan tek bir renderField ile turune gore cizilir;
+// degisiklikler 550 ms sonra otomatik kaydolur (son kaydedilene gore yalnizca DEGISEN alanlar, seri kuyruk).
+// app.js'ten sonra yuklenir: $, $$, esc, api, toast, store, S, LOOK, speak, setSpeak, playEleven, load, applyTheme, fx, hm, dt global.
+
+// ---------- gezinme mantigi (saf; DOM'a dokunmaz, testte tek basina yuklenir) ----------
+const SettingsNav = (function () {
+  // Eski (tek seviyeli) bolum kimlikleri -> yeni sayfa kimlikleri. Eski #ayarlar/<id> baglantilari bununla yonlenir.
+  const OLD_IDS = {
+    genel: 'genel', bildirim: 'bildirim', model: 'model-saglayici', hafiza: 'hafiza', ses: 'ses-okuma', algi: 'algi',
+    telegram: 'telegram', whatsapp: 'whatsapp', eposta: 'eposta', takvim: 'takvim', yetki: 'guvenlik', oturum: 'oturum',
+    gorunum: 'gorunum-karakter', veri: 'veri', hakkinda: 'hakkinda',
+  };
+  const sep = ' › ';
+  const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+  // Sema sayfalarindan ağaç: ust'u olanlar o ana basligin altina toplanir; olmayan kendisi duz ana baslik.
+  function buildTree(schema, tops) {
+    const out = []; const byId = {};
+    for (const s of schema) {
+      if (!s.ust) { out.push({ id: s.id, label: s.label, icon: s.icon, flat: true, leaves: [{ id: s.id, label: s.label }] }); continue; }
+      let t = byId[s.ust];
+      if (!t) { const d = (tops || {})[s.ust] || {}; t = byId[s.ust] = { id: s.ust, label: d.label || s.ust, icon: d.icon, flat: false, leaves: [] }; out.push(t); }
+      t.leaves.push({ id: s.id, label: s.label });
+    }
+    return out;
+  }
+  const leafIds = (tree) => tree.flatMap((t) => t.leaves.map((l) => l.id));
+  const topOf = (tree, id) => tree.find((t) => t.leaves.some((l) => l.id === id)) || null;
+  // Herhangi bir kimlik (yeni sayfa, ana baslik ya da eski kimlik) -> acilacak sayfa kimligi; bilinmiyorsa null
+  function resolve(tree, id) {
+    if (!id) return null;
+    if (leafIds(tree).includes(id)) return id;
+    if (Object.prototype.hasOwnProperty.call(OLD_IDS, id) && leafIds(tree).includes(OLD_IDS[id])) return OLD_IDS[id];
+    const top = tree.find((t) => t.id === id);
+    return top ? top.leaves[0].id : null;
+  }
+  // 'Üst › Alt' (duz ana baslikta yalniz ad)
+  function crumb(tree, id) {
+    const t = topOf(tree, id);
+    if (!t) return [];
+    const l = t.leaves.find((x) => x.id === id);
+    return t.flat ? [t.label] : [t.label, l.label];
+  }
+  const crumbText = (tree, id) => crumb(tree, id).join(sep);
+  // Menu katlanma durumu: kayitli deger varsa o, yoksa yalniz aktif sayfanin basligi acik
+  function isOpen(state, topId, curTop) {
+    if (state && typeof state[topId] === 'boolean') return state[topId];
+    return topId === curTop;
+  }
+  function parseNav(raw) {
+    try { const o = JSON.parse(raw); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; }
+  }
+  // Gelismis bolumlerin DOM'daki GERCEK acik durumu (yeniden cizimden once okunur; toggle olayi gecikebilir)
+  function readAdvOpen(root) {
+    const o = {};
+    for (const d of root?.querySelectorAll?.('details[data-advsec]') || []) o[d.dataset.advsec] = Boolean(d.open);
+    return o;
+  }
+  // Arama: etiket, aciklama, kirinti ve anahtar kelimelerde tum sozcukler gecmeli (Turkce harf duyarsiz)
+  function filterIndex(index, q, max = 40) {
+    const toks = fold(q).split(/\s+/).filter(Boolean);
+    return index.filter((r) => { const h = fold(`${r.label} ${r.desc} ${r.crumb} ${r.kw || ''}`); return toks.every((t) => h.includes(t)); }).slice(0, max);
+  }
+  const ICONS = {
+    genel: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    model: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>',
+    sohbet: '<path d="M4 5h16v11H8l-4 3z"/>',
+    gorunum: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>',
+    calisma: '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h7a1.5 1.5 0 0 1 1.5 1.5V18A1.5 1.5 0 0 1 18 19.5H5A1.5 1.5 0 0 1 3.5 18z"/>',
+    algi: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>',
+    guvenlik: '<path d="M12 3l7 2.8v5.4c0 4.4-3 7.6-7 9.3-4-1.7-7-4.9-7-9.3V5.8z"/><path d="M9 12l2.2 2.2L15.2 10"/>',
+    hafiza: '<path d="M6 4h9l3 3v13H6z M15 4v3h3 M9 11h6 M9 15h6"/>',
+    ses: '<path d="M11 5 6.5 9H3.5v6h3L11 19z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+    bildirim: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    kanallar: '<path d="M21 4 10 14M21 4l-6.5 16-3.5-6-6-3.5z"/>',
+    anahtarlar: '<circle cx="8" cy="15" r="3.5"/><path d="M10.6 12.4 19.5 3.5M16.5 6.5 19 9"/>',
+    kisayollar: '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+    oturum: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+    veri: '<ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/>',
+    hakkinda: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/>',
+    chev: '<path d="M9 6l6 6-6 6"/>',
+  };
+  const icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.genel}</svg>`;
+  return { OLD_IDS, buildTree, leafIds, topOf, resolve, crumb, crumbText, isOpen, parseNav, readAdvOpen, filterIndex, fold, icon, ICONS };
+})();
+if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
+
+(function () {
+  if (typeof $ !== 'function') return; // arayuz olmadan (testte) yalnizca SettingsNav yuklenir
+  const dlg = $('#settings');
+  const ST = {
+    sec: 'genel', CFG: null, CUR: null, BASE: null,
+    pendSecret: {}, failed: {}, editing: null, q: '',
+    timer: null, chain: Promise.resolve(), tipT: null, skipMailHook: false,
+  };
+
+  // ---------- kucuk yardimcilar ----------
+  const getv = (o, k) => k.split('.').reduce((a, p) => a?.[p], o);
+  const setv = (o, k, v) => { const ps = k.split('.'); const last = ps.pop(); ps.reduce((a, p) => (a[p] ??= {}), o)[last] = v; };
+  const delv = (o, k) => { const ps = k.split('.'); const last = ps.pop(); const t = ps.reduce((a, p) => a?.[p], o); if (t) delete t[last]; };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const flat = (o, pre = '') => Object.entries(o || {}).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? flat(v, `${pre}${k}.`) : [[`${pre}${k}`, v]]));
+  const locked = (k) => Boolean(ST.CFG?.settings.locked?.includes(k));
+  const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+  const toggleBtn = (attr, on) => `<button type="button" class="toggle ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${Boolean(on)}"></button>`;
+  const statusbar = (ok, okText, errText, extra = '', retry = false) => `<div class="statusbar"><i class="dot ${ok === true ? 'ok' : ok === false ? 'err' : ''}"></i><span>${esc(ok === true ? okText : ok === false ? errText : 'Henüz bağlanmadı')}</span>${extra}${retry && ok === false ? '<button class="btn" type="button" data-act="restartCh">Yeniden bağlan</button>' : ''}</div>`;
+
+  // Satir: sol baslik + gri aciklama, sag kontrol (genis editorler altta tam genislik). id: setting-field-<id>
+  function row(id, label, desc, ctl, o = {}) {
+    const d = [desc, o.locked ? '(.env dosyasında tanımlı)' : ''].filter(Boolean).join(' ');
+    return `<div class="row-s sf${o.wide ? ' stack' : ''}${o.locked ? ' locked' : ''}" id="setting-field-${esc(id)}" data-field="${esc(id)}"><div class="lbl"><b>${esc(label)}</b>${d ? `<small>${esc(d)}</small>` : ''}<div class="sf-err" role="alert"></div>${o.warn ? `<div class="sf-warn">${esc(o.warn)}</div>` : ''}</div>${ctl ? `<div class="sf-ctl">${ctl}</div>` : ''}</div>`;
+  }
+
+  const EMAIL_PRESETS = {
+    gmail: { name: 'Gmail', imapHost: 'imap.gmail.com', imapPort: 993, smtpHost: 'smtp.gmail.com', smtpPort: 465, hint: 'Google Hesabı → Güvenlik → 2 Adımlı Doğrulama açıkken "Uygulama şifreleri"nden bir şifre oluştur.' },
+    outlook: { name: 'Outlook', imapHost: 'outlook.office365.com', imapPort: 993, smtpHost: 'smtp.office365.com', smtpPort: 587, hint: 'Microsoft hesabında IMAP açık olmalı; iki adımlı doğrulama varsa uygulama şifresi kullan.' },
+    yandex: { name: 'Yandex', imapHost: 'imap.yandex.com', imapPort: 993, smtpHost: 'smtp.yandex.com', smtpPort: 465, hint: 'Yandex Mail ayarlarından IMAP erişimini ve uygulama şifresini aç.' },
+    icloud: { name: 'iCloud', imapHost: 'imap.mail.me.com', imapPort: 993, smtpHost: 'smtp.mail.me.com', smtpPort: 587, hint: 'appleid.apple.com → Uygulamaya özel parolalar.' },
+  };
+
+  // ---------- gorunum (gardirop) ----------
+  // Cizim sunucuyla ayni modulden gelir (/wardrobe.js). LOOK (app.js): sunucudaki durum; lookDraft: sahibin denedigi
+  let WR = null;
+  let lookDraft = null;
+  let lookTab = 'kapuson';
+  // Sahibi giydirip kaydedince fikri: { since, wait, text }. Sohbete gitmeden Gorunum ekraninda gorunur.
+  let lookOpinion = null;
+  const lookBase = () => ({ ...LOOK.giyili, tilsim: LOOK.tilsim });
+  const lookChangeText = (d) => {
+    const base = lookBase();
+    const tilsim = d.tilsim !== base.tilsim;
+    const kiyafet = Object.keys(LOOK.giyili).some((k) => d[k] !== base[k]);
+    return tilsim && kiyafet ? 'Kıyafet ve tılsım' : tilsim ? 'Tılsım rengi' : 'Seçtiğin kıyafet';
+  };
+  function catchOpinion() {
+    if (!lookOpinion?.wait || !S) return;
+    const m = S.messages.filter((x) => x.role === 'seneschal' && x.ts >= lookOpinion.since).at(-1);
+    if (m) { lookOpinion = { text: m.text, since: lookOpinion.since }; if (dlg.open && ST.sec === 'gorunum-karakter') renderBody(); }
+    else if (Date.now() - lookOpinion.since > 3 * 60e3) lookOpinion = null; // cevap gelmediyse bekleme yazisi kalmasin
+  }
+  import('/wardrobe.js').then((m) => { WR = m; if (dlg.open && ST.sec === 'gorunum-karakter') renderBody(); }).catch(() => {});
+  const LOOK_TABS = [['kapuson', 'Kapüşon'], ['kapusonRenk', 'Kapüşon rengi'], ['ust', 'Üst'], ['ustRenk', 'Üst rengi'], ['aksesuar', 'Aksesuar'], ['tilsim', 'Tılsım']];
+  const TILSIM_AD = { kor: 'Kor', altin: 'Altın', ay: 'Ay', deniz: 'Deniz', zumrut: 'Zümrüt', mor: 'Mor', gul: 'Gül', kan: 'Kan' };
+  let figN = 0;
+  const fig = (o, g, cls = '') => `<svg class="${cls}" viewBox="-4 -6 72 92" aria-hidden="true">${WR.renderFigure({ tilsim: LOOK?.tilsim, ...o }, g, `f${++figN}`)}</svg>`;
+  const swatch = (sel, pick, bg, name) => `<button class="lookswatch${sel ? ' sel' : ''}" data-pick="${pick}" title="${esc(name)}"><i style="background:${bg}"></i><span>${esc(name)}</span></button>`;
+  // Ozel renk: hazir paletlerin disinda istedigin renk (tarayicinin renk secicisi)
+  const customSwatch = (cur, isSel) => `<label class="lookswatch custom${isSel ? ' sel' : ''}" title="İstediğin renk"><i style="background:${WR.isHex(cur) ? cur : 'conic-gradient(#f44, #fd4, #4d6, #4cf, #a6f, #f44)'}"></i><span>Özel</span><input type="color" data-custom value="${WR.isHex(cur) ? cur : '#888888'}"></label>`;
+  const lookLead = () => (!WR || !LOOK ? 'Yükleniyor…' : !LOOK.cinsiyet ? `${esc(S?.kimlik?.ad || 'Seneschal')}'un görünümü. Cinsiyetini ve tılsımının rengini sen seçersin; ne giyeceğine her sabah kendisi karar verir.` : 'Her sabah ne giyeceğini kendisi seçer. Sen de giydirebilirsin; tılsımının rengi senin seçimin, panel de düşünürken o renkte nefes alır.');
+  function lookSection() {
+    if (!WR || !LOOK) return '';
+    const ad = esc(S?.kimlik?.ad || 'Seneschal');
+    if (!LOOK.cinsiyet) {
+      const ornek = { erkek: WR.VARSAYILAN, kadin: { kapuson: 'fiyonk', kapusonRenk: 'lavanta', ust: 'hirka', ustRenk: 'krem', aksesuar: 'yok' } };
+      return `<div class="lookgender">${['erkek', 'kadin'].map((g) => `<button data-gender="${g}">${fig(ornek[g], g)}<span>${g === 'kadin' ? 'Kadın' : 'Erkek'}</span></button>`).join('')}</div>`;
+    }
+    const g = LOOK.cinsiyet;
+    const d = lookDraft || lookBase();
+    const changed = Boolean(lookDraft) && JSON.stringify(lookDraft) !== JSON.stringify(lookBase());
+    const b = LOOK.bugun;
+    const who = !b ? 'Henüz bir şey seçmedi.' : b.kim === 'sahip' ? 'Bugün sen giydirdin.' : `${ad} seçti${b.gun ? ` (${b.gun})` : ''}${b.neden ? `: “${esc(b.neden)}”` : '.'}`;
+    const items = lookTab === 'kapuson' ? WR.hoods(g) : lookTab === 'ust' ? WR.UST : lookTab === 'aksesuar' ? WR.AKSESUAR : null;
+    let grid;
+    if (items) grid = items.map((x) => `<button class="lookitem${d[lookTab] === x.id ? ' sel' : ''}" data-pick="${x.id}" title="${esc(x.ad)}">${fig({ ...d, [lookTab]: x.id }, g)}<span>${esc(x.ad)}</span></button>`).join('');
+    else if (lookTab === 'tilsim') {
+      const t = d.tilsim;
+      const glow = (c) => `radial-gradient(circle, #fff 0, ${c} 38%, color-mix(in srgb, ${c} 25%, transparent) 72%)`;
+      grid = Object.entries(WR.TILSIM).map(([k, c]) => swatch(t === c, c, glow(c), TILSIM_AD[k] || k)).join('') + customSwatch(Object.values(WR.TILSIM).includes(t) ? null : t, !Object.values(WR.TILSIM).includes(t));
+    } else {
+      const cur = d[lookTab];
+      grid = Object.entries(WR.RENK).map(([k, r]) => swatch(cur === k, k, `linear-gradient(135deg, ${r.c2}, ${r.c1} 55%, ${r.c3})`, r.ad)).join('') + customSwatch(WR.isHex(cur) ? cur : null, WR.isHex(cur));
+    }
+    return `<div class="lookhead">${fig(d, g, 'lookbig')}<div><div class="lookwho">${changed ? 'Önizleme: henüz kaydetmedin.' : who}</div>
+      ${lookOpinion ? `<div class="lookopinion${lookOpinion.wait ? ' wait' : ''}"><b>${ad}</b> ${lookOpinion.wait ? 'ne düşündüğünü söylüyor…' : esc(lookOpinion.text)}</div>` : ''}
+      <div class="actions">${changed ? '' : '<button class="btn" data-act="lookChoose">Kendin seç</button>'}</div>
+      <div class="row-s lookauto" id="setting-field-look-auto"><div class="lbl"><b>Her sabah kendisi seçsin</b></div>${toggleBtn('data-act="lookAuto"', LOOK.otomatik)}</div>
+      <button class="linkbtn" data-act="lookGender">${g === 'kadin' ? 'Erkek' : 'Kadın'} figüre geç</button></div></div>
+    <div class="looktabs">${LOOK_TABS.map(([k, t]) => `<button class="${k === lookTab ? 'sel' : ''}" data-looktab="${k}">${t}</button>`).join('')}</div>
+    <div class="lookgrid${items ? '' : ' swatches'}">${grid}</div>
+    ${changed ? `<div class="looksave"><span>${lookChangeText(d)} henüz kaydedilmedi.</span><button class="btn" data-act="lookReset">Vazgeç</button><button class="btn primary" data-act="lookWear">Kaydet</button></div>` : ''}`;
+  }
+
+  // ---------- WhatsApp: okumayacagi sohbetler ----------
+  // Liste sayfadan gelir; engellenen sohbetin mesajlari ona hic ulasmaz.
+  let WA_CHATS = null;
+  let waQuery = '';
+  function waRows() {
+    const blocked = ST.CFG.settings.whatsapp?.blocked || [];
+    const list = WA_CHATS?.chats || [];
+    const q = waQuery.toLocaleLowerCase('tr');
+    const shown = list.filter((c) => !q || String(c.name).toLocaleLowerCase('tr').includes(q));
+    // Engelliler hep ustte; listede olmayanlar da (ad degismis, sohbet silinmis) gorunur
+    const extra = blocked.filter((b) => !list.some((c) => c.id === b.id)).map((b) => ({ ...b, blocked: true, gone: true }));
+    const rows = [...extra, ...shown.filter((c) => c.blocked), ...shown.filter((c) => !c.blocked).slice(0, 60)];
+    const r = (c) => `<div class="row-s"><div class="lbl"><b>${esc(c.name || '?')}</b><small>${c.gone ? 'listede yok' : c.isGroup ? 'grup' : 'kişi'}${c.blocked ? ' · okumuyor' : ''}</small></div>${toggleBtn(`data-wablock="${esc(c.id)}" data-waname="${esc(c.name || '')}"`, c.blocked)}</div>`;
+    return WA_CHATS ? (rows.length ? rows.map(r).join('') : '<div class="row-s"><span class="why">Eşleşen sohbet yok.</span></div>') : '<div class="row-s"><span class="why">Sohbetler yükleniyor…</span></div>';
+  }
+  function waChatsHtml() {
+    const st = S?.status || {};
+    if (!ST.CFG.settings.whatsapp?.enabled || !st.whatsapp?.ok) return '';
+    const n = (ST.CFG.settings.whatsapp?.blocked || []).length;
+    return `<h3 style="margin-top:22px" id="setting-field-wa-blocked">Okumayacağı sohbetler</h3><p class="note">Açtığın sohbetlerin mesajları ona hiç ulaşmaz: olay olmaz, dosyaları inmez, istesen de okuyamaz; Windows bildirimlerinde de duymaz. ${n ? `Şu an ${n} sohbet kapalı.` : ''}</p>
+    <div class="card"><div class="row-s"><input id="waSearch" type="text" placeholder="Sohbet ara…" value="${esc(waQuery)}" style="width:100%"></div><div id="waChatRows">${waRows()}</div></div>`;
+  }
+  function waHead() {
+    const st = S?.status || {};
+    const w = st.whatsapp || {};
+    const warn = '<div class="warnbox"><b>Dikkat:</b> Bu bağlantı resmi değil (WhatsApp Web üzerinden çalışır). WhatsApp bu tür bağlantıları tespit edip numarayı engelleyebilir. Riski azaltmak için Seneschal mesajları okur; göndermek her zaman yetki kapısından geçer (varsayılan gölge: sen "yap" demedikçe tek mesaj gitmez; günde en fazla 3).</div>';
+    let body;
+    if (!ST.CFG.settings.whatsapp?.enabled) body = `${statusbar(null, '', '')}<div class="actions"><button class="btn primary" data-act="waStart">Bağla</button></div>`;
+    else if (w.ok) body = `${statusbar(true, `Bağlı${w.me ? ` · ${w.me}` : ''}`, '')}<div class="actions"><button class="btn danger" data-act="waLogout">Cihaz bağlantısını kaldır</button></div>`;
+    else {
+      const wait = w.syncing ? '<div class="qr"><p>Eşleşti; sohbetler yükleniyor…</p></div>' : w.qrImg
+        ? `<div class="qr"><img src="${esc(w.qrImg)}" alt="WhatsApp QR kodu"><p>Telefonunda WhatsApp → Ayarlar → Bağlı cihazlar → Cihaz bağla, sonra bu kodu okut. Kod kendiliğinden yenilenir; eşleşince bu ekran değişir.</p></div>`
+        : `<div class="qr"><p>${w.error ? `${esc(w.error)}<br>Birazdan kendiliğinden yeniden deneyecek…` : 'QR kodu hazırlanıyor (ilk seferde 10-20 saniye sürebilir)…'}</p></div>`;
+      body = `${statusbar(w.error ? false : null, '', w.error || '', '', true)}${wait}<div class="actions"><button class="btn" data-act="waCancel">Vazgeç</button></div>`;
+    }
+    return `<div id="setting-field-wa-connection">${warn}${body}</div>`;
+  }
+
+  // ---------- sema ----------
+  const modelLike = (p, label, where, ph, def) => [
+    { key: `llm.${p}Key`, type: 'secret', label: `${label} anahtarı`, desc: where, placeholder: ph, show: (c) => c.llm.provider === p },
+    { key: `llm.${p}Model`, type: 'text', suggest: true, label: `${label} sohbet modeli`, desc: `Seninle konuşma ve görseller (boş: ${def}). Anahtarı kaydedince hesabındaki modeller listelenir.`, placeholder: def, show: (c) => c.llm.provider === p },
+    { key: `llm.${p}CodeModel`, type: 'text', suggest: true, label: `${label} kodlama modeli`, desc: 'Kodla ilgili sorularda kullanılır (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === p },
+    { key: `llm.${p}FastModel`, type: 'text', suggest: true, label: `${label} arka plan modeli`, desc: 'Olay süzme, iç ses, özetler. Maliyetin çoğu burada; küçük ve ucuz bir model seç (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === p },
+  ];
+
+  const GEL = 'gelismis';
+  const TZ_LIST = ['Europe/Istanbul', 'Europe/London', 'Europe/Berlin', 'Europe/Paris', 'Europe/Madrid', 'Europe/Rome', 'Europe/Athens', 'Europe/Moscow', 'Asia/Dubai', 'Asia/Baku', 'Asia/Tbilisi', 'Asia/Tehran', 'Asia/Kolkata', 'Asia/Shanghai', 'Asia/Tokyo', 'Australia/Sydney', 'UTC', 'America/Sao_Paulo', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
+  const browserTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
+  function tzOptions(c) {
+    const cur = getv(c, 'genel.saatDilimi');
+    const out = TZ_LIST.map((z) => [z, z === 'Europe/Istanbul' ? 'Europe/Istanbul (Türkiye)' : z]);
+    const b = browserTz();
+    if (b && !TZ_LIST.includes(b)) out.splice(1, 0, [b, `${b} (bu tarayıcının bölgesi)`]);
+    else if (b) { const i = out.findIndex(([z]) => z === b); if (i >= 0) out[i][1] = `${b} (bu tarayıcının bölgesi)`; }
+    if (cur && !out.some(([z]) => z === cur)) out.push([cur, cur]);
+    return out;
+  }
+  function backupOptions(c) {
+    const cs = ST.CFG?.settings?.llm || {};
+    const main = getv(c, 'llm.provider');
+    const names = { ollama: 'Ollama', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
+    const cur = getv(c, 'model.yedek');
+    const out = [['', 'Yok']];
+    for (const p of ['ollama', 'anthropic', 'openai', 'gemini']) {
+      if (p === main) continue;
+      if (p === 'ollama' || cs[`${p}Key`]?.set) out.push([p, p === 'ollama' && /:cloud$/i.test(String(cs.ollamaModel || '')) ? `${names[p]} (bulut)` : names[p]]);
+    }
+    if (cur && !out.some(([v]) => v === cur)) out.push([cur, `${names[cur] || cur} (anahtarı yok)`]);
+    return out;
+  }
+
+  // Iki seviyeli menu: her giris bir SAYFA. `ust` verilmisse o ana basligin alt sayfasi, verilmemisse kendisi ana baslik (duz).
+  // Ana baslik adi/ikonu SET_TOPS'ta. Alan tanimlari (key, kural, etiket) degismez; yalnizca hangi sayfada cizildikleri.
+  const SET_TOPS = {
+    model: { label: 'Model', icon: 'model' },
+    sohbet: { label: 'Sohbet', icon: 'sohbet' },
+    gorunum: { label: 'Görünüm', icon: 'gorunum' },
+    ses: { label: 'Ses', icon: 'ses' },
+    kanallar: { label: 'Kanallar', icon: 'kanallar' },
+  };
+  const ML = [...modelLike('openai', 'OpenAI', 'platform.openai.com → API keys.', 'sk-…', 'gpt-5.5'), ...modelLike('gemini', 'Gemini', 'aistudio.google.com → Get API key.', 'AIza…', 'gemini-3.6-flash')];
+  const modelDatalist = () => `<datalist id="ollamaModels">${(S?.status?.model?.models || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
+  const archivedHtml = () => '<h3 style="margin-top:22px" id="setting-field-archived">Arşivlenmiş oturumlar</h3><div class="card" id="setArchivedSessions"><div class="row-s"><span class="why">Arşivlenmiş sohbet yok.</span></div></div>';
+
+  // Tum gizli alanlarin tek listesi (maskeli); her biri kendi sayfasina gider
+  const secretList = () => [...FIELDS.values()].filter((f) => f.type === 'secret');
+  function keysHtml() {
+    const rows = secretList().map((f) => {
+      const v = getv(ST.CUR, f.key);
+      const hidden = Boolean(f.show && !f.show(ST.CUR));
+      const state = v?.set ? `<code class="sf-mask" title="Kayıtlı">${esc(v.hint || '••••')}</code>` : '<span class="why">Girilmedi</span>';
+      const where = hidden ? 'Sağlayıcıyı seçince görünür' : SettingsNav.crumbText(navTree(), f.sec);
+      return row(`key-${f.key}`, f.label, where, `${state}<button class="btn" type="button" data-keygo="${esc(f.key)}">${v?.set ? 'Düzenle' : 'Ekle'}</button>`);
+    }).join('');
+    return `<div class="card">${rows}</div>`;
+  }
+  // Panelde ve masaustu uygulamasinda gercekten bagli kisayollar (public/app.js, sessions.js, settings.js, pet/main.js)
+  const SHORTCUTS = [
+    ['Ctrl + ,', 'Ayarları aç', 'Panel'],
+    ['Ctrl + Shift + O', 'Yeni sohbet', 'Panel'],
+    ['Enter', 'Mesajı gönder', 'Panel'],
+    ['Shift + Enter', 'Mesajda yeni satır', 'Panel'],
+    ['Esc', 'Açık pencereyi, menüyü ya da büyütülmüş görseli kapat', 'Panel'],
+    ['Herhangi bir harf', 'Ayarlarda aramayı başlat (Esc aramayı temizler)', 'Ayarlar'],
+    ['↓ / ↑', 'Arama sonuçlarında gezin', 'Ayarlar'],
+    ['Ctrl + Alt + S', 'Masaüstü Seneschal penceresini göster ya da gizle', 'Masaüstü uygulaması'],
+  ];
+  const shortcutsHtml = () => `<div class="card">${SHORTCUTS.map(([k, t, w], i) => row(`kisayol-${i}`, t, w, `<span class="keys">${k.split(' + ').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>')}</span>`)).join('')}</div>`;
+
+  const SET_SCHEMA = [
+    {
+      id: 'genel', label: 'Genel', icon: 'genel',
+      lead: () => `${esc(S?.kimlik?.ad || 'Henüz doğmadı')}${S?.kimlik?.dogum ? ` · ${dt(S.kimlik.dogum)} doğdu` : ''}${S?.kimlik?.neden ? `<br><i>“${esc(S.kimlik.neden)}”</i>` : ''}`,
+      fields: [
+        { type: 'custom', id: 'autostart', label: 'Windows açılınca başlat', desc: 'Pencere açmadan arka planda çalışır.', show: () => Boolean(ST.CFG.autostart?.supported), render: () => toggleBtn('data-act="autostart"', ST.CFG.autostart?.on) },
+        { key: 'genel.saatDilimi', type: 'select', seviye: GEL, options: tzOptions, label: 'Saat dilimi', desc: 'Saatleri ve hatırlatmaları hangi bölgeye göre hesaplasın.' },
+      ],
+    },
+    {
+      id: 'model-saglayici', ust: 'model', label: 'Sağlayıcı ve anahtar',
+      lead: () => 'Düşünmesini sağlayan yapay zekâ: Ollama ücretsiz başlar, diğerleri kendi anahtarınla çalışır.',
+      head: () => { const m = S?.status?.model || {}; return `${statusbar(m.ok, `Bağlı · ${m.name || ''}`, m.error || 'Bağlantı yok', '<button class="btn" data-act="testModel">Modeli dene</button>')}${modelDatalist()}`; },
+      foot: () => 'Anahtarlar bu bilgisayarda Windows şifrelemesiyle saklanır ve hiçbir yere gösterilmez.',
+      fields: [
+        { key: 'llm.provider', type: 'select', seg: true, label: 'Sağlayıcı', desc: 'Nerede düşüneceği.', options: [['ollama', 'Ollama'], ['anthropic', 'Claude'], ['openai', 'OpenAI'], ['gemini', 'Gemini']] },
+        { key: 'llm.ollamaUrl', type: 'text', label: 'Ollama adresi', desc: 'Genelde değiştirmen gerekmez.', show: (c) => c.llm.provider === 'ollama' },
+        { key: 'llm.anthropicKey', type: 'secret', label: 'Claude anahtarı', desc: 'console.anthropic.com → “API Keys”.', placeholder: 'sk-ant-…', show: (c) => c.llm.provider === 'anthropic' },
+        ...ML.filter((f) => f.type === 'secret'),
+      ],
+    },
+    {
+      id: 'model-modeller', ust: 'model', label: 'Modeller',
+      lead: () => 'Sohbet, kod, görme ve arka plan işleri için hangi model kullanılsın.',
+      head: modelDatalist,
+      fields: [
+        { key: 'llm.ollamaModel', type: 'text', suggest: true, label: 'Sohbet modeli', desc: 'Seninle konuşurken; araç kullanabilen güçlü bir model.', show: (c) => c.llm.provider === 'ollama' },
+        { key: 'llm.ollamaCodeModel', type: 'text', suggest: true, label: 'Kodlama modeli', desc: 'Kodla ilgili bir şey sorunca otomatik geçer (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'ollama' },
+        { key: 'llm.ollamaVisionModel', type: 'text', suggest: true, label: 'Görme modeli', desc: 'Görsel gönderdiğinde kullanılır; görsel destekli olmalı (ör. glm-5.3-flash).', placeholder: 'glm-5.3-flash:cloud', show: (c) => c.llm.provider === 'ollama' },
+        { key: 'llm.ollamaFastModel', type: 'text', suggest: true, label: 'Arka plan modeli', desc: 'Olay süzme, iç ses, özetler; kotanın çoğunu bunlar harcar, daha ucuz bir model seçilebilir (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'ollama' },
+        { key: 'llm.deepModel', type: 'text', label: 'Derin düşünme modeli', desc: 'Kararlar ve konuşma için.', show: (c) => c.llm.provider === 'anthropic' },
+        { key: 'llm.fastModel', type: 'text', label: 'Hızlı bakış modeli', desc: 'Gelen her şeye ilk bakış için.', show: (c) => c.llm.provider === 'anthropic' },
+        ...ML.filter((f) => f.type !== 'secret'),
+      ],
+    },
+    {
+      id: 'model-davranis', ust: 'model', label: 'Davranış',
+      lead: () => 'Ne kadar derin düşüneceği ve model ulaşılamazsa ne yapacağı.',
+      fields: [
+        { key: 'model.dusunme', type: 'select', seg: true, label: 'Düşünme düzeyi', desc: 'Derin daha iyi ama yavaş ve pahalı.', options: [['hizli', 'Hızlı'], ['normal', 'Normal'], ['derin', 'Derin']] },
+        { key: 'model.yedek', type: 'select', options: backupOptions, label: 'Yedek model', desc: 'Ana model ulaşılamazsa buna geçer. Kesintide konuşma bu sağlayıcıya gönderilir; ücretli olabilir.' },
+        { key: 'model.zamanAsimiSn', type: 'number', min: 30, max: 600, int: true, strict: true, seviye: GEL, label: 'Cevap bekleme süresi (sn)', desc: 'Yavaş modellerde artır; tüm bekleme sürelerini orantılı uzatır.' },
+        { key: 'model.adimSiniri', type: 'number', min: 2, max: 24, int: true, strict: true, seviye: GEL, label: 'Bir istekte en fazla adım', desc: 'Tek bir isteği çözmek için en çok kaç şey denesin.' },
+        { key: 'model.kodaGec', type: 'toggle', seviye: GEL, label: 'Kod sorularında kodlama modeline geç', desc: 'Kodla ilgili sorularda kodlama için ayarlı modeli kullanır.' },
+      ],
+    },
+    {
+      id: 'sohbet-davranis', ust: 'sohbet', label: 'Davranış',
+      lead: () => 'Nasıl konuştuğu ve ne sıklıkla kendiliğinden yazdığı.',
+      fields: [
+        { key: 'genel.ekNot', type: 'textarea', rows: 4, counter: 800, label: 'Ona ek talimat', desc: "Tonunu ve davranışını kendi cümlelerinle yönlendir (ör. 'daha kısa yaz'). Yetki sınırlarını değiştirmez.", placeholder: 'ör. Daha kısa yaz, bana "sen" diye hitap et.' },
+        { key: 'bildirim.saatteEnFazla', type: 'number', min: 1, max: 20, int: true, strict: true, label: 'Saatte en fazla kendiliğinden mesaj', desc: 'Sen yazmadan bir saatte en çok bu kadar mesaj atar.' },
+        { key: 'oturum.araSaat', type: 'number', min: 1, max: 48, int: true, strict: true, seviye: GEL, label: 'Yeni konuşma aralığı (saat)', desc: 'Bu kadar saat sessizlikten sonra yazarsan yeni bir konuşma başlar.' },
+      ],
+    },
+    {
+      id: 'sohbet-ekler', ust: 'sohbet', label: 'Ekler',
+      lead: () => 'Sohbete ve kanallara gelen dosyalar.',
+      fields: [{ key: 'kanal.dosyaSinirMb', type: 'number', min: 1, max: 200, int: true, strict: true, seviye: GEL, label: 'En büyük dosya boyutu (MB)', desc: 'Bundan büyük dosyaları indirmez.' }],
+    },
+    {
+      id: 'gorunum-tema', ust: 'gorunum', label: 'Tema',
+      lead: () => 'Panelin renkleri. Bu tarayıcıda hatırlanır.',
+      fields: [
+        { type: 'custom', id: 'theme', label: 'Tema', desc: 'Sistem, koyu ya da açık.', render: () => `<div class="seg">${[['auto', 'Sistem'], ['dark', 'Koyu'], ['light', 'Açık']].map(([v, t]) => `<button type="button" data-theme="${v}" class="${store.get('theme', 'auto') === v ? 'sel' : ''}">${t}</button>`).join('')}</div>` },
+      ],
+    },
+    {
+      id: 'gorunum-karakter', ust: 'gorunum', label: 'Karakter',
+      lead: lookLead, fields: [], custom: lookSection,
+      items: () => [{ id: 'look-auto', label: 'Her sabah kendisi seçsin', desc: 'Kıyafetini her sabah kendisi seçer.' }],
+    },
+    {
+      id: 'gorunum-efekt', ust: 'gorunum', label: 'Efektler',
+      lead: () => 'Düşünürken ve yazarken panelin kenarındaki ışık.',
+      fields: [
+        { type: 'custom', id: 'look-fx', label: 'Panel efektleri', desc: 'Düşünürken kenarlar tılsım renginde nefes alır, yazarken parlar. Bu tarayıcıda hatırlanır.', render: () => toggleBtn('data-act="lookFx"', !fxOff()) },
+      ],
+    },
+    {
+      id: 'calisma', label: 'Çalışma alanı', icon: 'calisma',
+      lead: () => 'Hangi klasörleri izlediği ve hangi dosyaları görmezden geldiği.',
+      fields: [
+        { key: 'watchDirs', type: 'list', multiline: true, rows: 4, label: 'İzlenen klasörler', desc: () => `Her satıra bir klasör. Boş bırakılırsa İndirilenler, Masaüstü ve Belgeler. Şu an: ${(S?.dirs || []).map((d) => d.split(/[\\/]/).pop()).join(', ') || '—'}` },
+        { key: 'algi.dosyaBeklemeSn', type: 'number', min: 1, max: 30, int: true, strict: true, seviye: GEL, label: 'Yeni dosya bekleme süresi (sn)', desc: 'Bir dosya gelince inmesi bitsin diye bu kadar bekler.' },
+        { key: 'algi.yokSay', type: 'list', seviye: GEL, label: 'Görmezden geldiği dosya uzantıları', desc: 'Virgülle ayır (ör. .tmp, .part).', placeholder: '.tmp, .part' },
+      ],
+    },
+    {
+      id: 'algi', label: 'Algı', icon: 'algi',
+      lead: () => 'Neleri görebileceği; ne anlama geldiğine kendisi karar verir.',
+      fields: [
+        { key: 'notifications.enabled', type: 'toggle', label: 'Diğer uygulamaların bildirimlerini görsün', desc: () => `Discord, Teams, tarayıcı gibi uygulamaların bildirimlerini görür; ne anlama geldiğine kendisi karar verir. Bildirim metni düşünmesi için modele gider. Şu an: ${ST.CUR?.notifications.enabled ? (S?.status?.notifications?.ok === false ? (S.status.notifications.error || 'okunamıyor') : 'açık') : 'kapalı'}` },
+        { key: 'notifications.skipApps', type: 'list', label: 'Görmeyeceği uygulamalar', desc: 'Virgülle ayır (ör. Spotify, Steam).', placeholder: 'Spotify, Steam' },
+        { key: 'museMinutes', type: 'number', min: 0, max: 240, label: 'Aklından geçen (dakika)', desc: 'Sen bilgisayar başındayken bu aralıkla kendi kendine düşünür; bildirim göndermez (0 = kapalı). Her düşünce bir model çağrısıdır.' },
+        { key: 'pulseMinutes', type: 'number', min: 0, max: 1440, label: 'Etrafa bakma aralığı (dakika)', desc: 'Kimse bir şey demese de bu aralıkla etrafa bakar (0 = kapalı).' },
+        { key: 'algi.basindaSn', type: 'number', min: 60, max: 3600, int: true, strict: true, seviye: GEL, label: 'Başında sayılma süresi (sn)', desc: 'Klavye ya da fareyi bıraktıktan bu kadar saniye sonrasına kadar bilgisayarın başında sayılırsın.' },
+      ],
+    },
+    {
+      id: 'guvenlik', label: 'Güvenlik', icon: 'guvenlik',
+      lead: () => 'Fark etmek serbest; dışarıya dokunan işler senin yetkinle olur.',
+      fields: [
+        { key: 'yetki.mesajGunluk', type: 'number', min: 0, max: 20, int: true, strict: true, seviye: GEL, label: 'Günlük mesaj sınırı', desc: 'Onayınla bile bir günde en fazla bu kadar mesaj gider.' },
+        { key: 'yetki.epostaGunluk', type: 'number', min: 0, max: 20, int: true, strict: true, seviye: GEL, label: 'Günlük e-posta sınırı', desc: 'Onayınla bile bir günde en fazla bu kadar e-posta gider.' },
+      ],
+      custom: () => `<div class="card">${ST.CFG.perms.map((p) => row(`perm-${p.tool}`, p.label, p.tool, `<div class="seg">${[['golge', 'Gölge'], ['sor', 'Sorsun'], ['izinli', 'Serbest']].map(([v, t]) => `<button type="button" data-perm="${esc(p.tool)}" data-mode="${v}" class="${p.mode === v ? 'sel' : ''}">${t}</button>`).join('')}</div>`)).join('')}</div>`,
+      items: () => (ST.CFG?.perms || []).map((p) => ({ id: `perm-${p.tool}`, label: p.label, desc: `${p.tool} · gölge, sorsun ya da serbest` })),
+      foot: () => '<b>Gölge</b>: yapmaz, "şunu yapardım" diye raporlar; istersen "Yap" dersin. <b>Sorsun</b>: her seferinde sorar. <b>Serbest</b>: sormadan yapar (riskli komutlar yine de sorulur). Bu ayarları yalnızca sen değiştirebilirsin, o değiştiremez. Polis ve acil servis hiçbir ayarla açılmaz.',
+    },
+    {
+      id: 'hafiza', label: 'Hafıza ve bağlam', icon: 'hafiza',
+      lead: () => 'Neleri aklında tutacağı ve kayıtları ne kadar sakladığı.',
+      fields: [
+        { key: 'hafiza.gecmisMesaj', type: 'number', min: 4, max: 100, int: true, strict: true, label: 'Hatırladığı son mesaj sayısı', desc: 'Cevap verirken kaç önceki mesajı hatırlasın; çoksa maliyet artar.' },
+        { key: 'hafiza.oncekiOzet', type: 'number', min: 0, max: 20, int: true, strict: true, label: 'Hatırlanan önceki konuşma sayısı', desc: 'Yeni konuşmada geçmiş kaç konuşmanın özetini aklında tutsun.' },
+        { key: 'hafiza.baglamAnisi', type: 'number', min: 0, max: 40, int: true, strict: true, seviye: GEL, label: 'Cevap verirken bakılan anı sayısı', desc: 'Konuya uyan en çok kaç eski anıyı hatırlasın (0 = hiç).' },
+        { key: 'hafiza.yansitmaSaat', type: 'number', min: 0, max: 72, int: true, strict: true, seviye: GEL, label: 'Kendini gözden geçirme aralığı (saat)', desc: 'Bu kadar saatte bir yaşadıklarını düşünüp not çıkarır (0 = kapalı).' },
+        { key: 'hafiza.olaySaklamaGun', type: 'number', min: 7, max: 365, int: true, strict: true, seviye: GEL, label: 'Eski kayıtları saklama süresi (gün)', desc: 'Bundan eski ham kayıtlar silinir; konuşmalar ve anılar silinmez.' },
+      ],
+    },
+    {
+      id: 'ses-okuma', ust: 'ses', label: 'Okuma',
+      lead: () => 'Yanıtları sesli okuması ve acil durumda konuşması.',
+      foot: () => 'Konuşarak yazmak için mesaj kutusundaki mikrofonu kullan. Ses tanıma tarayıcının kendi hizmetini kullanır; Microsoft Edge\'de daha doğal Türkçe sesler bulunur.',
+      fields: [
+        { type: 'custom', id: 'speak', label: 'Yanıtları sesli oku', desc: 'Yalnızca bu tarayıcıda.', render: () => toggleBtn('data-act="speak"', speak) },
+        { key: 'voice.speakUrgent', type: 'toggle', label: 'Acil durumda bilgisayardan söyle', desc: 'Tarayıcı kapalı olsa bile acil bir şeyi hoparlörden söyler; odadaki başkaları da duyabilir.' },
+      ],
+    },
+    {
+      id: 'ses-eleven', ust: 'ses', label: 'ElevenLabs',
+      lead: () => 'Doğal Türkçe ses için ElevenLabs anahtarı, sesi ve modeli.',
+      fields: [
+        { key: 'voice.elevenKey', type: 'secret', label: 'ElevenLabs anahtarı', desc: 'Doğal Türkçe ses için. Bu bilgisayarda şifreli saklanır.', placeholder: 'sk_…' },
+        { key: 'voice.elevenVoice', type: 'text', label: 'Ses kodu (voice ID)', desc: 'ElevenLabs\'ta Voices bölümünde sesin yanındaki kod.', placeholder: 'ör. ElevenLabs > Voices > ID', warn: (c) => (c.voice.elevenKey?.set && !c.voice.elevenVoice ? 'Ses kodu girilmeden ElevenLabs sesi kullanılmaz; şimdilik tarayıcı sesi çalar.' : '') },
+        { key: 'voice.elevenModel', type: 'select', label: 'Ses modeli', desc: 'v4 Turbo hem duygulu hem hızlı; Flash en ucuzu.', options: [['eleven_v4_turbo', 'v4 Turbo (önerilen)'], ['eleven_v4', 'v4'], ['eleven_flash_v2_5', 'Flash v2.5'], ['eleven_multilingual_v2', 'Multilingual v2'], ['eleven_v3', 'v3'], ['eleven_v3_conversational', 'v3 Conversational']] },
+        { type: 'custom', id: 'eleven-test', label: 'Sesi dene', desc: 'Kayıtlı sesle kısa bir cümle okur.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice), render: () => '<button class="btn" data-act="elevenTest">Dene</button>' },
+      ],
+    },
+    {
+      id: 'ses-sinir', ust: 'ses', label: 'Sınırlar',
+      lead: () => 'Sesli okumanın uzunluğu ve ücret kontrolü.',
+      fields: [
+        { key: 'ses.sinirKarakter', type: 'number', min: 100, max: 2000, int: true, strict: true, seviye: GEL, label: 'Tek seferde okunan en uzun metin (harf)', desc: 'Bundan uzun cevaplarda sesli okuma kısaltılır.' },
+        { key: 'ses.dakikadaUretim', type: 'number', min: 1, max: 60, int: true, strict: true, seviye: GEL, label: 'Dakikada en fazla ses', desc: 'Bir dakikada en çok bu kadar mesaj seslendirilir (ücret kontrolü).' },
+      ],
+    },
+    {
+      id: 'bildirim', label: 'Bildirimler', icon: 'bildirim',
+      lead: () => 'Ne zaman, nereden haber vereceği.',
+      fields: [
+        { type: 'timepair', key: 'bildirim.sessizBas', key2: 'bildirim.sessizBit', label: 'Sessiz saatler', label2: 'Sessiz saatler (bitiş)', desc: 'Bu saatlerde olaylar seni uyandırmaz; sabah akışta görürsün.' },
+        { key: 'bildirim.telegram', type: 'select', label: 'Telefona (Telegram) ne gitsin', desc: 'Telefonuna hangi haberlerin düşeceğini seç.', options: [['normal', 'Önemli olanlar'], ['acil', 'Yalnız acil olanlar'], ['hic', 'Hiçbiri (yalnız cevaplar ve tehlike alarmı)']] },
+        { key: 'bildirim.windows', type: 'toggle', label: 'Bana masaüstü bildirimiyle haber versin', desc: 'Sana bir şey söylediğinde ekranın köşesinde küçük bir bildirim çıkar.' },
+        { key: 'bildirim.acilSessizde', type: 'toggle', seviye: GEL, label: 'Acil olanlar sessiz saatte de gelsin', desc: 'Kapatırsan acil şeyler bile sabahı bekler.' },
+      ],
+    },
+    {
+      id: 'telegram', ust: 'kanallar', label: 'Telegram',
+      lead: () => 'Bilgisayarın başında değilken de konuşman ve önemli şeylerden haberdar olman için.',
+      head: () => {
+        const st = S?.status || {};
+        return `${statusbar(ST.CFG.settings.telegram.token.set ? st.telegram?.ok : null, `Bağlı · @${st.telegram?.bot || ''}${S?.telegram.owner ? ' · sahibi onaylı' : ' · bota bir mesaj at ve sahiplen'}`, st.telegram?.error || 'Bağlantı yok', '', true)}
+        <ol class="steps"><li>Telegram'da <b>@BotFather</b>'a yaz, <code>/newbot</code> de ve bir ad ver.</li><li>Verdiği anahtarı aşağıya yapıştır; kendiliğinden kaydolur.</li><li>Kendi botuna bir mesaj at; ekranda çıkan "Evet, benim" ile sahiplen.</li></ol>`;
+      },
+      fields: [
+        { key: 'telegram.token', type: 'secret', label: 'Telegram bot anahtarı', desc: 'BotFather\'ın verdiği anahtar. Bu bilgisayarda şifreli saklanır.', placeholder: '123456:ABC…' },
+      ],
+    },
+    {
+      id: 'whatsapp', ust: 'kanallar', label: 'WhatsApp',
+      lead: () => 'Gelen mesajları ve dosyaları görür; senin onayınla mesaj gönderebilir.',
+      head: waHead, fields: [], custom: waChatsHtml,
+      items: () => [
+        { id: 'wa-connection', label: 'WhatsApp bağlantısı', desc: 'QR ile bağla ya da cihaz bağlantısını kaldır.' },
+        { id: 'wa-blocked', label: 'Okumayacağı sohbetler', desc: 'Seçtiğin sohbetlerin mesajları ona hiç ulaşmaz.' },
+      ],
+    },
+    {
+      id: 'eposta', ust: 'kanallar', label: 'E-posta',
+      lead: () => 'Gelen postalarını görür; önemli olanı söyler, gerisini sessizce not eder.',
+      head: () => { const e = ST.CFG.settings.email; const st = S?.status || {}; return statusbar(e.enabled ? st.email?.ok : null, `Bağlı · ${e.user}${st.email?.last ? ` · son bakış ${hm(st.email.last)}` : ''}`, st.email?.error || 'Bağlantı yok', '<button class="btn" data-act="mailTest">Bağlan ve dene</button>', true); },
+      foot: () => 'Senin adına bir şey göndermek her zaman yetki kapısından geçer (varsayılan: gölge). Şifre bu bilgisayarda şifreli saklanır. Okuduğu postalar yalnızca düşünmesi için modele gider; postaların kendisi kutunda kalır, hiçbir şey silinmez ya da okundu olarak işaretlenmez.',
+      fields: [
+        { key: 'email.enabled', type: 'toggle', label: 'E-postayı izle', desc: 'Gelen kutusuna belirli aralıklarla bakar.' },
+        { type: 'custom', id: 'email-preset', label: 'Hızlı kurulum', desc: 'Sağlayıcını seç; sunucu ayarları dolar.', render: () => `<div class="seg">${Object.entries(EMAIL_PRESETS).map(([k, p]) => `<button type="button" data-preset="${k}">${p.name}</button>`).join('')}</div>` },
+        { key: 'email.user', type: 'text', label: 'E-posta adresi', desc: 'İzlenecek hesap.', placeholder: 'ad@ornek.com' },
+        { key: 'email.password', type: 'secret', label: 'Uygulama şifresi', desc: 'Normal şifren değil, uygulama şifresi.', placeholder: '•••• •••• •••• ••••' },
+        { key: 'email.imapHost', type: 'text', label: 'Gelen sunucu (IMAP)', desc: 'Gelen postaların okunduğu sunucu.', placeholder: 'imap.gmail.com' },
+        { key: 'email.imapPort', type: 'number', min: 1, max: 65535, label: 'IMAP bağlantı noktası', desc: 'Genelde 993.' },
+        { key: 'email.smtpHost', type: 'text', label: 'Giden sunucu (SMTP)', desc: 'Gönderme yetkisi verirsen kullanılır.', placeholder: 'smtp.gmail.com' },
+        { key: 'email.smtpPort', type: 'number', min: 1, max: 65535, label: 'SMTP bağlantı noktası', desc: 'Genelde 465 ya da 587.' },
+        { key: 'email.checkMinutes', type: 'number', min: 1, max: 120, label: 'Bakma aralığı (dakika)', desc: 'Gelen kutusuna kaç dakikada bir bakılsın.' },
+        { key: 'kanal.epostaKb', type: 'number', min: 50, max: 5000, int: true, strict: true, seviye: GEL, label: 'Okunan en uzun posta (KB)', desc: 'Bundan büyük postaların yalnızca baş kısmını okur.' },
+      ],
+    },
+    {
+      id: 'takvim', ust: 'kanallar', label: 'Takvim',
+      lead: () => 'Google Takvimini yalnızca okur: ders programı, teslimler, davetler.',
+      head: () => {
+        const k = ST.CFG.settings.calendar; const s = S?.status?.calendar || {};
+        return `${statusbar(k.icalUrl.set ? s.ok : null, `Bağlı · ${(s.takvimler || []).join(', ') || 'takvim'} · önümüzde ${s.count ?? 0} etkinlik${s.last ? ` · son eşitleme ${hm(s.last)}` : ''}`, s.error || 'Bağlı değil', k.icalUrl.set ? '<button class="btn" data-act="calSync">Şimdi eşitle</button>' : '', true)}
+        <ol class="steps"><li>Bilgisayarda <b>calendar.google.com</b> → takviminin yanındaki ⋮ → <b>Ayarlar ve paylaşım</b>.</li><li>En altta <b>Takvimi entegre et</b> → <b>iCal biçiminde gizli adres</b>'i kopyala.</li><li>Aşağıya yapıştır. Birden fazla takvim için adresleri virgülle ayır.</li></ol>`;
+      },
+      foot: () => 'Yaklaşanları bilir, yeni eklenen ya da saati değişen etkinliği fark eder; takvime yazamaz. Adres sızarsa Google Takvim\'de aynı yerdeki <b>Sıfırla</b> ile eskisini geçersiz kıl. Etkinlik başlıkları düşünmesi için modele gider.',
+      fields: [
+        { key: 'calendar.icalUrl', type: 'secret', label: 'Gizli iCal adresi', desc: 'Bir şifre gibidir; bu bilgisayarda şifreli saklanır.', placeholder: 'https://calendar.google.com/calendar/ical/…/basic.ics' },
+        { key: 'calendar.checkMinutes', type: 'number', min: 5, max: 240, label: 'Bakma aralığı (dakika)', desc: 'Takvime kaç dakikada bir bakılsın.' },
+        { key: 'takvim.hatirlatDakika', type: 'number', min: 5, max: 1440, int: true, strict: true, label: 'Etkinlikten ne kadar önce haberdar olsun (dk)', desc: 'Etkinliğe bu kadar dakika kala hatırlatmayı düşünür.' },
+      ],
+    },
+    {
+      id: 'anahtarlar', label: 'Anahtarlar', icon: 'anahtarlar',
+      lead: () => 'Tüm gizli anahtarlar tek yerde; değiştirmek için ilgili sayfaya gider.',
+      fields: [], custom: keysHtml,
+      foot: () => 'Anahtarlar bu bilgisayarda Windows şifrelemesiyle saklanır ve hiçbir yere gösterilmez.',
+      items: () => secretList().map((f) => ({ id: `key-${f.key}`, label: f.label, desc: 'Gizli anahtar · maskeli' })),
+    },
+    {
+      id: 'kisayollar', label: 'Kısayollar', icon: 'kisayollar',
+      lead: () => 'Panelde ve masaüstü uygulamasında kullanabileceğin tuşlar.',
+      fields: [], custom: shortcutsHtml,
+      items: () => SHORTCUTS.map(([k, t], i) => ({ id: `kisayol-${i}`, label: t, desc: k })),
+    },
+    {
+      id: 'oturum', label: 'Oturumlar', icon: 'oturum',
+      lead: () => 'Sohbet oturumlarının yönetimi.',
+      fields: [
+        { key: 'oturum.otoArsivGun', type: 'number', min: 0, max: 365, int: true, strict: true, label: 'Otomatik arşiv (gün)', desc: 'Bu kadar gün dokunulmayan sohbet oturumları arşivlenir, sabitlenenler hariç (0 = kapalı).' },
+      ],
+      custom: archivedHtml,
+      items: () => [{ id: 'archived', label: 'Arşivlenmiş oturumlar', desc: 'Arşive giden sohbet oturumlarının listesi.' }],
+    },
+    {
+      id: 'veri', label: 'Veri ve gizlilik', icon: 'veri',
+      lead: () => 'Her şey bu bilgisayarda durur; yalnızca düşünmesi için gereken metin model sağlayıcına gider.',
+      fields: [
+        { type: 'custom', id: 'export', label: 'Verileri dışa aktar', desc: 'Hafıza, konuşmalar, olaylar, eylemler ve notlar (JSON).', render: () => '<a href="/api/export" download><button class="btn" type="button">İndir</button></a>' },
+        { type: 'custom', id: 'settings-io', label: 'Ayarları yönet', desc: 'Ayarları dosyaya aktar ya da dosyadan yükle; ya da varsayılana döndür. Anahtarlar, şifreler, hesap ve kanal bağlantıları, yetkiler ve açma/kapama anahtarları değişmez.', render: () => '<button class="btn" type="button" data-act="exportSettings">Dışa aktar</button><button class="btn" type="button" data-act="importSettings">İçe aktar</button><button class="btn danger" type="button" data-act="defaults">Varsayılana dön</button>' },
+        { type: 'custom', id: 'reset', label: 'Yedekle ve sıfırla', desc: 'Veri silinmez, data/yedekler altına taşınır; ardından adsız, yeni bir Seneschal doğar.', render: () => '<input id="fReset" placeholder="SIFIRLA yaz" style="width:140px"><button class="btn danger" type="button" data-act="doReset">Sıfırla</button>' },
+      ],
+    },
+    {
+      id: 'hakkinda', label: 'Hakkında', icon: 'hakkinda',
+      lead: () => 'Seneschal, bu bilgisayarda yaşayan kişisel asistanın.',
+      fields: [
+        { type: 'custom', id: 'version', label: 'Sürüm', desc: () => `Seneschal ${S?.version || ''}`, render: () => '' },
+        { type: 'custom', id: 'terminal', seviye: GEL, label: 'Terminal', desc: 'Terminali seviyorsan Seneschal-Terminal.cmd ya da npm run tui.', render: () => '<code class="sf-mask">npm run tui</code>' },
+        { type: 'custom', id: 'event-url', seviye: GEL, label: 'Olay adresi', desc: 'Başka kaynaklar da ona bir şey gösterebilir (ör. telefondan iletilen bildirimler).', render: () => '<code class="sf-mask">POST /api/event</code>' },
+      ],
+    },
+  ];
+  const navTree = () => SettingsNav.buildTree(SET_SCHEMA, SET_TOPS);
+  window.SET_SCHEMA = SET_SCHEMA;
+  window.SET_TOPS = SET_TOPS;
+
+  const FIELDS = new Map();
+  for (const s of SET_SCHEMA) {
+    for (const f of s.fields) {
+      if (!f.key) continue;
+      FIELDS.set(f.key, { ...f, sec: s.id });
+      if (f.key2) FIELDS.set(f.key2, { key: f.key2, type: 'time', label: f.label2 || f.label, sec: s.id, seviye: f.seviye });
+    }
+  }
+  const isAdv = (f) => f.seviye === GEL;
+  const advKey = (sec) => `seneschal-ayar-gelismis-${sec}`;
+  const advOpen = (sec) => { if (sec in advMem) return advMem[sec]; try { return localStorage.getItem(advKey(sec)) === '1'; } catch { return false; } };
+  // Oturum ici durum bellekte de tutulur: localStorage yazilamasa (gizli pencere) bile yeniden cizimde acik kalir
+  const advMem = {};
+  const advSet = (sec, on) => { advMem[sec] = Boolean(on); try { localStorage.setItem(advKey(sec), on ? '1' : '0'); } catch { /* gizli pencere */ } };
+  // Ekrandaki gelismis bolumlerin gercek acik durumunu kaydet (yeniden cizmeden hemen once)
+  function snapshotAdv() {
+    const b = $('#setBody');
+    if (!b) return;
+    for (const [sec, on] of Object.entries(SettingsNav.readAdvOpen(b))) advSet(sec, on);
+  }
+  const optsOf = (f, c) => (typeof f.options === 'function' ? f.options(c) : f.options);
+  const SECRET_KEYS = [...FIELDS.values()].filter((f) => f.type === 'secret').map((f) => f.key);
+  const secOf = (id) => SET_SCHEMA.find((s) => s.id === id);
+  const descOf = (f, c) => (typeof f.desc === 'function' ? f.desc(c) : f.desc || '');
+
+  // ---------- alan cizimi ----------
+  function secretCtl(f, v, lk) {
+    const k = esc(f.key);
+    if (lk) return `<code class="sf-mask">${esc(v?.hint || '')}</code>`;
+    if (v?.set && ST.editing !== f.key) return `<code class="sf-mask" title="Kayıtlı">${esc(v.hint)}</code><button class="btn" type="button" data-act="secretEdit" data-key="${k}">Değiştir</button><button class="btn danger" type="button" data-act="secretClear" data-key="${k}">Temizle</button>`;
+    return `<input type="password" autocomplete="new-password" spellcheck="false" data-secret="${k}" placeholder="${esc(v?.set ? 'Yeni değer' : f.placeholder || '')}"${ST.editing === f.key ? ' data-autofocus' : ''}>`;
+  }
+  const fmtVal = (f, v) => (f.type === 'list' ? (Array.isArray(v) ? v : []).join(f.multiline ? '\n' : ', ') : v ?? '');
+
+  // Tek renderField: turune gore kontrolu cizer
+  function renderField(f, c) {
+    if (f.show && !f.show(c)) return '';
+    if (f.type === 'custom') return row(f.id, f.label, descOf(f, c), f.render(c), { wide: f.wide });
+    const lk = locked(f.key);
+    const k = esc(f.key);
+    const v = getv(c, f.key);
+    const dis = lk ? ' disabled' : '';
+    const ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : '';
+    let ctl;
+    let wide = Boolean(f.wide);
+    if (f.type === 'timepair') {
+      const t = (key, val) => `<input type="time" data-k="${esc(key)}" value="${esc(val ?? '')}"${locked(key) ? ' disabled' : ''} style="width:110px">`;
+      ctl = `<span class="sf-pair">${t(f.key, v)}<span class="sf-dash">–</span>${t(f.key2, getv(c, f.key2))}</span>`;
+    } else if (f.type === 'time') ctl = `<input type="time" data-k="${k}" value="${esc(v ?? '')}"${dis} style="width:110px">`;
+    else if (f.type === 'toggle') ctl = toggleBtn(`data-k="${k}"${dis}`, v);
+    else if (f.type === 'number') ctl = `<input type="number" inputmode="numeric" data-k="${k}" value="${esc(v)}"${f.min != null ? ` min="${f.min}"` : ''}${f.max != null ? ` max="${f.max}"` : ''}${dis} style="width:110px">`;
+    else if (f.type === 'select') ctl = f.seg
+      ? `<div class="seg">${optsOf(f, c).map(([ov, t]) => `<button type="button" data-k="${k}" data-v="${esc(ov)}" class="${v === ov ? 'sel' : ''}"${dis}>${esc(t)}</button>`).join('')}</div>`
+      : `<select data-k="${k}"${dis}>${optsOf(f, c).map(([ov, t]) => `<option value="${esc(ov)}"${v === ov ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+    else if (f.type === 'secret') ctl = secretCtl(f, v, lk);
+    else if (f.type === 'textarea' || (f.type === 'list' && f.multiline)) { wide = true; ctl = `<textarea data-k="${k}" rows="${f.rows || 4}" spellcheck="false"${f.counter ? ` maxlength="${f.counter}"` : ''}${ph}${dis}>${esc(fmtVal(f, v))}</textarea>${f.counter ? `<small class="sf-count">${String(v ?? '').length}/${f.counter}</small>` : ''}`; }
+    else ctl = `<input type="text" data-k="${k}" value="${esc(fmtVal(f, v))}" autocomplete="off" spellcheck="false"${f.suggest ? ' list="ollamaModels"' : ''}${ph}${dis}>`;
+    return row(f.key, f.label, descOf(f, c), ctl, { wide, locked: lk, warn: f.warn ? f.warn(c) : '' });
+  }
+
+  // ---------- menu ve arama ----------
+  const NAVKEY = 'seneschal-ayar-menu';
+  const navLoad = () => { try { return SettingsNav.parseNav(localStorage.getItem(NAVKEY)); } catch { return {}; } };
+  const navSave = (o) => { try { localStorage.setItem(NAVKEY, JSON.stringify(o)); } catch { /* gizli pencere */ } };
+  const navState = navLoad();
+  const setFold = (topId, on) => { navState[topId] = on; navSave(navState); };
+
+  const secDot = (id) => {
+    const st = S?.status || {};
+    const cs = ST.CFG?.settings;
+    const ok = { 'model-saglayici': st.model?.ok, telegram: S?.telegram?.configured ? st.telegram?.ok : null, eposta: cs?.email?.enabled ? st.email?.ok : null, takvim: cs?.calendar?.icalUrl?.set ? st.calendar?.ok : null, whatsapp: cs?.whatsapp?.enabled ? st.whatsapp?.ok : null }[id];
+    return ok === true ? '<i class="dot ok"></i>' : ok === false ? '<i class="dot err"></i>' : '';
+  };
+  // Katlanmis ana baslikta alt sayfalarin durumu ozetlenir (biri hataliysa kirmizi)
+  const topDot = (t) => { const ds = t.leaves.map((l) => secDot(l.id)); return ds.find((d) => d.includes('err')) || ds.find(Boolean) || ''; };
+  // Alan kimligiyle (key ya da custom id) sayfadaki tanimi bul
+  const fieldDef = (secId, fid) => secOf(secId)?.fields.find((f) => (f.key || f.id) === fid) || null;
+
+  function searchIndex() {
+    const c = ST.CUR;
+    const tree = navTree();
+    const out = [];
+    for (const t of tree) if (!t.flat) out.push({ sec: t.leaves[0].id, crumb: t.label, id: null, label: t.label, desc: '' });
+    for (const s of SET_SCHEMA) {
+      const cr = SettingsNav.crumbText(tree, s.id);
+      out.push({ sec: s.id, crumb: cr, id: null, label: s.label, desc: '' });
+      for (const f of s.fields) {
+        if (f.show && !f.show(c)) continue;
+        out.push({ sec: s.id, crumb: cr, id: f.key || f.id, label: f.label, desc: descOf(f, c), kw: f.type === 'secret' ? 'token api key api anahtari' : '' });
+      }
+      for (const it of (typeof s.items === 'function' ? s.items(c) : s.items || [])) out.push({ sec: s.id, crumb: cr, ...it });
+    }
+    return out;
+  }
+  const searchResults = (q) => SettingsNav.filterIndex(searchIndex(), q);
+
+  function renderNav() {
+    const nav = $('#setNav');
+    if (!ST.CFG) return;
+    if (ST.q.trim()) {
+      const res = searchResults(ST.q);
+      nav.innerHTML = res.length
+        ? `<div class="set-group">Sonuçlar</div>${res.map((r, i) => `<button type="button" class="set-res" data-go="${esc(r.sec)}" data-gof="${esc(r.id || '')}" data-i="${i}"><b>${esc(r.label)}</b><small class="set-crumb-s">${esc(r.crumb)}</small>${r.desc ? `<small>${esc(r.desc)}</small>` : ''}</button>`).join('')}`
+        : '<div class="set-empty">Eşleşen ayar yok.</div>';
+      return;
+    }
+    const tree = navTree();
+    const cur = SettingsNav.topOf(tree, ST.sec)?.id;
+    nav.innerHTML = tree.map((t) => {
+      if (t.flat) return `<div class="set-top flat"><button type="button" class="set-item set-toph${t.id === ST.sec ? ' sel' : ''}" data-sec="${esc(t.id)}">${SettingsNav.icon(t.icon, 'set-ico')}<span class="set-lbl">${esc(t.label)}</span>${secDot(t.id)}</button></div>`;
+      const open = SettingsNav.isOpen(navState, t.id, cur);
+      const here = t.id === cur;
+      const kids = t.leaves.map((l) => `<button type="button" class="set-item sub${l.id === ST.sec ? ' sel' : ''}" data-sec="${esc(l.id)}"><span class="set-pre">${esc(t.label)} › </span><span class="set-lbl">${esc(l.label)}</span>${secDot(l.id)}</button>`).join('');
+      return `<div class="set-top${open ? ' open' : ''}" data-top="${esc(t.id)}"><div class="set-row"><button type="button" class="set-item set-toph haskids${here ? ' here' : ''}" data-top="${esc(t.id)}" data-first="${esc(t.leaves[0].id)}">${SettingsNav.icon(t.icon, 'set-ico')}<span class="set-lbl">${esc(t.label)}</span>${open ? '' : topDot(t)}</button><button type="button" class="set-chev" data-fold="${esc(t.id)}" aria-expanded="${open}" aria-label="${esc(t.label)} alt sayfalarını ${open ? 'daralt' : 'aç'}">${SettingsNav.icon('chev')}</button></div><div class="set-kids">${kids}</div></div>`;
+    }).join('');
+  }
+
+  function highlight(id) {
+    const el = id && document.getElementById(`setting-field-${id}`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('setting-field-highlight');
+    void el.offsetWidth;
+    el.classList.add('setting-field-highlight');
+    setTimeout(() => el.classList.remove('setting-field-highlight'), 1600);
+  }
+  function go(sec, fieldId) {
+    sec = SettingsNav.resolve(navTree(), sec) || 'genel';
+    ST.q = ''; $('#setSearch').value = '';
+    snapshotAdv(); // sayfa degisirken acik gelismis bolumun durumu kaybolmasin
+    ST.sec = sec; setHash();
+    const top = SettingsNav.topOf(navTree(), sec);
+    if (top && !top.flat) setFold(top.id, true); // alt sayfaya gidilen baslik acik kalir
+    const fd = fieldId && fieldDef(sec, fieldId);
+    if (fd && isAdv(fd)) advSet(sec, true);
+    renderNav(); renderBody();
+    $('#setBody').scrollTop = 0;
+    // Secili sayfa menude gorunur alanda kalsin (uzun listede alttaki sayfalar)
+    try { $('#setNav').querySelector('.set-item.sel')?.scrollIntoView({ block: 'nearest' }); } catch { /* eski tarayici */ }
+    if (fieldId) highlight(fieldId);
+  }
+  function setQuery(v) { ST.q = v; $('#setSearch').value = v; renderNav(); }
+
+  const setHash = () => { try { history.replaceState(null, '', `#ayarlar/${ST.sec}`); } catch { /* onemsiz */ } };
+  const clearHash = () => { if (/^#ayarlar/.test(location.hash)) try { history.replaceState(null, '', location.pathname + location.search); } catch { /* onemsiz */ } };
+
+  // ---------- govde ----------
+  function renderHead() {
+    const s = secOf(ST.sec);
+    const el = $('#setHead');
+    if (s?.head && el) el.innerHTML = s.head(ST.CUR);
+  }
+  function renderBody() {
+    if (!ST.CFG) return;
+    const s = secOf(ST.sec) || SET_SCHEMA[0];
+    const c = ST.CUR;
+    const body = $('#setBody');
+    const top = body.scrollTop;
+    snapshotAdv(); // yeniden cizim, toggle olayi islenmeden gelse de acik bolum kapanmasin
+    const rows = s.fields.filter((f) => !isAdv(f)).map((f) => renderField(f, c)).join('');
+    const advRows = s.fields.filter(isAdv).map((f) => renderField(f, c)).filter(Boolean);
+    // Sayfada yalnizca gelismis alan varsa gizleme: dogrudan goster
+    const direct = !rows && advRows.length ? `<div class="card">${advRows.join('')}</div>` : '';
+    const adv = rows && advRows.length ? `<details class="adv-fields" data-advsec="${esc(s.id)}"${advOpen(s.id) ? ' open' : ''}><summary><svg class="adv-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>Gelişmiş <span class="adv-n">${advRows.length}</span></summary><div class="card">${advRows.join('')}</div></details>` : '';
+    const custom = s.custom ? s.custom(c) : '';
+    const cr = SettingsNav.crumb(navTree(), s.id);
+    const crumb = cr.length > 1 ? `<nav class="set-crumb" aria-label="Konum">${cr.map((x, i) => `<span${i === cr.length - 1 ? ' aria-current="page"' : ''}>${esc(x)}</span>`).join('<i aria-hidden="true">›</i>')}</nav>` : '';
+    const lead = s.lead ? s.lead() : '';
+    body.innerHTML = `${crumb}<h2>${esc(s.label)}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}<div id="setHead">${s.head ? s.head(c) : ''}</div>${rows ? `<div class="card">${rows}</div>` : ''}${direct}${adv}<div id="setCustom">${custom}</div>${s.foot ? `<p class="note">${s.foot()}</p>` : ''}`;
+    body.scrollTop = top;
+    for (const f of ST.errs ? Object.keys(ST.errs) : []) setErr(f, ST.errs[f]);
+    const af = body.querySelector('[data-autofocus]'); if (af) af.focus();
+    if (s.id === 'whatsapp' && $('#waSearch') && !WA_CHATS) {
+      api('/api/whatsapp/chats').then((r) => { WA_CHATS = r; if (ST.sec === 'whatsapp') renderWaRows(); }).catch((e) => { WA_CHATS = { chats: [] }; toastErr(e); });
+    }
+    if (s.id === 'oturum' && typeof window.renderArchivedSessions === 'function') { try { window.renderArchivedSessions($('#setArchivedSessions')); } catch { /* liste baska hattin isi */ } }
+  }
+  function renderWaRows() { const el = $('#waChatRows'); if (el) el.innerHTML = waRows(); }
+  function renderAll() { renderNav(); renderBody(); }
+
+  ST.errs = {};
+  function setErr(key, msg) {
+    if (msg) ST.errs[key] = msg; else delete ST.errs[key];
+    const row = document.getElementById(`setting-field-${key}`) || document.querySelector(`#setBody [data-k="${key}"]`)?.closest('.sf');
+    const el = row?.querySelector('.sf-err');
+    if (el) el.textContent = msg || '';
+    row?.classList.toggle('has-err', Boolean(msg));
+    return Boolean(el);
+  }
+  function showTip(text, kind = '') {
+    const t = $('#setTip');
+    t.textContent = text; t.className = `set-tip show ${kind}`;
+    clearTimeout(ST.tipT);
+    if (kind !== 'busy') ST.tipT = setTimeout(() => { t.className = 'set-tip'; }, kind === 'err' ? 4000 : 1800);
+  }
+
+  // ---------- otomatik kayit ----------
+  const resetElevenSafe = () => { try { resetEleven(); } catch { /* app.js henuz yuklenmedi */ } };
+  const inField = () => Boolean(document.activeElement?.matches?.('#setBody input, #setBody textarea, #setBody select'));
+  // Model ve ses kodu metin alanlari yazarken degil, alandan cikinca ya da Enter'da kaydolur
+  const commitOnBlur = (f) => f?.type === 'text' && /^(llm|voice)\./.test(f.key);
+  function diff() {
+    const patch = {};
+    for (const f of FIELDS.values()) {
+      if (f.type === 'secret' || locked(f.key)) continue;
+      const cur = getv(ST.CUR, f.key); const base = getv(ST.BASE, f.key);
+      if (same(cur, base)) continue;
+      if (ST.failed[f.key] !== undefined && same(ST.failed[f.key], cur)) continue; // ayni hatali deger tekrar tekrar denenmesin
+      patch[f.key] = cur;
+    }
+    for (const [k, v] of Object.entries(ST.pendSecret)) if (!locked(k)) patch[k] = v;
+    return patch;
+  }
+  // Toplu patch; olmazsa hangi alanin hatali oldugunu bulmak icin tek tek dener
+  async function sendPatch(patch) {
+    const keys = Object.keys(patch);
+    const ok = []; const errs = {}; let resp = null;
+    try { resp = await api('/api/settings', patch); ok.push(...keys); } catch (e) {
+      if (keys.length === 1) errs[keys[0]] = e.message;
+      else for (const k of keys) { try { resp = await api('/api/settings', { [k]: patch[k] }); ok.push(k); } catch (e2) { errs[k] = e2.message; } }
+    }
+    return { ok, errs, resp };
+  }
+  async function doSave() {
+    const patch = diff();
+    if (!Object.keys(patch).length) return;
+    showTip('Kaydediliyor…', 'busy');
+    const { ok, errs, resp } = await sendPatch(patch);
+    for (const k of ok) {
+      if (SECRET_KEYS.includes(k)) {
+        if (ST.pendSecret[k] === patch[k]) delete ST.pendSecret[k];
+        const nv = getv(resp.settings, k);
+        setv(ST.CFG.settings, k, nv); setv(ST.CUR, k, clone(nv)); setv(ST.BASE, k, clone(nv));
+        setErr(k, '');
+        const row = document.getElementById(`setting-field-${k}`);
+        if (row) row.outerHTML = renderField(FIELDS.get(k), ST.CUR);
+        continue;
+      }
+      const norm = getv(resp.settings, k);
+      setv(ST.BASE, k, clone(norm));
+      if (same(getv(ST.CUR, k), patch[k])) { setv(ST.CUR, k, clone(norm)); syncDom(k); } // sunucu duzeltmis olabilir (ornek: sinira cekme)
+      delete ST.failed[k];
+      setErr(k, '');
+    }
+    if (ok.length) ST.CFG.settings.locked = resp.settings.locked;
+    let loose = false;
+    for (const [k, msg] of Object.entries(errs)) {
+      if (SECRET_KEYS.includes(k)) { delete ST.pendSecret[k]; ST.editing = k; } else ST.failed[k] = patch[k];
+      if (!setErr(k, msg)) loose = true;
+      if (SECRET_KEYS.includes(k)) { const row = document.getElementById(`setting-field-${k}`); if (row) row.outerHTML = renderField(FIELDS.get(k), ST.CUR); const el = document.getElementById(`setting-field-${k}`)?.querySelector('[data-secret]'); if (el) el.focus(); setErr(k, msg); }
+    }
+    const nerr = Object.keys(errs).length;
+    if (nerr) { showTip('Kaydedilemedi', 'err'); toast(saveErrText(errs), true); } else showTip('Kaydedildi ✓');
+    if (ok.length) afterSaved(ok, patch);
+  }
+  // Hangi ayarin neden kaydedilemedigi: "'Sessiz saat' kaydedilemedi: ..." (birden fazlaysa sayi ve ilk hata)
+  function saveErrText(errs) {
+    const ks = Object.keys(errs);
+    const first = `'${lbl(ks[0])}' kaydedilemedi: ${errs[ks[0]]}`;
+    return ks.length > 1 ? `${ks.length} ayar kaydedilemedi. ${first}` : first;
+  }
+  function afterSaved(ok, patch) {
+    const hit = (re) => ok.some((k) => re.test(k));
+    if (hit(/^voice\./)) { resetElevenSafe(); ST.voiceRefresh = true; if (!inField()) { ST.voiceRefresh = false; if (ST.sec.startsWith('ses')) renderBody(); } }
+    if (hit(/^llm\./)) {
+      api('/api/settings/test-model', {}).then((r) => { toast(r.ok ? 'Model bağlantısı tamam' : `Model: ${r.error}`, !r.ok); return refreshStatus(); }).catch(toastErr);
+    }
+    if (hit(/^telegram\./)) { toast('Kaydedildi, bağlanıyor…'); setTimeout(refreshStatus, 2500); }
+    if (ok.includes('calendar.icalUrl') && patch['calendar.icalUrl']) {
+      api('/api/calendar/sync', {}).catch((e) => ({ ok: false, error: e.message })).then((r) => { toast(r.ok ? `Takvim bağlandı · ${r.count ?? 0} etkinlik` : `Eşitlenemedi: ${r.error}`, !r.ok); return refreshStatus(); });
+    }
+    if (ok.includes('email.enabled') && patch['email.enabled'] && !ST.skipMailHook) {
+      api('/api/email/check', {}).catch((e) => ({ ok: false, error: e.message })).then((r) => { toast(r.ok ? `E-posta bağlandı · ${r.yeni ?? 0} yeni posta` : `E-posta bağlanamadı: ${r.error}`, !r.ok); return refreshStatus(); });
+    }
+    refreshStatus();
+  }
+  const flush = () => (ST.chain = ST.chain.then(doSave, doSave).catch((e) => { showTip('Kaydedilemedi', 'err'); toast(`Ayarlar kaydedilemedi: ${Yardim.hataMetni(e)}`, true); }));
+  const flushNow = () => { clearTimeout(ST.timer); return flush(); };
+  function scheduleSave() { clearTimeout(ST.timer); ST.timer = setTimeout(flush, 550); }
+
+  // Bir alan degisti: hata temizle, kaydi planla
+  function touch(key) { delete ST.failed[key]; setErr(key, ''); scheduleSave(); }
+
+  // CUR'daki degeri ekrandaki kontrole yaz (odakta degilse)
+  function syncDom(key, force) {
+    const row = document.getElementById(`setting-field-${key}`) || document.querySelector(`#setBody [data-k="${key}"]`)?.closest('.sf');
+    const f = FIELDS.get(key);
+    if (!row || !f) return;
+    const el = row.querySelector(`[data-k="${key}"]`);
+    if (!el || (!force && document.activeElement === el)) return;
+    const v = getv(ST.CUR, key);
+    if (f.type === 'toggle') { el.classList.toggle('on', Boolean(v)); el.setAttribute('aria-checked', String(Boolean(v))); }
+    else if (f.type === 'select' && f.seg) row.querySelectorAll('[data-v]').forEach((b) => b.classList.toggle('sel', b.dataset.v === v));
+    else el.value = fmtVal(f, v);
+  }
+
+  async function reloadCfg() {
+    ST.CFG = await api('/api/settings');
+    ST.CUR = clone(ST.CFG.settings); ST.BASE = clone(ST.CFG.settings);
+    ST.pendSecret = {}; ST.failed = {}; ST.errs = {};
+  }
+  // Durum degisti (model/kanal baglantisi): oturum durumunu tazele, menu noktalarini ve ustteki durum satirini yenile
+  async function refreshStatus() {
+    try { await load(); } catch { /* sunucu kapali */ }
+    if (!dlg.open || !ST.CFG) return;
+    try { const cfg = await api('/api/settings'); ST.CFG.autostart = cfg.autostart; ST.CFG.perms = cfg.perms; ST.CFG.settings.whatsapp = cfg.settings.whatsapp; } catch { /* onemsiz */ }
+    if (!ST.q.trim()) renderNav();
+    renderHead();
+  }
+  // Eylem sonrasi: bekleyen kaydi bitir, her seyi sunucudan yeniden al, ekrani bastan ciz
+  async function reopen() { await flushNow(); await load(); await reloadCfg(); renderAll(); }
+
+  // ---------- acma ----------
+  async function openSettings(which) {
+    const r = SettingsNav.resolve(navTree(), which);
+    if (r) ST.sec = r;
+    const tp = SettingsNav.topOf(navTree(), ST.sec);
+    if (tp && !tp.flat && !(tp.id in navState)) setFold(tp.id, true);
+    try {
+      await flushNow();
+      const [cfg, look] = await Promise.all([api('/api/settings'), api('/api/gorunum').catch(() => null)]);
+      ST.CFG = cfg; LOOK = look;
+      ST.CUR = clone(cfg.settings); ST.BASE = clone(cfg.settings);
+      ST.pendSecret = {}; ST.failed = {}; ST.errs = {}; ST.editing = null;
+    } catch (e) { console.error(e); toast(`Ayarlar açılamadı: ${Yardim.hataMetni(e)}`, true); return; }
+    setHash();
+    setQuery('');
+    renderAll();
+    if (!dlg.open) dlg.showModal();
+  }
+  window.openSettings = openSettings;
+  window.renderSettings = () => { if (dlg.open && ST.CFG) renderAll(); };
+  window.catchOpinion = catchOpinion;
+  window.settingsOnLook = () => { if (dlg.open && ST.sec === 'gorunum-karakter' && !lookDraft) renderBody(); };
+  // WebSocket/akis 'status' olayi: odaktaki alani bozmadan yalnizca durum parcalarini yenile
+  window.settingsOnStatus = () => {
+    if (!dlg.open || !ST.CFG) return;
+    if (!ST.q.trim()) renderNav();
+    renderHead();
+    if (ST.sec === 'whatsapp') {
+      const w = S?.status?.whatsapp || {};
+      const need = Boolean(w.ok) === !$('#waSearch');
+      if (need && document.activeElement?.id !== 'waSearch') { const el = $('#setCustom'); if (el) el.innerHTML = waChatsHtml(); if ($('#waSearch') && !WA_CHATS) api('/api/whatsapp/chats').then((r) => { WA_CHATS = r; renderWaRows(); }).catch(() => { WA_CHATS = { chats: [] }; }); }
+    }
+  };
+
+  // ---------- disa/ice aktar, varsayilana don ----------
+  const known = () => new Map(flat(ST.CFG.defaults || {}));
+  // Toplu islem (varsayilana don / ice aktar) yalnizca semadaki sade ayarlara dokunur. Baglanti, hesap, acma-kapama ve gizliler bunun disindadir.
+  const NEVER = (k) => /^whatsapp\./.test(k) || /\.enabled$/.test(k) || /^email\.(user|imapHost|imapPort|smtpHost|smtpPort)$/.test(k) || k === 'calendar.icalUrl' || SECRET_KEYS.includes(k);
+  const bulkOk = (k) => FIELDS.has(k) && !NEVER(k) && !locked(k);
+  const labelList = (keys) => keys.slice(0, 12).map((k) => `• ${FIELDS.get(k)?.label || k}`).join('\n') + (keys.length > 12 ? `\n… ve ${keys.length - 12} tane daha` : '');
+  async function applyBulk(patch, doneText) {
+    await flushNow();
+    const { ok, errs } = await sendPatch(patch);
+    const bad = Object.keys(errs);
+    toast(bad.length ? `${ok.length} ayar uygulandı, ${bad.length} ayar uygulanamadı: ${bad.map((k) => FIELDS.get(k)?.label || k).join(', ')} (${errs[bad[0]]})` : doneText(ok.length), bad.length > 0);
+    if (ok.some((k) => /^voice\./.test(k))) resetElevenSafe();
+    await reopen();
+  }
+  function exportSettings() {
+    const o = clone(ST.BASE);
+    for (const k of SECRET_KEYS) delv(o, k);
+    delete o.locked;
+    const blob = new Blob([JSON.stringify({ seneschalAyarlari: 1, surum: S?.version || '', ayarlar: o }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'seneschal-ayarlar.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Ayarlar indirildi (anahtarlar ve şifreler dahil değil)');
+  }
+  async function importSettings(file) {
+    let j;
+    try { j = JSON.parse(await file.text()); } catch { return toast('Dosya okunamadı: geçerli bir JSON değil', true); }
+    await flushNow();
+    const src = j && typeof j === 'object' ? (j.ayarlar && typeof j.ayarlar === 'object' ? j.ayarlar : j.settings && typeof j.settings === 'object' ? j.settings : j) : {};
+    const kn = known();
+    const patch = {};
+    for (const [k, v] of flat(src)) {
+      if (!kn.has(k) || !bulkOk(k)) continue;
+      const d = kn.get(k);
+      if (Array.isArray(d) !== Array.isArray(v) || typeof d !== typeof v) continue;
+      if (!same(getv(ST.BASE, k), v)) patch[k] = v;
+    }
+    const keys = Object.keys(patch);
+    if (!keys.length) return toast('İçe aktarılacak yeni bir ayar yok');
+    const names = labelList(keys);
+    if (!await confirmDialog({ baslik: `${keys.length} ayar değişecek`, govde: `${names}\nAnahtarlar, şifreler, hesap ve kanal bağlantıları ile yetkiler etkilenmez.`, onay: 'İçe aktar' })) return;
+    await applyBulk(patch, (n) => `${n} ayar içe aktarıldı`);
+  }
+  async function resetDefaults() {
+    if (!ST.CFG.defaults) return toast('Sunucu varsayılanları vermedi');
+    await flushNow();
+    const patch = {};
+    for (const [k, v] of flat(ST.CFG.defaults)) if (bulkOk(k) && !same(getv(ST.BASE, k), v)) patch[k] = v;
+    const keys = Object.keys(patch);
+    if (!keys.length) return toast('Zaten varsayılan');
+    if (!await confirmDialog({ baslik: `${keys.length} ayar varsayılana dönecek`, govde: `${labelList(keys)}\nAnahtarlar, şifreler, hesap ve kanal bağlantıları ile yetkiler olduğu gibi kalır.`, onay: 'Varsayılana dön', tehlikeli: true })) return;
+    await applyBulk(patch, (n) => `${n} ayar varsayılana döndü`);
+  }
+
+  // ---------- olaylar ----------
+  const body = $('#setBody');
+  const errToast = (e) => toastErr(e);
+  const lbl = (key) => FIELDS.get(key)?.label || key;
+
+  const ACT = {
+    testModel: async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; await flushNow(); const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : String(r.error || 'Model yanıt vermedi'), !r.ok); await reopen(); },
+    restartCh: async (b) => { b.disabled = true; await window.restartChannels(); await reopen(); },
+    waStart: async () => { await api('/api/settings', { whatsapp: { enabled: true } }); await reopen(); },
+    waCancel: async () => { await api('/api/settings', { whatsapp: { enabled: false } }); await reopen(); },
+    waLogout: async () => { if (!await confirmDialog({ baslik: 'WhatsApp bağlantısı kaldırılsın mı?', govde: 'Bu bilgisayarın WhatsApp cihaz bağlantısı kapanır. Tekrar bağlamak için QR kodu yeniden okutman gerekir.', onay: 'Kaldır', tehlikeli: true })) return; await api('/api/whatsapp/logout', {}); await reopen(); },
+    mailTest: async (b) => {
+      b.disabled = true; b.textContent = 'Bağlanıyor…';
+      if (!getv(ST.CUR, 'email.enabled')) setv(ST.CUR, 'email.enabled', true);
+      ST.skipMailHook = true;
+      try { await flushNow(); } finally { ST.skipMailHook = false; }
+      const r = await api('/api/email/check', {}).catch((e) => ({ ok: false, error: e.message }));
+      toast(r.ok ? `Bağlandı · ${r.yeni ?? 0} yeni posta` : `Bağlanamadı: ${r.error}`, !r.ok);
+      await reopen();
+    },
+    calSync: async (b) => { b.disabled = true; await flushNow(); const r = await api('/api/calendar/sync', {}).catch((e) => ({ ok: false, error: e.message })); toast(r.ok ? `${r.count ?? 0} etkinlik` : String(r.error || 'Eşitlenemedi'), !r.ok); await reopen(); },
+    speak: () => { setSpeak(!speak); renderBody(); },
+    elevenTest: async (b) => { b.disabled = true; await flushNow(); try { await playEleven('Merhaba, artık bu sesle konuşacağım.'); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } b.disabled = false; },
+    autostart: async (b) => { const on = !b.classList.contains('on'); const r = await api('/api/autostart', { on }); ST.CFG.autostart.on = r.on; toast(r.on ? 'Windows açılınca başlayacak' : 'Otomatik başlatma kapandı'); renderBody(); },
+    doReset: async () => {
+      if (!Yardim.sifirlaUygun($('#fReset').value)) return toast('Devam etmek için SIFIRLA yaz', true);
+      await api('/api/reset', { onay: 'SIFIRLA' });
+      toast('Sıfırlandı; eski veri yedekte'); dlg.close(); store.set('setupHidden', ''); load();
+    },
+    exportSettings, importSettings: () => $('#setImportFile').click(), defaults: resetDefaults,
+    secretEdit: (b) => { ST.editing = b.dataset.key; refreshRow(b.dataset.key); },
+    secretClear: async (b) => { const k = b.dataset.key; if (!await confirmDialog({ baslik: `${lbl(k)} kaldırılsın mı?`, govde: 'Kayıtlı anahtar bu bilgisayardan silinir; ilgili özellik yeni bir anahtar girene kadar çalışmaz.', onay: 'Kaldır', tehlikeli: true })) return; ST.pendSecret[k] = ''; await flushNow(); },
+    // gorunum
+    lookChoose: () => api('/api/say', { text: 'Bugün ne giymek istersin? Kendin seç.' }).then(() => toast(`${S?.kimlik?.ad || 'Seneschal'} seçiyor…`)),
+    lookAuto: () => setLook({ otomatik: !LOOK.otomatik }),
+    lookFx: () => { const off = !fxOff(); try { localStorage.setItem('seneschal-efekt', off ? 'kapali' : 'acik'); } catch { /* gizli pencere */ } fx(); renderBody(); },
+    lookGender: () => setLook({ cinsiyet: LOOK.cinsiyet === 'kadin' ? 'erkek' : 'kadin' }),
+    lookReset: () => { lookDraft = null; renderBody(); },
+    lookWear: async () => {
+      const since = Date.now() - 1000;
+      const { tilsim, ...giy } = lookDraft;
+      const b = {};
+      if (tilsim !== LOOK.tilsim) b.tilsim = tilsim;
+      if (JSON.stringify(giy) !== JSON.stringify(LOOK.giyili)) b.giy = giy;
+      await setLook(b);
+      applyTilsim(LOOK);
+      lookOpinion = { since, wait: true };
+      renderBody();
+    },
+  };
+  async function setLook(b) { LOOK = await api('/api/gorunum', b); lookDraft = null; renderBody(); }
+  function refreshRow(key) {
+    const row = document.getElementById(`setting-field-${key}`);
+    if (row) row.outerHTML = renderField(FIELDS.get(key), ST.CUR);
+    const el = document.getElementById(`setting-field-${key}`)?.querySelector('[data-secret]');
+    if (el) el.focus();
+    if (ST.errs[key]) setErr(key, ST.errs[key]);
+  }
+  const lookPick = (v) => { lookDraft = { ...(lookDraft || lookBase()), [lookTab]: v }; lookOpinion = null; renderBody(); };
+
+  body.addEventListener('click', async (e) => {
+    const t = e.target;
+    try {
+      const sm = t.closest('details[data-advsec] > summary');
+      if (sm) { advUser = sm.parentElement; return; } // acilma toggle olayinda islenir
+      const kg = t.closest('[data-keygo]');
+      if (kg) { const k = kg.dataset.keygo; const f = FIELDS.get(k); if (f) { if (!(f.show && !f.show(ST.CUR))) ST.editing = k; go(f.sec, k); } return; }
+      const act = t.closest('[data-act]');
+      if (act && ACT[act.dataset.act]) {
+        const eski = act.textContent; // hata olursa dugme 'Deneniyor...'da kilitli kalmasin
+        try { await ACT[act.dataset.act](act); } finally { if (act.isConnected) { act.disabled = false; act.textContent = eski; } }
+        return;
+      }
+      const kEl = t.closest('[data-k]');
+      if (kEl && !kEl.disabled) {
+        const f = FIELDS.get(kEl.dataset.k);
+        if (f?.type === 'toggle') { const v = !kEl.classList.contains('on'); setv(ST.CUR, f.key, v); syncDom(f.key, true); touch(f.key); if (f.key === 'notifications.enabled') renderBody(); return; }
+        if (f?.type === 'select' && kEl.dataset.v !== undefined) { setv(ST.CUR, f.key, kEl.dataset.v); touch(f.key); renderBody(); return; }
+      }
+      const th = t.closest('[data-theme]');
+      if (th) { store.set('theme', th.dataset.theme); applyTheme(); renderBody(); return; }
+      const pr = t.closest('[data-preset]');
+      if (pr) {
+        const p = EMAIL_PRESETS[pr.dataset.preset];
+        for (const k of ['imapHost', 'imapPort', 'smtpHost', 'smtpPort']) { setv(ST.CUR, `email.${k}`, p[k]); syncDom(`email.${k}`, true); touch(`email.${k}`); }
+        body.querySelectorAll('[data-preset]').forEach((x) => x.classList.toggle('sel', x === pr));
+        const small = document.querySelector('#setting-field-email-preset small'); if (small) small.textContent = p.hint;
+        return;
+      }
+      const pm = t.closest('[data-perm]');
+      if (pm) {
+        if (pm.dataset.mode === 'izinli' && !await confirmDialog({ baslik: 'Sormadan yapabilsin mi?', govde: 'Bu işlemi bundan sonra sana sormadan yapacak. Dilediğin zaman geri alabilirsin.', onay: 'İzin ver', tehlikeli: true })) return;
+        ST.CFG.perms = (await api('/api/perms', { tool: pm.dataset.perm, mode: pm.dataset.mode })).perms; renderBody(); toast('Yetki güncellendi'); return;
+      }
+      const wb = t.closest('[data-wablock]');
+      if (wb) {
+        const on = !wb.classList.contains('on');
+        await api('/api/whatsapp/block', { id: wb.dataset.wablock, name: wb.dataset.waname, on });
+        const c = WA_CHATS?.chats?.find((x) => x.id === wb.dataset.wablock); if (c) c.blocked = on;
+        toast(on ? `${wb.dataset.waname || 'Sohbet'} artık okunmayacak` : `${wb.dataset.waname || 'Sohbet'} yeniden okunacak`);
+        await reopen(); return;
+      }
+      const lt = t.closest('[data-looktab]'); if (lt) { lookTab = lt.dataset.looktab; renderBody(); return; }
+      const lg = t.closest('[data-gender]'); if (lg) { await setLook({ cinsiyet: lg.dataset.gender }); return; }
+      const lp = t.closest('[data-pick]'); if (lp) { lookPick(lp.dataset.pick); return; }
+    } catch (err) { errToast(err); }
+  });
+
+  // Gelismis bolum: durum hatirlanir; kullanici actiginda govdenin altinda kalmasin diye gorunur yere kaydirilir
+  let advUser = null;
+  body.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d?.matches?.('details[data-advsec]')) return;
+    advSet(d.dataset.advsec, d.open);
+    if (d.open && advUser === d) { advUser = null; revealAdv(d); }
+  }, true);
+  function revealAdv(d) {
+    try {
+      d.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const r = d.getBoundingClientRect(); const b = body.getBoundingClientRect();
+      if (r.height > b.height) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); // govdeden uzunsa baslik gorunsun
+    } catch { /* onemsiz */ }
+  }
+
+  body.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.id === 'waSearch') { waQuery = el.value; renderWaRows(); return; }
+    if (el.matches('[data-custom]')) {
+      lookDraft = { ...(lookDraft || lookBase()), [lookTab]: el.value.toLowerCase() };
+      const big = $('.lookbig'); if (big) big.outerHTML = fig(lookDraft, LOOK.cinsiyet, 'lookbig'); // tum ekrani cizmek renk seciciyi kapatir
+      return;
+    }
+    const key = el.dataset?.k;
+    const f = key && FIELDS.get(key);
+    if (!f || el.disabled) return;
+    if (f.type === 'number') {
+      const raw = el.value.trim();
+      if (raw === '') return;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return;
+      if (f.strict && (n < f.min || n > f.max || (f.int && !Number.isInteger(n)))) { setErr(key, `${f.min} ile ${f.max} arasında${f.int ? ' bir tam sayı' : ''} olmalı`); return; }
+      setv(ST.CUR, key, n);
+    } else if (f.type === 'list') setv(ST.CUR, key, el.value.split(f.multiline ? /[\n;]/ : /[,;\n]/).map((s) => s.trim()).filter(Boolean));
+    else if (f.type === 'textarea') { setv(ST.CUR, key, el.value); const cn = el.closest('.sf')?.querySelector('.sf-count'); if (cn) cn.textContent = `${el.value.length}/${f.counter || ''}`; }
+    else if (f.type === 'time') return;
+    else if (f.type === 'text') { setv(ST.CUR, key, el.value.trim()); if (commitOnBlur(f)) return; }
+    else return;
+    touch(key);
+  });
+  body.addEventListener('change', (e) => {
+    const el = e.target;
+    if (el.matches('[data-custom]')) { lookPick(el.value.toLowerCase()); return; }
+    const key = el.dataset?.k; const f = key && FIELDS.get(key);
+    if (f?.type === 'select' && !f.seg) { setv(ST.CUR, key, el.value); touch(key); }
+    else if (f?.type === 'time' || f?.type === 'timepair') { setv(ST.CUR, key, el.value); touch(key); }
+    else if (commitOnBlur(f)) { setv(ST.CUR, key, el.value.trim()); touch(key); flushNow(); }
+  });
+  // Odak cikinca ekrandaki deger gecerli son degere donsun (bos birakilmis sayi vb.)
+  body.addEventListener('focusout', (e) => {
+    const el = e.target;
+    if (ST.voiceRefresh) setTimeout(() => { if (ST.voiceRefresh && !inField()) { ST.voiceRefresh = false; if (ST.sec.startsWith('ses')) renderBody(); } }, 700);
+    if (el.dataset?.k) { const f = FIELDS.get(el.dataset.k); if (f && f.type !== 'toggle' && f.type !== 'select') { setTimeout(() => syncDom(el.dataset.k, true), 0); } return; }
+    if (el.dataset?.secret) commitSecret(el);
+  });
+  function commitSecret(el) {
+    const key = el.dataset.secret;
+    if (el.dataset.done) return;
+    const v = el.value.trim();
+    el.dataset.done = '1';
+    ST.editing = null;
+    if (!v) { refreshRow(key); const r = document.getElementById(`setting-field-${key}`); r?.querySelector('[data-secret]')?.blur(); return; }
+    ST.pendSecret[key] = v;
+    delete ST.failed[key]; setErr(key, '');
+    flushNow();
+  }
+  body.addEventListener('keydown', (e) => {
+    const el = e.target;
+    if (el.dataset?.secret) {
+      if (e.key === 'Enter') { e.preventDefault(); commitSecret(el); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); el.dataset.done = '1'; ST.editing = null; refreshRow(el.dataset.secret); }
+    }
+  });
+  // Esc, odaktaki gizli alani iptal ederken dialog'u kapatmasin
+  dlg.addEventListener('cancel', (e) => {
+    if (ST.q) { e.preventDefault(); setQuery(''); return; }
+    if (ST.editing) { e.preventDefault(); const k = ST.editing; ST.editing = null; refreshRow(k); }
+  });
+
+  // menu: bolum, arama sonucu
+  $('#setNav').addEventListener('click', (e) => {
+    const r = e.target.closest('[data-go]');
+    if (r) { go(r.dataset.go, r.dataset.gof || null); return; }
+    const fl = e.target.closest('[data-fold]');
+    if (fl) { const id = fl.dataset.fold; setFold(id, !SettingsNav.isOpen(navState, id, SettingsNav.topOf(navTree(), ST.sec)?.id)); renderNav(); return; }
+    const tp = e.target.closest('[data-top]');
+    if (tp && tp.matches('button')) {
+      const id = tp.dataset.top; const cur = SettingsNav.topOf(navTree(), ST.sec)?.id;
+      if (id === cur) { setFold(id, !SettingsNav.isOpen(navState, id, cur)); renderNav(); } // zaten icindeyken baslik katlar/acar
+      else go(tp.dataset.first);
+      return;
+    }
+    const b = e.target.closest('[data-sec]');
+    if (b) go(b.dataset.sec);
+  });
+  const search = $('#setSearch');
+  search.addEventListener('input', () => setQuery(search.value));
+  search.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (ST.q) setQuery(''); else dlg.close(); }
+    else if (e.key === 'Enter') { const r = $('#setNav .set-res'); if (r) { e.preventDefault(); r.click(); } }
+    else if (e.key === 'ArrowDown') { const r = $('#setNav .set-res'); if (r) { e.preventDefault(); r.focus(); } }
+  });
+  $('#setNav').addEventListener('keydown', (e) => {
+    if (!e.target.matches('.set-res')) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling; if (n?.matches('.set-res')) n.focus(); else if (e.key === 'ArrowUp') search.focus(); }
+  });
+  // Yazarken arama: bir alana odakli degilken yazilabilir bir tusa basilirsa arama kutusuna gecer
+  document.addEventListener('keydown', (e) => {
+    if (!dlg.open || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.key.length !== 1 || document.querySelector('#onayDlg[open]')) return;
+    const a = document.activeElement;
+    if (a && (a.matches('input, textarea, select, [contenteditable]') || (a.tagName === 'BUTTON' && e.key === ' '))) return;
+    if (e.key === ' ' && !ST.q) return;
+    e.preventDefault();
+    search.focus();
+    setQuery(search.value + e.key);
+  });
+
+  $('#setImportFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importSettings(f).catch(errToast); });
+
+  // Panel kapanirken bekleyen kayit bitirilir; kaydedilemeyen ayar varsa sessizce kaybolmasin
+  dlg.addEventListener('close', async () => {
+    clearHash(); setQuery('');
+    await flushNow();
+    const bad = [...new Set([...Object.keys(ST.failed), ...Object.keys(ST.errs || {}).filter((k) => ST.errs[k])])];
+    if (bad.length) toast(`Kaydedilemeyen ayar var: ${bad.slice(0, 3).map(lbl).join(', ')}${bad.length > 3 ? ` ve ${bad.length - 3} tane daha` : ''}. Değişiklik uygulanmadı.`, true);
+  });
+
+  // Derin baglanti: #ayarlar/<bolum>
+  function onHash() {
+    const m = /^#ayarlar(?:\/([\w-]+))?$/.exec(location.hash);
+    if (!m) return;
+    const id = SettingsNav.resolve(navTree(), m[1]) || ST.sec;
+    if (!dlg.open || id !== ST.sec) openSettings(id);
+  }
+  window.addEventListener('hashchange', onHash);
+  onHash();
+})();

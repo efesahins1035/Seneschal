@@ -7,7 +7,7 @@ test('zihin haritası: katmanlar ve gerçek bağlar (olay→anı, aynı konu, ko
   const s = openDb(':memory:');
   let t = Date.parse('2026-10-18T10:00:00+03:00');
   s.now = () => t;
-  const m1 = s.remember({ kind: 'kisi', subject: 'Zeynep', text: 'Takımdan, yazılımcı.', core: true });
+  const m1 = s.remember({ kind: 'kisi', subject: 'Zeynep', text: 'Takımdan, yazılımcı.', core: true, kaynak: 'sahip_acik' });
   t += 60e3;
   const m2 = s.remember({ kind: 'iliski', subject: 'zeynep', text: 'Kütüphanede çalışıyorlar.' });
   const ev = s.addEvent({ source: 'whatsapp', kind: 'mesaj', text: 'Zeynep: yarın kütüphane?' });

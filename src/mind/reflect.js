@@ -1,12 +1,11 @@
 // Ic dusunce: kimse yokken (insanin uykuda hafizasini duzenlemesi gibi) yasadiklarini gozden gecirir.
 // Tekrarlari birlestirir, eskiyeni siler, kaliplari fark eder ve sahibiyle iliskisinin kisa ozetini tutar.
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { toolSpecs, tools } from '../hands/tools.js';
 import { identity, identityText } from '../core/identity.js';
-import { nowText } from './context.js';
+import { nowText, ekNotText, personaText } from './context.js';
+import { ayar } from '../core/ayar.js';
+import { fmtMemory, vitality } from '../memory/index.js';
 
-const PERSONA = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
 const ALLOWED = ['hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'kendime_not', 'gundem_guncelle'];
 const MAX_STEPS = 12;
 
@@ -15,20 +14,23 @@ const MODE = `Şu an kimse seninle konuşmuyor; kendi kendine düşünüyorsun. 
 - Artık geçersiz ya da yanlış olduğu anlaşılan kayıtları unut. Geçmiş tarihli, bitmiş geçici şeyleri (geçmiş bir sınav gibi) unut; gündemde tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.
 - Son konuşma ve olaylardan, sahibin hakkında yeni ve kalıcı bir şey çıkarıyorsan (alışkanlık, tercih, ilişki) yaz. Tek bir olaydan genelleme yapma; emin değilsen yazma.
 - Sahibine bir şey söyleme; bu senin iç dünyan.
-Bitirince son mesajın SADECE şu olsun: sahibinin kim olduğu, hayatındaki önemli insanlar ve şeyler, ilişkiniz ve son konuşmalarınızdan akılda kalması gerekenler; en fazla 8 cümle, kendi notun olarak.
+Bitirince son mesajın SADECE şu olsun: Sahibinin kim olduğu ve hayatındaki kalıcı şeyler; yalnız YERLEŞİK işaretli kayıtlardan. Bir kez ya da tek günde geçen şey sahibinin odağı değildir; özete koyma. Son günlerde geçen geçici şeyleri en fazla bir cümlede, tarihini söyleyerek yaz. En fazla 6 cümle, kendi notun olarak.
+Önceki özetin bir taslaktır; hafızada yerleşik karşılığı olmayan cümleyi at. Özeti büyütme, sadeleştir.
 Ne yaptığını, hangi kaydı neden değiştirdiğini anlatma; o özet sonraki konuşmalarda senin bağlamın olacak.`;
 
 // Temel bilgiler ve sahibinin tepkilerinden cikan dersler uykuda silinmez ya da degistirilmez;
 // bunlari sadece sahibi (arayuzden) ya da sahibiyle konusurken Seneschal degistirir.
-function isProtected(store, call) {
+export function isProtected(store, call) {
   if (!['unut', 'hafizayi_guncelle'].includes(call.name)) return false;
   const m = store.db.prepare('SELECT core, kind FROM memories WHERE id = ?').get(Number(call.args?.id));
   return Boolean(m && (m.core || m.kind === 'tepki'));
 }
 
 export function shouldReflect(store, now = Date.now()) {
+  const saat = ayar('hafiza.yansitmaSaat');
+  if (!(saat > 0)) return false; // 0 = kapali
   const last = store.get('reflect_at', 0);
-  if (last && now - last < 6 * 3600e3) return false;
+  if (last && now - last < saat * 3600e3) return false;
   // Hic dusunmediyse baslangic dogum ani: yeni dogmus biri ilk mesajdan hemen sonra "uykuya" dalmasin
   const since = last || identity(store).dogum || 0;
   const fresh = store.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE ts >= ? AND role = 'sahip'").get(since).n;
@@ -39,20 +41,34 @@ export async function reflect({ llm, store, gate }) {
   const last = store.get('reflect_at', 0);
   const msgs = store.db.prepare('SELECT * FROM messages WHERE ts > ? ORDER BY id DESC LIMIT 80').all(last).reverse();
   const evs = store.db.prepare("SELECT * FROM events WHERE ts > ? AND status = 'dusunuldu' ORDER BY id DESC LIMIT 40").all(last).reverse();
-  const mems = store.allMemories().slice(0, 120);
+  const now = store.now();
+  const all = store.allMemories();
+  const yerlesik = all.filter((m) => m.durum !== 'gecici').slice(0, 90);
+  const gecici = all.filter((m) => m.durum === 'gecici').map((m) => ({ m, v: vitality(m, now) }))
+    .sort((a, b) => b.v - a.v).slice(0, 120 - yerlesik.length).map((x) => x.m);
+  const mems = [...yerlesik, ...gecici];
   const prev = store.get('ozet', '');
   const fmtM = (m) => `${m.role === 'sahip' ? 'Sahibin' : 'Sen'}: ${m.text.slice(0, 400)}`;
   const content = [
-    prev ? `Önceki özetin:\n${prev}` : 'Henüz bir özetin yok.',
-    `Hafızan (${mems.length} kayıt):\n${mems.map((m) => `#${m.id} [${m.kind}/${m.subject}]${m.core ? ' (çekirdek)' : ''} ${m.text}`).join('\n')}`,
+    prev ? `Önceki özetin (taslak; hafızada yerleşik karşılığı olmayan cümleyi at, büyütme, sadeleştir):\n${prev}` : 'Henüz bir özetin yok.',
+    `Hafızan (${mems.length} kayıt):\nYerleşik kayıtlar (kalıcı):\n${yerlesik.map((m) => fmtMemory(m, now) + (m.core ? ' (çekirdek)' : '')).join('\n') || '-'}\n\nGeçici kayıtlar (henüz yerleşmedi; sahibinin odağı sayma):\n${gecici.map((m) => fmtMemory(m, now)).join('\n') || '-'}`,
     msgs.length ? `Son düşünceden beri konuşmalar:\n${msgs.map(fmtM).join('\n')}` : 'Son düşünceden beri konuşma yok.',
     evs.length ? `Üzerinde düşündüğün olaylar:\n${evs.map((e) => `- ${e.text.slice(0, 200)} → ${(e.why || '').slice(0, 160)}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 
-  const system = [PERSONA, identityText(store), MODE, nowText()].join('\n\n---\n\n');
+  const system = [personaText(store), identityText(store), MODE, nowText(), ekNotText()].filter(Boolean).join('\n\n---\n\n');
   const messages = [{ role: 'user', content }];
   const specs = toolSpecs(tools.filter((t) => ALLOWED.includes(t.name)));
   const used = [];
+  const ctx = { trigger: 'icsel' }; // tum turda tek baglam: ayni turda tek izin kurali bayraga bakiyor
+  // Birlestirme: guncellenen kaydin gecmisine, ayni tur/konudan silinenlerin gecmisi eklenir
+  const silinen = []; const guncellenen = new Set();
+  const birlestir = () => {
+    for (const id of guncellenen) {
+      const k = store.db.prepare('SELECT kind, subject FROM memories WHERE id = ?').get(id);
+      if (k) store.mergeMemoryStats(id, silinen.filter((x) => x.kind === k.kind && x.subject === k.subject && x.id !== id));
+    }
+  };
   for (let step = 0; step < MAX_STEPS; step++) {
     const final = step === MAX_STEPS - 1;
     if (final) messages.push({ role: 'user', content: '[Sistem: Yeter; şimdi sadece özeti yaz (ne yaptığını değil, sahibin ve ilişkiniz hakkında bildiklerini).]' });
@@ -60,6 +76,7 @@ export async function reflect({ llm, store, gate }) {
     if (!res.toolCalls.length) {
       const ozet = res.content.trim();
       if (ozet) store.set('ozet', ozet.slice(0, 2000));
+      birlestir();
       store.set('reflect_at', store.now());
       return { ozet, used };
     }
@@ -67,11 +84,20 @@ export async function reflect({ llm, store, gate }) {
     for (const call of res.toolCalls) {
       const out = !ALLOWED.includes(call.name) ? { ok: false, text: 'Kendi kendine düşünürken bu yetenek kullanılmaz.' }
         : isProtected(store, call) ? { ok: false, text: 'Bu kayıt korunuyor (temel bilgi ya da sahibinin tepkisinden ders); kendi kendine değiştirilmez.' }
-        : await gate.execute(call.name, call.args, { trigger: 'icsel' });
+        : await (async () => {
+          const onceki = call.name === 'unut' ? store.db.prepare('SELECT * FROM memories WHERE id = ?').get(Number(call.args?.id)) : null;
+          const o = await gate.execute(call.name, call.args, ctx);
+          if (o?.ok !== false) {
+            if (onceki) silinen.push(onceki);
+            if (call.name === 'hafizayi_guncelle') guncellenen.add(Number(call.args?.id));
+          }
+          return o;
+        })();
       used.push(call.name);
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text });
     }
   }
+  birlestir();
   store.set('reflect_at', store.now());
   return { ozet: '', used };
 }

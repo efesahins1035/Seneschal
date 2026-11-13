@@ -6,14 +6,14 @@
 // Ne yapilacagina (sabah ozeti, hatirlatma, hicbir sey) zihin karar verir.
 import { presence } from '../hands/system.js';
 
-const TZ = 'Europe/Istanbul';
+import { TZ as tz } from '../core/zaman.js';
 const ACTIVE = 120;          // son 2 dakikada dokunduysa basinda
 const LONG_BREAK = 90 * 60;  // bu kadar bosluk "ara" sayilir
 const DAY_START_HOUR = 5;
 const EVENING_HOUR = 22;
 
 const local = (t) => {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
   return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), hm: `${p.hour}:${p.minute}` };
 };
 export const durText = (sec) => (sec >= 3600 * 20 ? `${Math.round(sec / 3600)} saatlik` : sec >= 3600 ? `${Math.floor(sec / 3600)} saat ${Math.round((sec % 3600) / 60)} dakikalık` : `${Math.round(sec / 60)} dakikalık`);

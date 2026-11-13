@@ -13,7 +13,7 @@ export function startClock({ bus, store, minutes = 120, idle = () => null, now =
     const soon = store.openAgenda(10).filter((a) => a.due && a.due - t < HORIZON);
     if (!force && ((idleSec != null && idleSec >= AWAY) || !soon.length)) return false;
     const since = store.get('last_pulse', 0);
-    const msgs = store.recentMessages(50).filter((m) => m.ts > since && m.role === 'sahip').length;
+    const msgs = store.recentMessagesAll(50).filter((m) => m.ts > since && m.role === 'sahip').length;
     const evs = store.recentEvents(100).filter((e) => e.ts > since && e.source !== 'saat').length;
     store.set('last_pulse', t);
     const ag = soon.length ? ` Yaklaşan gündem: ${soon.map((a) => `${a.title} (${relText(a.due, t)})`).join(', ')}.` : '';

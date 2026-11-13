@@ -126,3 +126,15 @@ test('ward araçları: kur (geçici, kart), aç, güncelle, sil; geçersiz tarif
   assert.match(T.ward_sil.run({ ad: 'Bugün' }, { store }), /silindi/);
   assert.equal(store.getWard(r.widget.id), null);
 });
+
+test('ward tarifi güvenliği: Object.prototype adları blok/kaynak/skill olarak kabul edilmez', () => {
+  for (const tip of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    bad((s) => { s.bloklar.push({ tip }); }, /Ward tarifi geçersiz/);
+  }
+  for (const ad of ['constructor', '__proto__', 'toString']) {
+    bad((s) => { s.bloklar[2].kaynak = { ad }; }, /bilinmeyen kaynak/);
+  }
+  for (const skill of ['constructor', '__proto__', 'toString']) {
+    bad((s) => { s.bloklar[2].eylemler[0].skill = skill; }, /ward'dan çağrılamaz/);
+  }
+});

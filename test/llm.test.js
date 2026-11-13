@@ -73,3 +73,21 @@ test('extractJson: kod bloğu ve metin içinden', () => {
   assert.deepEqual(extractJson('önce {"a":"} değil"} sonra'), { a: '} değil' });
   assert.equal(extractJson('json yok'), null);
 });
+
+test('Claude: çağıran signal verse de zaman aşımı işler', { timeout: 3000 }, async () => {
+  const hang = (_u, init) => new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('abort')), { once: true }));
+  const p = new AnthropicProvider({ apiKey: 'k', timeoutMs: 50, fetchImpl: hang });
+  await assert.rejects(p.chat({ system: 's', messages: [{ role: 'user', content: 'x' }], signal: new AbortController().signal }));
+});
+
+test('Ollama health: etiketsiz model adı /api/tags içindeki ":latest" ile eşleşir', async () => {
+  const eski = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ models: [{ name: 'qwen3:latest' }, { name: 'glm-5.3:cloud' }] }), { status: 200 });
+  try {
+    assert.equal((await new OllamaProvider({ model: 'qwen3' }).health()).ok, true);
+    assert.equal((await new OllamaProvider({ model: 'qwen3:latest' }).health()).ok, true);
+    assert.equal((await new OllamaProvider({ model: 'glm-5.3:cloud' }).health()).ok, true);
+    assert.equal((await new OllamaProvider({ model: 'yok' }).health()).ok, false);
+    assert.equal((await new OllamaProvider({ model: 'glm-5.3' }).health()).ok, false, 'etiketli farklı model karışmaz');
+  } finally { globalThis.fetch = eski; }
+});

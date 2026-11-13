@@ -2,6 +2,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ayar } from './ayar.js';
+import { TZ } from './zaman.js';
+import { vitality, promote } from '../memory/index.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS events (
@@ -57,6 +60,13 @@ CREATE TABLE IF NOT EXISTS musings (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL,
 -- Konusmalar: sahibiyle konusmanin zamana gore bolumleri ve kendi ozetleri (bkz. mind/sessions.js)
 CREATE TABLE IF NOT EXISTS konusmalar (id INTEGER PRIMARY KEY, start INTEGER NOT NULL, "end" INTEGER NOT NULL, n INTEGER NOT NULL, ozet TEXT NOT NULL);
 
+-- Sohbet oturumlari: arayuzdeki sohbet listesi + gecmis penceresi. Uzun hafiza (memories, konusmalar, ozet) oturumlara bolunmez.
+CREATE TABLE IF NOT EXISTS oturumlar (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, updated INTEGER NOT NULL,
+  baslik TEXT, baslik_kaynak TEXT NOT NULL DEFAULT 'oto',   -- oto | sahip
+  arsiv INTEGER NOT NULL DEFAULT 0, sabit INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
 
 -- Wards: Seneschal'in kurdugu ekranlarin tarifleri (bkz. docs/WARD.md). kayitli=0 gecici (sohbette), 1 Wards sekmesinde.
@@ -71,12 +81,107 @@ CREATE TABLE IF NOT EXISTS wards (
 export function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
+  // Turkce arama katlamasi: SQLite LIKE yalniz ASCII harfleri esler (I/i/İ/ı farki)
+  db.function('tr_fold', { deterministic: true }, (v) => (v == null ? null : trFold(v)));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
   // Sonradan eklenen sutunlar (eski veritabanlari icin)
   try { db.exec('ALTER TABLE messages ADD COLUMN meta TEXT'); } catch { /* zaten var */ }
-  return new Store(db);
+  try { db.exec('ALTER TABLE messages ADD COLUMN oturum INTEGER'); } catch { /* zaten var */ }
+  try { db.exec('ALTER TABLE oturumlar ADD COLUMN kanal TEXT'); } catch { /* zaten var; NULL = panel */ }
+  // Hafiza sonumu (bkz. memory/index.js): ilk/son gorulme, tekrar, farkli gun sayisi, yerlesme durumu
+  for (const c of ['ilk_ts INTEGER', 'son_gorulme INTEGER', 'tekrar INTEGER DEFAULT 1', 'gun_sayisi INTEGER DEFAULT 1', 'son_gun TEXT',
+    "durum TEXT DEFAULT 'gecici'", 'kaynak TEXT', 'cekirdek_aday INTEGER DEFAULT 0']) {
+    try { db.exec('ALTER TABLE memories ADD COLUMN ' + c); } catch { /* zaten var */ }
+  }
+  try { db.exec('ALTER TABLE musings ADD COLUMN konu TEXT'); } catch { /* zaten var */ }
+  try { db.exec('ALTER TABLE musings ADD COLUMN ani_ids TEXT'); } catch { /* zaten var */ }
+  // Katlanmis arama sutunlari: LIKE her satirda JS cagirmasin (bkz. trFold)
+  try { db.exec('ALTER TABLE messages ADD COLUMN text_fold TEXT'); } catch { /* zaten var */ }
+  try { db.exec('ALTER TABLE oturumlar ADD COLUMN baslik_fold TEXT'); } catch { /* zaten var */ }
+  migrateFold(db);
+  migrateMemories(db);
+  db.exec('CREATE INDEX IF NOT EXISTS messages_oturum ON messages(oturum, id)');
+  const store = new Store(db);
+  store.migrateSessions();
+  return store;
 }
+
+// Katlanmis sutunu bos olan eski satirlar bir kez doldurulur (idempotent: dolu satira dokunmaz)
+function migrateFold(db) {
+  const doldur = (tablo, kaynak, hedef) => {
+    const bos = db.prepare(`SELECT id, ${kaynak} AS v FROM ${tablo} WHERE ${hedef} IS NULL AND ${kaynak} IS NOT NULL`).all();
+    if (!bos.length) return;
+    const up = db.prepare(`UPDATE ${tablo} SET ${hedef} = ? WHERE id = ?`);
+    db.exec('BEGIN');
+    try { for (const r of bos) up.run(trFold(r.v), r.id); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  };
+  doldur('messages', 'text', 'text_fold');
+  doldur('oturumlar', 'baslik', 'baslik_fold');
+}
+
+// Eski kayitlar: ilk_ts bos olanlar bir kez goc eder. Cekirdek ve tepki dersleri yerlesik, digerleri gecici baslar.
+function migrateMemories(db) {
+  const eski = db.prepare('SELECT id, ts, updated, core, kind FROM memories WHERE ilk_ts IS NULL').all();
+  if (!eski.length) return;
+  const goc = Date.now(); // non-core eski kayitlar: son_gorulme = goc ani (yumusak inis; ilk_ts gercek kalir)
+  const up = db.prepare('UPDATE memories SET ilk_ts = ?, son_gorulme = ?, tekrar = 1, gun_sayisi = 1, son_gun = ?, durum = ? WHERE id = ?');
+  const calis = () => {
+    db.exec('BEGIN');
+    try {
+      for (const m of eski) {
+        const yerlesik = m.core || m.kind === 'tepki';
+        const son = yerlesik ? (m.updated || m.ts) : Math.max(m.updated || m.ts, goc);
+        up.run(m.ts, son, gunStr(son), yerlesik ? 'yerlesik' : 'gecici', m.id);
+      }
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+  };
+  try { calis(); } catch {
+    // arama dizini eski kayitlarla uyumsuzsa bir kez yeniden kurulur
+    db.exec("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')");
+    calis();
+  }
+}
+
+// Saat dilimindeki takvim gunu (YYYY-MM-DD)
+export const gunStr = (ts) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts));
+
+const GUN_MS = 86400e3;
+const HEMEN_YERLESIK = ['sahip_acik', 'sistem'];
+const KAYNAK_RUTBE = { sahip_acik: 4, sistem: 4, sahip_sohbet: 3, cikarim: 2 };
+const STOP = new Set(['icin', 'gibi', 'daha', 'cok', 'ama', 'fakat', 'sonra', 'once', 'bunu', 'sunu', 'onu', 'olan', 'oldu', 'diye', 'kadar', 'hala',
+  'bugun', 'yarin', 'simdi', 'tamam', 'evet', 'hayir', 'hafta', 'saat', 'nasil', 'neden', 'bence', 'galiba', 'belki', 'sadece', 'biraz',
+  'olarak', 'gece', 'sabah', 'aksam', 'ogle', 'dun', 'gun', 'zaman', 'var', 'yok', 'nasilsin', 'merhaba', 'lutfen', 'sey', 'ile', 'veya']);
+const sade = (s) => trFold(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const kelimeler = (s, min = 3) => [...new Set((sade(s || '').match(/[\p{L}\p{N}]+/gu) || []).filter((w) => (w.length >= min || /^\d+$/.test(w)) && !STOP.has(w)))];
+const sayilar = (s) => (sade(s || '').match(/\d+/g) || []).sort().join(',');
+const kok = (w) => w.slice(0, 5);
+const benzerlik = (a, b) => {
+  if (sayilar(a) !== sayilar(b)) return 0; // farkli sayi/tarih = farkli bilgi
+  const A = new Set(kelimeler(a).map(kok)); const B = new Set(kelimeler(b).map(kok));
+  if (!A.size || !B.size) return 0;
+  let k = 0; for (const x of A) if (B.has(x)) k++;
+  return k / (A.size + B.size - k);
+};
+
+// Oturum basligi: kontrol / sifir genislik / bidi karakterleri atilir, bosluklar daralir
+export function cleanTitle(s, max = 80) {
+  return String(s ?? '').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+}
+// Ilk sahip mesajindan otomatik baslik: en fazla 60 karakter, kelime sinirinda
+export function autoTitle(text) {
+  let t = cleanTitle(text, 80);
+  if (t.length > 60) {
+    t = t.slice(0, 60);
+    const sp = t.lastIndexOf(' ');
+    if (sp >= 20) t = t.slice(0, sp);
+  }
+  return t.replace(/[\s,;:.\-–—]+$/u, '');
+}
+
+// I/İ/ı/i hepsi i; kalan harfler Turkce kurala gore kucultulur
+export const trFold = (s) => String(s).toLocaleLowerCase('tr').replace(/ı/g, 'i');
 
 const J = (v) => (v == null ? null : JSON.stringify(v));
 const P = (s) => { try { return s == null ? null : JSON.parse(s); } catch { return s; } };
@@ -111,34 +216,125 @@ export class Store {
   }
 
   // ---------- hafiza ----------
-  remember({ kind = 'gercek', subject = '', text, weight = 1, core = false }) {
+  // kaynak: 'sahip_acik' (sahibi acikca "bunu hatirla" dedi) | 'sahip_sohbet' | 'olay:<kaynak>' | 'cikarim' | 'sistem' (tohum)
+  // Ayni konu+metin ya da cok benzer kayit varsa yenisini yazmaz, mevcut olani pekistirir. core: cekirdek ISTEGI
+  // (acik sahip istegi hemen core=1; digerleri aday olur, yerlesince core=1 olur).
+  remember(o) { return this.rememberDetay(o).id; }
+  // Ayrintili: {id, birlesti, eski}. Bulanik eslesmede yeni bilgi kazanir: metin yeni olanla degisir (istatistikler korunur).
+  rememberDetay({ kind = 'gercek', subject = '', text, weight = 1, core = false, kaynak = 'cikarim' }) {
     const t = this.now();
-    // Ayni konu+metin varsa tekrar yazma, sadece guncelle
-    const dup = this.db.prepare('SELECT id FROM memories WHERE kind = ? AND subject = ? AND text = ?').get(kind, subject, text);
-    if (dup) { this.db.prepare('UPDATE memories SET updated = ?, weight = weight + 0.2 WHERE id = ?').run(t, dup.id); return dup.id; }
-    const r = this.db.prepare('INSERT INTO memories(ts, updated, kind, subject, text, weight, core) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(t, t, kind, subject, text, weight, core ? 1 : 0);
-    return Number(r.lastInsertRowid);
+    const hemen = HEMEN_YERLESIK.includes(kaynak);
+    let dup = this.db.prepare('SELECT id, text FROM memories WHERE kind = ? AND subject = ? AND text = ?').get(kind, subject, text);
+    if (!dup && kind !== 'tepki') {
+      const adaylar = this.db.prepare('SELECT id, text FROM memories WHERE kind = ? AND subject = ? ORDER BY id DESC LIMIT 200').all(kind, subject);
+      let en = 0;
+      for (const c of adaylar) { const sk = benzerlik(c.text, text); if (sk >= 0.6 && sk > en) { en = sk; dup = c; } }
+    }
+    if (dup) {
+      // metin farkliysa (olumsuzluk/zitlik dahil) eski metin kalmaz: yeni bilgi kazanir
+      const eski = dup.text !== text ? dup.text : null;
+      if (eski !== null) this.db.prepare('UPDATE memories SET text = ?, updated = ? WHERE id = ?').run(text, t, dup.id);
+      this.db.prepare('UPDATE memories SET weight = MIN(3, MAX(weight, ?) + 0.2) WHERE id = ?').run(weight, dup.id);
+      if (core) this.db.prepare(hemen ? 'UPDATE memories SET core = 1 WHERE id = ?' : 'UPDATE memories SET cekirdek_aday = 1 WHERE id = ?').run(dup.id);
+      this.reinforce(dup.id, { now: t, kaynak });
+      return { id: dup.id, birlesti: true, eski };
+    }
+    const yerlesik = hemen || kind === 'tepki';
+    const r = this.db.prepare(`INSERT INTO memories(ts, updated, kind, subject, text, weight, core, ilk_ts, son_gorulme, tekrar, gun_sayisi, son_gun, durum, kaynak, cekirdek_aday)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`)
+      .run(t, t, kind, subject, text, weight, core && hemen ? 1 : 0, t, t, gunStr(t), yerlesik ? 'yerlesik' : 'gecici', kaynak, core && !hemen ? 1 : 0);
+    return { id: Number(r.lastInsertRowid), birlesti: false, eski: null };
   }
+  // Aniyi pekistir: tekrar+1, son_gorulme=simdi, gun degistiyse farkli gun+1; sonra yerlesme karari
+  reinforce(id, { now = this.now(), kaynak = null } = {}) {
+    const m = this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id);
+    if (!m) return false;
+    const gun = gunStr(now);
+    const yeniGun = gun !== m.son_gun;
+    const k = (KAYNAK_RUTBE[kaynak] ?? 0) > (KAYNAK_RUTBE[m.kaynak] ?? 1) ? kaynak : m.kaynak;
+    const n = { ...m, tekrar: (m.tekrar ?? 1) + 1, gun_sayisi: (m.gun_sayisi ?? 1) + (yeniGun ? 1 : 0), son_gun: yeniGun ? gun : m.son_gun,
+      son_gorulme: Math.max(m.son_gorulme ?? 0, now), kaynak: k };
+    const p = promote(n);
+    this.db.prepare('UPDATE memories SET tekrar = ?, gun_sayisi = ?, son_gun = ?, son_gorulme = ?, kaynak = ?, durum = ?, core = ?, updated = ? WHERE id = ?')
+      .run(n.tekrar, n.gun_sayisi, n.son_gun, n.son_gorulme, n.kaynak ?? null, p.durum, p.core, Math.max(m.updated ?? 0, now), id);
+    return true;
+  }
+  // Sahibin mesajiyla guclu eslesen (en az 2 ortak anlamli kelime ya da konu adi gecen) en cok 'limit' ani pekistirilir. Doner: id listesi
+  reinforceFromText(text, { now = this.now(), kaynak = 'sahip_sohbet', limit = 3 } = {}) {
+    const words = kelimeler(text, 3).slice(0, 24);
+    if (!words.length) return [];
+    let rows = [];
+    try {
+      rows = this.db.prepare(`SELECT m.id, m.kind, m.subject, m.text FROM memories_fts JOIN memories m ON m.id = memories_fts.rowid
+        WHERE memories_fts MATCH ? LIMIT 40`).all(words.map((w) => `"${w}"*`).join(' OR '));
+    } catch { return []; }
+    const sahipKok = new Set(kelimeler(this.get('kimlik', null)?.sahip?.ad || '', 2).map(kok)); // sahibin adi tek basina eslesme sayilmaz
+    const kokler = new Set(words.map(kok));
+    const uzunKokler = new Set(words.filter((w) => w.length >= 4).map(kok));
+    const puanli = [];
+    for (const r of rows) {
+      if (r.kind === 'tepki') continue;
+      const ortak = new Set(kelimeler(`${r.subject} ${r.text}`, 4).map(kok).filter((x) => uzunKokler.has(x) && !sahipKok.has(x)));
+      const konu = kelimeler(r.subject, 3).map(kok).filter((x) => !sahipKok.has(x));
+      const konuGecti = konu.length > 0 && konu.every((x) => kokler.has(x));
+      if (ortak.size >= 2 || konuGecti) puanli.push({ id: r.id, p: ortak.size + (konuGecti ? 2 : 0) });
+    }
+    puanli.sort((a, b) => b.p - a.p || a.id - b.id);
+    const ids = puanli.slice(0, limit).map((x) => x.id);
+    for (const id of ids) this.reinforce(id, { now, kaynak });
+    return ids;
+  }
+  // Reflect birlestirmesi: silinen benzer kayitlarin gecmisi 'keepId' kaydina eklenir
+  mergeMemoryStats(keepId, others) {
+    const k = this.db.prepare('SELECT * FROM memories WHERE id = ?').get(keepId);
+    if (!k || !others.length) return false;
+    const all = [k, ...others];
+    const ilk = Math.min(...all.map((x) => x.ilk_ts ?? x.ts));
+    const sonRow = all.reduce((a, x) => ((x.son_gorulme ?? 0) > (a.son_gorulme ?? 0) ? x : a), k);
+    const son = sonRow.son_gorulme ?? k.son_gorulme;
+    const tekrar = all.reduce((t, x) => t + (x.tekrar ?? 1), 0);
+    const gun = Math.max(k.gun_sayisi ?? 1, Math.min(all.reduce((t, x) => t + (x.gun_sayisi ?? 1), 0), Math.ceil((son - ilk) / GUN_MS) + 1));
+    const n = { ...k, ilk_ts: ilk, son_gorulme: son, tekrar, gun_sayisi: gun, son_gun: sonRow.son_gun ?? k.son_gun,
+      weight: Math.max(...all.map((x) => x.weight ?? 1)), cekirdek_aday: all.some((x) => x.cekirdek_aday) ? 1 : 0,
+      durum: all.some((x) => x.durum === 'yerlesik') ? 'yerlesik' : 'gecici' };
+    const p = promote(n);
+    this.db.prepare('UPDATE memories SET ilk_ts = ?, son_gorulme = ?, tekrar = ?, gun_sayisi = ?, son_gun = ?, weight = ?, cekirdek_aday = ?, durum = ?, core = ? WHERE id = ?')
+      .run(n.ilk_ts, n.son_gorulme, n.tekrar, n.gun_sayisi, n.son_gun, n.weight, n.cekirdek_aday, p.durum, p.core, keepId);
+    return true;
+  }
+  // Metni duzeltir; ilk_ts ve son_gorulme'ye dokunmaz (duzeltmek "gormek" degildir)
   updateMemory(id, text) {
     this.db.prepare('UPDATE memories SET text = ?, updated = ? WHERE id = ?').run(text, this.now(), id);
   }
   forget(id) { return this.db.prepare('DELETE FROM memories WHERE id = ?').run(id).changes > 0; }
-  // Her muhakemeye giren temel bilgiler: model bolca "temel" isaretleyebilir; en onemli ve guncel 25 tanesi
-  coreMemories(limit = 25) { return this.db.prepare('SELECT * FROM (SELECT * FROM memories WHERE core = 1 ORDER BY weight DESC, updated DESC LIMIT ?) ORDER BY id').all(limit); }
+  // Her muhakemeye giren temel bilgiler: yalniz YERLESMIS cekirdek kayitlar; en onemli ve guncel 25 tanesi
+  coreMemories(limit = 25) { return this.db.prepare("SELECT * FROM (SELECT * FROM memories WHERE core = 1 AND durum = 'yerlesik' ORDER BY weight DESC, updated DESC LIMIT ?) ORDER BY id").all(limit); }
   memoriesByKind(kind, limit = 20) {
     return this.db.prepare('SELECT * FROM memories WHERE kind = ? ORDER BY updated DESC LIMIT ?').all(kind, limit);
   }
   allMemories() { return this.db.prepare('SELECT * FROM memories ORDER BY core DESC, updated DESC').all(); }
-  // Serbest metinle hafiza arama: kelimeler OR ile, en alakali + agir olanlar once
-  searchMemory(query, limit = 12) {
+  // Son 'gun' gunde gorulen gecici (henuz yerlesmemis) anilar
+  recentTransient({ now = this.now(), gun = 7, limit = 20 } = {}) {
+    return this.db.prepare("SELECT * FROM memories WHERE durum = 'gecici' AND core = 0 AND kind != 'tepki' AND son_gorulme >= ? ORDER BY son_gorulme DESC LIMIT ?").all(now - gun * GUN_MS, limit);
+  }
+  // Serbest metinle hafiza arama: kelimeler OR ile; bm25 x (0.3 + canlilik) ile siralanir.
+  // hepsi=false iken canliligi esigin altindaki (unutulmaya yuz tutmus) anilar elenir. 2. arguman sayi ya da {limit, hepsi, now}.
+  searchMemory(query, opt = 12) {
+    const { limit = 12, hepsi = false, now = this.now() } = typeof opt === 'number' ? { limit: opt } : opt;
     const words = String(query || '').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [];
     if (!words.length) return [];
     const q = [...new Set(words)].slice(0, 24).map((w) => `"${w}"*`).join(' OR ');
+    let rows;
     try {
-      return this.db.prepare(`SELECT m.*, bm25(memories_fts) AS score FROM memories_fts JOIN memories m ON m.id = memories_fts.rowid
-        WHERE memories_fts MATCH ? ORDER BY score - m.weight * 0.5 LIMIT ?`).all(q, limit);
+      rows = this.db.prepare(`SELECT m.*, bm25(memories_fts) AS score FROM memories_fts JOIN memories m ON m.id = memories_fts.rowid
+        WHERE memories_fts MATCH ? ORDER BY score LIMIT ?`).all(q, limit * 3);
     } catch { return []; }
+    const esik = ayar('hafiza.esikCanlilik');
+    const yo = ayar('hafiza.yariOmurGun');
+    return rows.map((m) => ({ m, v: vitality(m, now, { yariOmurGun: yo }) }))
+      .filter((x) => hepsi || x.v >= esik)
+      .map((x) => ({ ...x, k: Math.max(-x.m.score, 0.01) * (0.3 + x.v) }))
+      .sort((a, b) => b.k - a.k).slice(0, limit).map((x) => x.m);
   }
 
   // ---------- eylemler ----------
@@ -152,6 +348,10 @@ export class Store {
     const keys = Object.keys(fields);
     this.db.prepare(`UPDATE actions SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`)
       .run(...keys.map((k) => (fields[k] == null ? null : String(fields[k]))), id);
+  }
+  // Uygulama kapanirken 'yapiliyor' kalan eylemler sonsuza dek oyle gorunmesin: acilista 'hata' olur
+  yaridaKalanlariKapat() {
+    return Number(this.db.prepare("UPDATE actions SET status = 'hata', result = ? WHERE status = 'yapiliyor'").run('yarıda kaldı (uygulama kapandı)').changes);
   }
   recentActions(limit = 30) { return this.db.prepare('SELECT * FROM actions ORDER BY id DESC LIMIT ?').all(limit).map(rowAction); }
   // Son 24 saatin cevapsiz izin sorulari ve golge raporlari; eskiler bekleyen sayilmaz (sahibi isterse yine "yap #id" der)
@@ -193,7 +393,19 @@ export class Store {
   openAgenda(limit = 30) {
     return this.db.prepare("SELECT * FROM agenda WHERE status = 'acik' ORDER BY due IS NULL, due, id LIMIT ?").all(limit);
   }
-  addMusing(text) { return Number(this.db.prepare('INSERT INTO musings(ts, text) VALUES (?, ?)').run(this.now(), String(text).slice(0, 600)).lastInsertRowid); }
+  // konu: aklindan gecenin kisa basligi; ani_ids: dayandigi hafiza kayitlari (ayni konunun tekrar tekrar dusunulmesini izlemek icin)
+  addMusing(text, { konu = null, ani_ids = null } = {}) {
+    const ids = Array.isArray(ani_ids) ? ani_ids.map(Number).filter(Number.isFinite) : null;
+    return Number(this.db.prepare('INSERT INTO musings(ts, text, konu, ani_ids) VALUES (?, ?, ?, ?)')
+      .run(this.now(), String(text).slice(0, 600), konu ? String(konu).slice(0, 80) : null, ids ? JSON.stringify(ids) : null).lastInsertRowid);
+  }
+  // Son saatlerde ustune dusunulen konular ve dayanilan anilar
+  recentMusingTopics(saat = 48) {
+    const rows = this.db.prepare('SELECT konu, ani_ids FROM musings WHERE ts >= ? ORDER BY id').all(this.now() - saat * 3600e3);
+    const konular = [...new Set(rows.map((r) => r.konu).filter(Boolean))];
+    const aniIds = [...new Set(rows.flatMap((r) => { try { return JSON.parse(r.ani_ids || '[]'); } catch { return []; } }))];
+    return { konular, aniIds };
+  }
   recentMusings(limit = 20) { return this.db.prepare('SELECT * FROM musings ORDER BY id DESC LIMIT ?').all(limit); }
   recentAgenda(days = 7) {
     return this.db.prepare("SELECT * FROM agenda WHERE status = 'acik' OR updated >= ? ORDER BY status = 'acik' DESC, due IS NULL, due, id DESC LIMIT 60").all(this.now() - days * 86400e3);
@@ -230,18 +442,215 @@ export class Store {
       : this.db.prepare('DELETE FROM wards WHERE id = ?').run(Number(id)).changes > 0;
   }
 
-  // ---------- konusma ----------
-  addMessage({ role, text, channel = 'web', urgency = null }) {
-    const r = this.db.prepare('INSERT INTO messages(ts, role, text, channel, urgency) VALUES (?, ?, ?, ?, ?)').run(this.now(), role, text, channel, urgency);
-    return { id: Number(r.lastInsertRowid), ts: this.now(), role, text, channel, urgency };
+  // ---------- liste aramasi (arayuz filtreleri) ----------
+  // Tablo/sutun adlari yalniz SEARCH beyaz listesinden gelir; kullanici girdisi (q, durum, kaynak, gun, limit) yalniz bagli parametredir.
+  search({ tur, q = '', durum = '', kaynak = '', gun = 0, limit = 200 } = {}) {
+    if (typeof tur !== 'string' || !Object.hasOwn(SEARCH, tur)) throw Object.assign(new Error('Bilinmeyen liste türü'), { code: 400 });
+    const T = SEARCH[tur];
+    const where = [];
+    const args = [];
+    const list = (v) => [...new Set(String(v || '').split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 20);
+    const needle = String(q || '').trim().slice(0, 200);
+    if (needle) {
+      const like = `%${trFold(needle).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      where.push(`(${T.text.map((c) => `tr_fold(${c}) LIKE ? ESCAPE '\\'`).join(' OR ')})`);
+      args.push(...T.text.map(() => like));
+    }
+    const d = list(durum);
+    if (d.length && T.durum) { where.push(`${T.durum} IN (${d.map(() => '?').join(',')})`); args.push(...d); }
+    const k = list(kaynak);
+    if (k.length && T.kaynak) { where.push(`${T.kaynak} IN (${k.map(() => '?').join(',')})`); args.push(...k); }
+    if (k.length && tur === 'hafiza') {
+      const core = k.map((x) => (x === 'cekirdek' ? 1 : x === 'normal' ? 0 : null)).filter((x) => x != null);
+      where.push(core.length ? `core IN (${core.map(() => '?').join(',')})` : '0');
+      args.push(...core);
+    }
+    const days = Math.floor(Number(gun));
+    if (days > 0) { where.push(`${T.ts} >= ?`); args.push(this.now() - Math.min(days, 3650) * 86400e3); }
+    const lim = Math.min(500, Math.max(1, Math.floor(Number(limit)) || 200));
+    const sql = `SELECT * FROM ${T.table}${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY ${T.order} LIMIT ?`;
+    return this.db.prepare(sql).all(...args, lim).map(T.row || ((r) => r));
   }
-  recentMessages(limit = 20) { return this.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?').all(limit).reverse().map((m) => ({ ...m, meta: P(m.meta) })); }
+
+  // ---------- konusma ----------
+  // Tum sohbet mesajlari (web, telegram, Seneschal'in ciktilari, sessiz notlar) aktif oturuma yazilir
+  addMessage({ role, text, channel = 'web', urgency = null, oturum = null }) {
+    const t = this.now();
+    // Oturum verildiyse (cevap, sorunun sorulduğu oturuma) ve hala varsa oraya; silinmişse aktif oturuma düşer.
+    // Sahibin kendi mesaji (oturum verilmeden) 3 saatten eski aktif oturuma degil, yeni oturuma yazilir.
+    let sid = oturum != null && this.getSession(oturum) ? Number(oturum) : null;
+    // Sahip, panel disi bir kanaldan (Telegram, WhatsApp, ses) yazdiysa o kanalin kendi sohbeti; aktif panel oturumu degismez
+    if (sid == null && role === 'sahip' && KANAL_ADI[channel]) sid = this.channelSession(channel).id;
+    if (sid == null) { if (role === 'sahip') this.#autoOpen(t); sid = this.#ensureActive().id; }
+    const r = this.db.prepare('INSERT INTO messages(ts, role, text, text_fold, channel, urgency, oturum) VALUES (?, ?, ?, ?, ?, ?, ?)').run(t, role, text, trFold(text ?? ''), channel, urgency, sid);
+    this.db.prepare('UPDATE oturumlar SET updated = ? WHERE id = ?').run(t, sid);
+    if (role === 'sahip') {
+      const b = autoTitle(text);
+      if (b) this.db.prepare("UPDATE oturumlar SET baslik = ?, baslik_fold = ? WHERE id = ? AND baslik_kaynak = 'oto' AND (baslik IS NULL OR baslik = '')").run(b, trFold(b), sid);
+    }
+    return { id: Number(r.lastInsertRowid), ts: t, role, text, channel, urgency, oturum: sid };
+  }
+  // Aktif oturumun son mesajlari (eskiden yeniye)
+  recentMessages(limit = 20) {
+    const a = this.activeSession();
+    return a ? this.sessionMessages(a.id, limit) : [];
+  }
+  // Oturumdan bagimsiz, tum sohbetin son mesajlari (nabiz gibi sayimlar icin)
+  recentMessagesAll(limit = 20) { return this.db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT ?').all(limit).reverse().map((m) => ({ ...m, meta: P(m.meta) })); }
+  sessionMessages(id, limit = 200) {
+    return this.db.prepare('SELECT * FROM messages WHERE oturum = ? ORDER BY id DESC LIMIT ?').all(Number(id), limit).reverse().map((m) => ({ ...m, meta: P(m.meta) }));
+  }
+
+  // ---------- oturumlar ----------
+  #open() {
+    const t = this.now();
+    const id = Number(this.db.prepare('INSERT INTO oturumlar(ts, updated) VALUES (?, ?)').run(t, t).lastInsertRowid);
+    this.set('oturum_aktif', id);
+    this.set('oturum_secildi_ts', 0);
+    return this.getSession(id);
+  }
+  // Aktif oturumun son mesaji 3 saatten eskiyse ve son 3 saatte elle oturum secilmediyse yeni oturum acar
+  #autoOpen(t) {
+    const a = this.activeSession();
+    if (!a) return;
+    const sel = this.get('oturum_secildi_ts', 0);
+    if (sel && t >= sel && t - sel < sessionGap()) return;
+    const last = this.db.prepare('SELECT MAX(ts) AS ts FROM messages WHERE oturum = ?').get(a.id).ts;
+    if (last != null && t - last >= sessionGap()) this.#open();
+  }
+  // Kanalin (telegram...) kendi sohbeti: o kanalin en son guncellenen, arsivde olmayan oturumu; yoksa ya da son mesaji
+  // araSaat'ten eskiyse yenisi. 'oturum_aktif' (panelin acik sohbeti) DEGISMEZ.
+  channelSession(kanal) {
+    const t = this.now();
+    const o = this.db.prepare('SELECT * FROM oturumlar WHERE kanal = ? AND arsiv = 0 ORDER BY updated DESC, id DESC LIMIT 1').get(kanal);
+    if (o) {
+      const last = this.db.prepare('SELECT MAX(ts) AS ts FROM messages WHERE oturum = ?').get(o.id).ts;
+      if (last == null || t - last < sessionGap()) return o;
+    }
+    const id = Number(this.db.prepare('INSERT INTO oturumlar(ts, updated, kanal) VALUES (?, ?, ?)').run(t, t, kanal).lastInsertRowid);
+    return this.getSession(id);
+  }
+  // Mesajsiz, sahibin adlandirmadigi, sabit olmayan oturumu siler (bos "Yeni sohbet" yigilmaz)
+  #dropIfEmpty(id) {
+    if (id == null) return false;
+    const o = this.getSession(id);
+    if (!o || o.sabit || (o.baslik && o.baslik_kaynak !== 'oto')) return false;
+    if (this.db.prepare('SELECT 1 FROM messages WHERE oturum = ? LIMIT 1').get(o.id)) return false;
+    return this.db.prepare('DELETE FROM oturumlar WHERE id = ?').run(o.id).changes > 0;
+  }
+  #ensureActive() { return this.activeSession() || this.#open(); }
+  getSession(id) { return this.db.prepare('SELECT * FROM oturumlar WHERE id = ?').get(Number(id)) || null; }
+  // Aktif oturum yoksa (bos veritabani) null; ilk mesajda kendiliginden acilir
+  activeSession() {
+    const id = this.get('oturum_aktif', null);
+    return id == null ? null : this.getSession(id);
+  }
+  // Aktif oturum bossa yenisi acilmaz (bos oturum yigilmaz)
+  newSession() {
+    const a = this.activeSession();
+    if (a && !this.db.prepare('SELECT 1 FROM messages WHERE oturum = ? LIMIT 1').get(a.id)) { this.set('oturum_secildi_ts', 0); return a; }
+    const eski = a?.id;
+    const yeni = this.#open();
+    this.#dropIfEmpty(eski);
+    return yeni;
+  }
+  // Sahibi eski bir oturumu acar: 3 saat boyunca bosluk kurali o oturum icin uygulanmaz (bkz. mind/sessions.js)
+  selectSession(id) {
+    const o = this.getSession(id);
+    if (!o) return null;
+    if (o.arsiv) this.db.prepare('UPDATE oturumlar SET arsiv = 0 WHERE id = ?').run(o.id);
+    const eski = this.get('oturum_aktif', null);
+    this.set('oturum_aktif', o.id);
+    if (eski != null && eski !== o.id) this.#dropIfEmpty(eski);
+    this.set('oturum_secildi_ts', this.now());
+    return this.getSession(o.id);
+  }
+  renameSession(id, baslik) {
+    const b = cleanTitle(baslik);
+    // Bos ad: otomatik basliga donus (sonraki sahip mesajinda yeniden turetilir)
+    return this.db.prepare('UPDATE oturumlar SET baslik = ?, baslik_fold = ?, baslik_kaynak = ? WHERE id = ?').run(b || null, b ? trFold(b) : null, b ? 'sahip' : 'oto', Number(id)).changes > 0;
+  }
+  archiveSession(id, on = true) {
+    const ok = this.db.prepare('UPDATE oturumlar SET arsiv = ? WHERE id = ?').run(on ? 1 : 0, Number(id)).changes > 0;
+    if (ok && on && this.get('oturum_aktif') === Number(id)) { this.#open(); this.#dropIfEmpty(Number(id)); } // arsivlenen oturum aktif kalmaz
+    return ok;
+  }
+  pinSession(id, on = true) { return this.db.prepare('UPDATE oturumlar SET sabit = ? WHERE id = ?').run(on ? 1 : 0, Number(id)).changes > 0; }
+  // Oturumu ve mesajlarini siler; hafizaya (memories, konusmalar, ozet) dokunmaz
+  deleteSession(id) {
+    id = Number(id);
+    if (!this.getSession(id)) return false;
+    this.db.prepare('DELETE FROM messages WHERE oturum = ?').run(id);
+    this.db.prepare('DELETE FROM oturumlar WHERE id = ?').run(id);
+    if (this.get('oturum_aktif') === id) { this.set('oturum_aktif', null); this.#open(); }
+    return true;
+  }
+  listSessions({ q = '', arsiv = false, limit = 100 } = {}) {
+    const needle = String(q || '').trim();
+    const like = `%${trFold(needle).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const match = needle ? " AND (COALESCE(o.baslik_fold, tr_fold(o.baslik)) LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM messages m WHERE m.oturum = o.id AND COALESCE(m.text_fold, tr_fold(m.text)) LIKE ? ESCAPE '\\'))" : '';
+    const rows = this.db.prepare(`SELECT o.*, (SELECT COUNT(*) FROM messages WHERE oturum = o.id) AS n,
+        (SELECT text FROM messages WHERE oturum = o.id ORDER BY id DESC LIMIT 1) AS son
+      FROM oturumlar o WHERE o.arsiv = ? AND (o.id = ? OR EXISTS (SELECT 1 FROM messages WHERE oturum = o.id))${match}
+      ORDER BY o.sabit DESC, o.updated DESC, o.id DESC LIMIT ?`).all(arsiv ? 1 : 0, this.get('oturum_aktif', -1) ?? -1, ...(needle ? [like, like] : []), limit);
+    return rows.map(({ son, ...o }) => {
+      const r = { ...o, baslik: o.baslik || KANAL_ADI[o.kanal] || 'Yeni sohbet', onizleme: String(son || '').replace(/\s+/g, ' ').trim().slice(0, 120), snippet: null };
+      if (needle) {
+        const m = this.db.prepare("SELECT text FROM messages WHERE oturum = ? AND COALESCE(text_fold, tr_fold(text)) LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 1").get(o.id, like);
+        if (m) {
+          const t = m.text.replace(/\s+/g, ' ');
+          const i = Math.max(0, t.toLocaleLowerCase('tr').indexOf(needle.toLocaleLowerCase('tr')));
+          const a = Math.max(0, i - 40);
+          const e = i + needle.length + 60;
+          r.snippet = `${a ? '…' : ''}${t.slice(a, e)}${e < t.length ? '…' : ''}`;
+        }
+      }
+      return r;
+    });
+  }
+  exportSession(id) {
+    const o = this.getSession(id);
+    if (!o) return null;
+    const dt = (ts) => new Date(ts).toLocaleString('tr-TR', { timeZone: TZ() });
+    const lines = this.db.prepare('SELECT role, text FROM messages WHERE oturum = ? ORDER BY id').all(o.id)
+      .map((m) => `**${m.role === 'sahip' ? 'Sen' : 'Seneschal'}:** ${m.text}`);
+    return `# ${o.baslik || 'Yeni sohbet'}\n\n_${dt(o.ts)}_\n\n${lines.join('\n\n')}\n`;
+  }
+  // Gunluk bakim icin: sabit olmayan, `days` gundur sessiz kalan oturumlari arsivler (aktif oturum haric)
+  archiveIdle(days) {
+    const d = Number(days);
+    if (!(d > 0)) return 0;
+    return Number(this.db.prepare('UPDATE oturumlar SET arsiv = 1 WHERE arsiv = 0 AND sabit = 0 AND updated < ? AND id != ?')
+      .run(this.now() - d * 86400e3, this.get('oturum_aktif', -1) ?? -1).changes);
+  }
+  // Tek seferlik: oturumsuz eski mesajlar "Onceki konusmalar" oturumuna baglanir (idempotent)
+  migrateSessions() {
+    const r = this.db.prepare('SELECT MIN(ts) AS a, MAX(ts) AS b, COUNT(*) AS n FROM messages WHERE oturum IS NULL').get();
+    if (!r.n) return;
+    const id = Number(this.db.prepare("INSERT INTO oturumlar(ts, updated, baslik, baslik_fold, baslik_kaynak) VALUES (?, ?, 'Önceki konuşmalar', ?, 'sahip')").run(r.a, r.b, trFold('Önceki konuşmalar')).lastInsertRowid);
+    this.db.prepare('UPDATE messages SET oturum = ? WHERE oturum IS NULL').run(id);
+    this.set('oturum_aktif', id);
+    this.set('oturum_secildi_ts', 0);
+  }
   // Sahibinin mesajina verilen cevabin dusuncesi ve adimlari (arayuzde "Dusundu" kutusu)
   setMessageMeta(id, meta) {
     const old = P(this.db.prepare('SELECT meta FROM messages WHERE id = ?').get(id)?.meta) || {};
     this.db.prepare('UPDATE messages SET meta = ? WHERE id = ?').run(J({ ...old, ...meta }), id);
   }
 }
+
+const KANAL_ADI = { telegram: 'Telegram', whatsapp: 'WhatsApp', ses: 'Ses' }; // panel disi sahip kanallari (panel/web: NULL)
+const sessionGap = () => ayar('oturum.araSaat') * 3600e3; // cagri aninda okunur
+
+// Aranabilir listeler: tablo, metin sutunlari, durum ve kaynak sutunu (yoksa null), zaman sutunu, siralama
+const SEARCH = {
+  olay: { table: 'events', text: ['text', 'source', 'why'], durum: 'status', kaynak: 'source', ts: 'ts', order: 'ts DESC, id DESC', row: (r) => rowEvent(r) },
+  eylem: { table: 'actions', text: ['tool', 'args', 'result', 'reason'], durum: 'status', kaynak: 'tool', ts: 'ts', order: 'id DESC', row: (r) => rowAction(r) },
+  ic: { table: 'musings', text: ['text'], durum: null, kaynak: null, ts: 'ts', order: 'id DESC' },
+  gundem: { table: 'agenda', text: ['title', 'note'], durum: 'status', kaynak: null, ts: 'updated', order: "status = 'acik' DESC, updated DESC, id DESC" },
+  not: { table: 'intentions', text: ['text'], durum: null, kaynak: null, ts: 'ts', order: 'due DESC, id DESC' },
+  hafiza: { table: 'memories', text: ['subject', 'text', 'kind'], durum: 'kind', kaynak: null, ts: 'updated', order: 'core DESC, updated DESC, id DESC' },
+};
 
 function rowEvent(r) { return r ? { ...r, data: P(r.data) } : null; }
 function rowAction(r) { return r ? { ...r, args: P(r.args) } : null; }

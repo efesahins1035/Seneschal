@@ -42,7 +42,7 @@ test('bakım: değeri geçmişi temizler; konuşma, eylem kaydı ve hafıza kal�
 
 test('bağlam: temel anılar en önemli ve güncel 25 ile sınırlı', () => {
   const store = openDb(':memory:');
-  for (let i = 0; i < 40; i++) store.remember({ kind: 'gercek', subject: `s${i}`, text: `temel ${i}`, core: true, weight: i === 3 ? 5 : 1 });
+  for (let i = 0; i < 40; i++) store.remember({ kind: 'gercek', subject: `s${i}`, text: `temel ${i}`, core: true, kaynak: 'sahip_acik', weight: i === 3 ? 5 : 1 });
   const core = store.coreMemories();
   assert.equal(core.length, 25);
   assert.ok(core.some((m) => m.text === 'temel 3'), 'ağırlığı yüksek olan kalır');

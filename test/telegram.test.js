@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Telegram } from '../src/channels/telegram.js';
+import { openDb } from '../src/core/db.js';
+
+const json = (result) => new Response(JSON.stringify({ ok: true, result }), { status: 200 });
+const upd = (id, chatId, text, type = 'private') => ({ update_id: id, message: { chat: { id: chatId, type }, from: { first_name: 'Efe' }, text } });
+
+// Sahte HTTP: yontem -> islev. fetch'i degistirir; ucta geri alinir.
+async function withFetch(handler, fn) {
+  const eski = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => { const method = String(url).split('/').pop(); calls.push({ method, body: init?.body ? JSON.parse(init.body) : null, signal: init?.signal }); return handler(method, init, calls); };
+  try { return await fn(calls); } finally { globalThis.fetch = eski; }
+}
+function kur({ owner = 42 } = {}) {
+  const store = openDb(':memory:');
+  if (owner) store.set('telegram_owner', owner);
+  const mesajlar = [];
+  const ui = [];
+  const t = new Telegram({ token: 'T', store, bus: { ui: (e) => ui.push(e), publish() {} }, onMessage: (m) => mesajlar.push(m) });
+  return { t, store, mesajlar, ui };
+}
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('Telegram: stop() sonrası dönen güncellemeler onMessage\'a gitmez, offset yazılmaz; uzun yoklama iptal edilir', async () => {
+  const { t, store, mesajlar } = kur();
+  let birak;
+  const gecikmis = new Promise((r) => { birak = r; });
+  await withFetch(async (method, init) => {
+    if (method === 'getMe') return json({ username: 'bot' });
+    if (method === 'getUpdates') {
+      // Sahte uzun yoklama: ya iptal edilir ya da stop'tan sonra guncelleme doner
+      await Promise.race([gecikmis, new Promise((_, rej) => init.signal?.addEventListener('abort', () => rej(new Error('aborted'))))]);
+      return json([upd(7, 42, 'eski örnek işlemesin')]);
+    }
+    return json({});
+  }, async (calls) => {
+    const p = t.start();
+    await bekle(30);
+    assert.ok(calls.some((c) => c.method === 'getUpdates'), 'yoklama başladı');
+    t.stop();
+    birak(); // yanit stop'tan sonra gelse de
+    await p;
+    assert.deepEqual(mesajlar, [], 'durmuş örnek mesaj işlemedi');
+    assert.equal(store.get('telegram_offset', 0), 0, 'offset geri yazılmadı');
+  });
+});
+
+test('Telegram: stop() sürmekte olan getUpdates isteğinin sinyalini iptal eder', async () => {
+  const { t } = kur();
+  let sinyal;
+  await withFetch(async (method, init) => {
+    if (method === 'getMe') return json({ username: 'bot' });
+    sinyal = init.signal;
+    await new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('aborted'))));
+  }, async () => {
+    const p = t.start();
+    await bekle(30);
+    assert.equal(sinyal?.aborted, false);
+    t.stop();
+    assert.equal(sinyal.aborted, true, 'yoklama iptal edildi');
+    await p;
+  });
+});
+
+test('Telegram (duman): sahibin mesajı onMessage\'a gider, offset ilerler; yabancı ve grup yok sayılır', async () => {
+  const { t, store, mesajlar } = kur();
+  let tur = 0;
+  await withFetch(async (method) => {
+    if (method === 'getMe') return json({ username: 'bot' });
+    if (method === 'getUpdates') {
+      if (tur++ === 0) return json([upd(1, 42, 'selam'), upd(2, 99, 'yabancı'), upd(3, 42, 'grup', 'group')]);
+      t.stop();
+      return json([]);
+    }
+    return json({});
+  }, async () => { await t.start(); });
+  assert.deepEqual(mesajlar, ['selam']);
+  assert.equal(store.get('telegram_offset', 0), 4);
+});
+
+test('Telegram (duman): sahipsizken ilk yazan aday olur, mesaj işlenmez, arayüze haber gider', async () => {
+  const { t, store, mesajlar, ui } = kur({ owner: null });
+  const gidenler = [];
+  await withFetch(async (method, init) => {
+    if (method === 'sendMessage') gidenler.push(JSON.parse(init.body));
+    return json({});
+  }, async () => { await t.handle(upd(1, 55, 'merhaba').message); });
+  assert.deepEqual(mesajlar, []);
+  assert.equal(store.get('telegram_claim').id, 55);
+  assert.equal(ui[0].type, 'telegram_claim');
+  assert.equal(gidenler[0].chat_id, 55);
+  assert.equal(t.approveClaim(1), false, 'aday değişmişse onaylanmaz');
+  assert.equal(t.approveClaim(55), true);
+  assert.equal(t.owner, 55);
+});

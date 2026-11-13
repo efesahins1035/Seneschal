@@ -44,8 +44,8 @@ function str(v, max, path, { required = true } = {}) {
 }
 
 function source(src, path) {
-  only(src, ['ad', ...Object.keys(SOURCES[src?.ad]?.params || {})], path);
-  const def = SOURCES[src.ad];
+  const def = isObj(src) && Object.hasOwn(SOURCES, src.ad) ? SOURCES[src.ad] : null;
+  only(src, ['ad', ...Object.keys(def?.params || {})], path);
   if (!def) fail(`${path}.ad`, `bilinmeyen kaynak "${src.ad}"`);
   const out = { ad: src.ad };
   for (const [k, spec] of Object.entries(def.params)) {
@@ -76,7 +76,7 @@ function template(v, path, { fields = [], formFields = [] }) {
 
 function action(a, path, ctx) {
   only(a, ['etiket', 'skill', 'girdi'], path);
-  const def = SKILLS[a.skill];
+  const def = Object.hasOwn(SKILLS, a.skill) ? SKILLS[a.skill] : null;
   if (!def) fail(`${path}.skill`, `"${a.skill}" ward'dan çağrılamaz (izinli: ${Object.keys(SKILLS).join(', ')})`);
   const girdi = {};
   if (a.girdi != null) {
@@ -153,7 +153,7 @@ export function validateWard(input) {
     aciklama: str(spec.aciklama, 200, 'aciklama', { required: false }),
     bloklar: spec.bloklar.map((b, i) => {
       if (isObj(b) && b.tip == null) fail(`bloklar[${i}]`, `her blokta "tip" alanı olmalı (${Object.keys(BLOCKS).join(', ')})`);
-      if (!isObj(b) || !BLOCKS[b.tip]) fail(`bloklar[${i}].tip`, `bilinmeyen blok "${b?.tip}" (izinli: ${Object.keys(BLOCKS).join(', ')})`);
+      if (!isObj(b) || !Object.hasOwn(BLOCKS, b.tip)) fail(`bloklar[${i}].tip`, `bilinmeyen blok "${b?.tip}" (izinli: ${Object.keys(BLOCKS).join(', ')})`);
       return BLOCKS[b.tip](b, `bloklar[${i}]`);
     }),
   };

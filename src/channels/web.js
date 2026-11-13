@@ -2,10 +2,11 @@
 // Guvenlik: Host basligi yalnizca yerel adres olabilir (DNS yeniden baglama saldirisina karsi);
 // POST isteklerinde ozel baslik zorunlu (baska bir site tarayicidan istek atamasin).
 import http from 'node:http';
+import { pipeline } from 'node:stream';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { identity } from '../core/identity.js';
+import { identity, isBorn } from '../core/identity.js';
 import { log } from '../core/log.js';
 import { focusText } from '../senses/rhythm.js';
 import { mindGraph } from '../mind/graph.js';
@@ -15,11 +16,61 @@ import { calendarItems, dayRange } from '../senses/calendar.js';
 import { validateWard, permissions } from '../ward/schema.js';
 import { resolveWard, runWardAction } from '../ward/index.js';
 import * as autostart from '../core/autostart.js';
+import { publicDefaults } from '../core/settings.js';
+import { vitality } from '../memory/index.js';
+import { ayar } from '../core/ayar.js';
+import { elevenReady, elevenSpeech, countEleven } from './eleven.js';
 
+// context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
+const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 const WARDROBE = fileURLToPath(new URL('../look/wardrobe.js', import.meta.url));
 const THREE_JS = fileURLToPath(new URL('../../node_modules/three/build/three.module.js', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+
+// Govde okuma: Buffer'lar toplanir, sonda bir kez UTF-8 cozulur (cok baytli karakter parca sinirinda bozulmaz).
+// Gecersiz JSON 400, sinir asimi 413 ile reddedilir.
+export function readBody(req, limit = 1e6) {
+  return new Promise((resolve, reject) => {
+    const parts = [];
+    let n = 0;
+    let bitti = false;
+    req.on('data', (c) => {
+      if (bitti) return;
+      n += c.length;
+      if (n > limit) { bitti = true; parts.length = 0; reject(Object.assign(new Error('İstek çok büyük'), { code: 413 })); return; }
+      parts.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+    });
+    req.on('end', () => {
+      if (bitti) return;
+      const s = Buffer.concat(parts).toString('utf8');
+      if (!s.trim()) return resolve({});
+      try { resolve(JSON.parse(s)); } catch { reject(Object.assign(new Error('Geçersiz JSON'), { code: 400 })); }
+    });
+    req.on('error', (e) => { if (!bitti) { bitti = true; reject(e); } });
+  });
+}
+
+// Dosya sunumu: acilamazsa (yok/izin) baslik gitmeden 404/500; akis ortasinda hata olursa baglanti kesilir.
+export function sendFile(res, file, headers) {
+  const rs = fs.createReadStream(file);
+  rs.once('open', () => {
+    res.writeHead(200, headers);
+    pipeline(rs, res, (err) => { if (err) res.destroy(); });
+  });
+  rs.once('error', (e) => {
+    if (res.headersSent) return res.destroy();
+    const code = e.code === 'ENOENT' || e.code === 'EISDIR' ? 404 : 500;
+    res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ error: code === 404 ? 'yok' : 'okunamadı' }));
+  });
+}
+
+// Anilar arayuze canlilik (0..1) ve sonuyor (canlilik esigin altinda) ile gider; formul memory/index.js'teki vitality
+export function anilarGorunum(rows, now = Date.now()) {
+  const esik = ayar('hafiza.esikCanlilik');
+  return rows.map((m) => { const v = vitality(m, now); return { ...m, canlilik: Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000, sonuyor: v < esik }; });
+}
 
 export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const { bus, gate, mind, settings, status } = app;
@@ -28,12 +79,9 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
 
   const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
-  const readBody = (req) => new Promise((resolve) => {
-    let b = '';
-    // Gorsel eklenebildigi icin 40 MB (4 gorsel x 8 MB, base64 ile buyur); sadece yerel adresten
-    req.on('data', (c) => { b += c; if (b.length > 40e6) req.destroy(); });
-    req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch { resolve({}); } });
-  });
+  // Gorsel tasiyan /api/say icin 40 MB (4 gorsel x 8 MB, base64 ile buyur); digerleri 1 MB. Sadece yerel adresten.
+  // /api/ekran: pet 1600 px JPEG'i base64 gonderir (1 MB'i asar) -> 10 MB.
+  const body = (req, p) => readBody(req, p === '/api/say' ? 40e6 : p === '/api/ekran' ? 10e6 : 1e6);
 
   const state = () => {
     const store = app.store;
@@ -44,6 +92,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       status,
       model: app.llm.name,
       dirs: app.watchedDirs(),
+      oturum: (({ id, baslik, kanal } = {}) => ({ id: id ?? null, baslik: baslik || null, kanal: kanal || null }))(store.activeSession() || {}),
       messages: store.recentMessages(100),
       actions: store.recentActions(60),
       events: store.recentEvents(80),
@@ -55,18 +104,44 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       tilsim: lookState(store).tilsim,
       ozet: store.get('ozet', ''),
       reflectAt: store.get('reflect_at', 0),
-      memories: store.allMemories(),
+      memories: anilarGorunum(store.allMemories()),
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };
   };
 
+  // Dogum: karsilama ekrani Seneschal'in ilk konusmasini bu uc ile baslatir. Dogma mantigi aynidir
+  // (MODE_BIRTH: ad = adimi_koy); ayri bir yol yok. Surerken ikinci cagri yeni tur acmaz.
+  const DOGUM_METNI = 'Adın ne olmalı? Adını koyup kendini kısaca tanıttıktan sonra bana ilk sorunu sor.';
+  let dogumTuru = null; // { store, p }
+  const dogum = async () => {
+    const store = app.store;
+    const k = identity(store);
+    if (isBorn(store)) return { ok: true, dogdu: true, ad: k.ad, neden: k.neden || '' };
+    if (dogumTuru && dogumTuru.store === store) return { ok: true, dogdu: false, surer: true };
+    // Model kesintisinde cevapsiz kalan dogum mesaji varsa yenisini yazma; modeli yoklayip eskisini surdur
+    if (store.get('cevapsiz', []).some((m) => m.text === DOGUM_METNI)) { await app.checkModel(); return { ok: true, dogdu: false, surer: true }; }
+    const p = mind.hear(DOGUM_METNI, 'web').catch((e) => log.warn('Doğum:', e.message)).finally(() => { if (dogumTuru?.p === p) dogumTuru = null; });
+    dogumTuru = { store, p };
+    return { ok: true, dogdu: false, surer: true };
+  };
+
   const routes = {
+    'POST /api/dogum': () => dogum(),
+    // Doğum durumu (karsilama ekrani bunu yoklar; yoklama yeni tur baslatmaz). hata: model cevap veremedi, mesaj bekliyor
+    'GET /api/dogum': () => {
+      const store = app.store;
+      const k = identity(store);
+      return { ok: true, dogdu: isBorn(store), ad: k.ad, neden: k.neden || '', surer: Boolean(dogumTuru && dogumTuru.store === store), hata: store.get('cevapsiz', []).some((m) => m.text === DOGUM_METNI) };
+    },
     'GET /api/state': () => state(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
-    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), autostart: { supported: autostart.supported(), on: autostart.isEnabled() } }),
+    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, defaults: publicDefaults() }),
     'POST /api/autostart': async ({ on }) => ({ ok: true, on: await autostart.setEnabled(Boolean(on)) }),
     'POST /api/settings': async (b) => { settings.update(b || {}); return { ok: true, settings: settings.view() }; },
     'POST /api/settings/test-model': async () => app.checkModel(),
+    'POST /api/channels/restart': async () => app.restartChannels(),
+    // Liste filtreleri: eski kayitlari da bulmak icin sunucu aramasi (beyaz listeli, parametreli)
+    'GET /api/ara': ({ tur, q, durum, kaynak, gun, limit } = {}) => ({ sonuc: app.store.search({ tur, q, durum, kaynak, gun, limit }) }),
     'GET /api/gorunum': () => lookView(app.store),
     'GET /api/zihin': () => mindGraph(app.store),
     // Sahibi: cinsiyet, her sabah kendisi secsin mi, elle giydir
@@ -90,6 +165,24 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return lookView(app.store);
     },
     'POST /api/perms': async ({ tool, mode }) => ({ ok: true, perms: (gate.setPerm(tool, mode), gate.permList()) }),
+    // Sohbet oturumlari (arayuz listesi); kalici hafiza oturumlara bolunmez
+    'GET /api/oturumlar': ({ q, arsiv } = {}) => ({ aktif: app.store.activeSession()?.id ?? null, oturumlar: app.store.listSessions({ q: String(q || ''), arsiv: arsiv === '1' || arsiv === 1 || arsiv === true }) }),
+    'POST /api/oturum/yeni': () => { const o = app.store.newSession(); bus.ui({ type: 'refresh' }); return { ok: true, id: o.id }; },
+    'POST /api/oturum/sec': ({ id } = {}) => {
+      const o = app.store.selectSession(id);
+      if (!o) throw Object.assign(new Error('Oturum bulunamadı'), { code: 404 });
+      bus.ui({ type: 'refresh' });
+      return { ok: true, id: o.id };
+    },
+    'POST /api/oturum/ad': ({ id, baslik } = {}) => { const ok = app.store.renameSession(id, baslik); bus.ui({ type: 'refresh' }); return { ok }; },
+    'POST /api/oturum/arsiv': ({ id, on } = {}) => { const ok = app.store.archiveSession(id, on !== false); bus.ui({ type: 'refresh' }); return { ok }; },
+    'POST /api/oturum/sabit': ({ id, on } = {}) => { const ok = app.store.pinSession(id, on !== false); bus.ui({ type: 'refresh' }); return { ok }; },
+    'POST /api/oturum/sil': ({ id, onay } = {}) => {
+      if (onay !== true) throw Object.assign(new Error('Silmek için onay gerekli'), { code: 400 });
+      const ok = app.store.deleteSession(id);
+      bus.ui({ type: 'refresh' });
+      return { ok };
+    },
     'POST /api/say': async ({ text, gorseller }) => {
       const ekler = saveImages(app.dataDir, gorseller);
       if ((!text || !String(text).trim()) && !ekler.length) throw Object.assign(new Error('boş'), { code: 400 });
@@ -189,7 +282,12 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'POST /api/event': async ({ source = 'dis', kind = 'olay', text, data = null }) => {
       // Genel algi girisi: herhangi bir yerel kaynak (telefondan iletilen bildirimler, betikler) olay atabilir
       if (!text) throw Object.assign(new Error('text gerekli'), { code: 400 });
-      const ev = bus.publish({ source: String(source).slice(0, 40), kind: String(kind).slice(0, 40), text: String(text).slice(0, 4000), data, urgent: true });
+      // Ic kaynak adlari (saat, kendim, efe...) ve sahip_mesaji disaridan taklit edilemez: 'dis:' oneki ile dis kaynak olur
+      let kaynak = String(source).trim().slice(0, 40) || 'dis';
+      if (IC_KAYNAK.has(kaynak.toLowerCase())) kaynak = `dis:${kaynak}`.slice(0, 40);
+      let tur = String(kind).slice(0, 40);
+      if (tur.trim().toLowerCase() === 'sahip_mesaji') tur = 'olay';
+      const ev = bus.publish({ source: kaynak, kind: tur, text: String(text).slice(0, 4000), data, urgent: true });
       return { ok: true, id: ev.id };
     },
     'POST /api/reset': async ({ onay }) => {
@@ -218,12 +316,28 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="${encodeURIComponent(ad)}-${new Date().toISOString().slice(0, 10)}.json"`, 'Cache-Control': 'no-store' });
         return res.end(JSON.stringify(app.exportData(), null, 2));
       }
+      if (req.method === 'GET' && p === '/api/oturum/disa') {
+        const id = Number(url.searchParams.get('id'));
+        const md = app.store.exportSession(id);
+        if (md == null) return json(res, 404, { error: 'Oturum bulunamadı' });
+        res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename="sohbet-${id}.md"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(md);
+      }
+      // Seslendirme: ElevenLabs'tan mp3. POST + ozel baslik sart (baska site krediyi harcatamasin)
+      if (req.method === 'POST' && p === '/api/tts') {
+        const v = settings.get().voice;
+        if (!elevenReady(v)) return json(res, 409, { error: 'ElevenLabs ayarlı değil' });
+        const { text } = await body(req, p);
+        const audio = await elevenSpeech({ key: v.elevenKey, voiceId: v.elevenVoice, model: v.elevenModel, text: String(text || ''), onUsage: (n) => countEleven(app.store, n) });
+        res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(audio);
+      }
       const route = routes[`${req.method} ${p}`];
-      if (route) return json(res, 200, await route(req.method === 'POST' ? await readBody(req) : Object.fromEntries(url.searchParams)));
+      if (route) return json(res, 200, await route(req.method === 'POST' ? await body(req, p) : Object.fromEntries(url.searchParams)));
 
       let m;
       if (req.method === 'POST' && (m = p.match(/^\/api\/action\/(\d+)$/))) {
-        const { karar } = await readBody(req);
+        const { karar } = await body(req, p);
         const out = await gate.decide(Number(m[1]), ['evet', 'yap'].includes(karar) ? karar : 'hayir');
         bus.ui({ type: 'refresh' });
         return json(res, 200, { ok: true, text: out });
@@ -237,26 +351,22 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       // Gardirop cizimi sunucu, pet ve arayuz icin ortak: tek kaynak src/look/wardrobe.js
       // Zihin kuresi icin Three.js: projenin bagimliligindan (cevrimdisi da calisir)
       if (req.method === 'GET' && p === '/vendor/three.module.js') {
-        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
-        return fs.createReadStream(THREE_JS).pipe(res);
+        return sendFile(res, THREE_JS, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
       }
       // Sohbete eklenen gorseller: sadece data/gelen/sohbet altindan
       if (req.method === 'GET' && p === '/api/ek') {
         const f = resolveImage(app.dataDir, url.searchParams.get('yol'));
         if (!f) return json(res, 404, { error: 'yok' });
-        res.writeHead(200, { 'Content-Type': MIME[path.extname(f).toLowerCase()], 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
-        return fs.createReadStream(f).pipe(res);
+        return sendFile(res, f, { 'Content-Type': MIME[path.extname(f).toLowerCase()], 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
       }
       if (req.method === 'GET' && p === '/wardrobe.js') {
-        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-        return fs.createReadStream(WARDROBE).pipe(res);
+        return sendFile(res, WARDROBE, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
       }
 
       if (req.method === 'GET' && !p.startsWith('/api/')) {
         const f = path.join(PUBLIC, p === '/' ? 'index.html' : path.normalize(p).replace(/^([/\\])+/, ''));
         if (!f.startsWith(PUBLIC) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return json(res, 404, { error: 'yok' });
-        res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
-        return fs.createReadStream(f).pipe(res);
+        return sendFile(res, f, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
       }
       json(res, 404, { error: 'yok' });
     } catch (e) {
@@ -264,6 +374,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       json(res, typeof e.code === 'number' ? e.code : 400, { error: e.message });
     }
   });
+  // Kapanista acik SSE akislarini bitir (yoksa server.close() hic donmez)
+  server.endStreams = () => { for (const c of clients) { try { c.end(); } catch { /* kopmus */ } } clients.clear(); };
   return new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, host, () => resolve(server));

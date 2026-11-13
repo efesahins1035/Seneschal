@@ -1,0 +1,79 @@
+# Değişiklik günlüğü
+
+Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tarihler commit tarihleridir.
+
+## [0.4.0] - 2026-11-14
+
+### Eklendi (bu sürümün öne çıkanları)
+- Kanal başına sohbet: Telegram mesajları kendi konuşmasına düşer; her turda diğer kanalın son birkaç mesajı kısa bağlam olarak görülür.
+- İnsan gibi hafıza: anılar geçici başlar, farklı günlerde anıldıkça yerleşir, anılmayanlar söner. Hafıza ekranında durum, gün sayısı ve canlılık görünür.
+- Telegram izin düğmeleri (Evet / Hayır / Yap); izin metninde tam komut ve gerekçe; tur başına tek izin.
+- Uygulama ikonu, iki seviyeli ayarlar gezinmesi, Anahtarlar ve Kısayollar sayfaları, panelde sağ tık menüsü, sunucu yeniden başlayınca panelin kendini yenilemesi.
+
+### Değişti
+- Salt okuma komutları (Windows klasörünü okumak, `git log`/`status`/`diff`, `--version`, `findstr`, `more`) artık izin sormaz.
+- Türkçe arama katlanmış kolonlar üzerinden yapılır (büyük veride belirgin hızlanma).
+- Persona sahibin adını kimlikten alır; "PAS" iç sesi hiçbir biçimde görünmez; yanıt uzunluğu kanala göre ayarlanır.
+- Eylemler sekmesi komutun tamamını gösterir; "Ertelendi" filtresi eklendi.
+
+### Daha önceki çalışmalar (0.3'ün üzerine)
+
+### Eklendi
+- Hermes tarzı ayarlar ekranı, ayar okuyucu (`core/ayar.js`) ve saat dilimi ayarı (`core/zaman.js`).
+- Sohbet oturumları (konuşmalar) için arayüz ve filtreler.
+- ElevenLabs sesi (`channels/eleven.js`) ve ses etiketleri / tonlama (`channels/voice-tags.js`).
+- Doğum ve karşılama ekranı arayüzü.
+- Ward: sohbette Seneschal'ın kurduğu ekranlar (tarif, beyaz liste doğrulama, sunucuda veri ve eylem çözümü, Wards sekmesi, paylaşım) ve Takvim ekranı ile sohbet takvim kartı (2026-10-22).
+- Takvim duyusu: Google Takvim gizli iCal adresiyle salt okunur; tekrarlayanlar, saat dilimi, yeni/değişen/yaklaşan etkinlik olayları (2026-10-19).
+- Windows bildirimleri duyusu (salt okunur, varsayılan kapalı) (2026-10-18).
+- OpenAI ve Gemini model sağlayıcıları (görsel, araç çağrısı, model rolleri) (2026-10-20).
+- WhatsApp (WhatsApp Web) kanalı: mesajları ve belgeleri görür, göndermek yetki kapısından; okumayacağı sohbetler ayarı (2026-10-17/18).
+- E-posta okuma aracı (`eposta_oku`, salt okunur), ekranı görme (pet üzerinden), görsel gönderme ve görme (2026-10-18).
+- Masaüstü peti, düşünce bulutu, düşünce kutusu, aklından geçenler (iç ses), odak duyusu, gündem ve ritimler (2026-10-17/18).
+- Görünüm (gardırop): kapüşon, üst, aksesuar, renk ve tılsım rengi; her sabah kendisi seçer (2026-10-18).
+- Zihin küresi (Three.js) ve zihin haritası (2026-10-18).
+- Kodlama modu ve model rolleri; konuşmalar ve özetleri (2026-10-18).
+- Tehlike olayları (duman, yangın, gaz…) her zaman acil bildirilir (2026-10-18).
+- Davranış değerlendirmesi (`npm run degerlendir`, gerçek model) ve raporu (2026-10-17/18).
+- Tanıtım sitesi ve belgeler (fiyat hesabı, Ward, sesli uyanma tasarımı) (2026-10-17 – 2026-11-11).
+- `npm run check` (sözdizimi denetimi, `npm test` öncesi otomatik), `.editorconfig`, `.nvmrc`, bu değişiklik günlüğü.
+
+### Değişti
+- Açılış ~30 sn'den ~1 sn'ye indi: gizliler tek PowerShell'de çözülür; tek kopya kilidi (pet ikinci kopya açmaz); alt programlar varsayılan gizli pencereyle başlar (2026-11-11).
+- Telegram ve WhatsApp ağ yoksa vazgeçmez, giderek seyrelen aralıkla yeniden dener (2026-10-21, 2026-11-11).
+- Arayüz pet sürecinde kendi penceresinde açılır (2026-10-18).
+- Gerekli Node sürümü `>=24.11`.
+- Gece raporu `docs/arsiv/` altına taşındı.
+
+### Güvenlik
+- Komut risk sınıflandırıcısı yeniden yazıldı (yol normalleştirme, hassas kökler, ağ ve kayıt defteri yolları); yalın "evet" yalnız ilgili izne uygulanır; Telegram sıfırlamada sahip bağlantısı korunur (bkz. [docs/DENETIM.md](docs/DENETIM.md)).
+- Nesne üzerinden iş yapan komutlar ve gizli dosya okuyan komutlar artık sorulur; acil servis kontrolü, hassas dosyalar (2026-10-17).
+- Olay yüzünden internete çıkmak sorulur; gölge modda `evet` dışarıya dokunmaz, `yap #id` gerekir (2026-10-17).
+
+### Düzeltildi
+- Zihin kilitlenmesi, araya girme (yarım cevap kesilip bastan cevaplanır), çift WhatsApp olayı, inmeyen fotoğraflar, pet kapanırken "Object has been destroyed" hatası (2026-10-17/18).
+- Ollama geçici 5xx'te yeniden dener; kesintide mesaj kaybolmaz (2026-10-17).
+
+## [0.3.0] - 2026-10-15
+
+### Eklendi
+- Klas arayüz, logo, terminal arayüzü (`Seneschal-Terminal.cmd`, `npm run tui`) ve e-posta duyusu (salt okunur).
+
+### Düzeltildi
+- `Seneschal-Terminal.cmd` içindeki bozuk `tui.js` yolu (2026-10-17).
+
+## [0.2.0] - 2026-10-15
+
+### Eklendi
+- Arayüzden ayarlar, DPAPI ile şifreli anahtarlar, yeni arayüz, sağlık denetimi, veri dışa aktarma.
+- Akan yanıtlar, iç düşünce, Telegram dosyaları.
+- Ses (okuma ve dinleme) ve Windows ile başlatma.
+- `Sıfırla.cmd`: tek tıkla yedekleyerek sıfırlama.
+- Adsız kurulumda doğum ekranı her zaman görünür.
+
+## [0.1.0] - 2026-10-15
+
+### Eklendi
+- Vizyon belgesi (`SENESCHAL.md`), eylem sınırları ve güven ilkeleri.
+- Çekirdek v0: algı, dikkat, muhakeme, hafıza ve yetki kapısı.
+- Kimlik ve doğum: her Seneschal adını kendisi koyar (ad kuralı: karakterden bağımsız, seslenilebilir, ayırt edici).

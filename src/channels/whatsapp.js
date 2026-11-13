@@ -5,10 +5,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ayar } from '../core/ayar.js';
+import { TZ } from '../core/zaman.js';
 
 const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'];
 const DOC_TYPES = new Set(['document', 'image', 'video', 'audio', 'ptt']);
-const MAX_MB = 25;
+const SEEN_MAX = 5000;
+const maxMb = () => ayar('kanal.dosyaSinirMb'); // Ayarlar > Kanallar
 const KIND = { document: 'belge', image: 'fotoğraf', video: 'video', audio: 'ses', ptt: 'sesli mesaj', sticker: 'çıkartma', location: 'konum', vcard: 'kişi kartı' };
 
 // Once projeye indirilen Chrome for Testing (.tarayici/), sonra Chrome; Edge en son: Windows'taki Edge
@@ -72,14 +75,14 @@ export function pollPage(since, skip = SKIP_TYPES) {
       // Bazi mesajlarda (or. kanal) _serialized bos: tekrar engeli icin her zaman dolu bir kimlik
       const id = m.id._serialized || [remote, m.id.id || m.serverId || '', m.t, m.type].join('|');
       msgs.push({ id, remote, t: m.t, type: m.type, body: String((m.type === 'chat' ? m.body : m.caption) || ''),
-        isGroup: Boolean(chat?.isGroup || chat?.groupMetadata || remote.endsWith('@g.us')), chatName, sender, isMedia: Boolean(m.mediaData || m.directPath) });
+        isGroup: Boolean(chat?.isGroup || chat?.groupMetadata || remote.endsWith('@g.us')), chatName, sender, isMedia: Boolean(m.mediaData || m.directPath), size: Number(m.size || m.mediaData?.size || 0) || null });
     } catch { /* bu mesaj okunamadi */ }
   }
   return { ready: true, me, msgs };
 }
 
 const norm = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
-const when = (t) => (t ? new Date(t * 1000).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const when = (t) => (t ? new Date(t * 1000).toLocaleString('tr-TR', { timeZone: TZ(), day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const digits = (s) => String(s || '').replace(/\D/g, '');
 // Turkiye numaralari: 0532..., 532..., +90 532... -> 90532...
 export const toIntl = (num) => (num.length === 10 && num.startsWith('5') ? `90${num}` : num.length === 11 && num.startsWith('0') ? `9${num}` : num);
@@ -183,7 +186,7 @@ export class WhatsApp {
     const name = raw.isGroup ? raw.sender : raw.chatName || raw.sender;
     return {
       id: { _serialized: raw.id, remote: raw.remote }, from: raw.remote, fromMe: false, isStatus: false,
-      type: raw.type, body: raw.body, hasMedia: raw.isMedia, _data: { notifyName: raw.sender },
+      type: raw.type, body: raw.body, hasMedia: raw.isMedia, size: raw.size, _data: { notifyName: raw.sender },
       getChat: async () => ({ name: raw.chatName || name || raw.remote, isGroup: raw.isGroup }),
       getContact: async () => ({ name }),
       downloadMedia: async () => {
@@ -200,6 +203,8 @@ export class WhatsApp {
     if (mid) {
       if (this.seen.has(mid)) return;
       this.seen.add(mid);
+      // Sinirsiz buyumesin: en eski kimlik atilir (Set ekleme sirasini korur)
+      if (this.seen.size > SEEN_MAX) this.seen.delete(this.seen.values().next().value);
     }
     // Kutuphanenin getChat/getContact'i yeni kimlikli (@lid) sohbetlerde patlayabiliyor: mesaj kaybolmasin
     let chat = null;
@@ -212,7 +217,10 @@ export class WhatsApp {
     const where = chat?.isGroup ? ` (grup: ${chat.name})` : '';
     let file = null;
     if (m.hasMedia && DOC_TYPES.has(m.type)) {
-      try { file = await this.download(m); } catch (e) { file = `(indirilemedi: ${e.message})`; }
+      // Boyut onceden biliniyorsa sinir asilan medya hic indirilmez (bellek/disk)
+      const size = Number(m.size ?? m._data?.size ?? 0);
+      if (size > maxMb() * 1024 * 1024) file = `(indirilemedi: ${maxMb()} MB sınırını aşıyor)`;
+      else try { file = await this.download(m); } catch (e) { file = `(indirilemedi: ${e.message})`; }
     }
     const kind = m.type === 'chat' ? '' : m.type === 'document' ? ' [belge]' : m.type === 'image' ? ' [fotoğraf]' : m.type === 'ptt' || m.type === 'audio' ? ' [sesli mesaj]' : m.type === 'video' ? ' [video]' : ` [${m.type}]`;
     const body = String(m.body || '').slice(0, 1500);
@@ -234,7 +242,7 @@ export class WhatsApp {
     if (!media?.data && err) throw new Error(err.message || err.name || String(err));
     if (!media?.data) throw new Error('içerik yok');
     const buf = Buffer.from(media.data, 'base64');
-    if (buf.length > MAX_MB * 1024 * 1024) throw new Error(`${MAX_MB} MB sınırını aşıyor`);
+    if (buf.length > maxMb() * 1024 * 1024) throw new Error(`${maxMb()} MB sınırını aşıyor`);
     const ext = (media.mimetype || '').split('/')[1]?.split(';')[0] || 'bin';
     const base = (media.filename || `whatsapp-${Date.now().toString(36)}.${ext}`).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120);
     const day = new Date().toISOString().slice(0, 10);
@@ -251,13 +259,13 @@ export class WhatsApp {
     if (!this.state.ok) throw new Error('WhatsApp bağlı değil (Ayarlar → WhatsApp).');
     const q = norm(kisi);
     const num = digits(kisi);
-    if (num.length >= 10) return `${toIntl(num)}@c.us`;
+    if (num.length >= 10 && /^\+?[\d\s().-]+$/.test(String(kisi).trim())) return `${toIntl(num)}@c.us`;
     const chats = await this.listChats();
     const exact = chats.filter((c) => norm(c.name) === q);
     const partial = exact.length ? exact : chats.filter((c) => norm(c.name).includes(q));
     if (partial.length === 1) return partial[0].id;
     if (!partial.length) throw new Error(`WhatsApp'ta "${kisi}" diye bir sohbet bulamadım; numarasını ya da kayıtlı adını söyle.`);
-    throw new Error(`"${kisi}" birden fazla sohbetle eşleşiyor (${partial.slice(0, 4).map((c) => c.name).join(', ')}); hangisi olduğunu söyle.`);
+    throw new Error(`"${kisi}" birden fazla sohbetle eşleşiyor (${partial.slice(0, 4).map((c) => (this.isBlocked(c.id, c.name) ? 'gizli bir sohbet' : c.name)).join(', ')}); hangisi olduğunu söyle.`);
   }
 
   // Sohbet listesi ve mesajlar dogrudan sayfadan: kutuphanenin getChats'i tek bir @lid sohbette
@@ -309,8 +317,9 @@ export class WhatsApp {
   // Sahibi isteyince: bir sohbetin son mesajlari / son sohbetler
   async read(kisi, n = 20) {
     const id = await this.resolve(kisi);
-    const chat = (await this.listChats()).find((c) => c.id === id) || { name: kisi, isGroup: false };
-    if (this.isBlocked(id, chat.name)) throw new Error(`Sahibin ${chat.name} sohbetini okumamı istemiyor (Ayarlar → WhatsApp → Okumayacağı sohbetler).`);
+    const chat = (await this.listChats()).find((c) => c.id === id);
+    if (!chat) throw new Error(`WhatsApp'ta "${kisi}" diye bir sohbet bulamadım; kayıtlı adını söyle.`);
+    if (this.isBlocked(id, chat.name)) throw new Error(`Sahibin ${kisi} sohbetini okumamı istemiyor (Ayarlar → WhatsApp → Okumayacağı sohbetler).`);
     const msgs = await this.chatMessages(id, Math.max(1, Math.min(50, Number(n) || 20)));
     const fmt = (m) => {
       const t = when(m.t);

@@ -229,3 +229,42 @@ test('WhatsApp: sahibinin kapattığı sohbet okunmaz — olay yok, dosya inmez,
   client.chatMessages = async () => [];
   assert.match(await wa.read('Proje Grubu'), /yüklü mesaj yok/);
 });
+
+test('WhatsApp: kapalı sohbet numarayla istenince de okunmaz; okuma yalnız listedeki sohbetle', async () => {
+  const { wa, client } = await setup([['Ali', '111@lid'], ['Zeynep', 'z@c.us']]);
+  wa.blocked = () => [{ id: '111@lid', name: 'Ali' }];
+  client.chatMessages = async () => [{ fromMe: false, body: 'gizli', type: 'chat', t: 0 }];
+  await assert.rejects(wa.read('0532 123 45 67'), /bulamadım/);
+});
+
+test('WhatsApp: rakamlı grup adı numara sayılmaz; gerçek numaralar sayılır', async () => {
+  const { wa } = await setup([['Sınıf 11-A 2024/2025', 'g2@g.us', true], ['Zeynep', 'z@c.us']]);
+  assert.equal(await wa.resolve('Sınıf 11-A 2024/2025'), 'g2@g.us');
+  assert.equal(await wa.resolve('0532 111 22 33'), '905321112233@c.us');
+  assert.equal(await wa.resolve('+90 (532) 111-22-33'), '905321112233@c.us');
+});
+
+test('WhatsApp: hata mesajları kapalı sohbetin adını sızdırmaz', async () => {
+  const { wa } = await setup([['Ali Veli', 'av@c.us'], ['Ali Can', 'ac@c.us']]);
+  wa.blocked = () => [{ id: 'av@c.us', name: 'Ali Veli' }];
+  await assert.rejects(wa.resolve('Ali'), (e) => /birden fazla/.test(e.message) && !/Veli/.test(e.message) && /Ali Can/.test(e.message));
+  await assert.rejects(wa.read('Veli'), (e) => /okumamı istemiyor/.test(e.message) && !/Ali Veli/.test(e.message));
+});
+
+test('WhatsApp: görülen mesaj kimlikleri sınırlı (5000), en eskisi atılır; yakın tekrar yine engellenir', async () => {
+  const { wa, events } = await setup();
+  for (let i = 0; i < 5200; i++) await wa.handle(msg({ id: { _serialized: `m${i}` }, body: 'x' }));
+  assert.ok(wa.seen.size <= 5000, `seen boyutu ${wa.seen.size}`);
+  const n = events.length;
+  await wa.handle(msg({ id: { _serialized: 'm5199' }, body: 'x' }));
+  assert.equal(events.length, n, 'yakın tekrar engellendi');
+});
+
+test('WhatsApp: boyutu sınırı aşan medya hiç indirilmez', async () => {
+  const { wa, events } = await setup();
+  let indirildi = 0;
+  await wa.handle(msg({ type: 'document', hasMedia: true, size: 500 * 1024 * 1024, who: 'Hoca',
+    downloadMedia: async () => { indirildi++; return { mimetype: 'application/pdf', data: 'AAAA' }; } }));
+  assert.equal(indirildi, 0, 'indirme çağrılmadı');
+  assert.match(events[0].data.dosya, /sınırını aşıyor/);
+});

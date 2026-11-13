@@ -82,13 +82,23 @@ function openPanel() {
   const b = cfg.panel || {};
   panel = new BrowserWindow({
     width: b.w || 1200, height: b.h || 800, x: b.x ?? undefined, y: b.y ?? undefined, minWidth: 420, minHeight: 520,
-    title: 'Seneschal', icon: trayIcon(), backgroundColor: '#0b0f1c', autoHideMenuBar: true, show: false,
+    title: 'Seneschal', icon: appIcon(), backgroundColor: '#0b0f1c', autoHideMenuBar: true, show: false,
     webPreferences: { contextIsolation: true, sandbox: true },
   });
   if (b.max) panel.maximize();
   panel.once('ready-to-show', () => panel.show());
   panel.webContents.setWindowOpenHandler(({ url }) => { if (!isLocal(url)) shell.openExternal(url); return { action: 'deny' }; });
   panel.webContents.on('will-navigate', (e, url) => { if (!isLocal(url)) { e.preventDefault(); shell.openExternal(url); } });
+  // Sag tik menusu: Electron varsayilan olarak hic gostermez; kes/kopyala/yapistir ve baglanti kopyalama
+  panel.webContents.on('context-menu', (_e, p) => {
+    const f = p.editFlags || {};
+    const items = [];
+    if (p.linkURL) items.push({ label: 'Bağlantıyı kopyala', click: () => require('electron').clipboard.writeText(p.linkURL) }, { type: 'separator' });
+    if (p.isEditable) items.push({ label: 'Kes', role: 'cut', enabled: f.canCut }, { label: 'Kopyala', role: 'copy', enabled: f.canCopy }, { label: 'Yapıştır', role: 'paste', enabled: f.canPaste }, { type: 'separator' }, { label: 'Tümünü seç', role: 'selectAll' });
+    else if (p.selectionText) items.push({ label: 'Kopyala', role: 'copy' });
+    if (!items.length) items.push({ label: 'Yenile', click: () => panel.webContents.reload() });
+    Menu.buildFromTemplate(items).popup({ window: panel });
+  });
   panel.webContents.on('did-fail-load', (_e, code) => {
     if (code === -3) return; // iptal edilen yukleme
     startCore();
@@ -127,7 +137,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: W, height: H, x, y, minWidth: W, maxWidth: W, minHeight: H, maxHeight: H,
     transparent: true, frame: false, resizable: false, movable: true,
-    skipTaskbar: true, alwaysOnTop: true, hasShadow: false, focusable: false, show: false,
+    skipTaskbar: true, alwaysOnTop: true, icon: appIcon(), hasShadow: false, focusable: false, show: false,
     backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -135,6 +145,8 @@ function createWindow() {
   win.setIgnoreMouseEvents(true, { forward: true });
   win.on('closed', () => { win = null; });
   win.loadFile(path.join(__dirname, 'pet.html'));
+  // Saydam pencerede ready-to-show bazen gelmiyor: pet acilista gorunmez kalmasin
+  setTimeout(() => { if (alive() && !win.isVisible() && !gizlendi) win.showInactive(); }, 4000);
   win.once('ready-to-show', () => {
     win.showInactive();
     send({ type: 'settings', detailed: cfg.detailed });
@@ -262,9 +274,10 @@ async function connect() {
 }
 
 // ---------- menu, tepsi, kisayol ----------
+let gizlendi = false; // sahip gizlediyse acilis yedegi geri gostermesin
 function toggle() {
   if (!alive()) return;
-  if (win.isVisible()) win.hide(); else win.showInactive();
+  if (win.isVisible()) { win.hide(); gizlendi = true; } else { win.showInactive(); gizlendi = false; }
   buildTray();
 }
 function menuTemplate() {
@@ -286,14 +299,29 @@ ipcMain.on('open', openPanel);
 
 function buildTray() {
   if (!tray) {
-    tray = new Tray(trayIcon());
+    tray = new Tray(trayImage());
     tray.setToolTip('Seneschal');
     tray.on('click', toggle);
   }
   tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));
 }
 
-// Tepsi simgesi: bagimlilik olmadan 32x32 PNG (kukuleta ve kor)
+// Dosya simgeleri (pet/icon.ico, pet/icon.png); yoksa asagidaki kodla cizilene duser
+function appIcon() {
+  for (const f of ['icon.ico', 'icon.png']) {
+    try { const img = nativeImage.createFromPath(path.join(__dirname, f)); if (!img.isEmpty()) return img; } catch {}
+  }
+  return trayIcon();
+}
+function trayImage() {
+  try {
+    const img = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
+    if (!img.isEmpty()) return img.resize({ width: 32, height: 32, quality: 'best' });
+  } catch {}
+  return trayIcon();
+}
+
+// Eski tepsi simgesi (yedek): bagimlilik olmadan 32x32 PNG (kukuleta ve kor)
 function trayIcon() {
   const S = 32;
   const px = Buffer.alloc(S * S * 4);
@@ -326,6 +354,7 @@ function png(w, h, rgba) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
+app.setAppUserModelId('Seneschal');
 app.whenReady().then(() => {
   loadCfg();
   createWindow();

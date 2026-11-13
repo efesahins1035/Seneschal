@@ -7,16 +7,27 @@ import { reflect, shouldReflect } from './reflect.js';
 import { muse } from './muse.js';
 import { closedUnsummarized, summarize } from './sessions.js';
 import { isCoding } from './coding.js';
+import { ayar } from '../core/ayar.js';
 import { isHazard } from './hazard.js';
 import { imageData } from '../channels/attachments.js';
 import { log } from '../core/log.js';
+import { isPas } from './context.js';
 
 const CMD = {
   sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
   devam: /^\s*(devam|konuşabilirsin|konusabilirsin|sesini aç|sesini ac)\s*[.!]*\s*$/i,
   // Kelime sonu Turkce harfleri de tanimali: \b "yapılmasın"i "yap" + "ılmasın" diye boler
-  karar: /^\s*(evet|onay(la)?|olur|yap|gönder|gonder|hayır|hayir|yapma|iptal)(?![\p{L}\p{N}])[^#\d]*#?\s*(\d+)\b/iu,
+  karar: /^\s*(evet|onay(la)?|olur|yap|gönder|gonder|hayır|hayir|yapma|iptal)(?![\p{L}\p{N}])[\s,:]*#\s*(\d+)(?!\d)/iu,
+  // Numarasiz kisa cevap ("evet", "hayir kalsin"): yalniz tam 1 bekleyen izin varsa ona uygulanir
+  yalinEvet: /^\s*(evet|olur|onayla|onay|yap|gönder|gonder)([\s,]+(yap|et|gönder|gonder|lütfen|lutfen))?[\s.!]*$/iu,
+  yalinHayir: /^\s*(hayır|hayir|yapma|iptal|vazgeç|vazgec)([\s,]+(kalsın|kalsin|yapma|lütfen|lutfen|et))?[\s.!]*$/iu,
 };
+
+// Karar kelimesi -> gate.decide karari. yap: gercekten yap | evet: izin sorusunda yap | digerleri: yapma
+function kararOf(word) {
+  const w = word.toLocaleLowerCase('tr');
+  return /^(yap|gönder|gonder)$/.test(w) ? 'yap' : /^(evet|onay|onayla|olur)$/.test(w) ? 'evet' : 'hayir';
+}
 
 // Adimin kisa ozeti: yetenegin en anlamli argumani (kisi, konu, sorgu...), uzun metinler kirpilir
 function argSummary(args = {}) {
@@ -70,10 +81,10 @@ export class Mind {
   hear(text, channel = 'web', { ekler = [] } = {}) {
     const msg = this.store.addMessage({ role: 'sahip', text, channel });
     if (ekler.length) this.store.setMessageMeta(msg.id, { ekler });
-    this.bus.ui({ type: 'message', role: 'sahip', text, channel, ekler });
+    this.bus.ui({ type: 'message', role: 'sahip', text, channel, ekler, oturum: msg.oturum ?? null });
     // "sus" sira beklemez: o anda susar (cevabi sonra gelir)
     if (CMD.sus.test(text)) { this.gate.setMuted(true); this.bus.ui({ type: 'state', sus: true }); }
-    this.inbox.push({ text, channel, id: msg.id, ekler });
+    this.inbox.push({ text, channel, id: msg.id, ekler, oturum: msg.oturum });
     // Araya girme: cevap yazilirken yeni mesaj gelirse yarim cevap kesilir; hepsi birlikte okunup bastan cevaplanir
     // (insan gibi: "dur, sunu da soyleyeyim" denince eski cevabi bitirmekte israr etmez)
     if (this.current && !this.current.ac.signal.aborted) this.current.ac.abort(new Error('Sahibin yeni mesaj yazdı'));
@@ -85,10 +96,11 @@ export class Mind {
   // "whatsapp notepadde" icin uc ayri cevap yigmaz). Komutlar (sus, devam, "yap #12") tek tek islenir.
   async drain() {
     if (!this.inbox.length) return null; // onceki bir topluca cevapta cevaplandi
-    const isCmd = (m) => CMD.sus.test(m.text) || CMD.devam.test(m.text) || CMD.karar.test(m.text);
+    const bekliyor = this.pendingAsks().length > 0;
+    const isCmd = (m) => CMD.sus.test(m.text) || CMD.devam.test(m.text) || CMD.karar.test(m.text) || (bekliyor && this.yalinKarar(m.text) && this.yalinHedef(m.id));
     if (isCmd(this.inbox[0])) {
       const m = this.inbox.shift();
-      const r = await this.respond(m.text, m.channel, m.id);
+      const r = await this.respond(m.text, m.channel, m.id, { oturum: m.oturum });
       return r;
     }
     const n = this.inbox.findIndex(isCmd);
@@ -106,13 +118,14 @@ export class Mind {
     if (batch.length > 1) notes.push(`Sahibin bu ${batch.length} mesajı art arda yazdı. Hepsini birlikte oku; sondakiler öncekileri düzeltiyor ya da tamamlıyor olabilir. Tek ve tutarlı bir cevap ver; her birine ayrı cevap verme.`);
     const ekler = batch.flatMap((m) => m.ekler || []);
     if (ekler.length) notes.push(`Sahibin ${ekler.length} görsel gönderdi; görsel(ler) bu mesajda. Ne gördüğünü kısaca söyle ve sorusuna ona göre cevap ver; okuyamadığın ya da emin olmadığın yeri uydurma.`);
-    return this.answer(text, last.channel, batch[0].id, notes.length ? `\n\n[Sistem: ${notes.join(' ')}]` : '', { metaId: last.id, batch, kesikAdimlar: kesik?.adimlar || [], ekler });
+    return this.answer(text, last.channel, batch[0].id, notes.length ? `\n\n[Sistem: ${notes.join(' ')}]` : '', { metaId: last.id, oturum: last.oturum, batch, kesikAdimlar: kesik?.adimlar || [], ekler });
   }
 
   // retry: model kesintisinde cevapsiz kalan bir mesaji, model donunce yeniden cevapliyor
-  async respond(text, channel, messageId = null, { retry = false } = {}) {
-    const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel }); return t; };
-    if (retry) return this.answer(text, channel, messageId, '\n\n[Sistem: Bu mesaja model bağlantısı kesik olduğu için zamanında cevap veremedin; şimdi cevapla. Mesajda bir onay kararı varsa o zaten uygulandı.]', { retry });
+  async respond(text, channel, messageId = null, { retry = false, oturum = null } = {}) {
+    oturum ??= this.oturumOf(messageId);
+    const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel, oturum }); return t; };
+    if (retry) return this.answer(text, channel, messageId, '\n\n[Sistem: Bu mesaja model bağlantısı kesik olduğu için zamanında cevap veremedin; şimdi cevapla. Mesajda bir onay kararı varsa o zaten uygulandı.]', { retry, oturum });
     if (CMD.sus.test(text)) {
       this.gate.setMuted(true);
       this.bus.ui({ type: 'state', sus: true });
@@ -124,34 +137,65 @@ export class Mind {
       return reply('Buradayım.');
     }
     let note = '';
-    const k = text.match(CMD.karar);
+    const yalin = this.yalinKarar(text);
+    // Yalin "evet/hayir" yalniz hemen onceki Seneschal mesaji o iznin sorusuysa izne uygulanir; yoksa normal sohbettir
+    const hedef = yalin ? this.yalinHedef(messageId) : null;
+    const k = text.match(CMD.karar) || (hedef ? [text, yalin, null, String(hedef.id)] : null);
     if (k) {
       // Kelimenin tamami: "yapma" da "yap" ile baslar ama hayir demektir.
       // yap: gercekten yap | evet: izin sorusunda yap (golge raporda sadece "not ettim") | digerleri: yapma
-      const w = k[1].toLocaleLowerCase('tr');
-      const karar = /^(yap|gönder|gonder)$/.test(w) ? 'yap' : /^(evet|onay|onayla|olur)$/.test(w) ? 'evet' : 'hayir';
+      const karar = kararOf(k[1]);
       const out = await this.gate.decide(Number(k[3]), karar);
       note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
     }
-    return this.answer(text, channel, messageId, note);
+    return this.answer(text, channel, messageId, note, { oturum });
+  }
+
+  // Cevap bekleyen izin sorulari (golge raporlar degil: yalin "evet" onlara uygulanmaz)
+  pendingAsks() { return this.store.openActions().filter((a) => a.status === 'onay_bekliyor'); }
+
+  // Yalin cevabin hedefi: sahibin mesajindan onceki SON Seneschal mesaji bekleyen bir iznin sorusuysa (meta.actionId),
+  // araya baska Seneschal mesaji girmemisse ve soru en fazla 30 dk onceyse o izin; degilse null.
+  yalinHedef(messageId) {
+    const son = this.store.db.prepare(`SELECT ts, meta FROM messages WHERE role = 'seneschal' ${messageId != null ? 'AND id < ?' : ''} ORDER BY id DESC LIMIT 1`).get(...(messageId != null ? [messageId] : []));
+    if (!son) return null;
+    let meta = null;
+    try { meta = son.meta ? JSON.parse(son.meta) : null; } catch { /* bozuk meta: hedef yok */ }
+    if (meta?.actionId == null) return null;
+    if (this.store.now() - son.ts > 30 * 60e3) return null;
+    return this.pendingAsks().find((a) => a.id === Number(meta.actionId)) || null;
+  }
+
+  // Mesajin tamami yalin bir karar kelimesiyse o kelime, degilse null
+  yalinKarar(text) {
+    const m = String(text).match(CMD.yalinEvet) || String(text).match(CMD.yalinHayir);
+    return m ? m[1] : null;
+  }
+
+  // Mesajin yazildigi oturum (cevap oraya gider); mesaj ya da oturum yoksa null (aktif oturuma duser)
+  oturumOf(messageId) {
+    if (messageId == null) return null;
+    return this.store.db.prepare('SELECT oturum FROM messages WHERE id = ?').get(messageId)?.oturum ?? null;
   }
 
   // batch verilirse cevap araya girmeyle kesilebilir (bkz. hear)
-  async answer(text, channel, messageId, note, { retry = false, metaId = null, batch = null, kesikAdimlar = [], ekler = [] } = {}) {
+  async answer(text, channel, messageId, note, { retry = false, metaId = null, oturum = null, batch = null, kesikAdimlar = [], ekler = [] } = {}) {
+    oturum ??= this.oturumOf(messageId);
     const ac = batch ? new AbortController() : null;
     if (ac) this.current = { ac };
-    const reply = async (t, widgets = []) => { await this.say(t, { urgency: 'cevap', channel, widgets }); return t; };
+    const reply = async (t, widgets = []) => { await this.say(t, { urgency: 'cevap', channel, widgets, oturum }); return t; };
     const ev = retry
       ? { id: null, source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) }
       : this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });
     const t0 = Date.now();
+    const turnStart = this.store.now(); // onayla yetkisi: bu turda acilan eylemler onaylanamaz (eylem ts'iyle ayni birim)
     this.bus.ui({ type: 'thinking', on: true, mode: 'cevap' });
     if (ev.id) this.store.markEvent(ev.id, { status: 'dusunuldu', salience: 10, why: 'Sahibin konuştu' });
     // Dusunce ve adimlar: canli olarak arayuze akar, sonra sahibinin mesajina baglanip saklanir ("Dusundu" kutusu)
     let dusunce = '';
     const adimlar = [];
     // Kodlama modu: mesajdan ve ondeki uygulamadan anlasilir; kod modeli kullanilir
-    const coding = isCoding(text, this.presence?.()?.app);
+    const coding = ayar('model.kodaGec') !== false && isCoding(text, this.presence?.()?.app);
     // Gorselli mesaj gorme modeline gider (gorsel kodlamaya ustundur)
     const images = this.dataDir ? ekler.map((r) => imageData(this.dataDir, r)).filter(Boolean) : [];
     const mod = images.length ? 'gorsel' : coding ? 'kodlama' : null;
@@ -161,7 +205,7 @@ export class Mind {
     };
     try {
       const r = await think({
-        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, channel, messageId, signal: ac?.signal, coding, images,
+        llm: this.llm, store: this.store, gate: this.gate, events: [ev], trigger: 'sahip', userText: text + note, ownerText: text, turnStart, channel, messageId, oturum, signal: ac?.signal, coding, images,
         // Cevap yazilirken arayuze parca parca akar; yetenek kullanilan her adimda bastan baslar
         onText: (d) => this.bus.ui({ type: 'partial', delta: d }),
         onStep: (i) => { if (i > 0 && dusunce) dusunce += '\n\n'; this.bus.ui({ type: 'partial', reset: true }); },
@@ -175,6 +219,8 @@ export class Mind {
       if (ac?.signal.aborted) throw ac.signal.reason; // cevap tam biterken yeni mesaj geldi
       if (ac) this.current = null; // artik gonderiliyor: bundan sonra gelen mesaj yeni cevap alir
       keepMeta();
+      // Sahibin soyledigi sey guclenir (modelin okumasi degil); eski store'da metot yoksa sessizce atlanir
+      try { if (typeof this.store.reinforceFromText === 'function') this.store.reinforceFromText(text, { now: this.store.now(), kaynak: 'sahip_sohbet', limit: 3 }); } catch (e) { log.warn(`Anı güçlendirme: ${e.message}`); }
       const sn = Math.round((Date.now() - t0) / 1000);
       if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
       return await reply(r.text || '👍', r.widgets || []);
@@ -220,7 +266,14 @@ export class Mind {
   // ---------- kendi kendine ----------
   async tick() {
     // Dogmadan (adini koymadan) kendi kendine dusunmez; duyulardan gelenler bekler
-    if (this.stopped || this.busy || Date.now() < this.backoff || !isBorn(this.store)) return;
+    if (this.stopped || this.busy || Date.now() < this.backoff) return;
+    if (!isBorn(this.store)) {
+      // Dogmamisken de tehlike sessiz kalmaz: model cagrilmaz, olay 'yeni' kalir, acil bildirim gider
+      // En yeniden basla, makul ust sinir (binlerce biriken dosya olayi sorguyu sismirmesin); sirasi eskiden yeniye
+      const hazards = this.store.db.prepare("SELECT id, ts, source, kind, text FROM events WHERE status = 'yeni' ORDER BY id DESC LIMIT 2000").all().filter(isHazard).reverse();
+      if (hazards.length) { this.busy = true; try { await this.ensureAlarm(hazards); } finally { this.busy = false; } }
+      return;
+    }
     this.busy = true;
     try {
       for (const it of this.store.dueIntentions()) {
@@ -255,7 +308,7 @@ export class Mind {
   museDue(now = Date.now()) {
     const every = this.museMinutes?.() ?? 0;
     const p = this.presence?.();
-    if (!every || p?.idle == null || p.idle > 600) return false;
+    if (!every || p?.idle == null || p.idle > ayar('algi.basindaSn')) return false;
     if (now - this.store.get('muse_at', 0) < every * 60e3) return false;
     // Durum degismediyse (ayni uygulama, yeni olay/mesaj/gundem yok) dusunmeye deger bir sey yok: model cagrilmaz.
     // En gec 2 saatte bir yine de bakar.
@@ -265,9 +318,10 @@ export class Mind {
     return true;
   }
 
+  // Yalniz dusunulmus olaylar sayilir: onemsiz/not edilen olay (gecici dosya...) ic sesi uyandirmaz
   museFingerprint(p) {
     const q = (sql) => this.store.db.prepare(sql).get()?.n ?? 0;
-    return [p?.app || '', q('SELECT MAX(id) AS n FROM events'), q('SELECT MAX(id) AS n FROM messages'), q('SELECT MAX(updated) AS n FROM agenda'), q('SELECT MAX(id) AS n FROM intentions')].join('|');
+    return [p?.app || '', q("SELECT MAX(id) AS n FROM events WHERE status = 'dusunuldu'"), q('SELECT MAX(id) AS n FROM messages'), q('SELECT MAX(updated) AS n FROM agenda'), q('SELECT MAX(id) AS n FROM intentions')].join('|');
   }
 
   museNow() {
@@ -302,7 +356,7 @@ export class Mind {
       const sent = this.store.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ?").get(e.ts).n;
       if (sent) continue;
       log.warn(`Tehlike olayı #${e.id}: acil bildirim zorunlu gönderiliyor.`);
-      await this.say(`🚨 ${e.text}\n(Tehlike işareti gördüm; gece ya da "sus" olsa da acil haber veriyorum. Polisi/acil servisi ben aramam; gerekiyorsa sen ara.)`, { urgency: 'acil' }).catch(() => {});
+      await this.say(`🚨 ${e.text}\n(Tehlike işareti gördüm; gece ya da "sus" olsa da acil haber veriyorum. Polisi/acil servisi ben aramam; gerekiyorsa sen ara.)`, { urgency: 'acil', zorunlu: true }).catch(() => {});
     }
   }
 
@@ -324,10 +378,28 @@ export class Mind {
       this.bus.ui({ type: 'thinking', on: true, mode: 'olay' });
       // Tehlike: model ne derse desin (ya da hata verse bile) sahibine acil bildirim gitmis olmali
       const hazards = group.filter(isHazard);
-      const r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: group, trigger: 'olay' })
-        .finally(() => { this.bus.ui({ type: 'thinking', on: false, mode: 'olay' }); return this.ensureAlarm(hazards); });
-      for (const e of group) this.store.markEvent(e.id, { status: 'dusunuldu', why: (r.text || '').slice(0, 400) });
-      this.bus.ui({ type: 'thought', events: group.map((e) => e.id), text: r.text, used: r.used });
+      let r;
+      try {
+        r = await think({ llm: this.llm, store: this.store, gate: this.gate, events: group, trigger: 'olay' })
+          .finally(() => { this.bus.ui({ type: 'thinking', on: false, mode: 'olay' }); return this.ensureAlarm(hazards); });
+      } catch (e) {
+        // Hep hata veren olay kuyrugu tikamasin: 3 denemede kapanir; gecici hata kaybolmaz
+        // Model/ağ kesintisi sayılmaz: olay model dönünce düşünülür
+        if (/ulaşılamıyor|fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|timeout|abort|HTTP (429|5\d\d)/i.test(e.message)) throw e;
+        const tries = { ...this.store.get('olay_deneme', {}) };
+        for (const ev of group) {
+          tries[ev.id] = (tries[ev.id] || 0) + 1;
+          if (tries[ev.id] >= 3) { this.store.markEvent(ev.id, { status: 'hata', why: `3 denemede düşünülemedi: ${e.message}`.slice(0, 400) }); delete tries[ev.id]; }
+        }
+        this.store.set('olay_deneme', tries);
+        throw e;
+      }
+      for (const e of group) this.store.markEvent(e.id, { status: 'dusunuldu', why: isPas(r.text) ? '' : (r.text || '').slice(0, 400) });
+      const tries = this.store.get('olay_deneme', {});
+      if (group.some((e) => e.id in tries)) { const t = { ...tries }; for (const e of group) delete t[e.id]; this.store.set('olay_deneme', t); }
+      // Model PAS dediyse ve bir sey yapmadiysa dusunce yayinlanmaz (kayda yine de yazildi)
+      const bos = !r.used?.length && isPas(r.text);
+      if (!bos) this.bus.ui({ type: 'thought', events: group.map((e) => e.id), text: r.text, used: r.used });
     }
   }
 }

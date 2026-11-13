@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { powershell } from '../hands/system.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const ICO = path.join(ROOT, 'pet', 'icon.ico');
 const LINK = process.env.SENESCHAL_STARTUP_LINK || path.join(os.homedir(), 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'Seneschal.lnk');
 
 export const supported = () => process.platform === 'win32';
@@ -16,9 +17,11 @@ export async function setEnabled(on) {
   if (!supported()) throw new Error('Sadece Windows’ta destekleniyor');
   if (!on) { if (fs.existsSync(LINK)) fs.unlinkSync(LINK); return false; }
   const r = await powershell(`$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK)
-    $s.TargetPath = "$env:WINDIR\System32\wscript.exe"; $s.Arguments = '"' + $env:VBS + '"'
-    $s.WorkingDirectory = $env:ROOTDIR; $s.Description = 'Seneschal'; $s.Save()`,
-  { env: { LNK: LINK, VBS: path.join(ROOT, 'Seneschal-arka.vbs'), ROOTDIR: ROOT } });
+    $s.TargetPath = "$env:WINDIR\\System32\\wscript.exe"; $s.Arguments = '"' + $env:VBS + '"'
+    $s.WorkingDirectory = $env:ROOTDIR; $s.Description = 'Seneschal'
+    if ($env:ICO -and (Test-Path $env:ICO)) { $s.IconLocation = $env:ICO + ',0' }
+    $s.Save()`,
+  { env: { LNK: LINK, VBS: path.join(ROOT, 'Seneschal-arka.vbs'), ROOTDIR: ROOT, ICO } });
   if (r.code !== 0 || !fs.existsSync(LINK)) throw new Error(`Kısayol oluşturulamadı: ${r.stderr.slice(0, 200)}`);
   return true;
 }

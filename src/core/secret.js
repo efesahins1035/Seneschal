@@ -3,14 +3,15 @@
 import { execFileSync } from 'node:child_process';
 
 const PS = (script, input) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-  `Add-Type -AssemblyName System.Security; ${script}`], { env: { ...process.env, SEN_IN: input }, windowsHide: true, timeout: 15000 }).toString().trim();
+  `[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; Add-Type -AssemblyName System.Security; ${script}`], { env: { ...process.env, SEN_IN: input }, windowsHide: true, timeout: 15000 }).toString().trim();
 
-export function protect(plain) {
+// Windows'ta sifreleme basarisizsa duz metne DUSMEZ: hata firlatir, kayit reddedilir.
+export function protect(plain, ps = PS) {
   if (!plain) return '';
   if (process.platform !== 'win32') return plain;
   try {
-    return `dpapi:${PS("[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($env:SEN_IN), $null, 'CurrentUser'))", plain)}`;
-  } catch { return plain; }
+    return `dpapi:${ps("[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($env:SEN_IN), $null, 'CurrentUser'))", plain)}`;
+  } catch { throw new Error('Gizli bilgi şifrelenemedi, kaydedilmedi.'); }
 }
 
 export function unprotect(stored) {

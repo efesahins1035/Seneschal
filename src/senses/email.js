@@ -4,10 +4,13 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import nodemailer from 'nodemailer';
+import { ayar } from '../core/ayar.js';
+import { TZ } from '../core/zaman.js';
 
 export class Email {
-  constructor({ settings, bus, store, onStatus = () => {} }) {
-    Object.assign(this, { settings, bus, store, onStatus });
+  // imapFactory/transportFactory: test icin sahte nesne enjekte edilebilir
+  constructor({ settings, bus, store, onStatus = () => {}, imapFactory = (o) => new ImapFlow(o), transportFactory = (o) => nodemailer.createTransport(o) }) {
+    Object.assign(this, { settings, bus, store, onStatus, imapFactory, transportFactory });
     this.timer = null;
     this.busy = false;
   }
@@ -28,7 +31,11 @@ export class Email {
 
   client() {
     const c = this.cfg;
-    return new ImapFlow({ host: c.imapHost, port: c.imapPort, secure: c.imapPort === 993, auth: { user: c.user, pass: c.password }, logger: false, socketTimeout: 60000 });
+    const imap = this.imapFactory({ host: c.imapHost, port: c.imapPort, secure: c.imapPort === 993, auth: { user: c.user, pass: c.password }, logger: false, socketTimeout: 60000 });
+    // Dinleyici yoksa soket hatasi (ECONNRESET vb.) uncaughtException olup sureci dusurur; hata zaten
+    // connect()/fetch() reddinden de gelir, burada sadece yutulur
+    imap.on?.('error', () => {});
+    return imap;
   }
 
   async check() {
@@ -51,7 +58,7 @@ export class Email {
           this.store.set(`${key}:validity`, String(box.uidValidity));
         } else if (box.uidNext - 1 > last) {
           let max = last;
-          for await (const msg of imap.fetch(`${last + 1}:*`, { uid: true, envelope: true, size: true, source: { maxLength: 300000 } }, { uid: true })) {
+          for await (const msg of imap.fetch(`${last + 1}:*`, { uid: true, envelope: true, size: true, source: { maxLength: ayar('kanal.epostaKb') * 1000 } }, { uid: true })) {
             if (msg.uid <= last) continue;
             yeni++;
             this.publish(await describe(msg));
@@ -93,7 +100,7 @@ export class Email {
       const lock = await imap.getMailboxLock('INBOX', { readOnly: true });
       try {
         if (uid) {
-          const msg = await imap.fetchOne(String(uid), { uid: true, envelope: true, source: { maxLength: 300000 } }, { uid: true });
+          const msg = await imap.fetchOne(String(uid), { uid: true, envelope: true, source: { maxLength: ayar('kanal.epostaKb') * 1000 } }, { uid: true });
           if (!msg) return `#${uid} numaralı posta bulunamadı.`;
           const m = await describe(msg);
           return `Kimden: ${m.kimden}\nKonu: ${m.konu}\nTarih: ${m.tarih ? trTime(m.tarih) : '?'}${m.ekler.length ? `\nEkler: ${m.ekler.join(', ')}` : ''}\n\n${m.ozet || '(metin yok)'}`;
@@ -123,13 +130,14 @@ export class Email {
   async send({ kime, konu, metin }) {
     const c = this.settings.get().email;
     if (!c.smtpHost || !c.user || !c.password) throw new Error('Giden posta (SMTP) ayarları eksik');
-    const t = nodemailer.createTransport({ host: c.smtpHost, port: c.smtpPort, secure: c.smtpPort === 465, auth: { user: c.user, pass: c.password } });
-    const info = await t.sendMail({ from: c.user, to: kime, subject: konu, text: metin });
+    const t = this.transportFactory({ host: c.smtpHost, port: c.smtpPort, secure: c.smtpPort === 465, auth: { user: c.user, pass: c.password }, connectionTimeout: 20000, greetingTimeout: 20000, socketTimeout: 20000 });
+    let info;
+    try { info = await t.sendMail({ from: c.user, to: kime, subject: konu, text: metin }); } finally { try { t.close?.(); } catch { /* zaten kapali */ } }
     return `Gönderildi (${info.messageId}).`;
   }
 }
 
-export const trTime = (iso) => new Date(iso).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+export const trTime = (iso) => new Date(iso).toLocaleString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 export async function describe(msg) {
   const env = msg.envelope || {};

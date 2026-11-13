@@ -1,6 +1,6 @@
 {
   "name": "seneschal",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Görünmez sağ kol, ikinci kişilik: algı, dikkat, muhakeme, yetki kapısı.",
   "type": "module",
@@ -9,12 +9,14 @@
     "seneschal": "src/tui.js"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.11"
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/main.js",
     "tui": "node --disable-warning=ExperimentalWarning src/tui.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "check": "node scripts/check.js",
+    "pretest": "node scripts/check.js",
     "degerlendir": "node --disable-warning=ExperimentalWarning scripts/degerlendir.js"
   },
   "dependencies": {
