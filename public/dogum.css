@@ -1,5 +1,5 @@
 /* Doğum ve karşılama ekranı: tam ekran katman + kimlik menüsü. Tema değişkenlerini kullanır. */
-#dogum { position: fixed; inset: 0; z-index: var(--z-dogum); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow-y: auto; padding: 32px 20px; background: radial-gradient(120% 90% at 50% 38%, color-mix(in srgb, var(--accent) 7%, var(--bg)) 0%, var(--bg) 62%); color: var(--ink); opacity: 0; transition: opacity .6s ease; }
+#dogum { position: fixed; inset: 0; z-index: var(--z-dogum); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow-y: auto; padding: 32px 20px; background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 45%, transparent) 0%, var(--bg) 80%), url(img/dogum.webp) center 30% / cover no-repeat, var(--bg); color: var(--ink); opacity: 0; transition: opacity .6s ease; }
 #dogum.in { opacity: 1; }
 #dogum.out { opacity: 0; pointer-events: none; transition-duration: 1s; }
 #dogum[hidden] { display: none; }

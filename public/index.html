@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#060912">
+<meta name="theme-color" content="#0d0612">
 <title>Seneschal</title>
-<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -14,6 +13,7 @@
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="sessions.css">
 <link rel="stylesheet" href="filters.css">
+<link rel="stylesheet" href="bugun.css">
 <link rel="stylesheet" href="dogum.css">
 </head>
 <body data-view="sohbet">
@@ -62,7 +62,7 @@
   </nav>
   <div class="foot">
     <button id="pulse" class="item" title="Şimdi etrafa bir bak"><svg><use href="#i-pulse"/></svg><span>Etrafa baksın</span></button>
-    <button id="sus" class="item" title="Bütün bildirimleri ve dışa dönük eylemleri durdurur"><svg><use href="#i-mute"/></svg><span>Sus</span><i class="switch" id="susSwitch"></i></button>
+    <div class="susrow"><button id="sus" class="item" title="Bütün bildirimleri ve dışa dönük eylemleri durdurur"><svg><use href="#i-mute"/></svg><span id="susLabel">Sus</span><i class="switch" id="susSwitch"></i></button><button id="susMore" class="icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Süreli sus seçenekleri" title="Süreli sus">▾</button><div id="susMenu" class="susmenu" role="menu" hidden></div></div>
     <button id="restartChannels" class="item" hidden title="Bir bağlantı (Telegram, WhatsApp, e-posta, takvim, bildirim) koptu; baştan kurar"><svg><use href="#i-restart"/></svg><span>Bağlantıları onar</span></button>
     <button id="openSettings" class="item"><svg><use href="#i-gear"/></svg><span>Ayarlar</span></button>
   </div>
@@ -78,11 +78,13 @@
   <div class="banners">
     <div class="banner warn" id="modelBanner"><span id="modelBannerText"></span><button class="btn" id="modelFix">Ayarları aç</button></div>
     <div class="banner" id="claimBanner"><span id="claimText"></span><button class="btn primary" id="claimBtn">Evet, benim</button></div>
-    <div class="banner" id="susBanner"><span>Susuyor. Bildirim ve dışa dönük eylem yok; yalnızca sessizce not alıyor.</span><button class="btn" id="susOff">Konuşabilirsin</button></div>
+    <div class="banner" id="susBanner"><span id="susBannerText">Susuyor. Bildirim ve dışa dönük eylem yok; yalnızca sessizce not alıyor.</span><button class="btn" id="susOff">Konuşabilirsin</button></div>
   </div>
 
   <section id="v-sohbet" class="view">
+    <div id="bugun"></div>
     <div id="msgs" aria-live="polite"></div>
+    <button type="button" id="yeniYanit" class="yeni-yanit" hidden>↓ Yeni yanıt</button>
     <form class="composer" id="composer">
       <div class="box">
         <div class="attach-row" id="attachRow"></div>
@@ -92,8 +94,8 @@
           <input type="file" id="attachInput" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
           <button type="button" class="icon-btn" id="micBtn" title="Konuşarak yaz" aria-pressed="false"><svg><use href="#i-mic"/></svg></button>
           <button type="button" class="icon-btn" id="speakBtn" title="Yanıtları sesli oku" aria-pressed="false"><svg><use href="#i-speak"/></svg></button>
-          <span class="hint">Enter gönderir · Shift+Enter yeni satır</span>
-          <button class="send" type="submit" aria-label="Gönder"><svg><use href="#i-send"/></svg></button>
+          <span class="hint">Enter gönderir · Shift+Enter yeni satır · <kbd>Ctrl</kbd>+<kbd>K</kbd> komutlar</span>
+          <button class="send" id="sendBtn" type="submit" aria-label="Gönder"><svg><use href="#i-send"/></svg></button>
         </div>
       </div>
     </form>
@@ -127,6 +129,7 @@
     </div>
   </section>
   <section id="v-wards" class="view">
+    <div class="wards-top" id="wardsHead"></div>
     <div class="wards-page" id="wardsPage"></div>
   </section>
   <section id="v-list" class="view">
@@ -162,6 +165,8 @@
 <script src="filters.js"></script>
 <script src="sessions.js"></script>
 <script src="settings.js"></script>
+<script src="bugun.js"></script>
+<script src="palet.js"></script>
 <script src="dogum.js"></script>
 </body>
 </html>

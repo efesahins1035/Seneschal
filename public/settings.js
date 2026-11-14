@@ -81,15 +81,36 @@ const SettingsNav = (function () {
     chev: '<path d="M9 6l6 6-6 6"/>',
   };
   const icon = (name, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.genel}</svg>`;
-  return { OLD_IDS, buildTree, leafIds, topOf, resolve, crumb, crumbText, isOpen, parseNav, readAdvOpen, filterIndex, fold, icon, ICONS };
+  // Ayni gorunen ad (ornegin iki "Davranis" sayfasi) kirintida ayirt edilemez: tekrar eden adlari dondurur
+  function duplicateLeafLabels(tree) {
+    const seen = new Set(); const dup = new Set();
+    for (const t of tree) for (const l of t.leaves) { const k = fold(l.label); if (seen.has(k)) dup.add(k); seen.add(k); }
+    return dup;
+  }
+  // Anahtarlar sayfasi: secili saglayicinin (show kosulu saglanan) satirlari ustte, digerleri "Diger saglayicilar"da
+  function splitKeyRows(fields, cur) {
+    const primary = []; const others = [];
+    for (const f of fields) (f.show && !f.show(cur) ? others : primary).push(f);
+    return { primary, others };
+  }
+  const keyShort = (label) => String(label ?? '').replace(/ anahtarı$/, '');
+  const keyState = (set) => (set ? 'Kayıtlı' : 'Girilmedi');
+  const pressed = (on) => ` aria-pressed="${on ? 'true' : 'false'}"`;
+  // Durum noktasi yalniz renkle anlam tasimaz
+  const dotText = (ok) => (ok === true ? 'Bağlı' : ok === false ? 'Hata' : '');
+  // Dar ekranda ayarlar tam sayfa liste ya da tek sayfa gorunumu
+  const mobView = ({ mobile, sec }) => (mobile && !sec ? 'list' : 'page');
+  return { OLD_IDS, duplicateLeafLabels, splitKeyRows, keyShort, keyState, pressed, dotText, mobView, buildTree, leafIds, topOf, resolve, crumb, crumbText, isOpen, parseNav, readAdvOpen, filterIndex, fold, icon, ICONS };
 })();
 if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
 
 (function () {
   if (typeof $ !== 'function') return; // arayuz olmadan (testte) yalnizca SettingsNav yuklenir
   const dlg = $('#settings');
+  // Dar ekranda (<=520px) ayarlar tam sayfa liste; bir sayfa secilince sayfa, geri dugmesiyle liste
+  const isMob = () => { try { return Boolean(window.matchMedia && window.matchMedia('(max-width: 520px)').matches); } catch { return false; } };
   const ST = {
-    sec: 'genel', CFG: null, CUR: null, BASE: null,
+    mobList: false, sec: 'genel', CFG: null, CUR: null, BASE: null,
     pendSecret: {}, failed: {}, editing: null, q: '',
     timer: null, chain: Promise.resolve(), tipT: null, skipMailHook: false,
   };
@@ -109,7 +130,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   // Satir: sol baslik + gri aciklama, sag kontrol (genis editorler altta tam genislik). id: setting-field-<id>
   function row(id, label, desc, ctl, o = {}) {
     const d = [desc, o.locked ? '(.env dosyasında tanımlı)' : ''].filter(Boolean).join(' ');
-    return `<div class="row-s sf${o.wide ? ' stack' : ''}${o.locked ? ' locked' : ''}" id="setting-field-${esc(id)}" data-field="${esc(id)}"><div class="lbl"><b>${esc(label)}</b>${d ? `<small>${esc(d)}</small>` : ''}<div class="sf-err" role="alert"></div>${o.warn ? `<div class="sf-warn">${esc(o.warn)}</div>` : ''}</div>${ctl ? `<div class="sf-ctl">${ctl}</div>` : ''}</div>`;
+    return `<div class="row-s sf${o.wide ? ' stack' : ''}${o.cls ? ` ${o.cls}` : ''}${o.locked ? ' locked' : ''}" id="setting-field-${esc(id)}" data-field="${esc(id)}"><div class="lbl"><b>${esc(label)}</b>${d ? `<small>${esc(d)}</small>` : ''}<div class="sf-err" role="alert"></div>${o.warn ? `<div class="sf-warn">${esc(o.warn)}</div>` : ''}</div>${ctl ? `<div class="sf-ctl${o.ta ? ' sf-ctl-ta' : ''}">${ctl}</div>` : ''}</div>`;
   }
 
   const EMAIL_PRESETS = {
@@ -144,7 +165,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   const TILSIM_AD = { kor: 'Kor', altin: 'Altın', ay: 'Ay', deniz: 'Deniz', zumrut: 'Zümrüt', mor: 'Mor', gul: 'Gül', kan: 'Kan' };
   let figN = 0;
   const fig = (o, g, cls = '') => `<svg class="${cls}" viewBox="-4 -6 72 92" aria-hidden="true">${WR.renderFigure({ tilsim: LOOK?.tilsim, ...o }, g, `f${++figN}`)}</svg>`;
-  const swatch = (sel, pick, bg, name) => `<button class="lookswatch${sel ? ' sel' : ''}" data-pick="${pick}" title="${esc(name)}"><i style="background:${bg}"></i><span>${esc(name)}</span></button>`;
+  const swatch = (sel, pick, bg, name) => `<button class="lookswatch${sel ? ' sel' : ''}"${SettingsNav.pressed(sel)} data-pick="${pick}" title="${esc(name)}"><i style="background:${bg}"></i><span>${esc(name)}</span></button>`;
   // Ozel renk: hazir paletlerin disinda istedigin renk (tarayicinin renk secicisi)
   const customSwatch = (cur, isSel) => `<label class="lookswatch custom${isSel ? ' sel' : ''}" title="İstediğin renk"><i style="background:${WR.isHex(cur) ? cur : 'conic-gradient(#f44, #fd4, #4d6, #4cf, #a6f, #f44)'}"></i><span>Özel</span><input type="color" data-custom value="${WR.isHex(cur) ? cur : '#888888'}"></label>`;
   const lookLead = () => (!WR || !LOOK ? 'Yükleniyor…' : !LOOK.cinsiyet ? `${esc(S?.kimlik?.ad || 'Seneschal')}'un görünümü. Cinsiyetini ve tılsımının rengini sen seçersin; ne giyeceğine her sabah kendisi karar verir.` : 'Her sabah ne giyeceğini kendisi seçer. Sen de giydirebilirsin; tılsımının rengi senin seçimin, panel de düşünürken o renkte nefes alır.');
@@ -162,7 +183,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     const who = !b ? 'Henüz bir şey seçmedi.' : b.kim === 'sahip' ? 'Bugün sen giydirdin.' : `${ad} seçti${b.gun ? ` (${b.gun})` : ''}${b.neden ? `: “${esc(b.neden)}”` : '.'}`;
     const items = lookTab === 'kapuson' ? WR.hoods(g) : lookTab === 'ust' ? WR.UST : lookTab === 'aksesuar' ? WR.AKSESUAR : null;
     let grid;
-    if (items) grid = items.map((x) => `<button class="lookitem${d[lookTab] === x.id ? ' sel' : ''}" data-pick="${x.id}" title="${esc(x.ad)}">${fig({ ...d, [lookTab]: x.id }, g)}<span>${esc(x.ad)}</span></button>`).join('');
+    if (items) grid = items.map((x) => `<button class="lookitem${d[lookTab] === x.id ? ' sel' : ''}"${SettingsNav.pressed(d[lookTab] === x.id)} data-pick="${x.id}" title="${esc(x.ad)}">${fig({ ...d, [lookTab]: x.id }, g)}<span>${esc(x.ad)}</span></button>`).join('');
     else if (lookTab === 'tilsim') {
       const t = d.tilsim;
       const glow = (c) => `radial-gradient(circle, #fff 0, ${c} 38%, color-mix(in srgb, ${c} 25%, transparent) 72%)`;
@@ -176,7 +197,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       <div class="actions">${changed ? '' : '<button class="btn" data-act="lookChoose">Kendin seç</button>'}</div>
       <div class="row-s lookauto" id="setting-field-look-auto"><div class="lbl"><b>Her sabah kendisi seçsin</b></div>${toggleBtn('data-act="lookAuto"', LOOK.otomatik)}</div>
       <button class="linkbtn" data-act="lookGender">${g === 'kadin' ? 'Erkek' : 'Kadın'} figüre geç</button></div></div>
-    <div class="looktabs">${LOOK_TABS.map(([k, t]) => `<button class="${k === lookTab ? 'sel' : ''}" data-looktab="${k}">${t}</button>`).join('')}</div>
+    <div class="looktabs">${LOOK_TABS.map(([k, t]) => `<button class="${k === lookTab ? 'sel' : ''}"${SettingsNav.pressed(k === lookTab)} data-looktab="${k}">${t}</button>`).join('')}</div>
     <div class="lookgrid${items ? '' : ' swatches'}">${grid}</div>
     ${changed ? `<div class="looksave"><span>${lookChangeText(d)} henüz kaydedilmedi.</span><button class="btn" data-act="lookReset">Vazgeç</button><button class="btn primary" data-act="lookWear">Kaydet</button></div>` : ''}`;
   }
@@ -269,14 +290,15 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   // Tum gizli alanlarin tek listesi (maskeli); her biri kendi sayfasina gider
   const secretList = () => [...FIELDS.values()].filter((f) => f.type === 'secret');
   function keysHtml() {
-    const rows = secretList().map((f) => {
+    const { primary, others } = SettingsNav.splitKeyRows(secretList(), ST.CUR);
+    const one = (f) => {
       const v = getv(ST.CUR, f.key);
-      const hidden = Boolean(f.show && !f.show(ST.CUR));
-      const state = v?.set ? `<code class="sf-mask" title="Kayıtlı">${esc(v.hint || '••••')}</code>` : '<span class="why">Girilmedi</span>';
-      const where = hidden ? 'Sağlayıcıyı seçince görünür' : SettingsNav.crumbText(navTree(), f.sec);
-      return row(`key-${f.key}`, f.label, where, `${state}<button class="btn" type="button" data-keygo="${esc(f.key)}">${v?.set ? 'Düzenle' : 'Ekle'}</button>`);
-    }).join('');
-    return `<div class="card">${rows}</div>`;
+      const state = v?.set ? `<code class="sf-mask" title="Kayıtlı">${esc(v.hint || '••••')}</code>` : `<span class="why">${SettingsNav.keyState(false)}</span>`;
+      const short = SettingsNav.keyShort(f.label);
+      return row(`key-${f.key}`, short, SettingsNav.crumbText(navTree(), f.sec), `${state}<button class="btn" type="button" data-keygo="${esc(f.key)}" aria-label="${esc(short)}: ${v?.set ? 'düzenle' : 'ekle'}"><span class="keytxt">${v?.set ? 'Düzenle' : 'Ekle'}</span><span class="keychev" aria-hidden="true"> ›</span></button>`, { cls: 'keyrow' });
+    };
+    const more = others.length ? `<details class="keys-other"><summary>Diğer sağlayıcılar <span class="adv-n">${others.length}</span></summary><div class="card">${others.map(one).join('')}</div></details>` : '';
+    return `<div class="card">${primary.map(one).join('')}</div>${more}`;
   }
   // Panelde ve masaustu uygulamasinda gercekten bagli kisayollar (public/app.js, sessions.js, settings.js, pet/main.js)
   const SHORTCUTS = [
@@ -327,7 +349,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       ],
     },
     {
-      id: 'model-davranis', ust: 'model', label: 'Davranış',
+      id: 'model-davranis', ust: 'model', label: 'Düşünme',
       lead: () => 'Ne kadar derin düşüneceği ve model ulaşılamazsa ne yapacağı.',
       fields: [
         { key: 'model.dusunme', type: 'select', seg: true, label: 'Düşünme düzeyi', desc: 'Derin daha iyi ama yavaş ve pahalı.', options: [['hizli', 'Hızlı'], ['normal', 'Normal'], ['derin', 'Derin']] },
@@ -479,7 +501,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'email.enabled', type: 'toggle', label: 'E-postayı izle', desc: 'Gelen kutusuna belirli aralıklarla bakar.' },
         { type: 'custom', id: 'email-preset', label: 'Hızlı kurulum', desc: 'Sağlayıcını seç; sunucu ayarları dolar.', render: () => `<div class="seg">${Object.entries(EMAIL_PRESETS).map(([k, p]) => `<button type="button" data-preset="${k}">${p.name}</button>`).join('')}</div>` },
         { key: 'email.user', type: 'text', label: 'E-posta adresi', desc: 'İzlenecek hesap.', placeholder: 'ad@ornek.com' },
-        { key: 'email.password', type: 'secret', label: 'Uygulama şifresi', desc: 'Normal şifren değil, uygulama şifresi.', placeholder: '•••• •••• •••• ••••' },
+        { key: 'email.password', type: 'secret', label: 'E-posta uygulama şifresi (Gmail)', desc: 'Normal şifren değil: Google Hesabı → Güvenlik → Uygulama şifreleri.', placeholder: '•••• •••• •••• ••••' },
         { key: 'email.imapHost', type: 'text', label: 'Gelen sunucu (IMAP)', desc: 'Gelen postaların okunduğu sunucu.', placeholder: 'imap.gmail.com' },
         { key: 'email.imapPort', type: 'number', min: 1, max: 65535, label: 'IMAP bağlantı noktası', desc: 'Genelde 993.' },
         { key: 'email.smtpHost', type: 'text', label: 'Giden sunucu (SMTP)', desc: 'Gönderme yetkisi verirsen kullanılır.', placeholder: 'smtp.gmail.com' },
@@ -545,6 +567,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     },
   ];
   const navTree = () => SettingsNav.buildTree(SET_SCHEMA, SET_TOPS);
+  SettingsNav.currentTree = navTree;
   window.SET_SCHEMA = SET_SCHEMA;
   window.SET_TOPS = SET_TOPS;
 
@@ -600,12 +623,12 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     else if (f.type === 'toggle') ctl = toggleBtn(`data-k="${k}"${dis}`, v);
     else if (f.type === 'number') ctl = `<input type="number" inputmode="numeric" data-k="${k}" value="${esc(v)}"${f.min != null ? ` min="${f.min}"` : ''}${f.max != null ? ` max="${f.max}"` : ''}${dis} style="width:110px">`;
     else if (f.type === 'select') ctl = f.seg
-      ? `<div class="seg">${optsOf(f, c).map(([ov, t]) => `<button type="button" data-k="${k}" data-v="${esc(ov)}" class="${v === ov ? 'sel' : ''}"${dis}>${esc(t)}</button>`).join('')}</div>`
+      ? `<div class="seg">${optsOf(f, c).map(([ov, t]) => `<button type="button" data-k="${k}" data-v="${esc(ov)}" class="${v === ov ? 'sel' : ''}"${SettingsNav.pressed(v === ov)}${dis}>${esc(t)}</button>`).join('')}</div>`
       : `<select data-k="${k}"${dis}>${optsOf(f, c).map(([ov, t]) => `<option value="${esc(ov)}"${v === ov ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
     else if (f.type === 'secret') ctl = secretCtl(f, v, lk);
     else if (f.type === 'textarea' || (f.type === 'list' && f.multiline)) { wide = true; ctl = `<textarea data-k="${k}" rows="${f.rows || 4}" spellcheck="false"${f.counter ? ` maxlength="${f.counter}"` : ''}${ph}${dis}>${esc(fmtVal(f, v))}</textarea>${f.counter ? `<small class="sf-count">${String(v ?? '').length}/${f.counter}</small>` : ''}`; }
     else ctl = `<input type="text" data-k="${k}" value="${esc(fmtVal(f, v))}" autocomplete="off" spellcheck="false"${f.suggest ? ' list="ollamaModels"' : ''}${ph}${dis}>`;
-    return row(f.key, f.label, descOf(f, c), ctl, { wide, locked: lk, warn: f.warn ? f.warn(c) : '' });
+    return row(f.key, f.label, descOf(f, c), ctl, { wide, ta: f.type === 'textarea' || (f.type === 'list' && f.multiline), locked: lk, warn: f.warn ? f.warn(c) : '' });
   }
 
   // ---------- menu ve arama ----------
@@ -619,7 +642,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     const st = S?.status || {};
     const cs = ST.CFG?.settings;
     const ok = { 'model-saglayici': st.model?.ok, telegram: S?.telegram?.configured ? st.telegram?.ok : null, eposta: cs?.email?.enabled ? st.email?.ok : null, takvim: cs?.calendar?.icalUrl?.set ? st.calendar?.ok : null, whatsapp: cs?.whatsapp?.enabled ? st.whatsapp?.ok : null }[id];
-    return ok === true ? '<i class="dot ok"></i>' : ok === false ? '<i class="dot err"></i>' : '';
+    const t = SettingsNav.dotText(ok);
+    return t ? `<span class="dotw"><i class="dot ${ok ? 'ok' : 'err'}"></i><span class="dot-t">${t}</span></span>` : '';
   };
   // Katlanmis ana baslikta alt sayfalarin durumu ozetlenir (biri hataliysa kirmizi)
   const topDot = (t) => { const ds = t.leaves.map((l) => secDot(l.id)); return ds.find((d) => d.includes('err')) || ds.find(Boolean) || ''; };
@@ -678,12 +702,12 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     sec = SettingsNav.resolve(navTree(), sec) || 'genel';
     ST.q = ''; $('#setSearch').value = '';
     snapshotAdv(); // sayfa degisirken acik gelismis bolumun durumu kaybolmasin
-    ST.sec = sec; setHash();
+    ST.sec = sec; ST.mobList = false; setHash();
     const top = SettingsNav.topOf(navTree(), sec);
     if (top && !top.flat) setFold(top.id, true); // alt sayfaya gidilen baslik acik kalir
     const fd = fieldId && fieldDef(sec, fieldId);
     if (fd && isAdv(fd)) advSet(sec, true);
-    renderNav(); renderBody();
+    applyMob(); renderNav(); renderBody();
     $('#setBody').scrollTop = 0;
     // Secili sayfa menude gorunur alanda kalsin (uzun listede alttaki sayfalar)
     try { $('#setNav').querySelector('.set-item.sel')?.scrollIntoView({ block: 'nearest' }); } catch { /* eski tarayici */ }
@@ -716,7 +740,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     const cr = SettingsNav.crumb(navTree(), s.id);
     const crumb = cr.length > 1 ? `<nav class="set-crumb" aria-label="Konum">${cr.map((x, i) => `<span${i === cr.length - 1 ? ' aria-current="page"' : ''}>${esc(x)}</span>`).join('<i aria-hidden="true">›</i>')}</nav>` : '';
     const lead = s.lead ? s.lead() : '';
-    body.innerHTML = `${crumb}<h2>${esc(s.label)}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}<div id="setHead">${s.head ? s.head(c) : ''}</div>${rows ? `<div class="card">${rows}</div>` : ''}${direct}${adv}<div id="setCustom">${custom}</div>${s.foot ? `<p class="note">${s.foot()}</p>` : ''}`;
+    body.innerHTML = `<button type="button" class="set-back" data-mback>‹ Ayarlar</button>${crumb}<h2>${esc(s.label)}</h2>${lead ? `<p class="lead">${lead}</p>` : ''}<div id="setHead">${s.head ? s.head(c) : ''}</div>${rows ? `<div class="card">${rows}</div>` : ''}${direct}${adv}<div id="setCustom">${custom}</div>${s.foot ? `<p class="note">${s.foot()}</p>` : ''}`;
     body.scrollTop = top;
     for (const f of ST.errs ? Object.keys(ST.errs) : []) setErr(f, ST.errs[f]);
     const af = body.querySelector('[data-autofocus]'); if (af) af.focus();
@@ -726,7 +750,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     if (s.id === 'oturum' && typeof window.renderArchivedSessions === 'function') { try { window.renderArchivedSessions($('#setArchivedSessions')); } catch { /* liste baska hattin isi */ } }
   }
   function renderWaRows() { const el = $('#waChatRows'); if (el) el.innerHTML = waRows(); }
-  function renderAll() { renderNav(); renderBody(); }
+  function applyMob() { dlg.dataset.mview = SettingsNav.mobView({ mobile: isMob(), sec: ST.mobList ? null : ST.sec }); }
+  function renderAll() { applyMob(); renderNav(); renderBody(); }
 
   ST.errs = {};
   function setErr(key, msg) {
@@ -864,6 +889,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   async function openSettings(which) {
     const r = SettingsNav.resolve(navTree(), which);
     if (r) ST.sec = r;
+    ST.mobList = isMob() && !r;
     const tp = SettingsNav.topOf(navTree(), ST.sec);
     if (tp && !tp.flat && !(tp.id in navState)) setFold(tp.id, true);
     try {
@@ -1014,6 +1040,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     try {
       const sm = t.closest('details[data-advsec] > summary');
       if (sm) { advUser = sm.parentElement; return; } // acilma toggle olayinda islenir
+      if (t.closest('[data-mback]')) { ST.mobList = true; applyMob(); return; }
       const kg = t.closest('[data-keygo]');
       if (kg) { const k = kg.dataset.keygo; const f = FIELDS.get(k); if (f) { if (!(f.show && !f.show(ST.CUR))) ST.editing = k; go(f.sec, k); } return; }
       const act = t.closest('[data-act]');

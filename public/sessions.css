@@ -1,7 +1,7 @@
 /* Sohbet oturumlari: kenar cubugu bolumu, satirlar, acilir menu, sohbet basligi */
-#sidebar { overflow-y: auto; }
-#nav { flex: none; }
-#sessions { flex: 1 0 210px; min-height: 210px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
+#sidebar { overflow: hidden; }
+#nav { flex: 0 1 auto; min-height: 96px; }
+#sessions { flex: 1 1 0; min-height: 130px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
 .ss-head { display: flex; align-items: center; justify-content: space-between; }
 .ss-head .navlabel { padding: 6px 10px 0; }
 .ss-filter { width: var(--hit-sm); height: var(--hit-sm); margin-top: 4px; }
@@ -66,5 +66,5 @@
   .status { margin-bottom: 4px; padding: 5px 10px; }
   #nav button, .foot .item { padding: 5px 10px; }
   #nav .navlabel { padding-top: 8px; padding-bottom: 3px; }
-  #sessions { flex-basis: 280px; min-height: 280px; }
+  #sessions { min-height: 130px; }
 }

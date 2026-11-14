@@ -1,3 +1,4 @@
+// ESKI (0.3 kukuleta kimligi). 0.4 ikonlari scripts/ikon-raster.mjs ile uretilir; bunu calistirmak yeni ikonlarin ustune yazar.
 // Uygulama ikonlarını üretir. Çalıştırma (Electron ile, repo kökünden):
 //   pet\node_modules\electron\dist\electron.exe scripts\ikon.js
 // Çıktılar: public/icon-192.png, public/icon-512.png, public/apple-touch-icon.png,

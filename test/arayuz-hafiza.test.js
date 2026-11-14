@@ -100,3 +100,9 @@ test('/api/state: anilarda canlilik (0..1), durum ve sonuyor alanlari', async ()
     for (const m of st.memories) assert.ok(m.canlilik >= 0 && m.canlilik <= 1);
   } finally { await app.stop?.(); }
 });
+
+test('argsMetni: komut basta ham haliyle, diger alanlar satir satir (JSON degil)', () => {
+  const m = H.argsMetni({ komut: 'Get-ChildItem C:\\x | Remove-Item', neden: 'temizlik' });
+  assert.equal(m, 'Get-ChildItem C:\\x | Remove-Item\nneden: temizlik');
+  assert.equal(H.argsMetni({ kisi: 'Can', mesaj: 'selam' }), 'kisi: Can\nmesaj: selam');
+});

@@ -94,6 +94,9 @@ export function openDb(file) {
     "durum TEXT DEFAULT 'gecici'", 'kaynak TEXT', 'cekirdek_aday INTEGER DEFAULT 0']) {
     try { db.exec('ALTER TABLE memories ADD COLUMN ' + c); } catch { /* zaten var */ }
   }
+  // Sahibine gorunen kisa ozet ("sen" dilinde); yoksa sunucu metnin ilk cumlesinden uretir
+  try { db.exec('ALTER TABLE intentions ADD COLUMN ozet TEXT'); } catch { /* zaten var */ }
+  try { db.exec('ALTER TABLE agenda ADD COLUMN ozet TEXT'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE musings ADD COLUMN konu TEXT'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE musings ADD COLUMN ani_ids TEXT'); } catch { /* zaten var */ }
   // Katlanmis arama sutunlari: LIKE her satirda JS cagirmasin (bkz. trFold)
@@ -364,8 +367,9 @@ export class Store {
   }
 
   // ---------- niyetler (kendine not: "su zaman bunu tekrar dusun") ----------
-  addIntention({ due, text }) {
-    return Number(this.db.prepare('INSERT INTO intentions(ts, due, text) VALUES (?, ?, ?)').run(this.now(), due, text).lastInsertRowid);
+  addIntention({ due, text, ozet = null }) {
+    const oz = ozet ? String(ozet).replace(/\s+/g, ' ').trim().slice(0, 140) : null;
+    return Number(this.db.prepare('INSERT INTO intentions(ts, due, text, ozet) VALUES (?, ?, ?, ?)').run(this.now(), due, text, oz || null).lastInsertRowid);
   }
   dueIntentions(at = this.now()) { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 AND due <= ? ORDER BY due').all(at); }
   openIntentions() { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 ORDER BY due LIMIT 30').all(); }
@@ -373,13 +377,14 @@ export class Store {
 
   // ---------- gundem ----------
   // Ayni baslikta acik bir kalem varsa yenisi acilmaz, o guncellenir
-  addAgenda({ title, due = null, note = null }) {
+  addAgenda({ title, due = null, note = null, ozet = null }) {
     const t = this.now();
     const clean = String(title || '').trim().slice(0, 200);
     if (!clean) throw new Error('Başlık boş olamaz');
     const dup = this.db.prepare("SELECT id FROM agenda WHERE status = 'acik' AND lower(title) = lower(?)").get(clean);
-    if (dup) { this.updateAgenda(dup.id, { due, note }); return dup.id; }
-    return Number(this.db.prepare('INSERT INTO agenda(ts, updated, title, due, note) VALUES (?, ?, ?, ?, ?)').run(t, t, clean, due, note).lastInsertRowid);
+    const oz = ozet ? String(ozet).replace(/\s+/g, ' ').trim().slice(0, 140) : null;
+    if (dup) { this.updateAgenda(dup.id, { due, note }); if (oz) this.db.prepare('UPDATE agenda SET ozet = ? WHERE id = ?').run(oz, dup.id); return dup.id; }
+    return Number(this.db.prepare('INSERT INTO agenda(ts, updated, title, due, note, ozet) VALUES (?, ?, ?, ?, ?, ?)').run(t, t, clean, due, note, oz || null).lastInsertRowid);
   }
   updateAgenda(id, { status, due, note, title } = {}) {
     const cur = this.db.prepare('SELECT * FROM agenda WHERE id = ?').get(id);

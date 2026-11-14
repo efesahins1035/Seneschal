@@ -74,7 +74,10 @@ function onayDlgAc({ baslik, govde = '', onay = 'Tamam', iptal = 'Vazgeç', tehl
 const confirmDialog = (o) => onayDlgAc(o).then((r) => r.ok);
 // Doner: yazilan metin ya da vazgecildiyse null
 const adSor = (o) => onayDlgAc({ ...o, girdi: { deger: o.deger, etiket: o.etiket, ipucu: o.ipucu } }).then((r) => (r.ok ? r.deger : null));
-const SIGIL = '<svg class="av" aria-hidden="true"><use href="#sigil"/></svg>';
+// Bos durum: gorsel + aciklama (gorsel yuklenmezse yalniz metin kalir); filtreliyken yalniz "eslesen yok"
+const bosGorsel = (ad, metin) => `<div class="empty bos-gorsel"><img src="img/${ad}.webp" alt="" loading="lazy" onerror="this.remove()"><p>${esc(metin)}</p></div>`;
+const bos = (filtered, ad, metin) => (filtered ? '<div class="empty">Eşleşen bir şey yok.</div>' : bosGorsel(ad, metin));
+const SIGIL ='<svg class="av" aria-hidden="true"><use href="#sigil"/></svg>';
 
 // ---------- kucuk markdown ----------
 function md(src) {
@@ -119,6 +122,23 @@ function fx() {
   const busy = thinking.cevap || thinking.olay || thinking.ic;
   document.body.classList.toggle('dusunuyor', on && busy);
   document.body.classList.toggle('yaziyor', on && thinking.cevap && partial.length > 0);
+  sendDurum();
+}
+// Uretim surerken gonder dugmesi "Durdur" olur
+function sendDurum() {
+  const b = $('#sendBtn'); const busy = Boolean(thinking.cevap);
+  if (!b || b.classList.contains('dur') === busy) return;
+  b.classList.toggle('dur', busy); b.type = busy ? 'button' : 'submit';
+  b.setAttribute('aria-label', busy ? 'Durdur' : 'Gönder');
+  b.innerHTML = busy ? '<span aria-hidden="true">■</span> Durdur' : '<svg><use href="#i-send"/></svg>';
+}
+async function durdur() {
+  try {
+    const r = await api('/api/durdur', {});
+    if (r?.ok === false) toast(r.neden ? `Durdurulamadı: ${r.neden}` : 'Şu an durdurulamıyor');
+    else if (r?.durdu === false) toast('Şu an durduracak bir şey yok');
+    else toast('Durduruldu');
+  } catch (e) { if (e.status === 404) toast('Bu sürümde durdurma yok'); else toastErr(e); }
 }
 
 // ---------- dusunce kutusu ----------
@@ -186,6 +206,24 @@ async function load() {
   } catch (e) { console.error(e); setStatus('err', Yardim.yuklemeDurumu(e)); }
 }
 
+// Sus durumu: sunucu bugun.sus verdiyse (bitisli) o, yoksa eski S.sus
+const susDurum = () => (S?.bugun?.sus ? { acik: Boolean(S.bugun.sus.acik), bitis: S.bugun.sus.bitis || null } : { acik: Boolean(S?.sus), bitis: null });
+// Karar: bekleyen izne evet/hayir (golgede eski kod 'yap' gonderir)
+async function kararVer(id, k) {
+  try {
+    const a = S?.actions?.find((x) => String(x.id) === String(id));
+    const karar = k === 'evet' && a?.status === 'golge' ? 'yap' : k;
+    const r = await api(`/api/action/${id}`, { karar });
+    toast(String(r.text || 'Tamam').slice(0, 140));
+    await load();
+  } catch (e) { toastErr(e); }
+}
+document.addEventListener('bugun:karar', (e) => kararVer(e.detail.id, e.detail.karar));
+// Sohbete hazir metin yazar (gondermez)
+function sohbeteYaz(text) {
+  setView('sohbet');
+  const t = $('#t'); t.value = text; t.dispatchEvent(new Event('input')); setTimeout(() => t.focus(), 0);
+}
 function setStatus(kind, text) {
   for (const id of ['#statusDot', '#mDot']) $(id).className = `dot ${kind}`;
   $('#statusText').textContent = text;
@@ -208,20 +246,29 @@ function render() {
   $('#kind').textContent = ad ? 'bir Seneschal' : 'henüz doğmadı';
   $('#mName').textContent = ad || 'Seneschal';
   document.title = ad ? `${ad} · Seneschal` : 'Seneschal';
-  $('#t').placeholder = ad ? `${ad} dinliyor…` : 'Yaz…';
-  $('#susSwitch').classList.toggle('on', S.sus);
-  $('#susBanner').classList.toggle('show', S.sus);
+  // yonelme eki: son unluye gore a/e, unluyle bitiyorsa kaynastirma y (Mira'ya, Arel'e)
+  const yonelme = (s) => { const u = (String(s).toLocaleLowerCase('tr').match(/[aeıioöuü]/g) || ['a']).pop(); return `${/[aeıioöuü]$/i.test(s) ? 'y' : ''}${'aıou'.includes(u) ? 'a' : 'e'}`; };
+  $('#t').placeholder = ad ? `${ad}'${yonelme(ad)} yaz…` : 'Yaz…';
+  const sus = susDurum();
+  $('#susSwitch').classList.toggle('on', sus.acik);
+  $('#susBanner').classList.toggle('show', sus.acik);
+  $('#susBannerText').textContent = `${sus.acik && sus.bitis ? `${PanelGor.susBitisMetni(sus.bitis)}.` : 'Susuyor.'} Bildirim ve dışa dönük eylem yok; yalnızca sessizce not alıyor.`;
+  $('#susLabel').textContent = sus.acik && sus.bitis ? PanelGor.susBitisMetni(sus.bitis).replace(' susuyor', '') : 'Sus';
+  $('#sus').setAttribute('aria-pressed', String(sus.acik));
   const c = S.telegram.claim;
   $('#claimBanner').classList.toggle('show', Boolean(c));
   if (c) $('#claimText').innerHTML = `Telegram'da <b>${esc(c.name)}</b> konuşmak istiyor. Bu sen misin?`;
-  $('#n-akis').textContent = S.events.length || '';
-  $('#n-eylem').textContent = S.actions.length || '';
-  $('#n-hafiza').textContent = S.memories.length || '';
-  $('#n-not').textContent = (S.agenda || []).filter((a) => a.status === 'acik').length + S.intentions.length || '';
+  // Rozetler yalniz "senden bir sey bekliyor" / "yeni" sayisi (toplam degil)
+  const R = PanelGor.rozetler(S);
+  $('#n-akis').textContent = R.akis || '';
+  $('#n-eylem').textContent = R.eylem || '';
+  $('#n-hafiza').textContent = R.hafiza || '';
+  $('#n-not').textContent = R.not || '';
   $$('#nav button').forEach((b) => b.classList.toggle('sel', b.dataset.view === view));
   document.body.dataset.view = view;
   renderStatus();
   window.renderSessions?.();
+  try { window.Bugun?.render(S, { karar: kararVer, sohbeteYaz }); } catch (e) { console.error(e); }
   if (view === 'sohbet') renderMessages(); else if (view === 'zihin') renderZihin(); else if (view === 'takvim') renderTakvim(); else if (view === 'wards') renderWards(); else renderList();
 }
 
@@ -463,8 +510,9 @@ function hydrateWardCards(box, stick) {
   });
 }
 async function renderWards() {
-  const page = $('#wardsPage');
+  const page = $('#wardsPage'); const head = $('#wardsHead');
   Flt.bar('wards', $('#v-wards'), page); Flt.hide('wards', Boolean(WD.open));
+  head.hidden = Boolean(WD.open);
   if (WD.open) {
     try {
       const d = await wardData(WD.open);
@@ -478,17 +526,19 @@ async function renderWards() {
   let list = [];
   try { list = (await api('/api/wards')).wards; } catch (e) { toastErr(e); }
   $('#n-wards').textContent = list.filter((w) => w.kayitli).length || '';
+  Flt.hide('wards', list.length === 0 && Flt.active('wards') === 0);
   const shown = Flt.apply('wards', list);
   Flt.count('wards', shown.length, list.length);
   const filtered = Flt.active('wards') > 0;
   const saved = shown.filter((w) => w.kayitli);
   const temp = shown.filter((w) => !w.kayitli);
   const tile = (w) => `<button class="ward-tile" data-wopen="${w.id}"><b>${esc(w.ad)}</b>${w.aciklama ? `<span>${esc(w.aciklama)}</span>` : ''}<small>${w.kaynak === 'paylasilan' ? 'paylaşılan · ' : ''}${esc(w.izin)}</small></button>`;
-  const imp = WD.importing ? `<div class="ward-import"><b>Paylaşılan bir ward'ı içe al</b><textarea id="wImport" placeholder='{"v":1,"ad":"…","bloklar":[…]}' spellcheck="false"></textarea>
+  const imp = WD.importing ? `<div class="ward-import"><b>Paylaşılan ward'ı yapıştır</b><textarea id="wImport" placeholder='{"v":1,"ad":"…","bloklar":[…]}' spellcheck="false"></textarea>
     ${WD.preview ? `<div class="perm">"<b>${esc(WD.preview.tarif.ad)}</b>" kurulursa: ${esc(WD.preview.izin.metin)}. Kendi verini görürsün; paylaşan kişinin verisi gelmez.</div>` : ''}
     <div class="acts"><button class="btn" data-wpreview>Önizle</button>${WD.preview ? '<button class="btn primary" data-winstall>Kur</button>' : ''}<button class="btn" data-wimportclose>Vazgeç</button></div></div>` : '';
-  page.innerHTML = `<div class="wards-head"><div><h2>Wards</h2><p><b>Ward</b>: Seneschal'ın sohbette kurduğu küçük ekran. Sohbette "bana … gösteren bir ekran yap" de; beğendiğini buraya kaydet.</p></div><div class="acts"><button class="btn" data-wimport>İçe al</button></div></div>
-    ${imp}${saved.length ? `<div class="ward-grid">${saved.map(tile).join('')}</div>` : `<div class="ward-empty">${filtered && !temp.length ? 'Eşleşen ward yok.' : filtered ? 'Eşleşen kayıtlı ward yok.' : `Henüz kayıtlı bir ward yok.${temp.length ? ' Aşağıdakileri açıp kaydedebilirsin.' : ''}`}</div>`}
+  head.innerHTML = `<div class="wards-head"><div><h2>Wards</h2><p><b>Ward</b>: Seneschal'ın sohbette kurduğu küçük ekran. Sohbette "bana … gösteren bir ekran yap" de; beğendiğini buraya kaydet.</p></div><div class="acts"><button class="btn" data-wimport>Paylaşılan ward'ı yapıştır</button></div></div>`;
+  const yok = !list.length && !filtered;
+  page.innerHTML = `${imp}${yok ? `<div class="ward-empty ornek"><p>Henüz bir ward yok. İstediğin ekranı sohbette tarif et, o kursun.</p><button class="btn primary" data-wornek>Örnek bir ward iste</button></div>` : saved.length ? `<div class="ward-grid">${saved.map(tile).join('')}</div>` : `<div class="ward-empty">${filtered && !temp.length ? 'Eşleşen ward yok.' : filtered ? 'Eşleşen kayıtlı ward yok.' : `Kayıtlı ward yok.${temp.length ? ' Aşağıdakileri açıp kaydedebilirsin.' : ''}`}</div>`}
     ${temp.length ? `<h3 class="wards-sub">Kaydedilmemiş</h3><p class="wards-subnote">Sohbette kurulan ama kaydedilmeyen ward'lar. Kaydetmezsen 7 gün sonra silinir.</p><div class="ward-grid temp">${temp.map(tile).join('')}</div>` : ''}`;
   if (WD.importing && WD.draft) $('#wImport').value = WD.draft;
 }
@@ -549,6 +599,7 @@ document.addEventListener('click', async (e) => {
     });
     return;
   }
+  if (t.closest('[data-wornek]')) return sohbeteYaz('Bana bugünkü takvimimi ve açık gündem kalemlerimi gösteren bir ward kur.');
   if (t.closest('[data-wimport]')) { WD.importing = true; WD.preview = null; WD.draft = ''; return renderWards(); }
   if (t.closest('[data-wimportclose]')) { WD.importing = false; WD.preview = null; return renderWards(); }
   const prev = t.closest('[data-wpreview]');
@@ -590,7 +641,7 @@ const zihinSoon = () => { clearTimeout(zihinTimer); zihinTimer = setTimeout(load
 function renderZihinChips() {
   const counts = {};
   for (const n of ZK.graph?.nodes || []) counts[n.tur] = (counts[n.tur] || 0) + 1;
-  $('#zchips').innerHTML = Object.entries(ZK.mod.TURLER).map(([k, t]) => `<button class="${ZK.types.has(k) ? 'sel' : ''}" data-ztur="${k}">${t}<em>${counts[k] || 0}</em></button>`).join('');
+  $('#zchips').innerHTML = PanelGor.zihinCipleri(counts, ZK.mod.TURLER).map(([k, t, n]) => `<button class="${ZK.types.has(k) ? 'sel' : ''}" data-ztur="${k}" aria-pressed="${ZK.types.has(k)}">${t}<em>${n}</em></button>`).join('');
 }
 function zihinDetail(n) {
   const box = $('#zdetail');
@@ -652,9 +703,17 @@ function setupCard() {
     <div class="actions" style="margin-top:12px"><button class="btn" id="hideSetup">Şimdilik gizle</button></div></div>`;
 }
 
+// Mesaj eylemleri (hover/odakta): Kopyala, Sesli oku, Bunu hatirla
+const mesajEylemleri = (m) => (m.id == null ? '' : `<div class="macts" role="group" aria-label="Mesaj eylemleri"><button type="button" class="mact" data-mact="kopya" data-mid="${m.id}">Kopyala</button>${m.role === 'seneschal' && 'speechSynthesis' in window ? `<button type="button" class="mact" data-mact="ses" data-mid="${m.id}">Sesli oku</button>` : ''}<button type="button" class="mact" data-mact="hatirla" data-mid="${m.id}">Bunu hatırla</button></div>`);
+const kanalCipi = (c) => { const e = PanelGor.kanalEtiketi(c); return e ? `<span class="kchip k-${esc(c)}">${esc(e)}</span>` : ''; };
+let forceScroll = false; // kendi mesajini gonderince en alta in
+let lastMsgKey = '';
+let altta = true; // kullanici en altta mi (kaydirma olayindan)
+function yeniYanitHapi(goster) { const b = $('#yeniYanit'); if (b) b.hidden = !goster; }
+function enAlta() { const box = $('#msgs'); box.scrollTop = box.scrollHeight; altta = true; yeniYanitHapi(false); }
 function renderMessages() {
   const box = $('#msgs');
-  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+  const nearBottom = PanelGor.nearBottom(box.scrollHeight, box.scrollTop, box.clientHeight) || forceScroll;
   const acts = new Map(S.actions.map((a) => [a.id, a]));
   const ad = S.kimlik?.ad;
   const html = [];
@@ -681,7 +740,7 @@ function renderMessages() {
     lastTs = m.ts;
     if (m.role === 'sahip') {
       const imgs = m.meta?.ekler?.length ? `<div class="m-imgs">${m.meta.ekler.map((r) => `<img src="/api/ek?yol=${encodeURIComponent(r)}" alt="Gönderdiğin görsel" loading="lazy" tabindex="0" role="button" aria-expanded="false" title="Büyüt / küçült">`).join('')}</div>` : '';
-      html.push(`<div class="m me">${imgs}${m.text === '(görsel)' && imgs ? '' : md(m.text)}<span class="meta">${hm(m.ts)}${m.channel !== 'web' ? ` · ${esc(m.channel)}` : ''}</span></div>`);
+      html.push(`<div class="m me">${imgs}${m.text === '(görsel)' && imgs ? '' : md(m.text)}<span class="meta">${hm(m.ts)} ${kanalCipi(m.channel) || (m.channel && m.channel !== 'web' ? esc(m.channel) : '')}</span>${mesajEylemleri(m)}</div>`);
       if (m.meta) html.push(`<div class="tline">${thoughtBox(m.meta, `m${m.id}`)}</div>`);
       continue;
     }
@@ -690,23 +749,61 @@ function renderMessages() {
     const id = Number(m.meta?.actionId ?? (m.text.match(/#(\d+)/) || [])[1]);
     const a = id && (m.channel === 'rapor' || m.channel === 'onay') ? acts.get(id) : null;
     const open = a && ['golge', 'onay_bekliyor'].includes(a.status) && !a.feedback;
-    const btns = !open ? '' : a.status === 'golge'
+    const kk = open && a.karar && window.Bugun?.kararKarti ? window.Bugun.kararKarti(a) : '';
+    const btns = kk || (!open ? '' : a.status === 'golge'
       ? `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="yap">Yap</button></div>`
-      : `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="evet">Evet</button><button class="btn" data-decide="${a.id}" data-k="hayir">Hayır</button></div>`;
+      : `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="evet">Evet</button><button class="btn" data-decide="${a.id}" data-k="hayir">Hayır</button></div>`);
     const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : '<span class="chip gold">kendiliğinden</span>';
     const cards = (m.meta?.widgets || []).map((w) => (w.tur === 'takvim' ? calCardHtml(w) : w.tur === 'ward' ? wardCardHtml(w) : '')).join('');
-    html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span></div><div class="content">${md(hideTags(m.text))}</div>${cards}${btns}</div></div>`);
+    html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span>${kanalCipi(m.channel)}</div>${kk ? '' : `<div class="content">${md(hideTags(m.text))}</div>`}${cards}${btns}${mesajEylemleri(m)}</div></div>`);
   }
   html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}" id="typing">${SIGIL}<div><div class="tlive">${thinking.cevap ? thoughtBox({ dusunce: liveThink, adimlar: liveSteps }, 'live', true) : ''}</div><div class="content">${partial ? md(hideTags(stripThink(partial))) : '<span class="dots"><i></i><i></i><i></i></span>'}</div></div></div>`);
   box.innerHTML = html.join('');
   if (fq) Flt.highlight(box, fq, '.m .content, .m.me');
-  hydrateCalCards(box, nearBottom || thinking.cevap);
-  hydrateWardCards(box, nearBottom || thinking.cevap);
-  if (nearBottom || thinking.cevap) box.scrollTop = box.scrollHeight;
+  hydrateCalCards(box, nearBottom);
+  hydrateWardCards(box, nearBottom);
+  const son = S.messages.at(-1);
+  const sonKey = son ? `${son.id ?? ''}:${son.ts}` : '';
+  if (nearBottom) enAlta();
+  else if (lastMsgKey && sonKey !== lastMsgKey && son?.role !== 'sahip') yeniYanitHapi(true);
+  lastMsgKey = sonKey; forceScroll = false;
 }
+// Yalniz yazma balonu (dusunuyor/akan metin): tum mesaj listesini yeniden kurmaz
+function renderTyping() {
+  const t = $('#typing'); if (!t) return;
+  const box = $('#msgs');
+  const yakin = PanelGor.nearBottom(box.scrollHeight, box.scrollTop, box.clientHeight);
+  t.classList.toggle('show', Boolean(thinking.cevap));
+  t.querySelector('.tlive').innerHTML = thinking.cevap ? thoughtBox({ dusunce: liveThink, adimlar: liveSteps }, 'live', true) : '';
+  t.querySelector('.content').innerHTML = partial ? md(hideTags(stripThink(partial))) : '<span class="dots"><i></i><i></i><i></i></span>';
+  if (yakin) enAlta();
+}
+// Akan metin: karelere toplanir (her partial'da tum metni yeniden isleme yok), kaydirma yalniz en alttaysa
+let partialFrame = 0;
+function partialCiz() {
+  if (partialFrame) return;
+  const calis = () => {
+    partialFrame = 0;
+    const el = $('#typing .content'); if (!el) return;
+    const box = $('#msgs');
+    const yakin = altta || PanelGor.nearBottom(box.scrollHeight, box.scrollTop, box.clientHeight);
+    $('#typing').classList.add('show');
+    el.innerHTML = md(hideTags(stripThink(partial)));
+    if (yakin) enAlta(); else yeniYanitHapi(true);
+  };
+  partialFrame = requestAnimationFrame(calis);
+  setTimeout(() => { if (partialFrame) { cancelAnimationFrame(partialFrame); calis(); } }, 120); // arka plan sekmesinde rAF durur
+}
+$('#msgs').addEventListener('scroll', () => {
+  const box = $('#msgs');
+  altta = PanelGor.nearBottom(box.scrollHeight, box.scrollTop, box.clientHeight);
+  if (altta) yeniYanitHapi(false);
+}, { passive: true });
+$('#yeniYanit').onclick = () => enAlta();
 
 const STATUS = { yeni: 'yeni', not_edildi: 'not edildi', dusunuldu: 'düşünüldü', yapildi: 'yapıldı', golge: 'gölge', onay_bekliyor: 'onay bekliyor', ertelendi: 'ertelendi', reddedildi: 'reddedildi', engellendi: 'engellendi', hata: 'hata' };
 const statusName = (s) => STATUS[s] || s;
+const DUZ = { id: null, text: '' }; // satir ici duzeltme (yeniden cizimde korunur)
 const hafizaSatiri = (m) => {
   const now = Date.now();
   const durum = HafizaGor.durumEtiketi(m);
@@ -715,7 +812,11 @@ const hafizaSatiri = (m) => {
   const kaynak = HafizaGor.kaynakEtiketi(m.kaynak);
   const yz = HafizaGor.yuzde(m.canlilik);
   const alt = [gun, son && `son görülme ${son}`, kaynak].filter(Boolean).map(esc).join(' · ');
-  return `<div class="row mem${m.sonuyor ? ' sonuyor' : ''}"><div class="h"><b>${esc(m.subject || KIND[m.kind] || m.kind)}</b><span class="chip">${esc(KIND[m.kind] || m.kind)}</span><span class="chip${m.core ? ' gold' : durum === 'Yerleşik' ? ' green' : ''}">${durum}</span>${m.sonuyor ? '<span class="chip red">sönüyor</span>' : ''}<span class="spacer"></span><button class="btn" data-forget="${m.id}">Unut</button></div>${esc(m.text)}<div class="mem-alt"><span>${alt}</span><span class="canli" role="meter" aria-label="Canlılık" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${yz}" title="Canlılık %${yz}"><i style="width:${yz}%"></i></span></div></div>`;
+  const duz = DUZ.id === m.id;
+  const govde = duz
+    ? `<div class="mem-duzelt"><textarea class="mem-edit" data-duzmetin="${m.id}" rows="3" maxlength="2000" aria-label="Anıyı düzelt">${esc(DUZ.text)}</textarea><div class="acts"><button class="btn primary" data-duzkaydet="${m.id}">Kaydet</button><button class="btn" data-duziptal>Vazgeç</button></div></div>`
+    : `<div class="mem-text">${esc(m.text)}</div>`;
+  return `<div class="row mem${m.sonuyor ? ' sonuyor' : ''}"><div class="h"><b>${esc(m.subject || KIND[m.kind] || m.kind)}</b><span class="chip">${esc(KIND[m.kind] || m.kind)}</span><span class="chip${m.core ? ' gold' : durum === 'Yerleşik' ? ' green' : ''}">${durum}</span>${m.sonuyor ? '<span class="chip red">sönüyor</span>' : ''}<span class="spacer"></span>${duz ? '' : `<button class="btn" data-duzelt="${m.id}">Düzelt</button>`}<button class="btn" data-forget="${m.id}">Unut</button></div>${govde}<div class="mem-alt"><span>${alt}</span><span class="canli" role="meter" aria-label="Canlılık" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${yz}" title="Canlılık %${yz}"><i style="width:${yz}%"></i></span></div></div>`;
 };
 // Uzun komut/sonuc: ~4 satir kisaltilmis; "Tamamini goster" ile acilir, kaydirilabilir, kopyalanabilir
 const kodBlok = (metin, ek = '') => {
@@ -737,11 +838,13 @@ function renderList() {
   const local = {
     ic: S.musings || [], akis: S.events, eylem: S.actions, hafiza: S.memories, not: S.agenda || [],
   }[v];
+  Flt.hide(v, local.length === 0 && Flt.active(v) === 0);
   paintList(v, Flt.apply(v, local), local.length);
   const pending = Flt.remote(v, Flt.apply(v, local));
   if (pending) pending.then((rows) => { if (rows && view === v) paintList(v, rows, null); });
 }
 function paintList(v, rows, total) {
+  rows = rows.slice();
   const pane = $('#pane');
   const fq = Flt.get(v).q.trim();
   const filtered = Flt.active(v) > 0;
@@ -749,27 +852,52 @@ function paintList(v, rows, total) {
   if (v === 'ic') {
     const head = `<div class="row summary"><div class="h"><b>Şu an</b><span>${S.museMinutes ? `${S.museMinutes} dakikada bir, sen başındayken` : 'kapalı (Ayarlar)'}</span><span class="spacer"></span><button class="btn" id="museBtn">Şimdi düşün</button></div>${S.odak ? esc(S.odak) : '<span class="why">Bilgisayarda ne kadar süredir ne açık, henüz bilmiyor.</span>'}</div>`;
     pane.innerHTML = (filtered ? '' : head) + (rows.map((m) => `<div class="row"><div class="h"><span>${dt(m.ts)}</span></div><i>${esc(m.text)}</i></div>`).join('')
-      || (filtered ? '<div class="empty">Eşleşen bir şey yok.</div>' : '<div class="empty">Henüz aklından bir şey geçmedi. Sen bilgisayar başındayken birkaç dakikada bir düşünür.</div>'));
+      || (filtered ? '<div class="empty">Eşleşen bir şey yok.</div>' : bosGorsel('bos-ic', 'Henüz aklından bir şey geçmedi. Sen bilgisayar başındayken birkaç dakikada bir düşünür.')));
   } else if (v === 'akis') {
     pane.innerHTML = rows.map((e) => `<div class="row"><div class="h"><b>${esc(e.source)}</b><span>${dt(e.ts)}</span><span class="chip t-${e.status}">${esc(statusName(e.status))}</span>${e.salience != null ? `<span>önem ${e.salience}/10</span>` : ''}</div>${esc(e.text)}${e.why ? `<div class="why">→ ${esc(e.why)}</div>` : ''}</div>`).join('')
-      || `<div class="empty">${filtered ? 'Eşleşen bir şey yok.' : 'Henüz bir şey görmedi. Dosya, e-posta ve takvim gibi kaynakları Ayarlar\'dan bağlarsan gördükleri buraya akar.'}</div>`;
+      || bos(filtered, 'bos-gordukleri', 'Henüz bir şey görmedi. Dosya, e-posta ve takvim gibi kaynakları Ayarlar\'dan bağlarsan gördükleri buraya akar.');
   } else if (v === 'eylem') {
-    pane.innerHTML = rows.map((a) => `<div class="row" title="Kayıt ${a.id}"><div class="h"><b>${esc(a.tool)}</b><span>${dt(a.ts)}</span><span class="chip t-${a.status}">${esc(statusName(a.status))}</span><span class="chip">${esc(a.tier)}</span></div>${kodBlok(HafizaGor.argsMetni(a.args))}${a.result || a.reason ? `<div class="why">${kodBlok(String(a.result || a.reason), 'why')}</div>` : ''}</div>`).join('')
-      || `<div class="empty">${filtered ? 'Eşleşen bir şey yok.' : 'Henüz bir şey yapmadı. Bir iş yaptığında ya da senden izin istediğinde burada kayıtlı durur.'}</div>`;
+    const icAcik = (Flt.get('eylem').chips.ic || []).includes('ic');
+    rows = rows.filter((a) => icAcik || !PanelGor.eylemIc(a));
+    Flt.count(v, rows.length, total);
+    pane.innerHTML = rows.map((a) => {
+      const tier = PanelGor.eylemTier(a);
+      const ayr = [kodBlok(HafizaGor.argsMetni(a.args)), a.result || a.reason ? `<div class="why">${kodBlok(String(a.result || a.reason), 'why')}</div>` : ''].join('');
+      return `<div class="row eylem-satir${PanelGor.eylemIc(a) ? ' ic' : ''}"><div class="h"><b>${esc(PanelGor.eylemInsan(a))}</b><span>${dt(a.ts)}</span><span class="chip t-${a.status}">${esc(statusName(a.status))}</span>${tier ? `<span class="chip gold">${tier}</span>` : ''}</div><details class="ayrinti"><summary>Ayrıntı <small>${esc(a.tool)} · kayıt ${a.id}</small></summary>${ayr || '<div class="why">Ek ayrıntı yok.</div>'}</details></div>`;
+    }).join('')
+      || bos(filtered, 'bos-yaptiklari', 'Henüz bir şey yapmadı. Bir iş yaptığında ya da senden izin istediğinde burada kayıtlı durur.');
   } else if (v === 'hafiza') {
     const head = filtered ? '' : `<div class="row summary"><div class="h"><b>Kendi özeti</b><span>${S.reflectAt ? `son düşünme ${dt(S.reflectAt)}` : 'henüz düşünmedi'}</span><span class="spacer"></span><button class="btn" id="reflectBtn">Şimdi düşün</button></div>${S.ozet ? md(S.ozet) : '<span class="why">Yeterince yaşayınca kendi kendine hafızasını düzenler ve burada bir özet tutar.</span>'}</div>`;
     pane.innerHTML = head + (rows.map(hafizaSatiri).join('')
-      || `<div class="empty">${filtered ? 'Eşleşen bir şey yok.' : 'Hafıza boş. Ona bir şey anlattıkça ya da kendisi fark ettikçe buraya yazılır.'}</div>`);
+      || bos(filtered, 'bos-hafiza', 'Hafıza boş. Ona bir şey anlattıkça ya da kendisi fark ettikçe buraya yazılır.'));
   } else {
     const AG = { acik: 'açık', bitti: 'bitti', iptal: 'iptal' };
-    const agenda = rows.map((a) => `<div class="row${a.status === 'acik' ? '' : ' done'}"><div class="h"><b>${esc(a.title)}</b>${a.due ? `<span>${dt(a.due)}</span>` : ''}<span class="chip${a.status === 'acik' ? ' gold' : ''}">${AG[a.status] || esc(a.status)}</span></div>${a.note ? esc(a.note) : ''}</div>`).join('');
-    const notes = Flt.notes(S.intentions).map((i) => `<div class="row"><div class="h"><b>${dt(i.due)}</b><span class="chip">not</span></div>${esc(i.text)}</div>`).join('');
+    const agenda = rows.map((a) => `<div class="row${a.status === 'acik' ? '' : ' done'}"><div class="h"><b>${esc(a.title)}</b>${a.due ? `<span>${dt(a.due)}</span>` : ''}<span class="chip${a.status === 'acik' ? ' gold' : ''}">${AG[a.status] || esc(a.status)}</span></div>${a.note ? ozetHtml(a, `ag${a.id}`, 'note') : ''}</div>`).join('');
+    const notes = Flt.notes(S.intentions).map((i) => `<div class="row"><div class="h"><b>${dt(i.due)}</b><span class="chip">not</span></div>${ozetHtml(i, `ni${i.id}`, 'text')}</div>`).join('');
     pane.innerHTML = (agenda ? `<div class="list-sub">Gündem</div>${agenda}` : '') + (notes ? `<div class="list-sub">Kendine notlar</div>${notes}` : '')
-      || `<div class="empty">${filtered ? 'Eşleşen bir şey yok.' : 'Gündemi boş. Sınav, teslim ya da beklediğin bir cevaptan bahsedersen takip eder.'}</div>`;
+      || bos(filtered, 'bos-gundem', 'Gündemi boş. Sınav, teslim ya da beklediğin bir cevaptan bahsedersen takip eder.');
   }
   if (fq) Flt.highlight(pane, fq, '.row');
 }
 
+// Ozet: soluk italik tek satir; tiklayinca tam metin (ham ic talimat varsayilan gorunmez)
+const ozetAcik = new Set();
+function ozetHtml(it, key, alan) {
+  const o = PanelGor.ozetSatiri(it, alan);
+  if (!o.ozet && !o.tam) return '';
+  // baslikla ayni ozet tekrar yazilmaz
+  const bas = String(it?.title ?? '').trim().toLocaleLowerCase('tr');
+  if (bas && String(o.ozet).trim().toLocaleLowerCase('tr') === bas && !o.farkli) return '';
+  const ac = ozetAcik.has(key);
+  if (!o.farkli) return `<div class="ozet"><i>${esc(o.ozet || o.tam)}</i></div>`;
+  return `<div class="ozet" role="button" tabindex="0" aria-expanded="${ac}" data-ozet="${esc(key)}"><i>${esc(ac ? o.tam : o.ozet)}</i></div>`;
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-ozet]'); if (!el) return;
+  const k = el.dataset.ozet; if (ozetAcik.has(k)) ozetAcik.delete(k); else ozetAcik.add(k);
+  renderList();
+});
+document.addEventListener('keydown', (e) => { const el = e.target.closest?.('[data-ozet]'); if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); el.click(); } });
 function setView(v) {
   view = v; store.set('view', v);
   document.body.classList.remove('menu');
@@ -838,8 +966,29 @@ document.addEventListener('click', async (e) => {
     else if (b.id === 'reflectBtn') await guard(b, async () => { const r = await api('/api/reflect', {}); toast(r.used.length ? `Hafızasını düzenledi (${r.used.length} işlem)` : 'Düşündü'); await load(); }, { metin: 'Düşünüyor…' });
     else if (b.dataset.forget) await forgetMemory(b);
     else if (b.dataset.kod) await kodEylem(b);
+    else if (b.dataset.duzelt) { const m = S.memories.find((x) => String(x.id) === b.dataset.duzelt); DUZ.id = m?.id ?? null; DUZ.text = m?.text || ''; renderList(); $('.mem-edit')?.focus(); }
+    else if (b.dataset.duziptal !== undefined) { DUZ.id = null; renderList(); }
+    else if (b.dataset.duzkaydet) await guard(b, async () => {
+      const metin = DUZ.text.trim(); if (!metin) { toast('Boş bırakılamaz', true); return; }
+      await api(`/api/memory/${b.dataset.duzkaydet}/duzelt`, { metin }); DUZ.id = null; toast('Düzeltildi'); await load();
+    });
+    else if (b.dataset.mact) await mesajEylem(b);
+    else if (b.id === 'sendBtn' && thinking.cevap) await durdur();
   } catch (err) { toastErr(err); }
 });
+async function mesajEylem(b) {
+  const m = S?.messages?.find((x) => String(x.id) === b.dataset.mid);
+  if (!m) return;
+  if (b.dataset.mact === 'kopya') { toast(await copyText(hideTags(m.text)) ? 'Kopyalandı' : 'Kopyalanamadı', false); return; }
+  if (b.dataset.mact === 'ses') { say(m.ses || m.meta?.ses || m.text, true); return; }
+  await guard(b, async () => {
+    try {
+      const r = await api('/api/hatirla', { mesajId: m.id });
+      if (r?.ok === false) toast(r.neden || 'Hatırlanamadı', true); else toast('Hafızama yazdım');
+    } catch (e) { if (e.status === 404) toast('Bu sürümde "bunu hatırla" yok', true); else throw e; }
+  });
+}
+document.addEventListener('input', (e) => { if (e.target.matches?.('.mem-edit')) DUZ.text = e.target.value; });
 async function kodEylem(b) {
   const blok = b.closest('.kod-blok');
   const tam = blok.querySelector('.tam');
@@ -862,8 +1011,30 @@ async function forgetMemory(b) {
   await guard(b, async () => { await api(`/api/memory/${id}/forget`, {}); await load(); if (ZK?.globe) { zihinDetail(null); loadZihin(); } });
 }
 $('#q').addEventListener('input', renderList);
-$('#sus').onclick = (e) => guard(e.currentTarget, async () => { const on = !S.sus; await api('/api/sus', { on }); toast(on ? 'Susuyor' : 'Konuşabilir'); await load(); });
-$('#susOff').onclick = (e) => guard(e.currentTarget, async () => { await api('/api/sus', { on: false }); toast('Konuşabilir'); await load(); });
+async function susAyarla(dakika) {
+  const r = await api('/api/sus', { dakika });
+  toast(dakika === null ? 'Konuşabilir' : r?.bitis ? PanelGor.susBitisMetni(r.bitis) : 'Susuyor');
+  await load();
+}
+$('#sus').onclick = (e) => guard(e.currentTarget, () => susAyarla(susDurum().acik ? null : 0));
+$('#susOff').onclick = (e) => guard(e.currentTarget, () => susAyarla(null));
+function susMenuKapat() { const m = $('#susMenu'); m.hidden = true; $('#susMore').setAttribute('aria-expanded', 'false'); }
+$('#susMore').onclick = (e) => {
+  e.stopPropagation();
+  const m = $('#susMenu');
+  if (!m.hidden) { susMenuKapat(); return; }
+  const ogeler = [['saat', '1 saat'], ['sabah', 'Yarın sabaha kadar'], ['suresiz', 'Süresiz']];
+  m.innerHTML = (susDurum().acik ? '<button type="button" role="menuitem" data-sus="ac">Konuşabilirsin</button>' : '') + ogeler.map(([k, l]) => `<button type="button" role="menuitem" data-sus="${k}">${l}</button>`).join('');
+  m.hidden = false; $('#susMore').setAttribute('aria-expanded', 'true');
+  m.querySelector('button')?.focus();
+};
+$('#susMenu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sus]'); if (!b) return;
+  susMenuKapat();
+  guard(b, () => susAyarla(b.dataset.sus === 'ac' ? null : PanelGor.susDakika(b.dataset.sus)));
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('.susrow')) susMenuKapat(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') susMenuKapat(); });
 $('#pulse').onclick = (e) => guard(e.currentTarget, async () => { await api('/api/pulse', {}); toast('Etrafa bakıyor…'); });
 async function restartChannels() {
   toast('Bağlantılar onarılıyor…');
@@ -886,7 +1057,7 @@ ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && 
 // Gonderim basarisizsa yazilan metin ve eklenen gorseller yerine geri gelir; surerken ikinci Enter yok sayilir
 const submitComposer = Yardim.gonderici({
   oku: () => { const text = ta.value.trim(); return text || pending.length ? { text, imgs: pending } : null; },
-  temizle: () => { pending = []; renderAttach(); ta.value = ''; grow(); },
+  temizle: () => { pending = []; renderAttach(); ta.value = ''; grow(); forceScroll = true; },
   geriYukle: (v) => {
     const yeni = ta.value.trim(); // bu arada yazilan varsa altina eklenir
     ta.value = yeni && v.text ? `${v.text}\n${yeni}` : (v.text || yeni);
@@ -897,7 +1068,23 @@ const submitComposer = Yardim.gonderici({
   basarisiz: () => toast(`Gönderilemedi, mesajın yerinde duruyor. ${send.sonHata || ''}`.trim(), true),
 });
 $('#composer').onsubmit = (e) => { e.preventDefault(); submitComposer(); };
+// Komut paleti (palet.js): Ctrl+K; gorunum degistirme ve eylemler
+const PALET_EYLEM = {
+  'sus-1s': () => susAyarla(PanelGor.susDakika('saat')),
+  'sus-yarin': () => susAyarla(PanelGor.susDakika('sabah')),
+  'dusun': async () => { const r = await api('/api/muse', {}); if (!r.text) toast('Bir şey çıkmadı'); await load(); },
+  'etrafa-bak': async () => { await api('/api/pulse', {}); toast('Etrafa bakıyor…'); },
+  'yeni-sohbet': () => { setView('sohbet'); $('#ssNew')?.click(); },
+};
+function paletKur() {
+  window.Palet?.kur({
+    git: (v) => { if (v === 'ayarlar') openSettings(); else setView(v); },
+    eylem: (ad) => { Promise.resolve(PALET_EYLEM[ad]?.()).catch(toastErr); },
+  });
+}
+window.addEventListener('load', () => { paletKur(); if (S) try { window.Bugun?.render(S, { karar: kararVer, sohbeteYaz }); } catch (e) { console.error(e); } });
 document.addEventListener('keydown', (e) => {
+  if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey) && !e.shiftKey && window.Palet?.ac) { e.preventDefault(); paletKur(); window.Palet.ac(); }
   if (e.key === ',' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openSettings(); }
   if (e.key === 'Escape') { document.body.classList.remove('menu'); closeBigImages(); }
 });
@@ -961,8 +1148,8 @@ function voice() {
   return vs.find((v) => /^tr/i.test(v.lang) && /natural|online/i.test(v.name)) || vs.find((v) => /^tr/i.test(v.lang)) || null;
 }
 // text: sesli okunacak metin (ses etiketli olabilir: "[whispers] ...")
-function say(text) {
-  if (!speak) return;
+function say(text, zorla = false) {
+  if (!speak && !zorla) return;
   if (!elevenBlocked()) {
     const gen = elevenGen;
     elevenQueue = elevenQueue.then(() => playEleven(text, gen)).catch((e) => {
@@ -973,14 +1160,14 @@ function say(text) {
         if (ELEVEN_BACKOFF.includes(e.status)) elevenOffUntil = Date.now() + 10 * 60e3;
         if (!elevenWarned) { elevenWarned = true; toast(`Ses: ${e.message}`, true); }
       }
-      sayLocal(text);
+      sayLocal(text, zorla);
     });
     return;
   }
-  sayLocal(text);
+  sayLocal(text, zorla);
 }
-function sayLocal(text) {
-  if (!speak || !('speechSynthesis' in window)) return;
+function sayLocal(text, zorla = false) {
+  if ((!speak && !zorla) || !('speechSynthesis' in window)) return;
   // Emojiler okunmaz ("dişlerini göstererek gülen yüz" demesin): resim karakterleri, ten tonlari, bayraklar, birlestiriciler
   const plain = String(text).replace(/```[\s\S]*?```/g, ' kod bloğu ').replace(/https?:\/\/\S+/g, 'bağlantı').replace(VOICE_TAG, ' ').replace(/[*_`#>]/g, '')
     .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu, '').replace(/\s{2,}/g, ' ');
@@ -1047,7 +1234,7 @@ function stream() {
     try { p = JSON.parse(e.data); } catch (err) { console.error('Akış verisi okunamadı', err); return; }
     if (p.type === 'thinking') {
       if (p.on) { if (p.mode === 'cevap' && !thinking.cevap) { liveThink = ''; liveSteps = []; openThoughts.delete('live:kapali'); } thinking[p.mode] = true; } else if (p.mode && p.mode !== 'cevap') { thinking[p.mode] = false; } else { thinking.cevap = false; if (!p.mode) thinking = { cevap: false, olay: false, ic: false }; partial = ''; liveThink = ''; liveSteps = []; }
-      if (S && view === 'sohbet') renderMessages();
+      if (S && view === 'sohbet') renderTyping();
       if (S) renderStatus();
       fx();
       ZK?.globe?.setThinking(thinking.cevap || thinking.olay || thinking.ic);
@@ -1063,7 +1250,7 @@ function stream() {
       if (p.reset) { partial = ''; if (el) el.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>'; return; }
       partial += p.delta;
       fx();
-      if (el) { $('#typing').classList.add('show'); el.innerHTML = md(hideTags(stripThink(partial))); $('#msgs').scrollTop = $('#msgs').scrollHeight; }
+      if (el) partialCiz();
       return;
     }
     if (p.type === 'status' && S) { S.status = p.status; renderStatus(); if (typeof settingsOnStatus === 'function') settingsOnStatus(); return; }
@@ -1076,6 +1263,7 @@ function stream() {
     }
     if (p.type === 'message' && p.role === 'sahip' && S) {
       S.messages.push({ role: 'sahip', text: p.text, channel: p.channel, ts: Date.now(), meta: p.ekler?.length ? { ekler: p.ekler } : null });
+      forceScroll = true;
       if (view === 'sohbet') renderMessages();
       return;
     }

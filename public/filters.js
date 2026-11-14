@@ -30,8 +30,97 @@ const HafizaGor = (() => {
     if (kisa.length > enCok) kisa = kisa.slice(0, enCok);
     return { kisa, uzun: kisa !== t };
   }
-  const argsMetni = (a) => (a == null ? '' : typeof a === 'string' ? a : JSON.stringify(a));
+  // Eylem argumanlari okunur bicimde: komut varsa basta ve oldugu gibi, diger alanlar 'alan: deger' satirlari
+  const argsMetni = (a) => {
+    if (a == null) return '';
+    if (typeof a !== 'object') return String(a);
+    const yaz = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
+    const ana = a.komut ?? a.kod ?? null;
+    const diger = Object.entries(a).filter(([k, v]) => k !== 'komut' && k !== 'kod' && v != null && v !== '').map(([k, v]) => `${k}: ${yaz(v)}`);
+    return [ana != null ? yaz(ana) : null, ...diger].filter(Boolean).join('\n');
+  };
   return { durumEtiketi, kaynakEtiketi, gunMetni, sonGorulme, yuzde, etiketler, suz, kisalt, argsMetni };
+})();
+
+// Ana panel saf mantigi (DOM yok; test/arayuz-panel.test.js vm icinde calistirir)
+const PanelGor = (() => {
+  const SA = 3600e3;
+  const nearBottom = (sh, st, ch, esik = 140) => sh - st - ch < esik;
+  const rozetler = (S, now = Date.now()) => ({
+    akis: (S.events || []).filter((e) => e.status === 'yeni').length,
+    eylem: (S.actions || []).filter((a) => ['golge', 'onay_bekliyor'].includes(a.status) && !a.feedback).length,
+    hafiza: (S.memories || []).filter((m) => Number(m.ts) > now - 24 * SA).length,
+    not: (S.agenda || []).filter((a) => a.status === 'acik').length,
+  });
+  const IC = new Set(['unut', 'kendime_not', 'hatirla', 'hafizayi_guncelle', 'hafizada_ara', 'tepki_kaydet', 'sahibimin_adi', 'adimi_koy', 'sistem_durumu', 'gundem_guncelle']);
+  const eylemIc = (a) => (typeof a.ic === 'boolean' ? a.ic : IC.has(a.tool));
+  const KISA = (t, n) => { const s = String(t ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s; };
+  const INSAN = {
+    unut: 'Bir bilgiyi unuttu', kendime_not: 'Kendine not aldı', hatirla: 'Hafızasına yazdı', hafizayi_guncelle: 'Bir anıyı düzeltti', hafizada_ara: 'Hafızasına baktı',
+    komut_calistir: 'Komut çalıştırdı', web_ara: 'İnternette aradı', sayfa_oku: 'Bir sayfa okudu', dosya_oku: 'Bir dosya okudu', klasor_listele: 'Bir klasöre baktı', dosyala: 'Bir dosyayı yerleştirdi',
+    gundem_ekle: 'Gündeme ekledi', gundem_guncelle: 'Gündemi güncelledi', sahibine_soyle: 'Sana yazdı', baskasina_mesaj: 'Birine mesaj hazırladı', eposta_gonder: 'E-posta hazırladı',
+    whatsapp_oku: "WhatsApp'a baktı", ekrana_bak: 'Ekranına baktı', tepki_kaydet: 'Bir ders çıkardı', onayla: 'Kararını uyguladı',
+  };
+  // Durum bitmemisse gecmis zaman yalan olur: "Komut calistirdi: X" -> "Izin bekliyor: X" vb.
+  const KIP = { onay_bekliyor: 'İzin bekliyor', golge: 'Gölgede kaldı', reddedildi: 'Sen reddettin', engellendi: 'Engellendi', hata: 'Yapamadı', ertelendi: 'Ertelendi' };
+  function eylemInsan(a) {
+    const ham = eylemInsanHam(a);
+    const k = KIP[a.status];
+    if (!k) return ham;
+    const i = ham.indexOf(': ');
+    return i > 0 ? `${k}: ${ham.slice(i + 2)}` : `${k}: ${ham}`;
+  }
+  function eylemInsanHam(a) {
+    if (a.insan) return String(a.insan);
+    const baz = INSAN[a.tool] || 'Bir iş yaptı';
+    const g = a.args && typeof a.args === 'object' ? a.args : {};
+    const det = [g.metin, g.text, g.komut, g.baslik, g.konu, g.sorgu, g.q, g.ad].find((v) => typeof v === 'string' && v.trim());
+    return det ? `${baz}: ${KISA(det, 80)}` : baz;
+  }
+  const eylemTier = (a) => (a.status === 'golge' ? 'gölgede' : a.status === 'onay_bekliyor' || (a.tier === 'sorarak' && a.status === 'yapildi') ? 'senin onayınla' : '');
+  const senDili = (t) => String(t ?? '').replace(/\bSahibin\b/g, 'Senin').replace(/\bsahibin\b/g, 'senin').replace(/\bSahibine\b/g, 'Sana').replace(/\bsahibine\b/g, 'sana')
+    .replace(/\bSahibi\b/g, 'Sen').replace(/\bsahibi\b/g, 'sen').replace(/\bSahip\b/g, 'Sen').replace(/\bsahip\b/g, 'sen');
+  // Niyet/gundem: ozet varsa o (soluk tek satir), yoksa metnin ilk cumlesi; tam metin tiklayinca
+  function ozetSatiri(it, alan = 'text') {
+    const ham = String(it?.[alan] ?? it?.text ?? it?.note ?? '');
+    const tam = senDili(ham).trim();
+    const ilk = (tam.match(/^.*?[.!?](?=\s|$)/s) || [tam])[0].trim();
+    const ozet = it?.ozet ? String(it.ozet) : KISA(ilk, 100);
+    return { ozet, tam, farkli: Boolean(tam) && tam !== ozet };
+  }
+  const KANAL = { web: 'Panel', telegram: 'Telegram', whatsapp: 'WhatsApp', email: 'E-posta', ses: 'Ses' };
+  const kanalEtiketi = (c) => KANAL[c] || '';
+  const ONES = ['a', 'e', 'ye', 'e', 'e', 'e', 'ya', 'ye', 'e', 'a']; // sifir bir iki uc dort bes alti yedi sekiz dokuz
+  const TENS = { 1: 'a', 2: 'ye', 3: 'a', 4: 'a', 5: 'ye' }; // on yirmi otuz kirk elli
+  function susBitisMetni(bitis) {
+    if (!Number.isFinite(Number(bitis)) || !bitis) return '';
+    const d = new Date(bitis); const h = d.getHours(); const m = d.getMinutes();
+    const ek = m % 10 ? ONES[m % 10] : m ? TENS[m / 10] : 'a';
+    const ek2 = ek === 'ye' ? 'ye' : ek;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}'${ek2} kadar susuyor`;
+  }
+  function susDakika(secim, now = Date.now()) {
+    if (secim === 'saat') return 60;
+    if (secim === 'sabah') {
+      const d = new Date(now); d.setHours(8, 0, 0, 0);
+      if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+      return Math.max(1, Math.round((d.getTime() - now) / 60e3));
+    }
+    return 0;
+  }
+  const zihinCipleri = (counts, turler) => Object.entries(turler).filter(([k]) => (counts[k] || 0) > 0).map(([k, t]) => [k, t, counts[k]]);
+  // nodes: oncelik sirasina dizili [{n,i}]; ayni etiket bir kez, en cok N
+  function etiketSec(nodes, metin, n = 8) {
+    const gorulen = new Set(); const out = [];
+    for (const x of nodes) {
+      const t = String(metin(x.n) || '').trim().toLocaleLowerCase('tr');
+      if (!t || gorulen.has(t)) continue;
+      gorulen.add(t); out.push(x);
+      if (out.length >= n) break;
+    }
+    return out;
+  }
+  return { nearBottom, rozetler, eylemIc, eylemInsan, eylemTier, senDili, ozetSatiri, kanalEtiketi, susBitisMetni, susDakika, zihinCipleri, etiketSec, KISA };
 })();
 
 const Flt = (() => {
@@ -58,6 +147,8 @@ const Flt = (() => {
       groups: [
         { key: 'durum', label: 'Durum', param: 'durum', pick: (a) => a.status, opts: () => ['yapildi', 'golge', 'onay_bekliyor', 'ertelendi', 'reddedildi', 'engellendi', 'hata'].map((v) => [v, stat(v)]) },
         { key: 'arac', label: 'Araç', param: 'kaynak', pick: (a) => a.tool, opts: () => uniq((L().actions || []).map((a) => a.tool)).sort().map((v) => [v, v]) },
+        // "Iç isler" varsayilan gizli; secilince listeye eklenir (suzgec degil, gorunurluk: app.js paintList)
+        { key: 'ic', label: 'Göster', pick: () => 'ic', opts: () => ((L().actions || []).some((a) => PanelGor.eylemIc(a)) ? [['ic', 'İç işler']] : []) },
       ],
     },
     hafiza: {
@@ -200,7 +291,7 @@ const Flt = (() => {
     if (c) c.textContent = !active(view) ? '' : total != null ? `${shown} / ${total}` : `${shown} sonuç`;
   }
   function hide(view, yes) {
-    const el = document.getElementById(`fb-${view}`);
+    const el = document.getElementById(LISTS.includes(view) ? 'fb-list' : `fb-${view}`);
     if (el) el.hidden = Boolean(yes);
   }
 

@@ -82,7 +82,7 @@ function openPanel() {
   const b = cfg.panel || {};
   panel = new BrowserWindow({
     width: b.w || 1200, height: b.h || 800, x: b.x ?? undefined, y: b.y ?? undefined, minWidth: 420, minHeight: 520,
-    title: 'Seneschal', icon: appIcon(), backgroundColor: '#0b0f1c', autoHideMenuBar: true, show: false,
+    title: 'Seneschal', icon: appIcon(), backgroundColor: '#0d0612', autoHideMenuBar: true, show: false,
     webPreferences: { contextIsolation: true, sandbox: true },
   });
   if (b.max) panel.maximize();

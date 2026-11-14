@@ -93,7 +93,7 @@ test('gezinme: ağaç iki seviyeli ve sırası doğru; tek sayfalı başlıklar 
   const tree = N.buildTree(h.ctx.SET_SCHEMA, h.ctx.SET_TOPS);
   const flatTree = tree.map((t) => ({ ust: t.label, alt: t.flat ? [] : t.leaves.map((l) => l.label) }));
   deq(flatTree.map((t) => t.ust), ['Genel', 'Model', 'Sohbet', 'Görünüm', 'Çalışma alanı', 'Algı', 'Güvenlik', 'Hafıza ve bağlam', 'Ses', 'Bildirimler', 'Kanallar', 'Anahtarlar', 'Kısayollar', 'Oturumlar', 'Veri ve gizlilik', 'Hakkında']);
-  deq(flatTree.find((t) => t.ust === 'Model').alt, ['Sağlayıcı ve anahtar', 'Modeller', 'Davranış']);
+  deq(flatTree.find((t) => t.ust === 'Model').alt, ['Sağlayıcı ve anahtar', 'Modeller', 'Düşünme']);
   deq(flatTree.find((t) => t.ust === 'Sohbet').alt, ['Davranış', 'Ekler']);
   deq(flatTree.find((t) => t.ust === 'Görünüm').alt, ['Tema', 'Karakter', 'Efektler']);
   deq(flatTree.find((t) => t.ust === 'Ses').alt, ['Okuma', 'ElevenLabs', 'Sınırlar']);
@@ -280,7 +280,7 @@ test('arama: sonuçlarda "Üst › Alt" kırıntısı; eski ayar yeni yerinde bu
   await h.ctx.openSettings('genel');
   h.search.value = 'yedek model';
   h.search.fire('input');
-  assert.ok(h.nav.innerHTML.includes('Model › Davranış'), h.nav.innerHTML.slice(0, 300));
+  assert.ok(h.nav.innerHTML.includes('Model › Düşünme'), h.nav.innerHTML.slice(0, 300));
   h.search.value = 'elevenlabs anahtarı';
   h.search.fire('input');
   assert.ok(h.nav.innerHTML.includes('Ses › ElevenLabs'));

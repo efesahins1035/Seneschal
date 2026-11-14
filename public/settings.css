@@ -106,3 +106,75 @@ kbd { font: var(--fs-xs) var(--mono); color: var(--ink-2); background: var(--rai
 .sf-pair { display: inline-flex; align-items: center; gap: 8px; }
 .sf-dash { color: var(--muted); }
 .sf-count { display: block; text-align: right; color: var(--muted); font-size: var(--fs-xs); margin-top: 3px; }
+
+/* Durum noktasi renkle birlikte kisa metin tasir */
+.dotw { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.dotw .dot { margin-left: 0; }
+.dot-t { font-size: var(--fs-2xs); color: var(--muted); letter-spacing: .02em; }
+
+/* Davranis metin kutusu: tam genislik, sayac altta saga */
+.sf.stack .sf-ctl.sf-ctl-ta { max-width: none; width: 100%; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 0; }
+.sf.stack .sf-ctl.sf-ctl-ta > * { flex: none; }
+.sf.stack .sf-ctl.sf-ctl-ta textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+
+/* Anahtarlar: diger saglayicilar katlanir */
+.keys-other { margin-top: 16px; }
+.keys-other > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); padding: 6px 2px 8px; user-select: none; width: fit-content; border-radius: 8px; }
+.keys-other > summary:hover { color: var(--ink); }
+.keys-other[open] > summary { color: var(--ink-2); }
+.keychev { display: none; }
+.set-back { display: none; }
+
+/* Secili kart: kalin cerceve + isaret (yalniz renge dayanmaz) */
+.lookitem.sel, .lookswatch.sel { box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.lookitem.sel::after, .lookswatch.sel::after { content: "✓"; position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; line-height: 1; background: var(--accent); color: var(--accent-ink); }
+.lookitem.sel.bad::after, .lookswatch.sel.bad::after { content: "✓"; width: 18px; height: 18px; padding: 0; top: 4px; left: 4px; right: auto; background: var(--accent); color: var(--accent-ink); }
+.looktabs button.sel { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Mobil (<=520px): tam ekran, iki seviyeli tam sayfa liste, yatay tasma yok */
+@media (max-width: 520px) {
+  dialog#settings { inset: 0; width: 100vw; max-width: 100%; height: 100vh; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; overflow-x: hidden; }
+  dialog#settings .dlg { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; overflow-x: hidden; }
+  dialog#settings[data-mview="list"] .body, dialog#settings[data-mview="page"] .set-side { display: none; }
+  .dlg .body { padding: 56px 16px 28px; overflow-x: hidden; min-width: 0; }
+  .set-side { max-height: none; border-bottom: 0; padding: 16px 12px 12px; min-width: 0; }
+  .set-side .dlg-title { display: block; font: 500 22px var(--serif); padding: 0 8px 4px; }
+  #setNav { flex: 1; flex-direction: column; overflow-y: auto; overflow-x: hidden; max-height: none; }
+  #setNav:has(.set-res) { max-height: none; }
+  #setNav .set-group { display: block; }
+  #setNav .set-top { display: flex; flex-direction: column; }
+  #setNav .set-row { display: flex; }
+  #setNav .set-top .set-kids { display: flex; flex-direction: column; margin: 0 0 6px; }
+  #setNav .set-kids::before, #setNav .set-chev { display: none; }
+  #setNav .set-toph.haskids { display: flex; pointer-events: none; font-size: var(--fs-2xs); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); padding: 14px 8px 4px; min-height: 0; }
+  #setNav .set-toph.haskids .set-ico { display: none; }
+  #setNav .set-toph.haskids .dotw { display: none; }
+  #setNav .set-ico { display: block; }
+  .set-pre { display: none; }
+  .set-item, .set-res { white-space: normal; min-height: 48px; padding: 10px 12px; font-size: var(--fs-lg); }
+  .set-item.sub { padding-left: 14px; font-size: var(--fs-lg); }
+  .set-item:not(.haskids)::after { content: "›"; color: var(--faint); margin-left: 6px; }
+  .set-item .dotw { margin-left: auto; }
+  .set-foot { display: flex; }
+  .set-back { display: inline-flex; align-items: center; position: absolute; top: 10px; left: 8px; min-height: 40px; padding: 0 12px; border: 0; background: transparent; color: var(--accent); font-size: var(--fs-md); border-radius: 9px; }
+  .set-back:hover { background: var(--raise); }
+  #setBody { position: relative; }
+  .dlg nav.set-crumb { flex-wrap: wrap; min-width: 0; }
+  .set-crumb span { overflow-wrap: anywhere; }
+  .card > .row-s { flex-wrap: wrap; min-width: 0; }
+  .row-s .lbl, .row-s .lbl small, .row-s .lbl b { min-width: 0; overflow-wrap: anywhere; }
+  .sf .sf-ctl { max-width: 100%; width: 100%; justify-content: flex-start; }
+  .sf .sf-ctl > * { max-width: 100%; }
+  .seg { flex-wrap: wrap; max-width: 100%; }
+  .row-s input, .row-s textarea, .row-s select { max-width: 100%; box-sizing: border-box; }
+  .row-s input[type="time"], .row-s input[type="number"] { width: 110px; }
+  /* anahtar satiri tek satir: "Claude   Girilmedi ›" */
+  .card > .row-s.keyrow { flex-wrap: nowrap; align-items: center; }
+  .keyrow .lbl small { display: none; }
+  .keyrow .lbl b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .keyrow .sf-ctl { width: auto; flex: none; flex-wrap: nowrap; gap: 6px; }
+  .keyrow .sf-ctl .btn { border: 0; background: transparent; padding: 6px 4px; }
+  .keyrow .keytxt { display: none; }
+  .keyrow .keychev { display: inline; color: var(--faint); }
+  .lookgrid { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); }
+}

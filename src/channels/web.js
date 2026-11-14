@@ -20,13 +20,14 @@ import { publicDefaults } from '../core/settings.js';
 import { vitality } from '../memory/index.js';
 import { ayar } from '../core/ayar.js';
 import { elevenReady, elevenSpeech, countEleven } from './eleven.js';
+import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 const WARDROBE = fileURLToPath(new URL('../look/wardrobe.js', import.meta.url));
 const THREE_JS = fileURLToPath(new URL('../../node_modules/three/build/three.module.js', import.meta.url));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 
 // Govde okuma: Buffer'lar toplanir, sonda bir kez UTF-8 cozulur (cok baytli karakter parca sinirinda bozulmaz).
 // Gecersiz JSON 400, sinir asimi 413 ile reddedilir.
@@ -83,6 +84,40 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   // /api/ekran: pet 1600 px JPEG'i base64 gonderir (1 MB'i asar) -> 10 MB.
   const body = (req, p) => readBody(req, p === '/api/say' ? 40e6 : p === '/api/ekran' ? 10e6 : 1e6);
 
+  // Eylem satirina insan cumlesi, ic is bayragi ve (onay bekleyense) yapisal karar bilgisi eklenir
+  const eylemGorunum = (a) => ({
+    ...a,
+    insan: insanCumlesi(a.tool, a.args),
+    ic: icIs(a.tool),
+    ...(a.status === 'onay_bekliyor' ? { karar: kararBilgisi(a.tool, a.args) } : {}),
+  });
+
+  // "Bugun" seridi: bekleyen kararlar, son 24 saatin onemli gordukleri, yaklasan niyetler ve sus durumu
+  const bugun = (store) => {
+    const now = store.now();
+    const kanalOf = (a) => (a.event_id ? store.event(a.event_id)?.source : null) || 'web';
+    const kararlar = store.openActions().filter((a) => a.status === 'onay_bekliyor')
+      .map((a) => ({ id: a.id, ...kararBilgisi(a.tool, a.args), kanal: kanalOf(a), ts: a.ts }));
+    const gordukleri = store.recentEvents(80)
+      .filter((e) => e.kind !== 'sahip_mesaji' && Number(e.salience) >= 6 && e.ts >= now - 86400e3 && e.ts <= now)
+      .slice(0, 3).map((e) => ({ metin: kisaOzet(e.text, 90), ts: e.ts }));
+    const niyetler = [
+      ...store.openIntentions().map((i) => ({ ozet: i.ozet || kisaOzet(i.text), due: i.due })),
+      ...store.openAgenda(15).filter((g) => g.due).map((g) => ({ ozet: g.ozet || kisaOzet(g.title), due: g.due })),
+    ].sort((a, b) => a.due - b.due).slice(0, 3);
+    return { kararlar, gordukleri, niyetler, sus: { acik: gate.muted, bitis: gate.susBitis?.() ?? null } };
+  };
+
+  // Sure dolunca arayuze haber ver (gate.muted zaten sure dolunca kendiliginden kalkar)
+  let susZamanlayici = null;
+  const susKur = (bitis) => {
+    clearTimeout(susZamanlayici);
+    susZamanlayici = null;
+    if (!bitis) return;
+    susZamanlayici = setTimeout(() => { if (!gate.muted) bus.ui({ type: 'state', sus: false }); }, Math.min(2 ** 31 - 1, Math.max(0, bitis - Date.now()) + 100));
+    susZamanlayici.unref?.();
+  };
+
   const state = () => {
     const store = app.store;
     return {
@@ -94,10 +129,11 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       dirs: app.watchedDirs(),
       oturum: (({ id, baslik, kanal } = {}) => ({ id: id ?? null, baslik: baslik || null, kanal: kanal || null }))(store.activeSession() || {}),
       messages: store.recentMessages(100),
-      actions: store.recentActions(60),
+      actions: store.recentActions(60).map(eylemGorunum),
       events: store.recentEvents(80),
-      intentions: store.openIntentions(),
-      agenda: store.recentAgenda(),
+      intentions: store.openIntentions().map((i) => ({ ...i, ozet: i.ozet || kisaOzet(i.text) })),
+      agenda: store.recentAgenda().map((g) => ({ ...g, ozet: g.ozet || kisaOzet(g.title) })),
+      bugun: bugun(store),
       musings: store.recentMusings(40),
       odak: focusText(store.get('odak', null), store.now()),
       museMinutes: app.settings.get().museMinutes,
@@ -191,7 +227,36 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     'POST /api/ekran': async (b) => ({ ok: gate.services.screen?.deliver(b) || false }),
     'POST /api/muse': async () => { const r = await app.mind.museNow(); return { ok: true, text: r?.text || '' }; },
-    'POST /api/sus': async ({ on }) => { gate.setMuted(Boolean(on)); bus.ui({ type: 'state', sus: Boolean(on) }); return { ok: true, sus: gate.muted }; },
+    // Sus: on (eski) ya da dakika. dakika:null ya da on:false kapatir; dakika yok/0 suresiz; dakika>0 o kadar susar ve kendiliginden acilir
+    'POST /api/sus': async ({ on, dakika } = {}) => {
+      let bitis = null;
+      if (dakika === null || on === false) {
+        gate.setMuted(false);
+      } else {
+        const d = dakika === undefined ? 0 : Number(dakika);
+        if (!Number.isFinite(d) || d < 0 || d > 60 * 24 * 30) throw Object.assign(new Error('Dakika geçersiz'), { code: 400 });
+        gate.setMuted(true);
+        if (d > 0) { bitis = app.store.now() + Math.round(d * 60e3); gate.setSusBitis(bitis); }
+      }
+      susKur(bitis);
+      bus.ui({ type: 'state', sus: gate.muted });
+      return { ok: true, sus: gate.muted, bitis };
+    },
+    // Sohbet mesajini sahibinin acik istegiyle kalici hafizaya yazar
+    'POST /api/hatirla': async ({ mesajId } = {}) => {
+      const m = app.store.db.prepare("SELECT id, role, text FROM messages WHERE id = ? AND role IN ('sahip', 'seneschal')").get(Number(mesajId));
+      if (!m) throw Object.assign(new Error('Mesaj bulunamadı'), { code: 404 });
+      const text = String(m.text || '').trim().slice(0, 1000);
+      if (!text) throw Object.assign(new Error('Mesaj boş'), { code: 400 });
+      const r = app.store.rememberDetay({ kind: 'gercek', subject: 'sohbet', text, core: true, kaynak: 'sahip_acik' });
+      bus.ui({ type: 'refresh' });
+      return { ok: true, id: r.id };
+    },
+    // Calisan sahip turunu durdurur (mind.durdur); durdurulacak bir sey yoksa durdu:false
+    'POST /api/durdur': async () => {
+      if (typeof mind.durdur !== 'function') return { ok: false, neden: 'desteklenmiyor' };
+      return { ok: true, durdu: Boolean(mind.durdur()) };
+    },
     'POST /api/telegram/claim': async ({ id }) => {
       if (id == null) throw Object.assign(new Error('Onaylanan sohbet belirtilmedi'), { code: 400 });
       return { ok: Boolean(app.telegram?.approveClaim(id)) };
@@ -342,6 +407,15 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
         bus.ui({ type: 'refresh' });
         return json(res, 200, { ok: true, text: out });
       }
+      if (req.method === 'POST' && (m = p.match(/^\/api\/memory\/(\d+)\/duzelt$/))) {
+        const { metin } = await body(req, p);
+        const t = String(metin ?? '').trim().slice(0, 2000);
+        if (!t) throw Object.assign(new Error('Metin boş'), { code: 400 });
+        if (!app.store.db.prepare('SELECT 1 FROM memories WHERE id = ?').get(Number(m[1]))) throw Object.assign(new Error('Anı bulunamadı'), { code: 404 });
+        app.store.updateMemory(Number(m[1]), t);
+        bus.ui({ type: 'refresh' });
+        return json(res, 200, { ok: true });
+      }
       if (req.method === 'POST' && (m = p.match(/^\/api\/memory\/(\d+)\/forget$/))) {
         const ok = app.store.forget(Number(m[1]));
         bus.ui({ type: 'refresh' });
@@ -375,6 +449,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     }
   });
   // Kapanista acik SSE akislarini bitir (yoksa server.close() hic donmez)
+  server.on('close', () => clearTimeout(susZamanlayici));
   server.endStreams = () => { for (const c of clients) { try { c.end(); } catch { /* kopmus */ } } clients.clear(); };
   return new Promise((resolve, reject) => {
     server.once('error', reject);

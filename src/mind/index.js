@@ -91,6 +91,14 @@ export class Mind {
     return this.serial(() => this.drain());
   }
 
+  // Arayuzdeki "Durdur": suren sahip turunu iptal eder (araya girmeden farki: mesajlar yeniden cevaplanmaz). Durdurulacak tur varsa true.
+  durdur() {
+    const c = this.current;
+    if (!c || c.ac.signal.aborted) return false;
+    c.ac.abort(Object.assign(new Error('Sahibi durdurdu'), { durdur: true }));
+    return true;
+  }
+
   // Her hear() kendi drain'ini siraya koyar; sirasi gelen drain o ana kadar biriken mesajlari alir.
   // Bekleyen mesajlar: insan gibi hepsini okuyup tek cevap verir ("whatsappta" / "whatsapp taki notepad" /
   // "whatsapp notepadde" icin uc ayri cevap yigmaz). Komutlar (sus, devam, "yap #12") tek tek islenir.
@@ -225,6 +233,12 @@ export class Mind {
       if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
       return await reply(r.text || '👍', r.widgets || []);
     } catch (e) {
+      if (ac?.signal.aborted && ac.signal.reason?.durdur) {
+        // Sahibi "Durdur" dedi: yarim cevap atilir, mesajlar yeniden cevaplanmaz
+        this.bus.ui({ type: 'partial', reset: true });
+        log.info(`Cevap durduruldu (${Math.round((Date.now() - t0) / 1000)} sn): sahibi durdurdu.`);
+        return null;
+      }
       if (ac?.signal.aborted) {
         // Araya girildi: mesajlar siranin basina doner, yeni mesajla birlikte bastan cevaplanir
         this.inbox.unshift(...batch);

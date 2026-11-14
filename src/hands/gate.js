@@ -64,7 +64,15 @@ export class Gate {
     return next;
   }
 
-  get muted() { return Boolean(this.store.get('sus', false)); }
+  // "sus": suresiz ya da bitis zamanli (sus_bitis, ms). Sure dolunca ilk okumada kendiliginden kalkar.
+  get muted() {
+    if (!this.store.get('sus', false)) return false;
+    const bitis = this.store.get('sus_bitis', null);
+    if (bitis && this.store.now() >= bitis) { this.store.set('sus', false); this.store.set('sus_bitis', null); return false; }
+    return true;
+  }
+  susBitis() { return this.muted ? (this.store.get('sus_bitis', null) || null) : null; }
+  setSusBitis(ms) { this.store.set('sus_bitis', ms || null); }
 
   // Sessiz saatlerde (Ayarlar > Bildirim; varsayilan 00:00-07:00) bir olay yuzunden dogan izin sorusu ya da golge rapor uyandirmaz:
   // akisa dugmeleriyle sessizce duser, sahibi sabah gorur. Sahibin kendi istegine cevap her zaman bildirimlidir.
@@ -73,7 +81,7 @@ export class Gate {
     return this.inQuietHours() ? 'sessiz' : 'normal';
   }
   inQuietHours() { return aralikta(ayar('bildirim.sessizBas'), ayar('bildirim.sessizBit'), this.store.now()); }
-  setMuted(v) { this.store.set('sus', Boolean(v)); }
+  setMuted(v) { this.store.set('sus', Boolean(v)); this.store.set('sus_bitis', null); }
 
   // ctx: { event, trigger: 'sahip' | 'olay', channel }
   async execute(name, args = {}, ctx = {}) {

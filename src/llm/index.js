@@ -188,12 +188,18 @@ export class AnthropicProvider {
     }
     // Gecmis Seneschal'in kendiliginden yazdigi bir mesajla baslayabilir; API ilk mesajin kullanicidan olmasini ister
     if (msgs[0]?.role === 'assistant') msgs.unshift({ role: 'user', content: [{ type: 'text', text: '(Önceki konuşmanın devamı.)' }] });
+    // Onbellek: araclar her turda ayni oldugu icin son araca sabit bir kirilma noktasi,
+    // ust duzeyde de otomatik onbellek (gecmisin buyuyen kismi). Okuma ~%90 ucuz.
+    const apiTools = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
+    if (apiTools.length) apiTools[apiTools.length - 1].cache_control = { type: 'ephemeral' };
     const body = JSON.stringify({
       model: this.modelFor(role, deep),
       max_tokens: dusunme() === 'hizli' ? 1500 : dusunme() === 'derin' ? (deep ? 8192 : 3000) : deep ? 4096 : 1500,
+      cache_control: { type: 'ephemeral' },
+      output_config: { effort: dusunme() === 'hizli' ? 'low' : dusunme() === 'derin' ? 'high' : 'medium' },
       system,
       messages: msgs,
-      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
+      tools: apiTools,
     });
     // Gecici hatalarda (asiri yuk, hiz siniri) kisa bekleyip tekrar dene
     const timeout = AbortSignal.timeout(this.timeoutNow());
@@ -211,7 +217,7 @@ export class AnthropicProvider {
       if (b.type === 'text') content += b.text;
       if (b.type === 'tool_use') toolCalls.push({ id: b.id, name: b.name, args: b.input || {} });
     }
-    return { content, toolCalls };
+    return { content, toolCalls, usage: j.usage };
   }
 }
 

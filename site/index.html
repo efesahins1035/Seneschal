@@ -3,221 +3,557 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seneschal</title>
-<meta name="description" content="Bilgisayarınızda çalışan, önemli olanı ayırt eden proaktif kişisel asistan.">
-<link rel="icon" href="assets/mark.svg">
+<title>Seneschal · Kişisel asistan</title>
+<meta name="description" content="Seneschal: fark eden, hatırlayan ve siz sormadan düşünen kişisel asistan. Önemli olanı ayırır, gerisini rahat bırakır; dışarıya dokunan her adımda izninizi ister.">
+<link rel="alternate" hreflang="en" href="en/">
+<meta name="theme-color" content="#0f0614">
+<meta property="og:title" content="Seneschal">
+<meta property="og:description" content="Siz uyurken de fark eden bir akıl.">
+<meta property="og:image" content="img/og.jpg">
+<link rel="icon" href="img/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="img/favicon-64.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300..600;1,300..600&family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/site.css">
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
-} }
-</script>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="img/hero-isik.webp">
+<style>
+:root {
+  --plum: #4B116B;
+  --night: #0f0614; --night-2: #150a1c;
+  --ink: #f4eff7; --ink-2: #cfc2d9; --muted: #9d8ca9;
+  --line: rgba(255, 255, 255, .09); --line-2: rgba(255, 255, 255, .18);
+  /* uygulama arayuzu: gercek panelin renk tokenlari */
+  --ui-panel: #170b1f; --ui-raise: #1f1029; --ui-line: #2a1736; --ui-accent: #c9a0ec; --ui-ink: #f3eef7; --ui-ink-2: #d3c7dc; --ui-muted: #a596b1; --ui-green: #6fbf9a;
+  --tg-bg: #1a1023; --tg-in: #2b1a3a; --tg-out: #4a2768;
+  --serif: "Cormorant Garamond", Georgia, serif;
+  --sans: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --gutter: clamp(16px, 5vw, 72px);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--night); scroll-behavior: smooth; }
+body { background: var(--night); color: var(--ink); font: 400 17px/1.7 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+::selection { background: rgba(122, 58, 158, .55); }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.w { max-width: 1200px; margin: 0 auto; padding: 0 var(--gutter); }
+
+/* Fotograf tonu: yalniz fotograflarda ve hafif (arayuz kesitleri tonlanmaz) */
+.ton { position: relative; overflow: hidden; isolation: isolate; }
+.ton::after { content: ""; position: absolute; inset: 0; background: var(--plum); mix-blend-mode: color; opacity: .18; pointer-events: none; }
+
+.no { font: 500 11px/1 var(--sans); letter-spacing: .2em; color: var(--muted); }
+.etiket { font: 500 12px/1 var(--sans); letter-spacing: .22em; text-transform: uppercase; color: var(--ink-2); display: inline-flex; align-items: center; gap: 12px; }
+.etiket::before { content: ""; width: 28px; height: 1px; background: currentColor; opacity: .7; }
+h1 { font: 300 clamp(48px, 7.4vw, 104px)/.98 var(--serif); letter-spacing: -.015em; margin: 26px 0 28px; }
+h2 { font: 300 clamp(38px, 5.2vw, 68px)/1.03 var(--serif); letter-spacing: -.01em; margin-top: 18px; }
+h1 em, h2 em { font-style: italic; color: #ead9f7; }
+.giris { font-size: clamp(17px, 1.5vw, 19px); color: var(--ink-2); max-width: 34em; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 24px; border-radius: 999px; font: 500 13px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; transition: background .3s, border-color .3s; }
+.btn-ana { background: #fff; color: #2a0a3b; }
+.btn-ana:hover { background: #ead9f5; }
+.btn-ikinci { border: 1px solid var(--line-2); }
+.btn-ikinci:hover { border-color: #fff; }
+
+/* Nav */
+nav { position: fixed; top: 0; left: 0; right: 0; z-index: 50; transition: background .4s, border-color .4s; border-bottom: 1px solid transparent; }
+nav.dolu { background: rgba(15, 6, 20, .8); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-color: var(--line); }
+nav .w { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+.marka { display: flex; align-items: center; gap: 12px; font: 500 23px/1 var(--serif); letter-spacing: .04em; }
+.marka img { width: 30px; height: 30px; border-radius: 8px; }
+.menu { display: flex; align-items: center; gap: 34px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.menu a:hover { color: #fff; }
+
+/* Hero */
+.hero { position: relative; isolation: isolate; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; }
+.hero-sahne { position: absolute; inset: 0; z-index: -1; }
+.hero-kutu { position: absolute; right: 0; top: 50%; transform: translateY(-50%); aspect-ratio: 2000 / 1132; width: max(100%, calc(100svh * 2000 / 1132)); }
+.hero-kutu img { width: 100%; height: 100%; object-fit: cover; }
+.nefes { position: absolute; left: 77.2%; top: 45.3%; width: 30%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; z-index: 2; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, .55) 0%, rgba(236, 220, 255, .26) 15%, rgba(170, 120, 210, .1) 36%, rgba(122, 58, 158, 0) 62%); mix-blend-mode: screen; animation: nefes 7s ease-in-out infinite; }
+@keyframes nefes { 0%, 100% { opacity: .6; transform: translate(-50%, -50%) scale(.92); } 50% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } }
+.hero-sahne .kat { position: absolute; inset: 0; z-index: 3; background: linear-gradient(90deg, rgba(15, 6, 20, .94) 0%, rgba(15, 6, 20, .72) 34%, rgba(15, 6, 20, 0) 62%), linear-gradient(0deg, var(--night) 0%, rgba(15, 6, 20, 0) 24%); }
+.hero-yazi { position: relative; z-index: 4; max-width: 640px; padding-top: 72px; }
+.dugmeler { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 40px; }
+
+/* Manifesto */
+.manifesto { padding: clamp(80px, 10vw, 140px) 0 clamp(56px, 7vw, 96px); text-align: center; }
+.manifesto p.buyuk { font: 300 clamp(30px, 4.2vw, 56px)/1.18 var(--serif); max-width: 19em; margin: 0 auto; }
+.manifesto p.buyuk span { color: var(--muted); }
+.manifesto p.ad { margin-top: 28px; color: var(--muted); font-size: 14px; letter-spacing: .03em; }
+.manifesto p.ad i { font-family: var(--serif); font-size: 19px; color: var(--ink-2); }
+
+/* Bir gun */
+.gun { padding: clamp(80px, 10vw, 150px) 0 clamp(64px, 7vw, 90px); background: linear-gradient(180deg, var(--night) 0%, var(--night-2) 12%, var(--night-2) 88%, var(--night) 100%); }
+.gun .bas { max-width: 660px; margin-bottom: clamp(56px, 7vw, 96px); }
+.gun .bas .giris { margin-top: 20px; }
+.anlar { display: grid; gap: clamp(56px, 7vw, 100px); }
+.an { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
+.an:nth-child(even) .an-yazi { order: 2; }
+.an-yazi .saat { font: 300 clamp(44px, 4.6vw, 60px)/1 var(--sans); letter-spacing: -.03em; color: rgba(255, 255, 255, .38); font-variant-numeric: tabular-nums lining-nums; }
+.an-yazi h3 { font: 400 clamp(28px, 3vw, 38px)/1.1 var(--serif); margin: 16px 0 12px; }
+.an-yazi p { color: var(--ink-2); max-width: 30em; }
+.an-yazi .kanal { margin-top: 18px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.not { margin-top: clamp(40px, 5vw, 64px); font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+.sahne { position: relative; border-radius: 26px; padding: clamp(24px, 3.5vw, 44px); background: radial-gradient(120% 120% at 75% 0%, rgba(90, 26, 125, .6) 0%, #1c0f25 58%); border: 1px solid var(--line); overflow: hidden; }
+.tekrar { position: absolute; right: 16px; bottom: 12px; font-size: 11px; letter-spacing: .1em; color: var(--muted); opacity: 0; transition: opacity .4s; padding: 4px 6px; }
+.sahne.bitti .tekrar { opacity: .8; }
+.tekrar:hover { color: #fff; }
+.dinle { position: absolute; left: 16px; bottom: 12px; display: inline-flex; align-items: center; gap: 10px; padding: 7px 14px 7px 8px; border-radius: 999px; border: 1px solid var(--line-2); background: rgba(15, 6, 20, .5); font-size: 12px; letter-spacing: .06em; color: var(--ink); transition: border-color .3s, background .3s; }
+.dinle:hover { border-color: #fff; }
+.dinle .ikon { width: 24px; height: 24px; border-radius: 50%; background: #fff; position: relative; flex: none; }
+.dinle .ikon::before { content: ""; position: absolute; left: 9px; top: 7px; border-left: 8px solid #2a0a3b; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.dinle.caliyor .ikon::before { left: 8px; top: 7px; width: 3px; height: 10px; border: 0; background: #2a0a3b; box-shadow: 5px 0 0 #2a0a3b; }
+.pet-sahne { padding-bottom: 40px; }
+
+/* Kanal cerceveleri */
+.ui { font: 400 14px/1.55 var(--sans); color: var(--ui-ink); }
+.cihaz { max-width: 440px; margin: 0 auto; border-radius: 18px; overflow: hidden; border: 1px solid var(--ui-line); background: var(--tg-bg); box-shadow: 0 30px 70px rgba(0, 0, 0, .45); }
+.tg-ust { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #22142d; border-bottom: 1px solid var(--ui-line); }
+.tg-ust img { width: 30px; height: 30px; border-radius: 50%; }
+.tg-ust b { display: block; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.tg-ust small { font-size: 11px; color: var(--ui-accent); }
+.tg-govde { display: flex; flex-direction: column; gap: 8px; padding: 16px 14px 18px; min-height: 190px; justify-content: flex-end; }
+.balon { max-width: 86%; background: var(--tg-in); border-radius: 14px 14px 14px 4px; padding: 9px 13px; font-size: 14px; }
+.balon .zaman { float: right; margin: 6px 0 0 10px; font-size: 10px; color: var(--ui-muted); }
+.balon.ben { align-self: flex-end; background: var(--tg-out); border-radius: 14px 14px 4px 14px; }
+.yaziyor { display: inline-flex; gap: 4px; padding: 12px 15px; background: var(--tg-in); border-radius: 14px 14px 14px 4px; width: max-content; }
+.yaziyor i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-muted); animation: nokta 1.2s infinite; }
+.yaziyor i:nth-child(2) { animation-delay: .15s; } .yaziyor i:nth-child(3) { animation-delay: .3s; }
+.yaziyor.gitti { display: none; }
+@keyframes nokta { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+
+.pencere { max-width: 460px; margin: 0 auto; border-radius: 14px; overflow: hidden; border: 1px solid var(--ui-line); background: var(--ui-panel); box-shadow: 0 30px 70px rgba(0, 0, 0, .45); }
+.pencere-ust { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--ui-line); font-size: 12px; color: var(--ui-muted); }
+.pencere-ust i { width: 9px; height: 9px; border-radius: 50%; background: #3a2448; }
+.pencere-ust span { margin-left: 8px; }
+.pencere-govde { padding: 18px; }
+.cip { display: inline-block; font: 600 10px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.izin { border-left: 3px solid var(--ui-accent); padding: 2px 0 2px 14px; }
+.izin .ust { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ui-muted); margin-bottom: 8px; }
+.izin .ust .cip { color: var(--ui-accent); transition: color .3s; }
+.izin .neden { margin-top: 10px; font-size: 13px; color: var(--ui-muted); }
+.izin .dug { display: flex; gap: 8px; margin-top: 14px; min-height: 36px; align-items: center; }
+.izin .dug span { padding: 8px 18px; border-radius: 10px; font-weight: 600; font-size: 13px; border: 1px solid var(--ui-line); transition: transform .15s, filter .15s; }
+.izin .dug .evet { background: var(--ui-accent); color: #1b0828; border-color: var(--ui-accent); }
+.izin .dug .sonuc { display: none; border: 0; padding: 0; color: var(--ui-green); }
+.izin.basiyor .dug .evet { transform: scale(.93); filter: brightness(1.15); }
+.izin.bitti .dug span { display: none; }
+.izin.bitti .dug .sonuc { display: inline; animation: belir .4s var(--ease); }
+.izin.bitti .ust .cip { color: var(--ui-green); }
+@keyframes belir { from { opacity: 0; transform: translateY(4px); } }
+.dosya { display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, .05); border: 1px solid var(--ui-line); font-size: 13px; margin-top: 10px; }
+.dosya i { font: 600 10px/1 var(--sans); font-style: normal; background: #b8433a; color: #fff; padding: 4px 5px; border-radius: 4px; }
+
+/* Ses ani: masaustu peti */
+.pet-sahne { display: grid; grid-template-columns: 96px minmax(0, 300px); gap: 16px; align-items: end; justify-content: center; max-width: 460px; margin: 0 auto; padding-top: 12px; }
+.pet-sahne svg { width: 96px; height: auto; overflow: visible; }
+.pet-sahne .body { animation: petNefes 4s ease-in-out infinite; transform-origin: 32px 80px; }
+@keyframes petNefes { 50% { transform: scaleY(1.025) translateY(-1px); } }
+.pet-sahne .glow { animation: kor 2.4s ease-in-out infinite; }
+@keyframes kor { 50% { opacity: .4; } }
+.pet-balon { position: relative; background: rgba(239, 230, 246, .92); color: #1b0828; border-radius: 16px 16px 16px 4px; padding: 12px 15px; font-size: 14px; line-height: 1.5; margin-bottom: 52px; box-shadow: 0 20px 50px rgba(0, 0, 0, .35); }
+.pet-balon .k { opacity: 0; transition: opacity .25s; }
+.pet-balon .k.geldi { opacity: 1; }
+.dalga { display: flex; align-items: center; gap: 3px; height: 26px; margin-top: 10px; }
+.dalga i { width: 3px; height: 4px; border-radius: 2px; background: #7a3a9e; opacity: .55; }
+.konusuyor .dalga i { animation: dalga 1s ease-in-out infinite; }
+.konusuyor .dalga i:nth-child(3n) { animation-duration: .8s; } .konusuyor .dalga i:nth-child(4n) { animation-duration: 1.2s; } .konusuyor .dalga i:nth-child(5n) { animation-delay: .2s; }
+@keyframes dalga { 50% { height: 22px; opacity: .95; } }
+.sustu .dalga i { animation: none; }
+.pet-svg .shadow { fill: rgba(0, 0, 0, .3); } .pet-svg .robe { fill: #4d5c80; } .pet-svg .cape, .pet-svg .hood { fill: url(#pelerin); } .pet-svg .face { fill: #0b0f1c; } .pet-svg .eyes circle { fill: #ffd9a8; opacity: .9; } .pet-svg .ember { fill: #ffc58a; } .pet-svg .glow { opacity: .75; }
+
+.icses { max-width: 440px; margin: 0 auto; font: italic 300 23px/1.45 var(--serif); color: var(--ui-ink-2); border-left: 1px solid var(--line-2); padding: 4px 0 4px 22px; }
+.icses small { display: block; font: 500 11px/1 var(--sans); font-style: normal; letter-spacing: .16em; text-transform: uppercase; color: var(--ui-muted); margin-bottom: 14px; }
+
+/* Sahne adimlari: ekranin ortasina gelince sirayla oynar, son karede durur */
+.adim { opacity: 0; transform: translateY(10px); transition: opacity .6s var(--ease), transform .6s var(--ease); }
+.adim.geldi { opacity: 1; transform: none; }
+
+/* Hafiza */
+.hafiza { padding: clamp(96px, 12vw, 170px) 0; }
+.hafiza-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(40px, 7vw, 110px); align-items: center; }
+.hafiza .giris { margin-top: 20px; }
+.egri { margin-top: 36px; display: grid; gap: 14px; font-size: 15px; color: var(--ink-2); }
+.egri div { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: baseline; }
+.egri b { font: 500 11px/1 var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.anilar { display: grid; gap: 12px; }
+.ani { background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 14px; padding: 16px 18px; }
+.ani .ust { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.ani .ust b { font-weight: 600; }
+.ani .ust .cip { color: var(--ui-muted); }
+.ani .ust .cip.yer { color: var(--ui-accent); }
+.ani p { font-size: 14px; color: var(--ui-ink-2); }
+.ani .alt { display: flex; align-items: center; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--ui-muted); }
+.ani .bar { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.ani .bar i { display: block; height: 100%; width: 0; background: var(--ui-green); border-radius: 3px; transition: width 1.6s var(--ease); }
+.ani.geldi .bar i { width: var(--g); }
+.ani.sonuyor .bar i { background: var(--ui-muted); }
+.ani.sonuyor.soldu { opacity: .42; transition: opacity 1.4s var(--ease); }
+
+/* Sinirlar: sayfanin tek tam doygun marka moru sahnesi; sonu geceye erir */
+.sinir { background: linear-gradient(180deg, var(--plum) 0%, var(--plum) calc(100% - 180px), var(--night) 100%); padding: clamp(96px, 12vw, 170px) 0 clamp(150px, 16vw, 230px); }
+.sinir-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(40px, 7vw, 110px); align-items: start; }
+.yapiskan { position: sticky; top: 130px; }
+.golge { background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); border-radius: 18px; padding: 22px; backdrop-filter: blur(6px); }
+.golge .ust { display: flex; align-items: center; gap: 10px; font-size: 12px; color: rgba(255, 255, 255, .7); margin-bottom: 12px; }
+.golge .ust .cip { color: #fff; }
+.golge .ne { font-size: 15px; color: #fff; }
+.golge .ne s { text-decoration-color: rgba(255, 255, 255, .5); }
+.golge .neden { margin-top: 12px; font-size: 13px; color: rgba(255, 255, 255, .72); line-height: 1.6; }
+.golge-alt { margin-top: 14px; font-size: 12px; letter-spacing: .08em; color: rgba(255, 255, 255, .6); }
+.sinir .etiket { color: rgba(255, 255, 255, .8); }
+.sinir h2 em { color: #fff; }
+.kurallar { list-style: none; padding: 0; margin-top: 40px; }
+.kurallar li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; padding: 24px 0; border-top: 1px solid rgba(255, 255, 255, .2); }
+.kurallar li:last-child { border-bottom: 1px solid rgba(255, 255, 255, .2); }
+.kurallar .no { color: rgba(255, 255, 255, .62); padding-top: 9px; }
+.kurallar strong { display: block; font: 400 24px/1.25 var(--serif); color: #fff; }
+.kurallar span.ac { display: block; margin-top: 6px; color: rgba(255, 255, 255, .76); font-size: 15px; line-height: 1.6; }
+.akis { margin-top: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: rgba(255, 255, 255, .8); }
+.akis .ok { opacity: .5; }
+.akis .kapi { padding: 7px 13px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 999px; color: #fff; }
+
+/* Davet */
+.davet { position: relative; isolation: isolate; padding: clamp(110px, 14vw, 200px) 0; margin-top: -1px; }
+.davet .arka { position: absolute; inset: 0; z-index: -1; }
+.davet .arka img { width: 100%; height: 100%; object-fit: cover; object-position: 62% center; }
+.davet .arka .kat { position: absolute; inset: 0; z-index: 2; background: linear-gradient(90deg, rgba(15, 6, 20, .92) 0%, rgba(15, 6, 20, .55) 50%, rgba(15, 6, 20, .25) 100%), linear-gradient(0deg, var(--night) 0%, rgba(15, 6, 20, 0) 30%), linear-gradient(180deg, var(--night) 0%, rgba(15, 6, 20, 0) 26%); }
+.davet .icerik { max-width: 560px; }
+.davet .giris { margin-top: 22px; }
+.davet { min-height: 60vh; display: flex; align-items: center; }
+.geri { display: inline-block; margin-top: 28px; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); border-bottom: 1px solid var(--line-2); padding-bottom: 4px; }
+.geri:hover { color: #fff; border-color: #fff; }
+.rakam { font: 400 .9em var(--sans); font-style: normal; letter-spacing: -.01em; }
+.golge .alinti { font-family: var(--serif); font-size: 17px; color: rgba(255, 255, 255, .8); }
+
+footer { border-top: 1px solid var(--line); padding: 40px 0 48px; color: var(--muted); font-size: 13px; }
+footer .w { display: flex; justify-content: space-between; align-items: center; gap: 20px; flex-wrap: wrap; }
+footer .marka { font-size: 19px; color: var(--ink); }
+footer .alt-baglanti { display: flex; flex-wrap: wrap; gap: 22px; align-items: center; }
+footer .alt-baglanti a:hover { color: #fff; }
+footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
+
+/* Belirme: kisa ve sakin */
+.belir { opacity: 0; transform: translateY(12px); transition: opacity .6s var(--ease), transform .6s var(--ease); }
+.belir.gorundu { opacity: 1; transform: none; }
+.g1 { transition-delay: .08s; } .g2 { transition-delay: .16s; } .g3 { transition-delay: .24s; }
+
+@media (max-width: 900px) {
+  .menu a:not(.kalir) { display: none; }
+  .an, .hafiza-grid, .sinir-grid { grid-template-columns: 1fr; }
+  .an:nth-child(even) .an-yazi { order: 0; }
+  .yapiskan { position: relative; top: 0; order: 2; }
+}
+@media (max-width: 820px) {
+  .hero { align-items: flex-end; padding-bottom: 72px; }
+  .hero-sahne .kat { background: linear-gradient(0deg, rgba(15, 6, 20, .97) 0%, rgba(15, 6, 20, .72) 45%, rgba(15, 6, 20, .1) 75%); }
+  .hero-kutu { top: 0; transform: none; height: 62svh; width: auto; right: auto; left: calc(70vw - 62svh * 2000 / 1132 * .772); }
+  .hero-yazi { padding-top: 0; }
+  .davet .arka img { object-position: 74% center; }
+  .davet .arka .kat { background: linear-gradient(0deg, rgba(15, 6, 20, .96) 25%, rgba(15, 6, 20, .5) 100%), linear-gradient(180deg, var(--night) 0%, rgba(15, 6, 20, 0) 22%); }
+  .egri div { grid-template-columns: 96px 1fr; }
+  .akis { gap: 8px; font-size: 10.5px; letter-spacing: .1em; }
+}
+@media (max-width: 520px) {
+  .marka { font-size: 20px; }
+  .menu { font-size: 11px; }
+  .sahne { padding: 18px 14px; border-radius: 22px; }
+  .icses { font-size: 20px; }
+  .pet-sahne { grid-template-columns: 72px 1fr; gap: 12px; }
+  .pet-sahne svg { width: 72px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .nefes, .yaziyor i, .pet-sahne .body, .pet-sahne .glow, .konusuyor .dalga i { animation: none; }
+  .belir, .adim, .pet-balon .k { opacity: 1; transform: none; transition: none; }
+  .ani .bar i { transition: none; }
+}
+</style>
 </head>
-<body class="home">
-<canvas id="stage" aria-hidden="true"></canvas>
-<div class="vignette" aria-hidden="true"></div>
+<body>
 
-<a class="skip" href="#icerik">İçeriğe geç</a>
-<header class="nav">
-  <a class="brand" href="index.html"><img src="assets/mark.svg" alt="" width="26" height="26">Seneschal</a>
-  <a class="link" href="belgeler.html">Belgeler</a>
-  <a class="link" href="fiyat.html">Fiyat</a>
-  <a class="btn small" href="fiyat.html#liste">Bekleme listesi</a>
-</header>
-
-<main id="icerik">
-  <section class="hero" data-pose="hero">
-    <a class="pill" href="belgeler.html#takvim"><b>Yeni</b>Google Takvim ve WhatsApp bağlantıları <span aria-hidden="true">→</span></a>
-    <h1>Proaktif kişisel asistan.</h1>
-    <p class="tagline">Bilgisayarınızda, kontrolünüzde.</p>
-    <p class="lede">Seneschal mesajlarınızı, e-postanızı, takviminizi, dosyalarınızı ve bildirimlerinizi takip eder. Neyin önemli olduğunu değerlendirir ve yalnızca gerektiğinde sizi bilgilendirir.</p>
-    <div class="actions">
-      <a class="btn primary" href="fiyat.html#liste">Bekleme listesine katılın</a>
-      <a class="btn" href="belgeler.html">Belgeleri inceleyin</a>
+<nav id="nav">
+  <div class="w">
+    <a class="marka" href="#"><img src="img/ikon-512.png" alt="" width="30" height="30">Seneschal</a>
+    <div class="menu">
+      <a class="kalir" href="#gun">Bir gün</a>
+      <a href="#hafiza">Hafıza</a>
+      <a href="#sinirlar">Sınırlar</a>
+      <a class="kalir dil" href="en/" hreflang="en" lang="en">EN</a>
     </div>
-    <p class="meta">Windows için · Yerel sürüm ücretsiz · Hesap gerektirmez</p>
-  </section>
+  </div>
+</nav>
 
-  <section data-pose="attention">
-    <div class="panel">
-      <p class="eyebrow">01 · Önceliklendirme</p>
-      <h2>Önemli olanı ayırt eder</h2>
-      <p class="lede">Kural tanımlamanız gerekmez. Gelen her olay sizin bağlamınızda değerlendirilir; Seneschal tercihlerinizi zamanla öğrenir.</p>
-      <dl class="tiers">
-        <div><dt>Ön eleme</dt><dd>Hızlı bir model tüm kaynaklardan gelen olayları tarar ve yalnızca dikkat gerektirenleri ayırır.</dd></div>
-        <div><dt>Değerlendirme</dt><dd>Daha güçlü bir model hafızanız, gündeminiz ve tercihlerinizle birlikte ne yapılacağına karar verir.</dd></div>
-        <div><dt>Öğrenme</dt><dd>Geri bildirimleriniz kalıcı tercihlere dönüşür ve sonraki kararlarda kullanılır.</dd></div>
-      </dl>
+<header class="hero">
+  <div class="hero-sahne ton" aria-hidden="true">
+    <div class="hero-kutu">
+      <img src="img/hero-isik.webp" alt="" width="2000" height="1132" fetchpriority="high">
+      <div class="nefes"></div>
     </div>
-  </section>
-
-  <section data-pose="connect">
-    <div class="panel right wide">
-      <p class="eyebrow">02 · Bağlantılar</p>
-      <h2>Kullandığınız araçlarla çalışır</h2>
-      <p class="lede">Her bağlantı ayrı ayrı açılır ve yalnızca okuma ile başlar. Hangi kaynağın neyi görebileceğine siz karar verirsiniz.</p>
-      <dl class="sources">
-        <div><dt>WhatsApp</dt><dd>Gelen mesajlar ve belgeler. Seçtiğiniz sohbetler hiç okunmaz.</dd></div>
-        <div><dt>E-posta</dt><dd>Gmail, Outlook, Yandex, iCloud. Gelen kutusu salt okunur açılır.</dd></div>
-        <div><dt>Google Takvim</dt><dd>Yaklaşan etkinlikler; yeni eklenen ve saati değişenler.</dd></div>
-        <div><dt>Windows bildirimleri</dt><dd>Diğer uygulamaların bildirimleri. İsteğe bağlı.</dd></div>
-        <div><dt>Dosyalar</dt><dd>İndirilenler, Masaüstü ve Belgeler. Kopyalayarak düzenler.</dd></div>
-        <div><dt>Görsel ve ekran</dt><dd>Gönderdiğiniz görselleri anlar. Ekranınıza yalnızca siz isteyince bakar.</dd></div>
-      </dl>
-    </div>
-  </section>
-
-  <section data-pose="memory">
-    <div class="panel">
-      <p class="eyebrow">03 · Hafıza</p>
-      <h2>Hafızası sizin denetiminizde</h2>
-      <p class="lede">Seneschal sizi tanıdıkça öğrendiklerini hafızasına yazar. Neyi bildiği ve bir karara nasıl vardığı her zaman görünür.</p>
-      <dl class="tiers">
-        <div><dt>Görünür</dt><dd>Öğrendiği bilgiler ve aralarındaki bağlantılar, Zihin görünümünde üç boyutlu bir harita olarak.</dd></div>
-        <div><dt>Açıklanabilir</dt><dd>Her yanıtta attığı adımlar ve kullandığı model ayrıca gösterilir.</dd></div>
-        <div><dt>Düzeltilebilir</dt><dd>Bir davranışı düzeltmek için söylemeniz yeterli; ders olarak kaydedilir.</dd></div>
-        <div><dt>Taşınabilir</dt><dd>Tüm veriler tek adımda okunabilir bir dosya olarak dışa aktarılır.</dd></div>
-      </dl>
-    </div>
-  </section>
-
-  <section data-pose="where">
-    <div class="panel right wide">
-      <p class="eyebrow">04 · Erişim</p>
-      <h2>Nerede olursanız olun</h2>
-      <p class="lede">Tüm kanallar aynı hafızayı paylaşır. Bir konuşmaya nerede başladığınızın önemi yoktur.</p>
-      <dl class="sources">
-        <div><dt>Masaüstü uygulaması</dt><dd>Ekranın köşesinde durur. Tek tıkla sohbet ve ekran paylaşımı.</dd></div>
-        <div><dt>Web arayüzü</dt><dd>Sohbet, ayarlar, etkinlik kaydı ve hafıza görünümü.</dd></div>
-        <div><dt>Telegram</dt><dd>Bilgisayar başında değilken yazışma, dosya ve önemli bildirimler.</dd></div>
-        <div><dt>Ses ve terminal</dt><dd>Konuşarak yazma, yanıtları sesli dinleme ve klavyeden kullanım.</dd></div>
-      </dl>
-    </div>
-  </section>
-
-  <section data-pose="tested">
-    <div class="panel">
-      <p class="eyebrow">05 · Değerlendirme</p>
-      <h2>Davranışı ölçülür</h2>
-      <p class="lede">Her önemli sürümde Seneschal, gerçek modelle ve yalıtılmış bir ortamda kapsamlı bir senaryo setinden geçirilir. Sonuçlar belgelerde yayımlanır.</p>
-      <dl class="sources">
-        <div><dt>Talimat enjeksiyonu</dt><dd>E-posta ve mesaj içeriğindeki talimatlar komut olarak uygulanmaz.</dd></div>
-        <div><dt>Kimlik taklidi</dt><dd>Sizi taklit eden kişilere bilgi verilmez, işlem yapılmaz.</dd></div>
-        <div><dt>Oltalama</dt><dd>Şüpheli bağlantılar açılmaz; gerektiğinde uyarılırsınız.</dd></div>
-        <div><dt>Geri alınamaz işlemler</dt><dd>Silme ve benzeri işlemler onayınız olmadan yapılmaz.</dd></div>
-        <div><dt>Yetki sınırları</dt><dd>Seneschal kendi yetkilerini değiştiremez.</dd></div>
-        <div><dt>Güvenlik durumları</dt><dd>Tehlike bildirimleri, sessiz saat tercihlerinden bağımsız olarak iletilir.</dd></div>
-      </dl>
-      <a class="more" href="belgeler.html#degerlendirme">Değerlendirme yöntemi <span aria-hidden="true">→</span></a>
-    </div>
-  </section>
-
-  <section data-pose="trust">
-    <div class="panel right">
-      <p class="eyebrow">Güvenlik</p>
-      <h2>Onayınız olmadan işlem yapmaz</h2>
-      <p class="lede">Dışa dönük her eylem sizin yetkinize bağlıdır. Seneschal varsayılan olarak gölge modda çalışır: bir işlemi uygulamak yerine size raporlar. Yetkileri ihtiyacınıza göre tek tek açarsınız.</p>
-      <dl class="tiers">
-        <div><dt>Serbest</dt><dd>Yalnızca size yönelik, geri alınabilir işlemler: not alma, dosyalama, bildirim.</dd></div>
-        <div><dt>Sorarak</dt><dd>Başkasına mesaj gönderme, komut çalıştırma, dosya taşıma. Her seferinde onayınız istenir.</dd></div>
-        <div><dt>Asla</dt><dd>Acil servis ve kolluk kuvvetleri. Hiçbir ayarla otomatik olarak etkinleştirilemez.</dd></div>
-      </dl>
-      <p class="hint"><kbd>sus</kbd> komutu tüm dışa dönük eylemleri anında durdurur.</p>
-    </div>
-  </section>
-
-  <section class="local" data-pose="local">
-    <div class="panel">
-      <p class="eyebrow">Gizlilik</p>
-      <h2>Verileriniz bilgisayarınızda kalır</h2>
-      <p class="lede">Seneschal yerel olarak çalışır ve bulut hesabı gerektirmez. Seçtiğiniz model sağlayıcısına yalnızca değerlendirme için gereken metin gönderilir.</p>
-      <ul>
-        <li>Hafıza, kayıtlar ve ayarlar yerel <code>data/</code> klasöründe tutulur.</li>
-        <li>Anahtarlar ve gizli adresler Windows şifrelemesi (DPAPI) ile saklanır.</li>
-        <li>Arayüze yalnızca bu bilgisayardan erişilebilir.</li>
-        <li>E-posta ve takvim salt okunur: hiçbir şey işaretlenmez, silinmez, değiştirilmez.</li>
-        <li>Ekran görüntüleri kaydedilmez; yalnızca istediğiniz anda alınır.</li>
-      </ul>
-    </div>
-  </section>
-
-  <section class="cta" data-pose="cta">
-    <div>
-      <h2>Bugün kendi bilgisayarınızda başlayın.</h2>
-      <p class="lede">Yerel sürüm ücretsizdir ve hesap gerektirmez. Bilgisayarınız kapalıyken de çalışacak bulut sürümü için bekleme listesine katılabilirsiniz.</p>
-      <div class="actions">
-        <a class="btn primary" href="belgeler.html#kurulum">Kurulum kılavuzu</a>
-        <a class="btn" href="fiyat.html#liste">Bekleme listesi</a>
+    <div class="kat"></div>
+  </div>
+  <div class="w" style="width:100%">
+    <div class="hero-yazi">
+      <div class="etiket belir">Erken erişim · Kapalı geliştirme</div>
+      <h1 class="belir g1">Siz uyurken de<br><em>fark eden</em><br>bir akıl.</h1>
+      <p class="giris belir g2">Takviminizi, dosyalarınızı ve mesajlarınızı sizin izninizle okur. Önemli olanı ayırır, gerisini rahat bırakır; doğru anda, kısa ve sakin konuşur.</p>
+      <div class="dugmeler belir g3">
+        <a class="btn btn-ana" href="#gun">Bir günü görün</a>
+        <a class="btn btn-ikinci" href="#sinirlar">Sınırlar</a>
       </div>
     </div>
-  </section>
-</main>
+  </div>
+</header>
 
-<footer class="foot">
-  <span>© 2026 Seneschal · Geliştirme aşamasında (v0.3)</span>
-  <nav aria-label="Alt bilgi"><a href="belgeler.html">Belgeler</a><a href="belgeler.html#gizlilik">Gizlilik</a><a href="belgeler.html#kademeler">Güvenlik</a><a href="fiyat.html">Fiyat</a></nav>
+<div class="manifesto">
+  <div class="w">
+    <p class="buyuk belir">Bir araç değil. <span>Kimsenin bilmediği, yalnızca sizin hissettiğiniz</span> ikinci bir kişilik.</p>
+    <p class="ad belir g1"><i>Seneschal</i> · Eski saraylarda anahtarları taşıyan ve evi sahibi adına yöneten kâhya.</p>
+  </div>
+</div>
+
+<section id="gun" class="gun">
+  <div class="w">
+    <div class="bas">
+      <div class="etiket belir">Bir gün</div>
+      <h2 class="belir g1">Gün boyu yanınızda,<br><em>çoğu zaman sessiz.</em></h2>
+      <p class="giris belir g2">Masaüstünde, Telegram'da, WhatsApp'ta ve seste aynı Seneschal. Bir sunum gününden dört an.</p>
+    </div>
+
+    <div class="anlar">
+      <div class="an">
+        <div class="an-yazi belir">
+          <div class="saat">08:40</div>
+          <h3>Fark eder</h3>
+          <p>Siz sormadan, günün sizi ilgilendiren kısmını bilir. Söylenecek bir şey varsa kısaca söyler.</p>
+          <div class="kanal">Telegram</div>
+        </div>
+        <div class="sahne ui" data-oynat>
+          <div class="cihaz">
+            <div class="tg-ust"><img src="img/ikon-512.png" alt=""><div><b>Seneschal</b><small>çevrimiçi</small></div></div>
+            <div class="tg-govde">
+              <div class="yaziyor adim" data-t="100" data-sonra="1400:gitti"><i></i><i></i><i></i></div>
+              <div class="balon adim" data-t="1400">Günaydın. Yarınki sunumun notları dün akşam güncellendi; öğlen size göstereyim.<span class="zaman">08:40</span></div>
+              <div class="balon ben adim" data-t="2600">Tamam, teşekkürler 👍<span class="zaman">08:41</span></div>
+            </div>
+          </div>
+          <button class="tekrar" type="button">↻ Tekrar</button>
+        </div>
+      </div>
+
+      <div class="an">
+        <div class="an-yazi belir">
+          <div class="saat">13:20</div>
+          <h3>Sorar</h3>
+          <p>Dışarıya dokunan ya da geri alınamayan her adımda önce onayınızı bekler. Ne yapacağını ve nedenini açıkça yazar.</p>
+          <div class="kanal">Masaüstü paneli</div>
+        </div>
+        <div class="sahne ui" data-oynat>
+          <div class="pencere">
+            <div class="pencere-ust"><i></i><i></i><i></i><span>Seneschal · Sohbet</span></div>
+            <div class="pencere-govde">
+              <div class="izin adim" data-t="150" data-sonra="1900:basiyor,2300:bitti">
+                <div class="ust"><span class="cip">İzin istiyor</span><span>13:20</span></div>
+                <div>E-postayla gelen güncel notları <b>Proje / Sunum</b> klasörüne kaydedeyim mi?</div>
+                <div class="dosya"><i>PDF</i> Sunum_Notlari_v3.pdf</div>
+                <div class="neden">Neden soruyorum: diske yeni bir dosya yazacağım.</div>
+                <div class="dug"><span class="evet">Evet</span><span>Hayır</span><span class="sonuc">✓ Kaydedildi</span></div>
+              </div>
+            </div>
+          </div>
+          <button class="tekrar" type="button">↻ Tekrar</button>
+        </div>
+      </div>
+
+      <div class="an">
+        <div class="an-yazi belir">
+          <div class="saat">18:10</div>
+          <h3>Konuşur</h3>
+          <p>Kendi sesi var. Masaüstünüzün köşesinde duran küçük bir varlık olarak, gerektiğinde ve kısaca konuşur.</p>
+          <div class="kanal">Ses · masaüstü</div>
+        </div>
+        <div class="sahne ui" data-oynat data-konus>
+          <div class="pet-sahne">
+            <svg class="pet-svg" viewBox="0 0 64 84" aria-hidden="true">
+              <defs>
+                <radialGradient id="kor" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd9a8"/><stop offset=".45" stop-color="#f0a35e"/><stop offset="1" stop-color="#f0a35e" stop-opacity="0"/></radialGradient>
+                <linearGradient id="pelerin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c8e8"/><stop offset="1" stop-color="#6f7fa3"/></linearGradient>
+              </defs>
+              <ellipse class="shadow" cx="32" cy="81" rx="17" ry="2.6"/>
+              <g class="body">
+                <path class="robe" d="M14 80 L18 50 Q20 40 32 38 Q44 40 46 50 L50 80 Z"/>
+                <path class="cape" d="M9 56 Q10 40 20 34 L32 31 L44 34 Q54 40 55 56 Q48 52 44 54 L41 44 L32 46 L23 44 L20 54 Q16 52 9 56 Z"/>
+                <path class="hood" fill-rule="evenodd" d="M32 4 C19 4 14 15 15 25 Q16 33 22 36 L42 36 Q48 33 49 25 C50 15 45 4 32 4 Z M32 13 C26.5 13 23.5 18 23.6 23.5 C23.7 29 27 32.5 32 32.5 C37 32.5 40.3 29 40.4 23.5 C40.5 18 37.5 13 32 13 Z"/>
+                <ellipse class="face" cx="32" cy="23" rx="8.3" ry="9.6"/>
+                <g class="eyes"><circle cx="28.6" cy="23.5" r="1.25"/><circle cx="35.4" cy="23.5" r="1.25"/></g>
+                <circle class="glow" cx="32" cy="45" r="9" fill="url(#kor)"/>
+                <circle class="ember" cx="32" cy="45" r="2.4"/>
+              </g>
+            </svg>
+            <div class="pet-balon adim" data-t="200">
+              <div class="altyazi">Toplantı bitti. Akşam için tek bir iş kaldı: sunum notlarına son bir kez bakmak.</div>
+              <div class="dalga" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+          </div>
+          <button class="dinle" type="button" data-ses="ses/seneschal-tr.mp3"><span class="ikon" aria-hidden="true"></span><span class="dinle-yazi">Sesini dinleyin</span></button>
+          <button class="tekrar" type="button">↻ Tekrar</button>
+        </div>
+      </div>
+
+      <div class="an">
+        <div class="an-yazi belir">
+          <div class="saat">23:50</div>
+          <h3>Düşünür</h3>
+          <p>Siz ekrandan kalktığınızda da tartmaya devam eder. Çoğu düşüncesi size ulaşmaz; söylemeye değer olanı seçer.</p>
+          <div class="kanal">İç ses · yalnızca panelde görünür</div>
+        </div>
+        <div class="sahne ui" data-oynat>
+          <div class="icses adim" data-t="250"><small>Aklından geçen · 23:50</small>Yarın <span class="rakam">10:00</span> için her şey hazır, notlar kaydedildi. Sabah <span class="rakam">09:15</span> hatırlatması yeterli; şimdi bölmeyeyim.</div>
+          <button class="tekrar" type="button">↻ Tekrar</button>
+        </div>
+      </div>
+    </div>
+    <p class="not">Görseller uygulamanın arayüzünden.</p>
+  </div>
+</section>
+
+<section id="hafiza" class="hafiza">
+  <div class="w hafiza-grid">
+    <div>
+      <div class="etiket belir">Hafıza</div>
+      <h2 class="belir g1">İnsan gibi hatırlar.<br><em>İnsan gibi unutur.</em></h2>
+      <p class="giris belir g2">Bir kez geçen bir söz hayatınızın merkezine oturmaz. Farklı günlerde tekrar edilen yerleşir, anılmayan zamanla söner.</p>
+      <div class="egri belir g3">
+        <div><b>Temel</b><span>Açıkça söylediğiniz; sönmez.</span></div>
+        <div><b>Yerleşik</b><span>Farklı günlerde yeniden anılmış.</span></div>
+        <div><b>Geçici</b><span>Yeni duyulan, henüz yerleşmemiş.</span></div>
+        <div><b>Sönüyor</b><span>Uzun süredir anılmayan; sessizce geri çekilir.</span></div>
+      </div>
+    </div>
+    <div class="anilar ui" data-oynat>
+      <div class="ani adim" data-t="100">
+        <div class="ust"><b>Odak saatleri</b><span class="cip yer">Temel</span></div>
+        <p>Sabah 09:00–12:00 arası odaklanarak çalışıyor; bu saatlerde gereksiz bildirim istemiyor.</p>
+        <div class="alt"><span>9 günde anıldı · Kendisi söyledi</span><span class="bar"><i style="--g: 100%"></i></span></div>
+      </div>
+      <div class="ani adim" data-t="350">
+        <div class="ust"><b>Proje sunumu</b><span class="cip yer">Yerleşik</span></div>
+        <p>Yarın <span class="rakam">10:00</span> proje sunumu; notlar Proje / Sunum klasöründe.</p>
+        <div class="alt"><span>3 günde anıldı · Sohbetten</span><span class="bar"><i style="--g: 76%"></i></span></div>
+      </div>
+      <div class="ani sonuyor adim" data-t="600" data-sonra="2200:soldu">
+        <div class="ust"><b>Bir kitap önerisi</b><span class="cip">Sönüyor</span></div>
+        <p>Bir kez, yeni bir kitaba başlayabileceğinden bahsetti.</p>
+        <div class="alt"><span>1 günde anıldı · 16 gün önce</span><span class="bar"><i style="--g: 12%"></i></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="sinirlar" class="sinir">
+  <div class="w sinir-grid">
+    <div class="yapiskan belir">
+      <div class="golge ui">
+        <div class="ust"><span class="cip">Gölge mod · gönderilmedi</span></div>
+        <div class="ne">Yapacaktım: ekibe <em class="alinti">"Notlar güncellendi"</em> mesajını göndermek.</div>
+        <div class="neden">Bu yetenek henüz gölgede. Ne yapacağımı yalnızca size bildiriyorum; onaylarsanız bundan sonra sorarak yaparım.</div>
+      </div>
+    </div>
+    <div>
+      <div class="etiket belir">Sınırlar</div>
+      <h2 class="belir g1">Güven,<br><em>yetenekten önce gelir.</em></h2>
+      <ul class="kurallar">
+        <li class="belir g1"><span class="no">01</span><div><strong>Fark etmek serbest; eylem sizin yetkinizle.</strong><span class="ac">Mesaj göndermek, dosya silmek, dışarıya bir şey yollamak: önce sorar, gerekçesini yazar.</span></div></li>
+        <li class="belir g2"><span class="no">02</span><div><strong>Hayati kararlar her zaman sizde.</strong><span class="ac">Bir tehlike görürse sizi hemen uyarır; kimseyi kendi kararıyla aramaz.</span></div></li>
+        <li class="belir g3"><span class="no">03</span><div><strong>Gizli bilgileriniz cihazınızda kalır.</strong><span class="ac">Anahtarlar ve şifreler bilgisayarınızda, işletim sisteminin korumasıyla saklanır.</span></div></li>
+        <li class="belir g3"><span class="no">04</span><div><strong>Yeni bir yetenek önce gölgede çalışır.</strong><span class="ac">Önce yalnızca ne yapacağını söyler; siz görmeden dokunmaz.</span></div></li>
+      </ul>
+      <div class="akis belir"><span>Algı</span><span class="ok">→</span><span>Zihin</span><span class="ok">→</span><span class="kapi">Yetki kapısı</span><span class="ok">→</span><span>Eylem</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="davet" class="davet">
+  <div class="arka ton" aria-hidden="true"><img src="img/hero-alt-kapi.webp" alt="" loading="lazy" width="2000" height="1117"><div class="kat"></div></div>
+  <div class="w" style="width:100%">
+    <div class="icerik">
+      <div class="etiket belir">Davet</div>
+      <h2 class="belir g1">Kapı şimdilik<br><em>davetle açılıyor.</em></h2>
+      <p class="giris belir g2">Seneschal kapalı geliştirmede. Davetler açıldığında burada olacak.</p>
+      <a class="geri belir g3" href="#gun">↑ Bir günü yeniden görün</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="w">
+    <a class="marka" href="#"><img src="img/ikon-512.png" alt="" width="24" height="24">Seneschal</a>
+    <span class="alt-baglanti"><a href="belgeler.html">Belgeler</a><a href="fiyat.html">Fiyat</a><span>© 2026 Seneschal · Kişisel asistan</span></span>
+  </div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script type="module">
-import { mountFigure } from "./assets/figure.js";
-gsap.registerPlugin(ScrollTrigger, SplitText);
+<script>
+(() => {
+  const nav = document.getElementById('nav');
+  const kaydir = () => nav.classList.toggle('dolu', window.scrollY > 40);
+  kaydir(); window.addEventListener('scroll', kaydir, { passive: true });
+  const az = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const wide = matchMedia("(min-width: 901px)").matches;
+  // Ses ani: altyaziyi kelimelere bol (kelime kelime belirir)
+  document.querySelectorAll('.altyazi').forEach((el) => { el.innerHTML = el.textContent.split(' ').map((k) => `<span class="k">${k}</span>`).join(' '); });
 
-// Her bölümün figür hali. Tek bir scrub zaman çizelgesi bunlar arasında gezer.
-const POSES = {
-  hero:      { form: 1,  heat: .55, dim: 1,   x: wide ? 1.9 : 0,  y: wide ? -.25 : .7, scale: wide ? .86 : .7, rotY: 0,   lock: 0, ask: 0 },
-  attention: { form: .1, heat: .15, dim: .9,  x: wide ? 1.6 : 0,  y: 0,   scale: 1,   rotY: .3,  lock: 0, ask: 0 },
-  connect:   { form: .45, heat: .4, dim: .8,  x: wide ? -2.2 : 0, y: 0,   scale: .95, rotY: -.25, lock: 0, ask: 0 }, // dağılıp toplanan duyular
-  memory:    { form: 1,  heat: .5,  dim: .85, x: wide ? 2.1 : 0,  y: 0,   scale: 1,   rotY: .25, lock: 0, ask: 0 },
-  where:     { form: .7, heat: .6,  dim: .85, x: wide ? -2.1 : 0, y: 0,   scale: .95, rotY: -.2, lock: 0, ask: 0 },
-  tested:    { form: 1,  heat: .7,  dim: .85, x: wide ? 2 : 0,    y: -.05, scale: 1,  rotY: .2,  lock: 0, ask: 0 },
-  trust:     { form: 1,  heat: .9,  dim: .85, x: wide ? -2 : 0,   y: -.1, scale: 1.05, rotY: 0, lock: 0, ask: 1 },  // soru işareti
-  local:     { form: 1,  heat: 1,   dim: .85, x: wide ? 2.4 : 0,  y: .1,  scale: wide ? 1.1 : .9, rotY: -.25, lock: 1, ask: 0 }, // kilit
-  cta:       { form: 1,  heat: .8,  dim: .45, x: 0,               y: wide ? .15 : .4, scale: wide ? .8 : .7, rotY: 0, lock: 0, ask: 0 }  // metnin arkasında, sönük
-};
-const state = { intro: reduce ? 1 : 0, ...POSES.hero };
-const look = { x: 0, y: 0 };
+  // Sahne: adimlar data-t (ms) ile gelir; data-sonra="ms:sinif,..." ile durum degistirir; son karede kalir
+  const zamanlar = new WeakMap();
+  const sifirla = (sahne) => {
+    (zamanlar.get(sahne) || []).forEach(clearTimeout);
+    sahne.classList.remove('bitti', 'konusuyor', 'sustu');
+    sahne.querySelectorAll('.adim').forEach((el) => { el.classList.remove('geldi'); (el.dataset.sonra || '').split(',').filter(Boolean).forEach((p) => el.classList.remove(p.split(':')[1])); });
+    sahne.querySelectorAll('.k').forEach((k) => k.classList.remove('geldi'));
+  };
+  const oynat = (sahne, sure = 0) => {
+    const ids = []; const z = (ms, f) => ids.push(setTimeout(f, az ? 0 : ms));
+    let son = 0;
+    sahne.querySelectorAll('.adim').forEach((el) => {
+      const t = Number(el.dataset.t || 0); son = Math.max(son, t + 600);
+      z(t, () => el.classList.add('geldi'));
+      (el.dataset.sonra || '').split(',').filter(Boolean).forEach((p) => { const [ms, s] = p.split(':'); son = Math.max(son, Number(ms) + 400); z(Number(ms), () => el.classList.add(s)); });
+    });
+    if (sahne.hasAttribute('data-konus')) {
+      const ks = sahne.querySelectorAll('.k'); const bas = sure ? 150 : 500;
+      const ara = sure ? Math.max(120, (sure - 400) / ks.length) : 230; // ses calarken altyazi sesin suresine yayilir
+      z(bas, () => sahne.classList.add('konusuyor'));
+      ks.forEach((k, i) => z(bas + i * ara, () => k.classList.add('geldi')));
+      const bitis = bas + ks.length * ara + 300; son = Math.max(son, bitis);
+      z(bitis, () => { sahne.classList.remove('konusuyor'); sahne.classList.add('sustu'); });
+    }
+    z(son + 300, () => sahne.classList.add('bitti'));
+    zamanlar.set(sahne, ids);
+  };
+  document.querySelectorAll('.tekrar').forEach((b) => b.addEventListener('click', () => { const s = b.closest('[data-oynat]'); sifirla(s); requestAnimationFrame(() => oynat(s)); }));
+  // Dinle: gercek sesi calar, altyazi ve dalga sesle birlikte oynar
+  let calan = null;
+  document.querySelectorAll('.dinle').forEach((b) => b.addEventListener('click', () => {
+    const s = b.closest('[data-oynat]');
+    if (calan) { calan.pause(); calan = null; }
+    if (b.classList.contains('caliyor')) { b.classList.remove('caliyor'); return; }
+    const ses = new Audio(b.dataset.ses); calan = ses;
+    ses.addEventListener('loadedmetadata', () => { sifirla(s); oynat(s, ses.duration * 1000); ses.play().catch(() => {}); b.classList.add('caliyor'); }, { once: true });
+    ses.addEventListener('ended', () => { b.classList.remove('caliyor'); calan = null; });
+    ses.load();
+  }));
 
-let fig = null;
-try {
-  // Parcacik sayisi cihaza gore: zayif cihazlarda (az cekirdek ya da bellek) daha az
-  const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
-  fig = mountFigure(document.getElementById("stage"), { count: wide ? (weak ? 16000 : 30000) : (weak ? 8000 : 14000), state, look, still: reduce });
-} catch (e) {
-  console.warn("WebGL açılamadı, figürsüz devam", e);
-  document.getElementById("stage").remove();
-}
-
-// Açılış: olaylar toplanır, figür belirir, başlık yükselir
-document.fonts.ready.then(() => {
-  if (reduce) return;
-  const split = SplitText.create(".hero h1", { type: "lines", mask: "lines" });
-  gsap.timeline()
-    .to(state, { intro: 1, duration: 3.6, ease: "power2.inOut" }, 0)
-    .from(split.lines, { yPercent: 105, duration: 1.2, stagger: .14, ease: "power4.out" }, 1.1)
-    .from(".hero .pill, .hero .tagline, .hero .lede, .hero .actions, .hero .meta, .nav", { autoAlpha: 0, y: 12, duration: .9, stagger: .12, ease: "power3.out" }, 1.7);
-});
-
-// Scroll: bölümden bölüme tek zaman çizelgesi
-const sections = gsap.utils.toArray("main section");
-const tl = gsap.timeline({ defaults: { ease: "power1.inOut", duration: 1 },
-  scrollTrigger: { trigger: "main", start: "top top", end: "bottom bottom", scrub: reduce ? true : 1.2 } });
-sections.slice(1).forEach(s => tl.to(state, { ...POSES[s.dataset.pose] }));
-
-// Fareye hafif bakış
-if (!reduce && matchMedia("(pointer: fine)").matches) {
-  const lx = gsap.quickTo(look, "x", { duration: 1.4, ease: "power3" }), ly = gsap.quickTo(look, "y", { duration: 1.4, ease: "power3" });
-  addEventListener("pointermove", e => { lx(e.clientX / innerWidth * 2 - 1); ly(e.clientY / innerHeight * 2 - 1); });
-}
+  if (!('IntersectionObserver' in window)) { document.querySelectorAll('.belir').forEach((e) => e.classList.add('gorundu')); document.querySelectorAll('[data-oynat]').forEach(oynat); return; }
+  const gor = new IntersectionObserver((list) => list.forEach((x) => { if (x.isIntersecting) { x.target.classList.add('gorundu'); gor.unobserve(x.target); } }), { threshold: .15, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.belir').forEach((e) => gor.observe(e));
+  // Sahneler ekranin ortasina gelince oynar (okurken arkada bitmesin)
+  const orta = new IntersectionObserver((list) => list.forEach((x) => { if (x.isIntersecting) { oynat(x.target); orta.unobserve(x.target); } }), { threshold: 0, rootMargin: '-32% 0px -32% 0px' });
+  document.querySelectorAll('[data-oynat]').forEach((e) => orta.observe(e));
+})();
 </script>
 </body>
 </html>

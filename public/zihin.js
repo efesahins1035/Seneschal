@@ -250,8 +250,10 @@ export function mount(el, { color = '#f0a35e', onOpen = () => {}, onHover = () =
     // Etiketler: en onemli 36 nokta (temel > gundem > ani > konusma, sonra yeni olan)
     labelBox.innerHTML = '';
     const order = { temel: 0, gundem: 1, ani: 2, konusma: 3 };
-    labels = nodes.map((n, i) => ({ n, i })).filter(({ n }) => LABELED.has(n.tur) && labelText(n))
-      .sort((a, b) => order[a.n.tur] - order[b.n.tur] || (b.n.ts || 0) - (a.n.ts || 0)).slice(0, 36)
+    const adaylar = nodes.map((n, i) => ({ n, i })).filter(({ n }) => LABELED.has(n.tur) && labelText(n))
+      .sort((a, b) => order[a.n.tur] - order[b.n.tur] || (b.n.ts || 0) - (a.n.ts || 0));
+    // Yalniz en onemli 8 dugum etiketli, ayni metin bir kez; digerleri imlec ustunde (ipucu)
+    labels = (typeof PanelGor !== 'undefined' ? PanelGor.etiketSec(adaylar, (n) => labelText(n), 8) : adaylar.slice(0, 8))
       .map(({ n, i }) => {
         const d = document.createElement('div');
         d.className = `zlabel z-${n.tur}`;

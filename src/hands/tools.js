@@ -140,7 +140,13 @@ export const tools = [
     description: 'Hafızadan yanlış ya da artık geçersiz bir bilgiyi sil (id ile). Sahibin bir şeyi unutmanı isterse de kullan.',
     parameters: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
     tier: 'serbest',
-    run({ id }, { store }) { return store.forget(Number(id)) ? `#${id} unutuldu.` : `#${id} bulunamadı.`; },
+    run(args, { store }) {
+      const { id } = args;
+      // Konu kayda girsin (arayuzde "Bir bilgiyi unuttu: <konu>"); silmeden once okunur
+      const m = store.db.prepare('SELECT subject, text FROM memories WHERE id = ?').get(Number(id));
+      if (m) args.konu = (m.subject || m.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      return store.forget(Number(id)) ? `#${id} unutuldu.` : `#${id} bulunamadı.`;
+    },
   },
   {
     name: 'hafizada_ara',
@@ -211,12 +217,12 @@ export const tools = [
   {
     name: 'kendime_not',
     description: "Bir şeyi şimdi değil daha sonra düşünmen ya da kontrol etmen gerekiyorsa kendine not bırak. Zamanı gelince bu not sana bir olay olarak döner. ne_zaman: '+30m', '+2h', '+1d' ya da ISO tarih (2026-10-20T09:00).",
-    parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' } }, required: ['ne_zaman', 'dusunce'] },
+    parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin arayüzde okuyacağı tek satırlık özet, ona 'sen' diye hitap ederek (ör. \"13:00'te sana dünkü sunumu soracağım\")." } }, required: ['ne_zaman', 'dusunce'] },
     tier: 'serbest',
-    run({ ne_zaman, dusunce }, { store }) {
+    run({ ne_zaman, dusunce, ozet }, { store }) {
       const due = parseWhen(ne_zaman, store.now());
       if (!due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
-      const id = store.addIntention({ due, text: dusunce });
+      const id = store.addIntention({ due, text: dusunce, ozet });
       // Gun adiyla: model bunu cevabi yazmadan hemen once gorur ("sabah 8'de" deyip gunu atlamasin)
       return `Not #${id}: ${whenText(due)} için. Sahibine bir zaman sözü veriyorsan cevabında bu günü ve saati açıkça yaz ("${whenText(due)}").`;
     },
@@ -224,12 +230,12 @@ export const tools = [
   {
     name: 'gundem_ekle',
     description: "Takip etmen gereken bir şey öğrendiğinde gündemine ekle: sınav, teslim tarihi, randevu, beklenen bir cevap, sahibinin bitirmek istediği bir iş. ne_zaman: son tarih ya da zamanı ('+3d', '+2h' ya da ISO 2026-10-20T09:00); bilinmiyorsa boş. Aynı şey gündemde zaten varsa yenisini açma, gundem_guncelle kullan. Kısa ve net başlık yaz (ör. 'Diferansiyel vizesi').",
-    parameters: { type: 'object', properties: { baslik: { type: 'string' }, ne_zaman: { type: 'string' }, not: { type: 'string' } }, required: ['baslik'] },
+    parameters: { type: 'object', properties: { baslik: { type: 'string' }, ne_zaman: { type: 'string' }, not: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin okuyacağı kısa özet, ona 'sen' diye hitap ederek." } }, required: ['baslik'] },
     tier: 'serbest',
-    run({ baslik, ne_zaman, not }, { store }) {
+    run({ baslik, ne_zaman, not, ozet }, { store }) {
       const due = ne_zaman ? parseWhen(ne_zaman, store.now()) : null;
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
-      const id = store.addAgenda({ title: baslik, due, note: not || null });
+      const id = store.addAgenda({ title: baslik, due, note: not || null, ozet });
       return `Gündeme eklendi (#${id})${due ? `: ${new Date(due).toLocaleString('tr-TR')}` : ''}.`;
     },
   },
@@ -586,6 +592,103 @@ export const readable = (t) => (t.match(/[\p{L}\p{N}\s.,;:!?()'"-]/gu) || []).le
 
 function unescapePdf(s) {
   return s.replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_, e) => ({ n: '\n', r: '', t: ' ', b: '', f: '', '(': '(', ')': ')', '\\': '\\' }[e] ?? String.fromCharCode(parseInt(e, 8))));
+}
+
+// ---------- arayuz icin insan dili: eylem cumlesi, ic is bayragi, izin karari, kisa ozet ----------
+const tek = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+const kisa = (s, n = 60) => { const t = tek(s); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
+const buyuk = (s) => (s ? s[0].toLocaleUpperCase('tr') + s.slice(1) : s);
+
+// Metnin ilk cumlesi, en fazla `max` karakter. Metni "sen" diline CEVIRMEZ (yanlis Turkce riski): sadece kisaltir.
+export function kisaOzet(metin, max = 90) {
+  const t = tek(metin);
+  if (!t) return '';
+  const m = t.match(/^.*?[.!?…](?=\s|$)/);
+  const c = m ? m[0] : t;
+  return c.length > max ? `${c.slice(0, max - 1).trimEnd()}…` : c;
+}
+
+// "Ali'ye", "Ahmet'e", "Ayşe'ye", "Kaan'a": yonelme eki (basit ve guvenli: ozel ad)
+function yonelme(ad) {
+  const t = tek(ad);
+  if (!t) return 'birine';
+  const unlu = 'aeıioöuü';
+  const son = t.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü]/g, '');
+  const sonHarf = son.slice(-1);
+  const sonUnlu = [...son].reverse().find((c) => unlu.includes(c)) || 'e';
+  const ince = 'eiöü'.includes(sonUnlu);
+  const ek = unlu.includes(sonHarf) ? (ince ? 'ye' : 'ya') : (ince ? 'e' : 'a');
+  return `${t}'${ek}`;
+}
+
+const INSAN = {
+  adimi_koy: (a) => `Kendine bir ad koydu: ${kisa(a.ad, 30)}`,
+  sahibimin_adi: (a) => `Adını öğrendi: ${kisa(a.ad, 30)}`,
+  hatirla: (a) => `Hafızasına yazdı: ${kisa(a.konu || a.bilgi, 50)}`,
+  hafizayi_guncelle: () => 'Hafızasındaki bir bilgiyi düzeltti',
+  unut: (a) => `Bir bilgiyi unuttu${a.konu ? `: ${kisa(a.konu, 50)}` : ''}`,
+  hafizada_ara: () => 'Hafızasında aradı',
+  tepki_kaydet: (a) => `Tepkinden bir ders çıkardı${a.ders ? `: ${kisa(a.ders, 60)}` : ''}`,
+  sahibine_soyle: () => 'Sana yazdı',
+  tanisma_sorusu: () => 'Seni tanımak için bir soru sordu',
+  ekrana_bak: () => 'Ekranına baktı',
+  kendime_not: (a) => `Kendine not aldı: ${kisa(a.ozet || kisaOzet(a.dusunce), 90)}`,
+  gundem_ekle: (a) => `Gündemine ekledi: ${kisa(a.baslik, 60)}`,
+  gundem_guncelle: (a) => (a.durum === 'bitti' ? 'Gündeminden bir işi bitti diye kapattı' : a.durum === 'iptal' ? 'Gündeminden bir işi kaldırdı' : 'Gündemindeki bir işi güncelledi'),
+  kiyafet_sec: () => 'Bugünkü kıyafetini seçti',
+  onayla: () => 'Senin kararını uyguladı',
+  klasor_listele: (a) => `Bir klasöre baktı: ${kisa(a.yol, 50)}`,
+  dosya_oku: (a) => `Bir dosyayı okudu: ${kisa(path.basename(String(a.yol ?? '')), 50)}`,
+  dosyala: (a) => `Bir dosyayı kopyaladı: ${kisa(path.basename(String(a.yeni_ad || a.kaynak || '')), 50)}`,
+  web_ara: (a) => `İnternette aradı: ${kisa(a.sorgu, 50)}`,
+  sayfa_oku: (a) => `Bir sayfayı okudu: ${kisa(a.url, 60)}`,
+  komut_calistir: (a) => `Komut çalıştırdı: ${kisa(a.neden || a.komut, 70)}`,
+  sistem_durumu: () => 'Bilgisayarının durumuna baktı',
+  eposta_gonder: (a) => `E-posta gönderdi: ${kisa(a.kime, 40)}`,
+  ward_kur: (a) => `Sana bir ekran kurdu${a.tarif?.ad ? `: ${kisa(a.tarif.ad, 40)}` : ''}`,
+  ward_guncelle: () => 'Bir ekranı güncelledi',
+  ward_ac: (a) => `Bir ekran açtı: ${kisa(a.ad, 40)}`,
+  ward_sil: (a) => `Bir ekranı sildi: ${kisa(a.ad, 40)}`,
+  takvimi_goster: () => 'Sana takvimini gösterdi',
+  takvim_oku: () => 'Takvimine baktı',
+  eposta_oku: () => 'E-postalarına baktı',
+  whatsapp_oku: () => "WhatsApp'ına baktı",
+  baskasina_mesaj: (a) => `${yonelme(a.kisi)} mesaj: ${kisa(a.mesaj, 60)}`,
+};
+// Hafiza ve kendine bakim isleri: arayuzde varsayilan gizlenir ("Ic isler" filtresiyle acilir)
+const IC_ARACLAR = new Set(['adimi_koy', 'sahibimin_adi', 'hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'tepki_kaydet', 'kendime_not', 'gundem_ekle', 'gundem_guncelle', 'kiyafet_sec', 'onayla']);
+
+export const insanCumlesi = (ad, args = {}) => (INSAN[ad] ? INSAN[ad](args || {}) : 'Bir iş yaptı');
+export const icIs = (ad) => IC_ARACLAR.has(ad);
+
+// Geri alinamaz (yikici) komutlar: silme, uzerine yazma, bicimlendirme, kapatma
+const YIKICI = /\b(Remove-[A-Za-z]+|rm|ri|del|erase|rmdir|rd|Format-Volume|Format-Disk|format|Clear-RecycleBin|Clear-Content|Clear-Disk|Set-Content|Out-File|Stop-Computer|Restart-Computer|shutdown|taskkill|Stop-Process|Stop-Service|reg\s+delete)(?![\w-])/i;
+const YOL = /(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/])[^\s'"|;]*/;
+
+// Onay bekleyen eylemin yapisal karti: { baslik, hedef, geriAlinir: true|false|null, neden }
+export function kararBilgisi(ad, args = {}) {
+  const a = args || {};
+  const neden = kisa(a.neden, 200) || '';
+  const hedefKisa = (s) => { const t = tek(s); return t.length > 70 ? `…${t.slice(-69)}` : t; };
+  if (ad === 'komut_calistir') {
+    const komut = tek(a.komut);
+    const ilk = komut.split(/\s+/)[0] || 'Komut';
+    // "Eski zipleri silmek" -> "Eski zipleri sil": fiilin mastar ekini at
+    let baslik = neden.replace(/[.!]+$/, '').replace(/(mek|mak)$/i, '');
+    baslik = baslik ? buyuk(kisa(baslik, 80)) : `${ilk} çalıştır`;
+    const yol = komut.match(YOL)?.[0];
+    const arg2 = komut.split(/\s+/).slice(1).find((w) => !w.startsWith('-'));
+    const hedef = hedefKisa(yol || arg2 || komut);
+    let geriAlinir = null;
+    if (YIKICI.test(komut)) geriAlinir = false;
+    else if (classifyCommand(komut).level === 'safe') geriAlinir = true;
+    return { baslik, hedef, geriAlinir, neden };
+  }
+  if (ad === 'baskasina_mesaj') return { baslik: `${yonelme(a.kisi)} mesaj gönder`, hedef: kisa(a.kisi, 60), geriAlinir: false, neden };
+  if (ad === 'eposta_gonder') return { baslik: `${kisa(a.kime, 50)} adresine e-posta gönder`, hedef: kisa(a.kime, 60), geriAlinir: false, neden };
+  if (ad === 'sayfa_oku') return { baslik: 'Bir web sayfasını aç', hedef: kisa(a.url, 70), geriAlinir: true, neden };
+  if (ad === 'web_ara') return { baslik: 'İnternette ara', hedef: kisa(a.sorgu, 70), geriAlinir: true, neden };
+  return { baslik: buyuk(insanCumlesi(ad, a)), hedef: '', geriAlinir: null, neden };
 }
 
 export const toolMap = new Map(tools.map((t) => [t.name, t]));
