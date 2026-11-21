@@ -70,6 +70,7 @@ Sahibi bir kişiyi "okuma" dediğinde (Ayarlar → WhatsApp → Okumayacağı so
 - **"Bu kişi o kişi":** `varlik_birlestir` iki kaydı adları, kimlikleri, bilgileri ve bağlarıyla birleştirir.
 - **Güven:** Olaydan çıkarılan bilgi ve bağlar "olaydan" işaretlidir (dış içerik yanlış ya da yönlendirici olabilir); sahibinin söylediği işaretsizdir. Ekranda (İlişkiler) her şey görünür, silinir, birleştirilir; bilgi eklenebilir.
 - Bilgi olay metnine yazılmaz, bağlama ayrı bir bölüm olarak girer: dış içerik çerçevesine karışmaz.
+- **Markdown aynası** (`src/memory/ayna.js`): motor veritabanıdır; sahibinin okuyup düzenlediği yüz ise düz dosyalardır. `data/iliskiler/<Ad>.md` her varlık için bir dosyadır; bağlar `[[Ad]]` biçimindedir, bu yüzden Obsidian'da ağ kendiliğinden çizilir. `data/beklentiler.md` salt okunur bir aynadır. Bir değişiklikten kısa süre sonra ve dakikada bir eşitlenir. Bir dosya son yazılandan farklıysa sahibi düzenlemiştir ve değişiklik önce veritabanına işlenir: ad, tür, takma adlar, kimlikler, bildikleri ve giden bağlar. Sonra dosyalar yeniden yazılır. Elle açılan yeni dosya yeni varlık olur. Elle silinen dosya varlığı silmez (geri yazılır); silmek için dosyaya `sil: evet` yazılır.
 
 ## Kendi kendine düşünme: gündem ve ritim
 

@@ -99,6 +99,7 @@ function kur(store, { ad, tur = 'kisi' }) {
 function tekBulKur(store, ad, tur) {
   const l = bul(store, ad);
   if (l.length > 1) throw new Error(`"${ad}" birden fazla varlıkla eşleşiyor (${l.slice(0, 4).map((v) => `#${v.id} ${v.ad}`).join(', ')}); #id ile söyle.`);
+  if (!l.length && /^#\d+$/.test(String(ad).trim())) throw new Error(`${ad} diye bir varlık yok.`);
   return l[0] || kur(store, { ad, tur });
 }
 
@@ -127,6 +128,18 @@ export function tani(store, { ad, tur, takma = [], kanal = null, deger = null, b
   yaz(store, v);
   if (bilgi) bilgiEkle(store, v.id, bilgi, kaynak);
   return getir(store, v.id);
+}
+
+// Varligin adini, turunu, takma adlarini ve kimliklerini toptan ayarlar (MD aynasindan geri okurken)
+export function ayarla(store, id, { ad, tur, adlar, kimlikler } = {}) {
+  const v = getir(store, id);
+  if (!v) return null;
+  if (kirp(ad, 120)) v.ad = kirp(ad, 120);
+  if (tur && TURLER.includes(tur) && tur !== 'sahip' && v.tur !== 'sahip') v.tur = tur;
+  if (Array.isArray(adlar)) v.adlar = [...new Set(adlar.map((x) => kirp(x, 80)).filter((x) => x && norm(x) !== norm(v.ad)))];
+  if (Array.isArray(kimlikler)) v.kimlikler = kimlikler.filter((k) => KANALLAR.includes(k?.kanal) && kirp(k.deger, 1)).map((k) => ({ kanal: k.kanal, deger: kirp(k.deger, 120) }));
+  yaz(store, v);
+  return getir(store, id);
 }
 
 export function bilgiEkle(store, id, bilgi, kaynak = 'sahip') {

@@ -31,6 +31,7 @@ import { tidyIfDue } from './core/maintenance.js';
 import { ScreenBridge } from './hands/screen.js';
 import { hepsi as tumBeklentiler } from './mind/beklenti.js';
 import { liste as iliskiListesi } from './memory/iliski.js';
+import * as ayna from './memory/ayna.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -310,6 +311,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     startNotifications();
     calendar.start();
     mind.start();
+    // Markdown aynasi: data/iliskiler/*.md ve data/beklentiler.md (sahibi okur, iliskileri elle duzeltebilir)
+    if (env.SENESCHAL_AYNA !== '0') app.ayna = ayna.baslat({ app, dataDir, bus });
     checkModel();
     app.healthTimer = setInterval(checkModel, 5 * 60e3);
     // Bakim: gunde bir (acilista ve 6 saatte bir kontrol)
@@ -341,6 +344,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
         app.server.closeAllConnections?.();
       }), 2000);
       await adim('zihin', () => mind.stop(), 2000);
+      await adim('md aynası', () => { app.ayna?.simdi(); app.ayna?.stop(); });
       clearInterval(app.healthTimer);
       clearInterval(app.tidyTimer);
       clearTimeout(waRetry);

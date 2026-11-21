@@ -7,6 +7,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 ### Eklendi
 - İlişkiler (`memory/iliski.js`): kişiler, iş yerleri, kurumlar ve aralarındaki bağlar (kimin nesi, neyin sahibi). Kanal kimliği bir kez bağlanan birinden gelen mesajda kim olduğu model çağrılmadan bilinir ve kartı muhakemeye girer; tanınmayan göndericiler ayrıca belirtilir. Araçlar: `varlik_tani`, `iliski_kur`, `varlik_birlestir` ("bu kişi o kişi"), `kim_bu`, `iliski_sil`. Olaydan öğrenilenler "olaydan" işaretlidir.
 - İlişkiler ekranı: arama, kartlar (kimlikler, bağlar, bilinenler), bilgi ekleme, birleştirme, silme.
+- Markdown aynası: `data/iliskiler/<Ad>.md` (Obsidian uyumlu `[[bağlantılar]]`) ve `data/beklentiler.md`. İlişki dosyalarında elle yapılan düzeltmeler veritabanına geri okunur; elle açılan dosya yeni varlık olur, `sil: evet` varlığı siler.
 - Beklentiler ekranı: sözler, fark ettiği düzenler ve son 30 günde kapananlar; "Geldi" ve "Bekleme / Takip etme".
 - Beklenti zihni (`mind/beklenti.js`): Seneschal olması gereken ama olmamış şeyleri fark eder. `bekle` ile bir söz beklemeye alınır ("hoca perşembe notları atacak"). Söz gelince model çağrılmadan kapanır, gelmezse "beklenen olmadı" olayı doğar. Olay geçmişinden günlük, haftalık ve aylık düzenleri de kendisi öğrenir (her ay gelen fatura, her akşam yazan biri); düzen bozulunca bir kez haber verir. Beklentiler muhakeme bağlamına kalan süreyle girer, dışa aktarmaya dahildir.
 
