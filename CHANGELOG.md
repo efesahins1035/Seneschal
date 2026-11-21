@@ -4,6 +4,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Düzeltildi
+- Pet gizliyken Seneschal penceresinde ayarlardaki metin kutularına tıklayınca odak kalmıyordu (fare basılı tutulmadan yazılamıyor, kopyalanamıyordu). Gizli pet artık fare olaylarını iletmiyor; gösterilince iletim geri açılıyor.
+
 ### Eklendi
 - İlişkiler (`memory/iliski.js`): kişiler, iş yerleri, kurumlar ve aralarındaki bağlar (kimin nesi, neyin sahibi). Kanal kimliği bir kez bağlanan birinden gelen mesajda kim olduğu model çağrılmadan bilinir ve kartı muhakemeye girer; tanınmayan göndericiler ayrıca belirtilir. Araçlar: `varlik_tani`, `iliski_kur`, `varlik_birlestir` ("bu kişi o kişi"), `kim_bu`, `iliski_sil`. Olaydan öğrenilenler "olaydan" işaretlidir.
 - İlişkiler ekranı: arama, kartlar (kimlikler, bağlar, bilinenler), bilgi ekleme, birleştirme, silme.
