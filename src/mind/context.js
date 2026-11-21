@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { identity } from '../core/identity.js';
 import { baglamMetni as beklentiMetni } from './beklenti.js';
+import { karneMetni } from '../hands/guven.js';
 
 // Persona: sabit bir ad tasimaz; {{sahip}} sahibin adiyla (bilinmiyorsa "sahibin") degisir
 const PERSONA_HAM = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
@@ -169,6 +170,9 @@ ${muse.map((m) => `- ${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-dig
   if (open.length) {
     parts.push(`Bekleyen eylemlerin (sahibi isterse "yap" der; ısrar etme):\n${open.map((a) => `- #${a.id} [${a.status}] ${a.tool} ${JSON.stringify(a.args).slice(0, 200)}`).join('\n')}`);
   }
+  // Sahibinin onerilerine tepkileri: neyi dogru, neyi gereksiz buldu (golge moddan ogrenme)
+  const gk = karneMetni(store);
+  if (gk) parts.push(gk);
   const ev = store.recentEvents(12).filter((e) => e.status !== 'yeni').reverse();
   if (ev.length) parts.push(`Son olaylar:\n${ev.map((e) => `- ${new Date(e.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} [${e.source}] ${disKaynak(e) ? disIcerik(e.source, e.text.slice(0, 160)) : e.text.slice(0, 160)}${e.why ? ` → ${e.why.slice(0, 120)}` : ''}`).join('\n')}`);
   if (store.get('sus', false)) parts.push("DİKKAT: Sahibin 'sus' dedi. Proaktif bildirim ve dışa dönük eylem yok; sadece sessiz not.");

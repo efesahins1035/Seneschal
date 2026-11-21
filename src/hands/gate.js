@@ -5,6 +5,7 @@ import { toolMap } from './tools.js';
 import { hasVoiceTags, stripVoiceTags } from '../channels/voice-tags.js';
 import { ayar } from '../core/ayar.js';
 import { aralikta } from '../core/zaman.js';
+import { karne, oneriVarMi } from './guven.js';
 
 // 'sorarak' kademesindeki yetenekler icin mod: golge (sadece raporla) | sor (sahibine sor, onayla yap) | izinli
 const DEFAULT_PERMS = {
@@ -52,7 +53,8 @@ export class Gate {
   // Arayuzde sahibinin degistirebilecegi yetkiler (sadece sahibi; zihnin bunu yapan bir yetenegi yok)
   permList() {
     const p = this.perms();
-    return PERM_TOOLS.map(([tool, label]) => ({ tool, label, mode: p[tool] || 'golge' }));
+    const k = karne(this.store);
+    return PERM_TOOLS.map(([tool, label]) => ({ tool, label, mode: p[tool] || 'golge', karne: { olumlu: k[tool].olumlu, olumsuz: k[tool].olumsuz, cevapsiz: k[tool].cevapsiz } }));
   }
 
   setPerm(tool, mode) {
@@ -206,6 +208,10 @@ export class Gate {
     }
     if (karar === 'dogru' || (karar === 'evet' && a.status === 'golge')) {
       this.store.updateAction(id, { feedback: 'olumlu' });
+      // Guven birikti mi: golgedeki yetenek icin sahibine bir kez "yetkiyi acmak ister misin" (kendisi acamaz)
+      let oneri = null;
+      try { oneri = oneriVarMi(this.store, a.tool, this.perms()[a.tool] || 'golge'); } catch { oneri = null; }
+      if (oneri) await this.say(oneri, { urgency: 'normal' }).catch(() => {});
       return son(true, 'not_edildi', `#${id}: doğru düşünmüşüm diye not ettim. Gölge moddayım; yapmadım. Yapmamı istersen "yap #${id}".`);
     }
     // Eszamanli ikinci onay '#id zaten ...' donsun: tool.run'dan once, esit zamanli (await'siz) isaretle

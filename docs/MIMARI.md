@@ -49,6 +49,8 @@ Gölge raporun gerçekten yapılması için sahibinin açıkça `yap #id` demesi
 Öğrenme komutla değil konuşmayla olur: sahibi "böyle deme, şöyle de", "bunu bana sorma" dediğinde Seneschal dersi `tepki_kaydet` ile hafızaya yazar; dersler sonraki her muhakemeye bağlamdır.
 İç düşünce (yansıtma) çekirdek kayıtları ve bu dersleri silemez ya da değiştiremez.
 
+**Güven karnesi** (`src/hands/guven.js`): sahibinin gölge raporlara ve izin sorularına verdiği tepkiler ("doğru"/"evet" olumlu, "hayır" olumsuz) son 30 gün için yetenek başına sayılır. Tepki varsa her muhakemenin bağlamına girer: kaç doğru, kaç hayır ve son reddedilen üç öneri. Böylece reddedilen türden bir şeyi tekrar önermez. Gölgedeki bir yetenek üst üste 5 kez "doğru" alırsa (bir "hayır" seriyi sıfırlar) sahibine **bir kez** (14 günde en fazla bir) yetkiyi "Sorsun"a almayı önerir. Yetkiyi kendisi açamaz. Karne Ayarlar → Güvenlik'te her yetkinin altında görünür.
+
 ## Mahremiyet kapısı
 
 Sahibi bir kişiyi "okuma" dediğinde (Ayarlar → WhatsApp → Okumayacağı sohbetler) Seneschal o kişiyi okuyup görmezden gelmez; içerik ona **hiç ulaşmaz**:
