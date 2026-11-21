@@ -6,7 +6,7 @@ import { nowText, ekNotText, personaText } from './context.js';
 import { ayar } from '../core/ayar.js';
 import { fmtMemory, vitality } from '../memory/index.js';
 
-const ALLOWED = ['hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'kendime_not', 'gundem_guncelle'];
+const ALLOWED = ['hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'kendime_not', 'gundem_guncelle', 'beklenti_guncelle'];
 const MAX_STEPS = 12;
 
 const MODE = `Şu an kimse seninle konuşmuyor; kendi kendine düşünüyorsun. İnsanın uykuda yaşadıklarını yerleştirmesi gibi hafızanı düzenle:

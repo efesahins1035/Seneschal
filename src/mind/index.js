@@ -12,6 +12,7 @@ import { isHazard } from './hazard.js';
 import { imageData } from '../channels/attachments.js';
 import { log } from '../core/log.js';
 import { isPas } from './context.js';
+import { olayGeldi, denetle, gunlukOgren } from './beklenti.js';
 
 const CMD = {
   sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
@@ -50,6 +51,8 @@ export class Mind {
   start() {
     this.timer = setInterval(() => this.tick(), this.tickMs);
     this.timer.unref?.();
+    // Beklenti zihni: gelen olay bekleneni karsiliyorsa model cagrilmadan kapanir (zihnin olayi dusunmesinden once)
+    this.bus.on('event', (ev) => { try { olayGeldi(this.store, ev); } catch (e) { log.warn('Beklenti:', e.message); } });
     // Acil olay hemen; digerleri kisa bir bekleyisten sonra (ayni anda inen dosyalar birlikte dusunulsun).
     // Duzenli tik sadece yedek ve zamani gelen notlar icin.
     this.bus.on('event', (ev, { urgent }) => {
@@ -280,6 +283,8 @@ export class Mind {
         this.store.finishIntention(it.id);
         this.bus.publish({ source: 'kendim', kind: 'not_zamani', text: `Kendine bıraktığın notun zamanı geldi (#${it.id}): ${it.text}` });
       }
+      // Olmayani fark etmek: zamani gecen beklentiler olay olur; gunde bir olay gecmisinden duzen ogrenilir
+      try { gunlukOgren(this.store); denetle(this.store, this.bus); } catch (e) { log.warn('Beklenti:', e.message); }
       const pending = this.store.pendingEvents(25);
       if (!pending.length) {
         // Biten konusma once ozetlenir (her turda bir tane): sonraki konusmalara ozet olarak tasinir
@@ -364,7 +369,8 @@ export class Mind {
     // Kendine biraktigi notlar dikkatten gecmez: zaten onemli oldugunu kendisi soylemis
     // Kendine biraktigi notlar ve gunun ritmi (gune baslama, donus, aksam) dikkatten gecmez: zaten 'simdi dusun' demekler
     // Tehlike olaylari da (duman, yangin, gaz...) dikkatten gecmez: her zaman dusunulur
-    const direct = (e) => ['kendim', 'ritim', 'gorunum'].includes(e.source) || isHazard(e);
+    // Gelmeyen bir soz kendi bekledigi seydir: dogrudan dusunulur. Kendi fark ettigi duzenin bozulmasi dikkatten gecer.
+    const direct = (e) => ['kendim', 'ritim', 'gorunum'].includes(e.source) || (e.source === 'beklenti' && e.kind === 'gelmedi') || isHazard(e);
     const own = events.filter(direct);
     const rest = events.filter((e) => !direct(e));
     const judged = rest.length ? await triage({ llm: this.llm, store: this.store, events: rest }) : [];

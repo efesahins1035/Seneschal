@@ -4,6 +4,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Eklendi
+- Beklenti zihni (`mind/beklenti.js`): Seneschal olması gereken ama olmamış şeyleri fark eder. `bekle` ile bir söz beklemeye alınır ("hoca perşembe notları atacak"). Söz gelince model çağrılmadan kapanır, gelmezse "beklenen olmadı" olayı doğar. Olay geçmişinden günlük, haftalık ve aylık düzenleri de kendisi öğrenir (her ay gelen fatura, her akşam yazan biri); düzen bozulunca bir kez haber verir. Beklentiler muhakeme bağlamına kalan süreyle girer, dışa aktarmaya dahildir.
+
 ### Güvenlik
 - Mahremiyet kapısı (`core/kapi.js`): sahibinin okunmasını istemediği kişilerin olayları, hangi duyudan gelirse gelsin olay akışının girişinde atılır (veritabanına, modele, arayüze gitmez). Artık gruptaki mesajları ve dosyaları, başka uygulamalardaki bildirimleri, aynı addan gelen e-postaları ve dışarıdan iletilen olayları da kapsıyor. Eskiden yalnız WhatsApp sohbetinin kendisi ve tam başlık eşleşen WhatsApp bildirimi engelleniyordu.
 - `whatsapp_oku` ve `eposta_oku` engelli kişinin mesajlarını, önizlemelerini ve postalarını göstermez.

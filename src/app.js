@@ -29,6 +29,7 @@ import { Calendar } from './senses/calendar.js';
 import { lookView } from './look/index.js';
 import { tidyIfDue } from './core/maintenance.js';
 import { ScreenBridge } from './hands/screen.js';
+import { hepsi as tumBeklentiler } from './mind/beklenti.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -265,6 +266,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     olaylar: store.db.prepare('SELECT * FROM events ORDER BY id').all(),
     eylemler: store.db.prepare('SELECT * FROM actions ORDER BY id').all(),
     notlar: store.db.prepare('SELECT * FROM intentions ORDER BY id').all(),
+    beklentiler: tumBeklentiler(store),
     gundem: store.db.prepare('SELECT * FROM agenda ORDER BY id').all(),
     konusmalar: store.db.prepare('SELECT * FROM konusmalar ORDER BY id').all(),
     oturumlar: store.db.prepare('SELECT * FROM oturumlar ORDER BY id').all(),

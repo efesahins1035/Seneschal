@@ -18,6 +18,7 @@ import { whenText, calItemText as itemText, disIcerik } from '../mind/context.js
 import { dayRange, calendarItems, calendarText } from '../senses/calendar.js';
 import { validateWard, permissions } from '../ward/schema.js';
 import { TZ } from '../core/zaman.js';
+import * as beklenti from '../mind/beklenti.js';
 import { tzToUtc } from '../senses/ical.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
@@ -242,6 +243,30 @@ export const tools = [
       const due = ne_zaman ? parseWhen(ne_zaman, store.now()) : undefined;
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
       return store.updateAgenda(Number(id), { status: durum, due, note: not }) ? `Gündem #${id} güncellendi.` : `Gündemde #${id} yok.`;
+    },
+  },
+  {
+    // Beklenti zihni (bkz. mind/beklenti.js): olmasi gereken ama henuz olmamis seyler
+    name: 'bekle',
+    description: "Olması gereken ama henüz olmamış bir şeyi beklemeye al: biri bir şey göndereceğini, yazacağını, yapacağını söylediğinde (\"hoca perşembe notları atacak\", \"kargo yarın gelir\", \"annem akşam arar\"), ya da sahibin bir şey beklediğini söylediğinde. Gelince kendiliğinden kapanır (model çağrılmadan); süresi dolup gelmezse sana 'beklenen olmadı' olayı olarak döner. Nasıl tanınacağını yaz: kimden (gönderenin adı) ve/veya anahtar (olayın metninde geçecek kelimeler, virgülle seçenek: 'vize, not, sonuç'); ikisi de boşsa sadece süre dolunca dönerim. kaynak: whatsapp, eposta, bildirim, dosya, takvim, telegram ya da boş (her yerden). son: '+2d', '+6h' ya da ISO tarih; söylenen zamana biraz pay bırak. Takip edilecek iş (sınav, teslim) için gundem_ekle, kendine hatırlatma için kendime_not kullan; bu, dünyadan gelmesi beklenen şeyler içindir.",
+    parameters: { type: 'object', properties: { ne: { type: 'string', description: 'insan diliyle ne bekleniyor' }, son: { type: 'string' }, kimden: { type: 'string' }, anahtar: { type: 'string' }, kaynak: { type: 'string' } }, required: ['ne', 'son'] },
+    tier: 'serbest',
+    run({ ne, son, kimden, anahtar, kaynak }, { store }) {
+      const due = parseWhen(son, store.now());
+      if (!due) throw new Error(`Zaman anlaşılamadı: ${son}`);
+      const id = beklenti.ekle(store, { ne, son: due, kimden: kimden || null, anahtar: anahtar || null, kaynak: kaynak || null });
+      return `Beklenti #${id}: ${whenText(due)}'a kadar.${!kimden && !anahtar ? ' (Kimden ya da anahtar yok: gelse de tanıyamam, sadece süre dolunca dönerim.)' : ''}`;
+    },
+  },
+  {
+    name: 'beklenti_guncelle',
+    description: "Bir beklentiyi güncelle (id ile): geldiyse ama ben tanıyamadıysam 'geldi', artık beklenmiyorsa ya da sahibin 'bunu takip etme' dediyse 'iptal' (kendi fark ettiğin bir düzeni iptal edersen onu bir daha öğrenmem), süre uzadıysa son.",
+    parameters: { type: 'object', properties: { id: { type: 'number' }, durum: { type: 'string', enum: ['bekliyor', 'geldi', 'iptal'] }, son: { type: 'string' } }, required: ['id'] },
+    tier: 'serbest',
+    run({ id, durum, son }, { store }) {
+      const due = son ? parseWhen(son, store.now()) : undefined;
+      if (son && !due) throw new Error(`Zaman anlaşılamadı: ${son}`);
+      return beklenti.guncelle(store, Number(id), { durum, son: due }) ? `Beklenti #${id} güncellendi.` : `#${id} diye bir beklenti yok.`;
     },
   },
   {
