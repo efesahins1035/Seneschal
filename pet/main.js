@@ -143,6 +143,10 @@ function createWindow() {
   });
   win.setAlwaysOnTop(true, 'floating');
   win.setIgnoreMouseEvents(true, { forward: true });
+  // Gizliyken fare iletimi (Windows'ta sistem geneli fare kancasi) kapali: acik kalinca Seneschal penceresindeki
+  // metin kutulari tiklamayla odak tutmuyordu (fare basili tutulmadikca yazilamiyordu). Gorununce geri acilir.
+  win.on('hide', () => win.setIgnoreMouseEvents(true));
+  win.on('show', () => win.setIgnoreMouseEvents(true, { forward: true }));
   win.on('closed', () => { win = null; });
   win.loadFile(path.join(__dirname, 'pet.html'));
   // Saydam pencerede ready-to-show bazen gelmiyor: pet acilista gorunmez kalmasin
@@ -158,7 +162,7 @@ function createWindow() {
 // ---------- surukleme ve tiklanabilirlik ----------
 let drag = null;
 let pauseUntil = Date.now() + 8000;
-ipcMain.on('interactive', (_e, on) => { if (alive()) win.setIgnoreMouseEvents(!on, { forward: true }); });
+ipcMain.on('interactive', (_e, on) => { if (alive() && win.isVisible()) win.setIgnoreMouseEvents(!on, { forward: true }); });
 ipcMain.on('drag', (_e, phase, sx, sy) => {
   if (!alive()) return;
   if (phase === 'start') {

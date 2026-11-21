@@ -264,12 +264,13 @@ function render() {
   $('#n-eylem').textContent = R.eylem || '';
   $('#n-hafiza').textContent = R.hafiza || '';
   $('#n-not').textContent = R.not || '';
+  if (S.sayilar) { $('#n-beklenti').textContent = S.sayilar.beklenti || ''; $('#n-iliski').textContent = S.sayilar.iliski || ''; }
   $$('#nav button').forEach((b) => b.classList.toggle('sel', b.dataset.view === view));
   document.body.dataset.view = view;
   renderStatus();
   window.renderSessions?.();
   try { window.Bugun?.render(S, { karar: kararVer, sohbeteYaz }); } catch (e) { console.error(e); }
-  if (view === 'sohbet') renderMessages(); else if (view === 'zihin') renderZihin(); else if (view === 'takvim') renderTakvim(); else if (view === 'wards') renderWards(); else renderList();
+  if (view === 'sohbet') renderMessages(); else if (view === 'zihin') renderZihin(); else if (view === 'takvim') renderTakvim(); else if (view === 'wards') renderWards(); else if (view === 'beklenti') window.renderBeklenti?.(); else if (view === 'iliski') window.renderIliski?.(); else renderList();
 }
 
 // ---------- takvim ----------

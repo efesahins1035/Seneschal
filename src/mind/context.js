@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { identity } from '../core/identity.js';
+import { baglamMetni as beklentiMetni } from './beklenti.js';
 
 // Persona: sabit bir ad tasimaz; {{sahip}} sahibin adiyla (bilinmiyorsa "sahibin") degisir
 const PERSONA_HAM = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
@@ -156,6 +157,9 @@ ${ozet}`);
     const now = store.now();
     parts.push(`Gündemin (peşinde olduğun şeyler; zaman geçtikçe bak, gerekirse doğru anda hatırlat, bitenleri kapat):\n${agenda.map((a) => `- #${a.id} ${a.title}${a.due ? ` — ${whenText(a.due)} (${relText(a.due, now)})` : ''}${a.note ? ` · not: ${a.note.slice(0, 120)}` : ''}`).join('\n')}`);
   }
+  // Beklentiler: olmasi gereken ama henuz olmamis seyler (olmayani fark etmek icin)
+  const bek = beklentiMetni(store);
+  if (bek) parts.push(bek);
   const muse = musings ? store.recentMusings(3).reverse() : [];
   if (muse.length) parts.push(`Son aklından geçenler (kendi iç sesin; sahibin isterse görür):
 ${muse.map((m) => `- ${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ() })} ${m.text.slice(0, 200)}`).join('\n')}`);

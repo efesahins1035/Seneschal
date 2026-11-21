@@ -19,6 +19,8 @@ import * as autostart from '../core/autostart.js';
 import { publicDefaults } from '../core/settings.js';
 import { vitality } from '../memory/index.js';
 import { ayar } from '../core/ayar.js';
+import * as beklenti from '../mind/beklenti.js';
+import * as iliski from '../memory/iliski.js';
 import { elevenReady, elevenSpeech, countEleven } from './eleven.js';
 import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
 
@@ -141,6 +143,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       ozet: store.get('ozet', ''),
       reflectAt: store.get('reflect_at', 0),
       memories: anilarGorunum(store.allMemories()),
+      sayilar: { beklenti: beklenti.bekleyenler(store, 500).length, iliski: iliski.sayi(store) },
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };
   };
@@ -326,6 +329,37 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       bus.ui({ type: 'refresh' });
       return { ok: true, id };
     },
+    // Beklentiler: bekleyenler ve son 30 gunde kapananlar (sahibi gorur, iptal eder, "geldi" der)
+    'GET /api/beklentiler': () => {
+      const st = app.store;
+      const kapanan = beklenti.hepsi(st).filter((b) => b.durum !== 'bekliyor' && b.updated >= st.now() - 30 * 864e5).sort((a, b) => b.updated - a.updated).slice(0, 60);
+      return { bekleyen: beklenti.bekleyenler(st, 100), kapanan, now: st.now() };
+    },
+    'POST /api/beklenti/durum': async ({ id, durum } = {}) => {
+      if (!['bekliyor', 'geldi', 'iptal'].includes(durum)) throw new Error('Durum: bekliyor | geldi | iptal');
+      if (!beklenti.guncelle(app.store, Number(id), { durum })) throw new Error('Beklenti bulunamadı');
+      bus.ui({ type: 'refresh' });
+      return { ok: true };
+    },
+    // Iliskiler: kim kimdir. Sahibi bakar, duzeltir, siler, birlestirir, bilgi ekler.
+    'GET /api/iliskiler': () => ({ varliklar: iliski.liste(app.store) }),
+    'POST /api/iliski/sil': async ({ tur, id, deger } = {}) => {
+      if (!iliski.sil(app.store, { tur: String(tur || ''), id: Number(id), deger: deger == null ? null : String(deger) })) throw new Error('Bulunamadı');
+      bus.ui({ type: 'refresh' });
+      return { ok: true };
+    },
+    'POST /api/iliski/birlestir': async ({ kalan, katilan } = {}) => {
+      const v = iliski.birlestir(app.store, Number(kalan), Number(katilan));
+      bus.ui({ type: 'refresh' });
+      return { ok: true, id: v.id };
+    },
+    'POST /api/iliski/bilgi': async ({ id, bilgi } = {}) => {
+      if (!iliski.getir(app.store, Number(id))) throw new Error('Varlık bulunamadı');
+      const b = iliski.bilgiEkle(app.store, Number(id), String(bilgi || ''), 'sahip');
+      if (!b) throw new Error('Bilgi boş');
+      bus.ui({ type: 'refresh' });
+      return { ok: true, id: b };
+    },
     'POST /api/gundem/durum': async ({ id, durum } = {}) => {
       if (!['acik', 'bitti', 'iptal'].includes(durum)) throw new Error('Durum: acik | bitti | iptal');
       if (!app.store.updateAgenda(Number(id), { status: durum })) throw new Error('Gündem kalemi bulunamadı');
@@ -340,6 +374,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: true, id };
     },
     'GET /api/whatsapp/chats': () => app.whatsappChats(),
+    'GET /api/kapi': () => app.kapiRapor?.() || { kisi: 0, bugun: 0, hafta: 0, ay: 0, kaynaklar: {} },
     'POST /api/whatsapp/block': (b) => app.whatsappBlock({ id: String(b?.id || ''), name: String(b?.name || ''), on: Boolean(b?.on) }),
     'POST /api/whatsapp/logout': async () => { await app.whatsappLogout(); return { ok: true }; },
     'POST /api/pulse': async () => { app.pulse(); return { ok: true }; },
@@ -353,7 +388,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       let tur = String(kind).slice(0, 40);
       if (tur.trim().toLowerCase() === 'sahip_mesaji') tur = 'olay';
       const ev = bus.publish({ source: kaynak, kind: tur, text: String(text).slice(0, 4000), data, urgent: true });
-      return { ok: true, id: ev.id };
+      // Kapida atildiysa (sahibinin okunmasini istemedigi biri) olay yok; gonderen bunu ayirt edemez
+      return { ok: true, id: ev?.id ?? null };
     },
     'POST /api/reset': async ({ onay }) => {
       if (onay !== 'SIFIRLA') throw Object.assign(new Error('Onay metni eksik'), { code: 400 });

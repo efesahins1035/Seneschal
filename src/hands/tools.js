@@ -18,6 +18,8 @@ import { whenText, calItemText as itemText, disIcerik } from '../mind/context.js
 import { dayRange, calendarItems, calendarText } from '../senses/calendar.js';
 import { validateWard, permissions } from '../ward/schema.js';
 import { TZ } from '../core/zaman.js';
+import * as beklenti from '../mind/beklenti.js';
+import * as iliski from '../memory/iliski.js';
 import { tzToUtc } from '../senses/ical.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
@@ -248,6 +250,79 @@ export const tools = [
       const due = ne_zaman ? parseWhen(ne_zaman, store.now()) : undefined;
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
       return store.updateAgenda(Number(id), { status: durum, due, note: not }) ? `Gündem #${id} güncellendi.` : `Gündemde #${id} yok.`;
+    },
+  },
+  // ---------------- iliskiler: kim kimdir (bkz. memory/iliski.js) ----------------
+  {
+    name: 'varlik_tani',
+    description: "Sahibinin dünyasındaki bir kişiyi, iş yerini, kurumu ya da yeri tanı ve onun hakkında öğrendiğini yaz. Kullan: (1) Bir göndericinin kim olduğunu anladığında kanal kimliğini bağla (WhatsApp'taki 'Ahmet Yılmaz' aslında sahibinin 'amcam' dediği kişi → ad: 'amcam' ya da #id, kanal: whatsapp, deger: 'Ahmet Yılmaz' ya da numarası); bir kez bağlanınca o kanaldan geldiğinde kim olduğunu hep bilirsin. (2) Bir varlık hakkında kalıcı bir şey öğrendiğinde bilgi yaz ('Salı günleri dükkanı kapalı', 'emekli öğretmen'). (3) Başka adlarını öğrendiğinde takma ekle ('Ahmet abi, amcam'). tur: kisi | isyeri | kurum | yer | sey. Varlık yoksa kurulur. Emin değilsen bağlama; uydurma. Sahibinin kendisi için ad: 'sahibim'.",
+    parameters: { type: 'object', properties: { ad: { type: 'string', description: 'adı, takma adı ya da #id' }, tur: { type: 'string', enum: iliski.TURLER.filter((t) => t !== 'sahip') }, takma: { type: 'string', description: 'virgülle başka adları' }, kanal: { type: 'string', enum: ['whatsapp', 'eposta', 'telegram', 'bildirim', 'telefon'] }, deger: { type: 'string', description: 'o kanalda görünen ad, numara ya da adres' }, bilgi: { type: 'string' } }, required: ['ad'] },
+    tier: 'serbest',
+    run({ ad, tur, takma, kanal, deger, bilgi }, { store, trigger }) {
+      const v = iliski.tani(store, { ad, tur, takma, kanal, deger, bilgi, kaynak: trigger === 'sahip' ? 'sahip' : `olay:${trigger || 'bilinmiyor'}` });
+      return `Tanındı:\n${iliski.kart(store, v.id)}`;
+    },
+  },
+  {
+    name: 'iliski_kur',
+    description: "İki varlık arasındaki bir bağı yaz: kimden → iliski → kime. Örnekler: ('Ahmet', 'sahibi', 'Yılmaz Kırtasiye'), ('Ahmet', 'amcası', 'sahibim'), ('Zeynep', 'çalışıyor', 'Belediye'), ('Can', 'kardeşi', 'Ayşe'). Bir mesajdan çıkarıyorsan (\"dükkanı bugün açmayacağım\" → bu kişinin bir dükkanı var) yaz, ama sadece metin bunu açıkça gösteriyorsa. Varlıklar yoksa kurulur (kimden_tur / kime_tur ile türü ver: kisi, isyeri, kurum, yer, sey). Sahibinin kendisi için 'sahibim'.",
+    parameters: { type: 'object', properties: { kimden: { type: 'string' }, iliski: { type: 'string', description: 'kısa: sahibi, amcası, çalışıyor, kardeşi, komşusu…' }, kime: { type: 'string' }, kimden_tur: { type: 'string' }, kime_tur: { type: 'string' }, not: { type: 'string' } }, required: ['kimden', 'iliski', 'kime'] },
+    tier: 'serbest',
+    run({ kimden, iliski: tur, kime, kimden_tur, kime_tur, not }, { store, trigger }) {
+      const r = iliski.bagla(store, { a: kimden, tur, b: kime, aTur: kimden_tur, bTur: kime_tur, notu: not, kaynak: trigger === 'sahip' ? 'sahip' : `olay:${trigger || 'bilinmiyor'}` });
+      return `Bağ #${r.id}: #${r.a.id} ${r.a.ad} → ${tur} → #${r.b.id} ${r.b.ad}.`;
+    },
+  },
+  {
+    name: 'varlik_birlestir',
+    description: "İki kaydın aynı varlık olduğunu anladığında birleştir ('bu kişi o kişi'): WhatsApp'tan tanıdığın 'Ahmet Yılmaz' (#7) ile sahibinin anlattığı 'amcam' (#3) aynıysa. Adlar, kimlikler, bilgiler ve bağlar tek kayıtta toplanır. Emin değilsen birleştirme, sahibine sor.",
+    parameters: { type: 'object', properties: { kalan: { type: 'string', description: 'kalacak olan (#id ya da ad)' }, katilan: { type: 'string', description: 'ona katılacak olan (#id ya da ad)' } }, required: ['kalan', 'katilan'] },
+    tier: 'serbest',
+    run({ kalan, katilan }, { store }) {
+      const tek = (x) => { const l = iliski.bul(store, x); if (l.length !== 1) throw new Error(l.length ? `"${x}" birden fazla varlıkla eşleşiyor; #id ile söyle.` : `"${x}" diye bir varlık yok.`); return l[0]; };
+      const v = iliski.birlestir(store, tek(kalan).id, tek(katilan).id);
+      return `Birleşti:\n${iliski.kart(store, v.id)}`;
+    },
+  },
+  {
+    name: 'kim_bu',
+    description: "İlişkilerinde bir varlığa bak: kim olduğu, başka adları, kanal kimlikleri, bilinenler ve bağları (kimin nesi, neyin sahibi). ad: adı, takma adı, #id ya da bir kanalda görünen ad/numara.",
+    parameters: { type: 'object', properties: { ad: { type: 'string' } }, required: ['ad'] },
+    tier: 'serbest', log: false,
+    run({ ad }, { store }) {
+      const l = iliski.bul(store, ad);
+      return l.length ? l.slice(0, 5).map((v) => iliski.kart(store, v.id)).join('\n\n') : `İlişkilerimde "${ad}" yok.`;
+    },
+  },
+  {
+    name: 'iliski_sil',
+    description: "İlişkilerinde yanlış ya da artık geçersiz bir kaydı sil: tur 'bilgi' (bilgi #id), 'bag' (bağ #id), 'kimlik' (varlık #id + deger: yanlış bağlanan kanal kimliği), 'varlik' (varlık #id, her şeyiyle). Sahibin düzeltirse de kullan.",
+    parameters: { type: 'object', properties: { tur: { type: 'string', enum: ['bilgi', 'bag', 'kimlik', 'varlik'] }, id: { type: 'number' }, deger: { type: 'string' } }, required: ['tur', 'id'] },
+    tier: 'serbest',
+    run({ tur, id, deger }, { store }) { return iliski.sil(store, { tur, id, deger }) ? `Silindi (${tur} #${id}).` : `Bulunamadı (${tur} #${id}).`; },
+  },
+  {
+    // Beklenti zihni (bkz. mind/beklenti.js): olmasi gereken ama henuz olmamis seyler
+    name: 'bekle',
+    description: "Olması gereken ama henüz olmamış bir şeyi beklemeye al: biri bir şey göndereceğini, yazacağını, yapacağını söylediğinde (\"hoca perşembe notları atacak\", \"kargo yarın gelir\", \"annem akşam arar\"), ya da sahibin bir şey beklediğini söylediğinde. Gelince kendiliğinden kapanır (model çağrılmadan); süresi dolup gelmezse sana 'beklenen olmadı' olayı olarak döner. Nasıl tanınacağını yaz: kimden (gönderenin adı) ve/veya anahtar (olayın metninde geçecek kelimeler, virgülle seçenek: 'vize, not, sonuç'); ikisi de boşsa sadece süre dolunca dönerim. kaynak: whatsapp, eposta, bildirim, dosya, takvim, telegram ya da boş (her yerden). son: '+2d', '+6h' ya da ISO tarih; söylenen zamana biraz pay bırak. Takip edilecek iş (sınav, teslim) için gundem_ekle, kendine hatırlatma için kendime_not kullan; bu, dünyadan gelmesi beklenen şeyler içindir.",
+    parameters: { type: 'object', properties: { ne: { type: 'string', description: 'insan diliyle ne bekleniyor' }, son: { type: 'string' }, kimden: { type: 'string' }, anahtar: { type: 'string' }, kaynak: { type: 'string' } }, required: ['ne', 'son'] },
+    tier: 'serbest',
+    run({ ne, son, kimden, anahtar, kaynak }, { store }) {
+      const due = parseWhen(son, store.now());
+      if (!due) throw new Error(`Zaman anlaşılamadı: ${son}`);
+      const id = beklenti.ekle(store, { ne, son: due, kimden: kimden || null, anahtar: anahtar || null, kaynak: kaynak || null });
+      return `Beklenti #${id}: ${whenText(due)}'a kadar.${!kimden && !anahtar ? ' (Kimden ya da anahtar yok: gelse de tanıyamam, sadece süre dolunca dönerim.)' : ''}`;
+    },
+  },
+  {
+    name: 'beklenti_guncelle',
+    description: "Bir beklentiyi güncelle (id ile): geldiyse ama ben tanıyamadıysam 'geldi', artık beklenmiyorsa ya da sahibin 'bunu takip etme' dediyse 'iptal' (kendi fark ettiğin bir düzeni iptal edersen onu bir daha öğrenmem), süre uzadıysa son.",
+    parameters: { type: 'object', properties: { id: { type: 'number' }, durum: { type: 'string', enum: ['bekliyor', 'geldi', 'iptal'] }, son: { type: 'string' } }, required: ['id'] },
+    tier: 'serbest',
+    run({ id, durum, son }, { store }) {
+      const due = son ? parseWhen(son, store.now()) : undefined;
+      if (son && !due) throw new Error(`Zaman anlaşılamadı: ${son}`);
+      return beklenti.guncelle(store, Number(id), { durum, son: due }) ? `Beklenti #${id} güncellendi.` : `#${id} diye bir beklenti yok.`;
     },
   },
   {
