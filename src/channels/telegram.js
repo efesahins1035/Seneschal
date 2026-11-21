@@ -18,8 +18,8 @@ export function izinDurumu(r, eylem = null) {
 
 export class Telegram {
   // onCallback({ karar, id, messageId }) => { ok?, kapandi?, text? }: izin dugmesi (evet | hayir | yap) basildi
-  constructor({ token, store, bus, onMessage, inbox = null, onCallback = null }) {
-    Object.assign(this, { token, store, bus, onMessage, inbox, onCallback });
+  constructor({ token, store, bus, onMessage, inbox = null, onCallback = null, onGordum = null }) {
+    Object.assign(this, { token, store, bus, onMessage, inbox, onCallback, onGordum });
     this.api = `https://api.telegram.org/bot${token}`;
     this.offset = store.get('telegram_offset', 0);
     this.running = false;
@@ -64,6 +64,13 @@ export class Telegram {
     const cevapla = (text) => this.call('answerCallbackQuery', { callback_query_id: q.id, text }).catch(() => {});
     const kaldir = { inline_keyboard: [] };
     const kapat = () => this.call('editMessageReplyMarkup', { chat_id: m.chat.id, message_id: m.message_id, reply_markup: kaldir }).catch(() => {});
+    // Acil mesajdaki "Gordum": ulasma zinciri kapanir, dugme kalkar
+    const u = /^u:gordum:(\d+)$/.exec(q.data || '');
+    if (u) {
+      try { this.onGordum?.(Number(u[1])); } catch { /* zincir yok */ }
+      await cevapla('Tamam');
+      return kapat();
+    }
     const k = /^k:(evet|hayir|yap):(\d+)$/.exec(q.data || '');
     if (!k) return cevapla(); // eslesmeyen veri: dugme donup durmasin
     const [, karar, id] = k;

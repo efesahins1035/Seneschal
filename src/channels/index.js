@@ -2,7 +2,7 @@
 //   cevap  -> sahibinin yazdigi kanala (web/telegram)
 //   sessiz -> sadece akisa not
 //   normal -> akis + Windows bildirimi + Telegram
-//   acil   -> akis + sesli bildirim + Telegram (telefon aramasi kanali ileride)
+//   acil   -> akis + sesli bildirim + Telegram; gorulmezse kademeli ulasma (channels/ulasma.js)
 import { toast, speakAloud } from '../hands/system.js';
 import { hasVoiceTags, stripVoiceTags } from './voice-tags.js';
 import { identity } from '../core/identity.js';
@@ -15,7 +15,7 @@ function tgHtml(t) {
   return t.split(/```\n?([\s\S]*?)\n?```/).map((p, i) => (i % 2 ? `<pre>${esc(p)}</pre>` : esc(p))).join('');
 }
 
-export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false }) {
+export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
   return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false } = {}) {
     const store = ref?.store || initial;
@@ -30,11 +30,16 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
     // Metinde "#N" yok: arayuz Evet/Hayir/Yap dugmesini bu alandan cizer
     if (actionId != null && ['onay', 'rapor'].includes(kind)) store.setMessageMeta(msg.id, { actionId });
     if (widgets?.length) store.setMessageMeta(msg.id, { widgets: widgets.slice(0, 3) });
+    // Kademeli ulasma: kendiliginden acil mesaj gorulmezse sirayla bir sonraki yol (channels/ulasma.js)
+    let zincir = null;
+    if (urgency === 'acil' && ulasma) { try { zincir = ulasma().baslat({ mesajId: msg.id, metin: text, zorunlu }); } catch { zincir = null; } }
+    if (zincir) store.setMessageMeta(msg.id, { ulasma: zincir });
     bus.ui({ type: 'message', role: 'seneschal', text, channel: ch, urgency, actionId, id: msg.id, ...(ses ? { ses } : {}) });
     // Izin sorusu Evet/Hayir, golge rapor Yap dugmesiyle gider (yazili cevap da calisir)
     const buttons = actionId == null ? null : kind === 'onay'
       ? [[{ text: 'Evet', callback_data: `k:evet:${actionId}` }, { text: 'Hayır', callback_data: `k:hayir:${actionId}` }]]
       : kind === 'rapor' ? [[{ text: 'Yap', callback_data: `k:yap:${actionId}` }]] : null;
+    const gordum = zincir ? [[{ text: 'Gördüm', callback_data: `u:gordum:${zincir}` }]] : null;
     const tgSend = (t) => {
       const html = ['onay', 'rapor'].includes(kind) && t === text ? tgHtml(t) : null;
       if (html) return telegram.send(html, { ...(buttons ? { buttons } : {}), html: true, duz: t });
@@ -49,7 +54,7 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
       // Telegram: bildirim.telegram en dusuk onemi belirler ('cevap' etkilenmez); zorunlu (tehlike alarmi) hicbir filtreye takilmaz
       const tg = ayar('bildirim.telegram');
       const tgOk = zorunlu || tg === 'normal' || (tg === 'acil' && urgency === 'acil');
-      if (telegram && tgOk) tasks.push(tgSend(urgency === 'acil' ? `🚨 ${text}` : text));
+      if (telegram && tgOk) tasks.push(gordum ? telegram.send(`🚨 ${text}`, { buttons: gordum }) : tgSend(urgency === 'acil' ? `🚨 ${text}` : text));
       if (urgency === 'acil' && speakUrgent()) tasks.push(speak(ses || text));
     }
     await Promise.allSettled(tasks);

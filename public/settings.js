@@ -472,6 +472,11 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'bildirim.telegram', type: 'select', label: 'Telefona (Telegram) ne gitsin', desc: 'Telefonuna hangi haberlerin düşeceğini seç.', options: [['normal', 'Önemli olanlar'], ['acil', 'Yalnız acil olanlar'], ['hic', 'Hiçbiri (yalnız cevaplar ve tehlike alarmı)']] },
         { key: 'bildirim.windows', type: 'toggle', label: 'Bana masaüstü bildirimiyle haber versin', desc: 'Sana bir şey söylediğinde ekranın köşesinde küçük bir bildirim çıkar.' },
         { key: 'bildirim.acilSessizde', type: 'toggle', seviye: GEL, label: 'Acil olanlar sessiz saatte de gelsin', desc: 'Kapatırsan acil şeyler bile sabahı bekler.' },
+        { key: 'ulasma.acik', type: 'toggle', label: 'Acil bir şeyi görmezsem sırayla tekrar ulaşsın', desc: 'Sıçramaz, her adımda bekler; sen yazınca ya da "Gördüm" deyince durur. Acil servisi ya da polisi asla aramaz. Kapatırsan acil mesaj bir kez gider.' },
+        { key: 'ulasma.telegramDk', type: 'number', min: 0, max: 120, int: true, strict: true, label: 'Telegram\'a tekrar yazsın (dakika sonra)', desc: '0: bu adım yok.', show: (c) => c.ulasma.acik },
+        { key: 'ulasma.sesDk', type: 'number', min: 0, max: 240, int: true, strict: true, label: 'Bilgisayardan sesli seslensin (dakika sonra)', desc: 'Yalnız "sana acil bir şey yazdım, telefonuna bak" der; içeriği yüksek sesle söylemez. 0: bu adım yok.', show: (c) => c.ulasma.acik },
+        { key: 'ulasma.kisi', type: 'text', label: 'Son çare: haber vereceği kişi', desc: 'Boş bırakırsan bu adım hiç olmaz. O kişiye yalnız "sana ulaşamıyorum, bakar mısın" yazılır, mesajın içeriği gitmez. Yetkiler\'deki "Başkasına mesaj" ayarına uyar: gölgedeyse yalnız raporlar.', placeholder: 'WhatsApp\'taki adıyla, ör. Annem', show: (c) => c.ulasma.acik },
+        { key: 'ulasma.kisiDk', type: 'number', min: 10, max: 720, int: true, strict: true, label: 'Kişiye haber (dakika sonra)', show: (c) => c.ulasma.acik && Boolean(c.ulasma.kisi) },
       ],
     },
     {

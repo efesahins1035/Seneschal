@@ -1,0 +1,143 @@
+// Kademeli ulasma (SENESCHAL.md 4.1/3): acil bir sey sahibine ulasmadiysa sicramadan, sirayla bir sonraki yola gecilir.
+//   0. acil mesaj (akis + sesli Windows bildirimi + Telegram)       -> createSay
+//   1. telegramDk sonra: Telegram'a yeniden ("hala gormedin")          -> sahibine donuk, serbest
+//   2. sesDk sonra: bilgisayardan sesli "telefonuna bak" (icerik soylenmez: yanindaki duymasin)
+//   3. kisiDk sonra: sahibinin SECTIGI kisiye "sana ulasamiyor" (yalniz sahibi kurduysa; yetki kapisindan gecer:
+//      golge modda yalniz raporlanir, 'sor'da sorulur, 'izinli'de gonderilir; mesaj icerigi o kisiye gitmez)
+// Sahibinden herhangi bir isaret (her kanaldan mesaj, "Gordum" dugmesi) zinciri kapatir. "sus" zinciri durdurur
+// (tehlike alarmi haric). Acil servis/polis bu zincirde yoktur ve olamaz (baskasina_mesaj 'asla' kademesi).
+import { log } from '../core/log.js';
+import { ayar } from '../core/ayar.js';
+import { identity } from '../core/identity.js';
+
+const ANAHTAR = 'ulasma';
+const EN_FAZLA_ACIK = 3; // ayni anda acik zincir
+const SAKLA = 20; // kapanan zincir kaydi
+const YAKIN_MS = 2 * 60e3; // sahibi son 2 dk icinde yazdiysa zaten burada: zincir baslamaz
+
+// Turkce ilgi eki: Efe'nin, Can'ın, Ayşe'nin, Umut'un
+export function ilgi(ad) {
+  const s = String(ad);
+  const u = (s.toLocaleLowerCase('tr').match(/[aeıioöuü]/g) || ['e']).pop();
+  const ek = { a: 'ın', ı: 'ın', e: 'in', i: 'in', o: 'un', u: 'un', ö: 'ün', ü: 'ün' }[u];
+  return `${s}'${/[aeıioöuü]$/i.test(s) ? 'n' : ''}${ek}`;
+}
+
+const kisa = (t, n = 160) => { const s = String(t ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+
+// Ayarlardan adimlar: [{ ad, dk }] (sirali; 0 dk = kapali adim)
+export function adimlar() {
+  const out = [];
+  const tg = Number(ayar('ulasma.telegramDk')) || 0;
+  const ses = Number(ayar('ulasma.sesDk')) || 0;
+  const kisi = String(ayar('ulasma.kisi') || '').trim();
+  if (tg) out.push({ ad: 'telegram', dk: tg });
+  if (ses) out.push({ ad: 'ses', dk: ses });
+  if (kisi) out.push({ ad: 'kisi', dk: Number(ayar('ulasma.kisiDk')) || 45 });
+  return out.sort((a, b) => a.dk - b.dk);
+}
+
+export class Ulasma {
+  // ref.store her cagrida guncel depo (sifirlamadan sonra yenisi)
+  // telegram(): { send(text, { buttons }) } | null (sahip bagli degilse null)
+  constructor({ ref, gate, speak = async () => {}, telegram = () => null }) {
+    Object.assign(this, { ref, gate, speak, telegram });
+  }
+
+  get store() { return this.ref.store; }
+  hepsi() { return this.store.get(ANAHTAR, []); }
+  #yaz(list) {
+    const acik = list.filter((z) => z.durum === 'acik');
+    const kapali = list.filter((z) => z.durum !== 'acik').slice(-SAKLA);
+    this.store.set(ANAHTAR, [...kapali, ...acik].sort((a, b) => a.id - b.id));
+  }
+  acik() { return this.hepsi().filter((z) => z.durum === 'acik'); }
+
+  // Sahibinin son mesaji (her kanal)
+  #sonSahip() { return this.store.db.prepare("SELECT MAX(ts) AS t FROM messages WHERE role = 'sahip'").get()?.t || 0; }
+
+  // Acil mesaj gonderilirken cagrilir. Zincir kimligi doner (Telegram "Gordum" dugmesi icin) ya da null.
+  baslat({ mesajId = null, metin, zorunlu = false }) {
+    if (ayar('ulasma.acik') === false || !adimlar().length) return null;
+    const now = this.store.now();
+    if (now - this.#sonSahip() < YAKIN_MS) return null; // konusmanin icinde: sahibi zaten burada
+    const list = this.hepsi();
+    const acik = list.filter((z) => z.durum === 'acik');
+    // Ayni metin icin ikinci zincir yok; cok sayida acil ayni anda: en eskisi birakilir (sahibine ayni yollardan zaten gidiyor)
+    const ayni = acik.find((z) => z.metin === kisa(metin));
+    if (ayni) return ayni.id;
+    if (acik.length >= EN_FAZLA_ACIK) { const e = acik[0]; e.durum = 'birakildi'; e.kapanis = now; }
+    const id = (list.reduce((m, z) => Math.max(m, z.id), 0) || 0) + 1;
+    list.push({ id, mesajId, metin: kisa(metin), at: now, adim: 0, durum: 'acik', zorunlu: Boolean(zorunlu), gecmis: [] });
+    this.#yaz(list);
+    return id;
+  }
+
+  // Sahibi gordu: id verilmezse acik zincirlerin hepsi
+  gordum(id = null, kaynak = 'dugme') {
+    const now = this.store.now();
+    let n = 0;
+    const list = this.hepsi();
+    for (const z of list) {
+      if (z.durum !== 'acik' || (id != null && z.id !== Number(id))) continue;
+      z.durum = 'goruldu'; z.kapanis = now; z.kaynak = kaynak; n++;
+    }
+    if (n) this.#yaz(list);
+    return n;
+  }
+
+  // Zamanlayicidan (30 sn'de bir): sahibi isaret verdiyse kapat, vakti gelen tek adimi at
+  async tick() {
+    const list = this.hepsi();
+    if (!list.some((z) => z.durum === 'acik')) return [];
+    const now = this.store.now();
+    const son = this.#sonSahip();
+    const plan = adimlar();
+    const yapilan = [];
+    for (const z of list) {
+      if (z.durum !== 'acik') continue;
+      if (son > z.at) { z.durum = 'goruldu'; z.kapanis = now; z.kaynak = 'mesaj'; continue; }
+      // "sus": dis yollar durur (tehlike alarmi haric); zincir bekler, sus kalkinca kaldigi yerden
+      if (this.gate?.muted && !z.zorunlu) continue;
+      const adim = plan[z.adim];
+      if (!adim) { z.durum = 'ulasilamadi'; z.kapanis = now; continue; }
+      if (now - z.at < adim.dk * 60e3) continue;
+      z.adim++;
+      let sonuc;
+      try { sonuc = await this.#at(adim.ad, z, now); } catch (e) { sonuc = `hata: ${e.message}`; }
+      z.gecmis.push({ ad: adim.ad, ts: now, sonuc: kisa(sonuc, 200) });
+      yapilan.push({ id: z.id, ad: adim.ad, sonuc });
+      log.info(`Ulaşma #${z.id}: ${adim.ad} → ${sonuc}`);
+      if (!plan[z.adim]) { z.durum = 'ulasilamadi'; z.kapanis = now; }
+    }
+    this.#yaz(list);
+    return yapilan;
+  }
+
+  async #at(ad, z, now) {
+    const dk = Math.max(1, Math.round((now - z.at) / 60e3));
+    const sahip = identity(this.store).sahip?.ad || null;
+    if (ad === 'telegram') {
+      const tg = this.telegram();
+      if (!tg) return 'atlandı: Telegram bağlı değil';
+      await tg.send(`🚨 ${dk} dakika önce yazdım, hâlâ görmedin:\n${z.metin}`, { buttons: [[{ text: 'Gördüm', callback_data: `u:gordum:${z.id}` }]] });
+      return 'Telegram\'a yeniden yazıldı';
+    }
+    if (ad === 'ses') {
+      // Icerik soylenmez: odada baskasi olabilir (gorunmezlik). Sadece "telefonuna bak".
+      const ad0 = sahip ? `${sahip}, ` : '';
+      await this.speak(`${ad0}sana acil bir şey yazdım. Telefonuna ya da ekrana bak.`);
+      return 'bilgisayardan sesli söylendi';
+    }
+    if (ad === 'kisi') {
+      const kisi = String(ayar('ulasma.kisi') || '').trim();
+      if (!kisi || !this.gate) return 'atlandı: kişi yok';
+      const kanal = String(ayar('ulasma.kisiKanal') || '').trim() || undefined;
+      // Icerik o kisiye gitmez: yalniz "ulasamiyorum, bakar misin"
+      const mesaj = `Merhaba, ben ${identity(this.store).ad ? `${identity(this.store).ad}, ` : ''}${sahip ? ilgi(sahip) : 'sahibimin'} asistanı. Ona acil bir şey iletmeye çalışıyorum ama ${dk} dakikadır ulaşamıyorum. Müsaitsen ona bir bakabilir ya da arayabilir misin?`;
+      const r = await this.gate.execute('baskasina_mesaj', { kisi, kanal, mesaj, neden: `Acil mesaja ${dk} dakikadır dönüş yok; ulaşma zincirinin son adımı (sahibim kurdu).` }, { trigger: 'ulasma' });
+      return kisa(r.text, 200);
+    }
+    return 'bilinmeyen adım';
+  }
+}

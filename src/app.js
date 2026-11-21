@@ -32,6 +32,7 @@ import { ScreenBridge } from './hands/screen.js';
 import { hepsi as tumBeklentiler } from './mind/beklenti.js';
 import { liste as iliskiListesi } from './memory/iliski.js';
 import * as ayna from './memory/ayna.js';
+import { Ulasma } from './channels/ulasma.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -72,8 +73,10 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     }
     return speakAloud(text);
   };
-  const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()) } });
+  let ulasma = null; // gate'ten sonra kurulur (son adim yetki kapisindan gecer)
+  const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()) }, ulasma: () => ulasma });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
+  ulasma = new Ulasma({ ref: app, gate, speak, telegram: () => (telegram?.owner ? telegram : null) });
   gate.perms();
   // "sus" (sohbetten, arayuzden, TUI'den; hepsi gate.setMuted'tan gecer) calan sesi de keser
   const setMuted = gate.setMuted.bind(gate);
@@ -109,7 +112,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     });
     notes.start();
   }
-  Object.assign(app, { settings, store, bus, kapi, llm, gate, mind, email, calendar, status, dataDir, version: VERSION });
+  Object.assign(app, { settings, store, bus, kapi, llm, gate, mind, email, calendar, status, dataDir, ulasma, version: VERSION });
   Object.defineProperty(app, 'telegram', { get: () => telegram });
 
   // Yerel Ollama kapaliysa baslatmayi dene (en fazla 10 dakikada bir)
@@ -156,7 +159,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const token = settings.get().telegram.token;
     status.telegram = { ok: null, error: null, bot: null };
     if (!token) return;
-    telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram'), onCallback: telegramKarar });
+    telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram'), onCallback: telegramKarar, onGordum: (id) => { ulasma.gordum(id, 'telegram'); bus.ui({ type: 'refresh' }); } });
     telegram.onStatus = (s) => { status.telegram = s; bus.ui({ type: 'status', status }); };
     telegram.start();
     gate.services.telegram = telegram;
@@ -315,6 +318,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     if (env.SENESCHAL_AYNA !== '0') app.ayna = ayna.baslat({ app, dataDir, bus });
     checkModel();
     app.healthTimer = setInterval(checkModel, 5 * 60e3);
+    // Kademeli ulasma: 30 sn'de bir (acik zincir yoksa hicbir sey yapmaz)
+    app.ulasmaTimer = setInterval(() => { ulasma.tick().then((r) => { if (r.length) bus.ui({ type: 'refresh' }); }).catch((e) => log.warn('Ulaşma:', e.message)); }, 30e3);
+    app.ulasmaTimer.unref?.();
     // Bakim: gunde bir (acilista ve 6 saatte bir kontrol)
     const bakim = () => { try { const r = tidyIfDue(app.store); if (r) log.info('Bakım:', JSON.stringify(r)); const g = settings.get().oturum?.otoArsivGun || 0; if (g) { const n = app.store.archiveIdle(g); if (n) log.info('Oturum arşivi:', n); } } catch (e) { log.warn('Bakım:', e.message); } };
     bakim();
@@ -347,6 +353,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       await adim('md aynası', () => { app.ayna?.simdi(); app.ayna?.stop(); });
       clearInterval(app.healthTimer);
       clearInterval(app.tidyTimer);
+      clearInterval(app.ulasmaTimer);
       clearTimeout(waRetry);
       await adim('dosya izleme', () => watcher?.close());
       await adim('saat', () => clock?.stop());

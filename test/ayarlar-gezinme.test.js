@@ -153,12 +153,14 @@ test('gezinme: gelişmiş durumu DOM\'daki gerçek açık durumdan okunur', () =
   deq(N.readAdvOpen(null), {});
 });
 
-test('şema: alan tanımları korunur (67 anahtar), hiçbiri iki sayfada değil, her sayfanın tek satır açıklaması var', () => {
+test('şema: alan tanımları korunur (67 eski + yeniler), hiçbiri iki sayfada değil, her sayfanın tek satır açıklaması var', () => {
   const h = harness();
   const keys = h.ctx.SET_SCHEMA.flatMap((s) => s.fields.flatMap((f) => (f.key ? [f.key, ...(f.key2 ? [f.key2] : [])] : [])));
   assert.equal(new Set(keys).size, keys.length, 'aynı alan iki sayfada');
-  deq([...keys].sort(), [...OLD_KEYS_67, 'bildirim.sessizBit'].filter((k, i, a) => a.indexOf(k) === i).sort());
-  assert.equal(keys.length, 67 - 0);
+  // Sonradan eklenenler: kademeli ulasma (Bildirimler)
+  const YENI = ['ulasma.acik', 'ulasma.telegramDk', 'ulasma.sesDk', 'ulasma.kisi', 'ulasma.kisiDk'];
+  deq([...keys].sort(), [...OLD_KEYS_67, ...YENI].filter((k, i, a) => a.indexOf(k) === i).sort());
+  assert.equal(keys.length, 67 + YENI.length);
   for (const s of h.ctx.SET_SCHEMA) assert.equal(typeof s.lead, 'function', `${s.id}: açıklama yok`);
   // taşınanlar
   const at = (k) => h.ctx.SET_SCHEMA.find((s) => s.fields.some((f) => f.key === k))?.id;

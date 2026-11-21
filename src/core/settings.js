@@ -26,6 +26,8 @@ export const DEFAULTS = {
   ses: { sinirKarakter: 600, dakikadaUretim: 20 },
   kanal: { dosyaSinirMb: 25, epostaKb: 300 },
   yetki: { mesajGunluk: 3, epostaGunluk: 5 },
+  // Kademeli ulasma (SENESCHAL.md 4.1/3): acil mesaj gorulmezse sirayla; 0 dk = o adim kapali; kisi bos = son adim yok
+  ulasma: { acik: true, telegramDk: 5, sesDk: 15, kisi: '', kisiKanal: '', kisiDk: 45 },
 };
 
 // Yeni ayarlarin dogrulamasi (tek tablo): int [min,max] | enum | time (SS:DD) | bool | text (en fazla) | list | tz
@@ -49,6 +51,8 @@ export const RULES = {
   'ses.sinirKarakter': { int: [100, 2000] }, 'ses.dakikadaUretim': { int: [1, 60] },
   'kanal.dosyaSinirMb': { int: [1, 200] }, 'kanal.epostaKb': { int: [50, 5000] },
   'yetki.mesajGunluk': { int: [0, 20] }, 'yetki.epostaGunluk': { int: [0, 20] },
+  'ulasma.acik': { bool: true }, 'ulasma.telegramDk': { int: [0, 120] }, 'ulasma.sesDk': { int: [0, 240] },
+  'ulasma.kisi': { text: 80 }, 'ulasma.kisiKanal': { enum: ['', 'whatsapp'] }, 'ulasma.kisiDk': { int: [10, 720] },
 };
 
 export function checkRule(k, v) {

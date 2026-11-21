@@ -182,7 +182,7 @@ export const tools = [
     async run({ mesaj, aciliyet = 'normal' }, { say, oturum }) {
       // Sahip turunda mesaj sorunun sorulduğu oturuma gider; kendiliğinden turda oturum yok (aktif oturum)
       await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}) });
-      return aciliyet === 'acil' ? "Sahibine acil bildirim gitti. (Telefon araması kanalı henüz kurulu değil.)" : "Sahibine iletildi.";
+      return aciliyet === 'acil' ? "Sahibine acil bildirim gitti. Görmezse sırayla tekrar ulaşılır (Telegram, sonra bilgisayardan sesli); bunu sen yapma, tekrar tekrar yazma." : "Sahibine iletildi.";
     },
   },
   {

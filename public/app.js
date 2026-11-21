@@ -754,9 +754,12 @@ function renderMessages() {
     const btns = kk || (!open ? '' : a.status === 'golge'
       ? `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="yap">Yap</button></div>`
       : `<div class="acts"><button class="btn primary" data-decide="${a.id}" data-k="evet">Evet</button><button class="btn" data-decide="${a.id}" data-k="hayir">Hayır</button></div>`);
+    // Acil mesaj gorulmediyse kademeli ulasma suruyor: "Gordum" zinciri durdurur
+    const zn = m.meta?.ulasma && (S.ulasma || []).find((z) => z.id === m.meta.ulasma);
+    const ulasmaHtml = zn ? `<div class="acts"><button class="btn primary" data-gordum="${zn.id}">Gördüm</button>${zn.gecmis?.length ? `<span class="meta">Ulaşmayı denedi: ${zn.gecmis.map((g) => esc(g.ad === 'telegram' ? 'Telegram' : g.ad === 'ses' ? 'sesli' : 'kişiye haber')).join(', ')}</span>` : ''}</div>` : '';
     const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : '<span class="chip gold">kendiliğinden</span>';
     const cards = (m.meta?.widgets || []).map((w) => (w.tur === 'takvim' ? calCardHtml(w) : w.tur === 'ward' ? wardCardHtml(w) : '')).join('');
-    html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span>${kanalCipi(m.channel)}</div>${kk ? '' : `<div class="content">${md(hideTags(m.text))}</div>`}${cards}${btns}${mesajEylemleri(m)}</div></div>`);
+    html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span>${kanalCipi(m.channel)}</div>${kk ? '' : `<div class="content">${md(hideTags(m.text))}</div>`}${cards}${btns}${ulasmaHtml}${mesajEylemleri(m)}</div></div>`);
   }
   html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}" id="typing">${SIGIL}<div><div class="tlive">${thinking.cevap ? thoughtBox({ dusunce: liveThink, adimlar: liveSteps }, 'live', true) : ''}</div><div class="content">${partial ? md(hideTags(stripThink(partial))) : '<span class="dots"><i></i><i></i><i></i></span>'}</div></div></div>`);
   box.innerHTML = html.join('');
@@ -962,6 +965,7 @@ document.addEventListener('click', async (e) => {
     else if (b.dataset.open) openSettings(b.dataset.open);
     else if (b.id === 'bornBtn') await guard(b, () => send('Adın ne olmalı?'));
     else if (b.id === 'hideSetup') { store.set('setupHidden', '1'); renderMessages(); }
+    else if (b.dataset.gordum) await guard(b, async () => { await api('/api/ulasma/gordum', { id: Number(b.dataset.gordum) }); await load(); });
     else if (b.dataset.decide) await guard(b, async () => { const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(String(r.text || 'Tamam').slice(0, 140)); await load(); });
     else if (b.id === 'museBtn') await guard(b, async () => { const r = await api('/api/muse', {}); if (!r.text) toast('Bir şey çıkmadı'); await load(); }, { metin: 'Düşünüyor…' });
     else if (b.id === 'reflectBtn') await guard(b, async () => { const r = await api('/api/reflect', {}); toast(r.used.length ? `Hafızasını düzenledi (${r.used.length} işlem)` : 'Düşündü'); await load(); }, { metin: 'Düşünüyor…' });

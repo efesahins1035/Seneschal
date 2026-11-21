@@ -22,7 +22,7 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 | `src/memory/` | Sahibi, insanlar, ilişkiler, alışkanlıklar, geçmiş kararlar ve **sahibinin düzeltmelerinden çıkan dersler**. | Öğrenme = tepkilerin sonraki kararlara bağlam olması. |
 | `src/hands/` | Yetenekler (dosya, not, sahibine bildirim, kendine hatırlatma, web, komut, başkasına mesaj…). | Her yetenek bir **kademe** taşır. |
 | `src/hands/gate.js` | Yetki kapısı: kademe + gölge mod + "sus" freni + sıklık sınırı + kayıt. | Muhakeme ile yetki ayrıdır (4.1/1). |
-| `src/channels/` | Sahibiyle konuşma: yerel web arayüzü (yazı + ses), Windows bildirimi, Telegram, WhatsApp (görür; göndermek yetki kapısından), acil durumda bilgisayardan sesli söyleme. | Kanal da muhakemenin seçtiği bir şey. |
+| `src/channels/` | Sahibiyle konuşma: yerel web arayüzü (yazı + ses), Windows bildirimi, Telegram, WhatsApp (görür; göndermek yetki kapısından), acil durumda bilgisayardan sesli söyleme, acil görülmezse kademeli ulaşma (`ulasma.js`). | Kanal da muhakemenin seçtiği bir şey. |
 | `src/app.js` | Bileşim kökü: parçaları birleştirir, ayar değişince ilgili parçayı yeniden kurar, dışa aktarma ve sıfırlama. | Tek yer, test edilebilir. |
 | `src/mind/` (diğer) | `context.js` bağlam kurar; `muse.js` iç ses; `reflect.js` gece yansıtması; `sessions.js` konuşmalar ve özetler; `hazard.js` tehlike olayları; `coding.js` kodlama modu; `graph.js` zihin haritası. | Hepsi aynı döngünün parçası; ayrı görev değil. |
 | `src/ward/` | Sohbette kurulan ekranların (Ward) tarifi (`schema.js`, beyaz liste doğrulama) ve sunucu tarafı veri/eylem çözümü (`index.js`). Bkz. `docs/WARD.md`. | Ekran bir arayüz kodu değil, doğrulanmış veridir. |
@@ -84,6 +84,16 @@ Kendi kendine düşünmenin bir konusu ve bir zamanı vardır; boşlukta dert uy
 - **Aklından geçen** (`src/mind/muse.js`): sahibi başındayken `museMinutes` (varsayılan 15) dakikada bir, kimse konuşmazken 1-2 cümlelik iç ses. Bildirim değildir (`musings` tablosu, arayüz ve pet). Gerçek bir şeye bağlı olmalı (saat, odak, gündem, hafıza); öncekileri görür, tekrarlamaz. Kendiliğinden sahibine söylemesi en fazla iki saatte bir; ilk hafta günde bir `tanisma_sorusu`. Bu "yaşıyor" hissinin bedeli: sahibi başındayken saatte ~4 model çağrısı.
 - **Görünüm** (`src/look/`): her sabahki ilk düşüncede `kiyafet_sec` ile kendi kıyafetini seçer (ek çağrı yok). Sahibi giydirince `gorunum` olayı gelir ve kendi zevkiyle tepki verir. Çizim tek kaynaktan (`wardrobe.js`): sunucu, arayüz (`/wardrobe.js`) ve pet aynı SVG'yi kullanır.
 Yetkiler `data/yetkiler.json` ile tek tek açılır (sahibi açar, Seneschal açamaz).
+
+## Kademeli ulaşma
+
+`src/channels/ulasma.js` (SENESCHAL.md 4.1/3, "kademeli tırmanma, sıçrama yok"). Kendiliğinden giden **acil** bir mesaj sahibine ulaşmadıysa sırayla bir sonraki yol denenir. Her adım bekler ve tek tikte en fazla bir adım atılır:
+
+1. `ulasma.telegramDk` (varsayılan 5 dk): Telegram'a yeniden yazar ("hâlâ görmedin", **Gördüm** düğmesiyle).
+2. `ulasma.sesDk` (15 dk): bilgisayardan sesli olarak yalnız "sana acil bir şey yazdım, telefonuna bak" der. İçerik yüksek sesle söylenmez, çünkü odada başkası olabilir.
+3. `ulasma.kisi` (yalnız sahibi bir kişi yazdıysa, `kisiDk` sonra): o kişiye "ona ulaşamıyorum, bakar mısın" yazılır, mesajın içeriği gitmez. Bu adım `baskasina_mesaj` olarak **yetki kapısından** geçer: gölgedeyse yalnız raporlanır, `sor`daysa sorulur, sıklık sınırına uyar. Acil servis ya da polis bu kişi olamaz (`asla` kademesi).
+
+Sahibinden gelen herhangi bir işaret zinciri kapatır: her kanaldan bir mesaj, Telegram'da ya da panelde **Gördüm**. Sahibi son 2 dakikada yazdıysa zincir hiç başlamaz, çünkü zaten konuşmanın içindedir. "sus" zinciri bekletir (tehlike alarmı hariç); sus kalkınca kaldığı yerden devam eder. Aynı anda en fazla 3 zincir açık olur, aynı metin ikinci bir zincir açmaz. Durum `state` içinde `ulasma` anahtarında tutulur, yeniden başlatmada kaybolmaz; 30 saniyede bir denetlenir (`GET /api/ulasma`).
 
 **"sus"**: Sahibi "sus" derse bütün proaktif bildirimler ve dışa dönük eylemler durur; "devam" ile açılır.
 

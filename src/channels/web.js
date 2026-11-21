@@ -144,6 +144,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       reflectAt: store.get('reflect_at', 0),
       memories: anilarGorunum(store.allMemories()),
       sayilar: { beklenti: beklenti.bekleyenler(store, 500).length, iliski: iliski.sayi(store) },
+      ulasma: (app.ulasma?.acik() || []).map((z) => ({ id: z.id, mesajId: z.mesajId, adim: z.adim, gecmis: z.gecmis })),
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };
   };
@@ -374,6 +375,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: true, id };
     },
     'GET /api/whatsapp/chats': () => app.whatsappChats(),
+    'POST /api/ulasma/gordum': ({ id } = {}) => { const n = app.ulasma?.gordum(id ?? null, 'panel') || 0; bus.ui({ type: 'refresh' }); return { ok: true, kapanan: n }; },
+    'GET /api/ulasma': () => ({ zincirler: app.ulasma?.hepsi() || [] }),
     'GET /api/kapi': () => app.kapiRapor?.() || { kisi: 0, bugun: 0, hafta: 0, ay: 0, kaynaklar: {} },
     'POST /api/whatsapp/block': (b) => app.whatsappBlock({ id: String(b?.id || ''), name: String(b?.name || ''), on: Boolean(b?.on) }),
     'POST /api/whatsapp/logout': async () => { await app.whatsappLogout(); return { ok: true }; },
