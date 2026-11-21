@@ -2,6 +2,13 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tarihler commit tarihleridir.
 
+## [Yayımlanmadı]
+
+### Güvenlik
+- Mahremiyet kapısı (`core/kapi.js`): sahibinin okunmasını istemediği kişilerin olayları, hangi duyudan gelirse gelsin olay akışının girişinde atılır (veritabanına, modele, arayüze gitmez). Artık gruptaki mesajları ve dosyaları, başka uygulamalardaki bildirimleri, aynı addan gelen e-postaları ve dışarıdan iletilen olayları da kapsıyor. Eskiden yalnız WhatsApp sohbetinin kendisi ve tam başlık eşleşen WhatsApp bildirimi engelleniyordu.
+- `whatsapp_oku` ve `eposta_oku` engelli kişinin mesajlarını, önizlemelerini ve postalarını göstermez.
+- Kapı raporu: içerik ya da kişi değil, yalnız atılan olay sayısı (Ayarlar → WhatsApp, `GET /api/kapi`).
+
 ## [0.4.0] - 2026-11-14
 
 ### Eklendi (bu sürümün öne çıkanları)

@@ -275,6 +275,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: true, id };
     },
     'GET /api/whatsapp/chats': () => app.whatsappChats(),
+    'GET /api/kapi': () => app.kapiRapor?.() || { kisi: 0, bugun: 0, hafta: 0, ay: 0, kaynaklar: {} },
     'POST /api/whatsapp/block': (b) => app.whatsappBlock({ id: String(b?.id || ''), name: String(b?.name || ''), on: Boolean(b?.on) }),
     'POST /api/whatsapp/logout': async () => { await app.whatsappLogout(); return { ok: true }; },
     'POST /api/pulse': async () => { app.pulse(); return { ok: true }; },
@@ -288,7 +289,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       let tur = String(kind).slice(0, 40);
       if (tur.trim().toLowerCase() === 'sahip_mesaji') tur = 'olay';
       const ev = bus.publish({ source: kaynak, kind: tur, text: String(text).slice(0, 4000), data, urgent: true });
-      return { ok: true, id: ev.id };
+      // Kapida atildiysa (sahibinin okunmasini istemedigi biri) olay yok; gonderen bunu ayirt edemez
+      return { ok: true, id: ev?.id ?? null };
     },
     'POST /api/reset': async ({ onay }) => {
       if (onay !== 'SIFIRLA') throw Object.assign(new Error('Onay metni eksik'), { code: 400 });

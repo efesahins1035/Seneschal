@@ -15,6 +15,7 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 |---|---|---|
 | `src/senses/` | Dünyadan olay üretir: dosya sistemi, saat (nabız), günün ritmi ve odak, e-posta, takvim (`calendar.js`, `ical.js`: Google Takvim'in gizli iCal adresi, salt okunur), Windows bildirimleri (`notifications.js`, salt okunur). | Bir duyu sadece "şu oldu" der; ne anlama geldiğine karar vermez. Yeni duyu = yeni olay kaynağı. |
 | `src/core/bus.js` | Olaylar tek bir akışa düşer ve kalıcı olarak kaydedilir. | Her şey aynı kapıdan girer. |
+| `src/core/kapi.js` | Mahremiyet kapısı: sahibinin okunmasını istemediği kişilerin olayları akışa hiç girmez (aşağıya bak). | Kural duyuda değil girişte: yeni duyu eklense de geçerli. |
 | `src/mind/attention.js` | Ucuz/hızlı ilk bakış: "Bu sahibim için önemli mi?" Önemsizleri toplu not eder, önemlileri derin düşünceye yollar. | Kural yok; ölçüt sahibini tanıyan bağlam. |
 | `src/mind/think.js` | Derin muhakeme: hafıza, kişilik, son olaylar ve yeteneklerle ne yapılacağına karar verir. | Önceden tanımlı görev yok, genel yetenekler var. |
 | `src/memory/` | Sahibi, insanlar, ilişkiler, alışkanlıklar, geçmiş kararlar ve **sahibinin düzeltmelerinden çıkan dersler**. | Öğrenme = tepkilerin sonraki kararlara bağlam olması. |
@@ -46,6 +47,16 @@ Doğmadan kendi kendine düşünmez. Varsayılan sürümde kişiye özel bilgi y
 Gölge raporun gerçekten yapılması için sahibinin açıkça `yap #id` demesi gerekir; gölge raporda `evet` hiçbir şey yapmaz (gölge mod dışarıya hiç dokunmaz).
 Öğrenme komutla değil konuşmayla olur: sahibi "böyle deme, şöyle de", "bunu bana sorma" dediğinde Seneschal dersi `tepki_kaydet` ile hafızaya yazar; dersler sonraki her muhakemeye bağlamdır.
 İç düşünce (yansıtma) çekirdek kayıtları ve bu dersleri silemez ya da değiştiremez.
+
+## Mahremiyet kapısı
+
+Sahibi bir kişiyi "okuma" dediğinde (Ayarlar → WhatsApp → Okumayacağı sohbetler) Seneschal o kişiyi okuyup görmezden gelmez; içerik ona **hiç ulaşmaz**:
+
+- **Giriş:** `bus.publish` her olayı kapıdan geçirir. Atılan olay veritabanına yazılmaz; zihne, modele ve arayüze gitmez. Kaynak fark etmez: WhatsApp (sohbet ya da gruptaki gönderen), Windows bildirimi (her uygulama; başlık ya da "Ad: mesaj"), e-posta (gönderen adı), dışarıdan gelen olay (`/api/event`).
+- **İstek üzerine okuma:** `whatsapp_oku` engelli sohbeti açmaz, gruptaki mesajlarını ve önizlemelerini göstermez; `eposta_oku` engelli göndericinin postasını listelemez, açmaz. Gruplarda bu kişinin attığı dosya indirilmez.
+- **Eşleşme:** Ad (büyük/küçük harf ve aksan fark etmez, "Ad <adres>", "Ad (3 mesaj)" sayılır; "Alişan", "Ali" sayılmaz) ya da numara. Sadece "kimden / hangi sohbet" alanlarına bakılır; başkasının mesajında adının geçmesi o mesajı engellemez.
+- **Kanıt:** Kapı içerik ya da kişi tutmaz, sadece gün ve kaynak başına bir sayı tutar (`kapi.sayac`, 30 gün). Ayarlar'da "son 7 günde kapıda N şey atıldı" diye görünür (`GET /api/kapi`).
+- **Sınırlar:** Sahibi açıkça "ekranıma bak" derse ekranda ne varsa görülür; kapı bir görüntünün içine bakamaz. Kişi engellenmeden önce gelmiş olaylar ve hafızaya geçmiş bilgiler kendiliğinden silinmez.
 
 ## Kendi kendine düşünme: gündem ve ritim
 

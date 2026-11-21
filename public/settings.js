@@ -184,6 +184,9 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   // ---------- WhatsApp: okumayacagi sohbetler ----------
   // Liste sayfadan gelir; engellenen sohbetin mesajlari ona hic ulasmaz.
   let WA_CHATS = null;
+  // Mahremiyet kapisinin raporu (/api/kapi): sadece sayilar, kim ya da ne yok
+  let KAPI = null;
+  const kapiText = () => (KAPI && KAPI.kisi ? (KAPI.hafta ? `Son 7 günde kapıda ${KAPI.hafta} şey atıldı (bugün ${KAPI.bugun}); içerikleri hiçbir yere yazılmadı.` : 'Son 7 günde kapıya takılan bir şey olmadı.') : '');
   let waQuery = '';
   function waRows() {
     const blocked = ST.CFG.settings.whatsapp?.blocked || [];
@@ -200,7 +203,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     const st = S?.status || {};
     if (!ST.CFG.settings.whatsapp?.enabled || !st.whatsapp?.ok) return '';
     const n = (ST.CFG.settings.whatsapp?.blocked || []).length;
-    return `<h3 style="margin-top:22px" id="setting-field-wa-blocked">Okumayacağı sohbetler</h3><p class="note">Açtığın sohbetlerin mesajları ona hiç ulaşmaz: olay olmaz, dosyaları inmez, istesen de okuyamaz; Windows bildirimlerinde de duymaz. ${n ? `Şu an ${n} sohbet kapalı.` : ''}</p>
+    return `<h3 style="margin-top:22px" id="setting-field-wa-blocked">Okumayacağı sohbetler</h3><p class="note">Açtığın kişilerin mesajları ona hiç ulaşmaz; okuyup görmezden gelmez, hiç görmez. Kural her yerde geçerli: bu sohbet, onun yazdığı gruplar, Windows bildirimleri (her uygulama) ve aynı addan gelen e-postalar. Olay olmaz, dosya inmez, istesen de okuyamaz. Ekran görüntüsü istersen ekranda ne varsa onu görür. ${n ? `Şu an ${n} sohbet kapalı.` : ''} <span id="kapiRapor">${kapiText()}</span></p>
     <div class="card"><div class="row-s"><input id="waSearch" type="text" placeholder="Sohbet ara…" value="${esc(waQuery)}" style="width:100%"></div><div id="waChatRows">${waRows()}</div></div>`;
   }
   function waHead() {
@@ -723,6 +726,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     if (s.id === 'whatsapp' && $('#waSearch') && !WA_CHATS) {
       api('/api/whatsapp/chats').then((r) => { WA_CHATS = r; if (ST.sec === 'whatsapp') renderWaRows(); }).catch((e) => { WA_CHATS = { chats: [] }; toastErr(e); });
     }
+    if (s.id === 'whatsapp') api('/api/kapi').then((r) => { KAPI = r; const el = $('#kapiRapor'); if (el) el.textContent = kapiText(); }).catch(() => { /* rapor yoksa not eksik kalir */ });
     if (s.id === 'oturum' && typeof window.renderArchivedSessions === 'function') { try { window.renderArchivedSessions($('#setArchivedSessions')); } catch { /* liste baska hattin isi */ } }
   }
   function renderWaRows() { const el = $('#waChatRows'); if (el) el.innerHTML = waRows(); }

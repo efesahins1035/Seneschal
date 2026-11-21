@@ -9,8 +9,8 @@ import { TZ } from '../core/zaman.js';
 
 export class Email {
   // imapFactory/transportFactory: test icin sahte nesne enjekte edilebilir
-  constructor({ settings, bus, store, onStatus = () => {}, imapFactory = (o) => new ImapFlow(o), transportFactory = (o) => nodemailer.createTransport(o) }) {
-    Object.assign(this, { settings, bus, store, onStatus, imapFactory, transportFactory });
+  constructor({ settings, bus, store, kapi = null, onStatus = () => {}, imapFactory = (o) => new ImapFlow(o), transportFactory = (o) => nodemailer.createTransport(o) }) {
+    Object.assign(this, { settings, bus, store, kapi, onStatus, imapFactory, transportFactory });
     this.timer = null;
     this.busy = false;
   }
@@ -103,6 +103,7 @@ export class Email {
           const msg = await imap.fetchOne(String(uid), { uid: true, envelope: true, source: { maxLength: ayar('kanal.epostaKb') * 1000 } }, { uid: true });
           if (!msg) return `#${uid} numaralı posta bulunamadı.`;
           const m = await describe(msg);
+          if (this.kapi?.kisi(m.kimden)) return `#${uid} numaralı postayı açmıyorum: gönderen, sahibinin okumamı istemediği biri.`;
           return `Kimden: ${m.kimden}\nKonu: ${m.konu}\nTarih: ${m.tarih ? trTime(m.tarih) : '?'}${m.ekler.length ? `\nEkler: ${m.ekler.join(', ')}` : ''}\n\n${m.ozet || '(metin yok)'}`;
         }
         const n = Math.max(1, Math.min(30, Number(adet) || 10));
@@ -121,7 +122,11 @@ export class Email {
           out.push({ uid: msg.uid, t: e.date ? new Date(e.date) : null, okunmadi: !msg.flags?.has('\\Seen'), kimden: f.name || f.address || '?', konu: e.subject || '(konu yok)' });
         }
         out.sort((a, b) => b.uid - a.uid);
-        return out.slice(0, n).map((m) => `#${m.uid}${m.okunmadi ? ' [okunmamış]' : ''} ${m.t ? trTime(m.t.toISOString()) : ''} — ${m.kimden}: ${m.konu}`).join('\n')
+        // Sahibinin okunmasini istemedigi gonderenler listede yok (konusu bile)
+        const gizli = this.kapi ? out.filter((m) => this.kapi.kisi(m.kimden)).length : 0;
+        const acik = gizli ? out.filter((m) => !this.kapi.kisi(m.kimden)) : out;
+        if (!acik.length) return 'Gösterebileceğim posta yok.';
+        return (gizli ? `(Sahibinin okumamı istemediği kişilerden ${gizli} posta listede yok.)\n` : '') + acik.slice(0, n).map((m) => `#${m.uid}${m.okunmadi ? ' [okunmamış]' : ''} ${m.t ? trTime(m.t.toISOString()) : ''} — ${m.kimden}: ${m.konu}`).join('\n')
           + '\n(Bir postanın metni için uid ile tekrar oku.)';
       } finally { lock.release(); }
     } finally { try { await imap.logout(); } catch { /* zaten kapali */ } }

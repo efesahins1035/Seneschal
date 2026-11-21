@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openDb } from './core/db.js';
 import { Bus } from './core/bus.js';
+import { Kapi } from './core/kapi.js';
 import { Settings } from './core/settings.js';
 import { setAyarKaynagi } from './core/ayar.js';
 import { log } from './core/log.js';
@@ -43,7 +44,10 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   setAyarKaynagi(() => settings.get());
   let store = openDb(path.join(dataDir, 'seneschal.db'));
   seedMemory(store);
-  const bus = new Bus(store);
+  // Mahremiyet kapisi: sahibinin okunmasini istemedigi kisiler (Ayarlar → WhatsApp → Okumayacağı sohbetler)
+  // hangi duyudan gelirse gelsin olay akisina girmez (bkz. core/kapi.js). Depo sifirlanabilir: hep guncelini kullanir.
+  const kapi = new Kapi({ blocked: () => settings.get().whatsapp.blocked, store: { get: (k, d) => store.get(k, d), set: (k, v) => store.set(k, v) } });
+  const bus = new Bus(store, { kapi });
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
   const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
@@ -72,9 +76,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const setMuted = gate.setMuted.bind(gate);
   gate.setMuted = (v) => { setMuted(v); if (v) stopSpeaking(); };
   const mind = new Mind({ store, bus, llm, gate, say });
-  const email = new Email({ settings, bus, store, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
+  const email = new Email({ settings, bus, store, kapi, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
   const calendar = new Calendar({ settings, bus, store, onStatus: (s) => { status.calendar = s; bus.ui({ type: 'status', status }); } });
-  gate.services = { email, calendar };
+  gate.services = { email, calendar, kapi };
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
   mind.presence = () => rhythm?.presence ?? null;
   mind.museMinutes = () => settings.get().museMinutes;
@@ -98,12 +102,11 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     notes = new WindowsNotifications({
       bus, store: app.store,
       skip: () => [...settings.get().notifications.skipApps, ...(settings.get().whatsapp.enabled ? ['WhatsApp'] : [])],
-      skipNote: (n) => n.uygulama === 'WhatsApp' && settings.get().whatsapp.blocked.some((c) => c.name && c.name.toLocaleLowerCase('tr') === n.baslik.toLocaleLowerCase('tr')),
       onStatus: (s) => { status.notifications = s; bus.ui({ type: 'status', status }); },
     });
     notes.start();
   }
-  Object.assign(app, { settings, store, bus, llm, gate, mind, email, calendar, status, dataDir, version: VERSION });
+  Object.assign(app, { settings, store, bus, kapi, llm, gate, mind, email, calendar, status, dataDir, version: VERSION });
   Object.defineProperty(app, 'telegram', { get: () => telegram });
 
   // Yerel Ollama kapaliysa baslatmayi dene (en fazla 10 dakikada bir)
@@ -168,7 +171,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     bus.ui({ type: 'status', status });
     if (!settings.get().whatsapp.enabled) return;
     const wa = new WhatsApp({
-      dataDir, bus, store: app.store, inbox: path.join(dataDir, 'gelen'), env,
+      dataDir, bus, store: app.store, inbox: path.join(dataDir, 'gelen'), env, kapi,
       blocked: () => settings.get().whatsapp.blocked,
       onStatus: async (s) => {
         if (whatsapp !== wa) return;
@@ -206,6 +209,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     settings.update({ 'whatsapp.blocked': list });
     return { ok: true, blocked: list };
   };
+  // Kapinin raporu: kac kisi kapali, kac olay atildi (sadece sayilar)
+  app.kapiRapor = () => kapi.rapor();
   app.whatsappLogout = async () => { try { await whatsapp?.client?.logout(); } catch { /* zaten cikmis */ } settings.update({ whatsapp: { enabled: false } }); };
 
   function startSenses() {
