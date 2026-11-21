@@ -7,7 +7,7 @@
 // Kisi; ad ya da numarayla eslesir. Sadece "kimden / hangi sohbet" alanlarina bakilir, metnin icine degil:
 // baskasinin mesajinda adinin gecmesi o mesaji engellemez.
 
-export const norm = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+export const norm = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i')
   .replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 const digits = (s) => String(s || '').replace(/\D/g, '');
 

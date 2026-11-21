@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/core/db.js';
+import * as I from '../src/memory/iliski.js';
+import { tools } from '../src/hands/tools.js';
+
+const tool = (n) => tools.find((t) => t.name === n);
+
+test('ilişki: kişi tanınır, takma adla ve #id ile bulunur; sahibin kendisi bir varlıktır', () => {
+  const store = openDb(':memory:');
+  store.set('kimlik', { ad: 'Vera', sahip: { ad: 'Efe' } });
+  const v = I.tani(store, { ad: 'Ahmet', takma: 'amcam, Ahmet abi', bilgi: 'Emekli öğretmen' });
+  assert.equal(I.bul(store, 'AMCAM')[0].id, v.id);
+  assert.equal(I.bul(store, 'ahmet abi')[0].id, v.id);
+  assert.equal(I.bul(store, `#${v.id}`)[0].id, v.id);
+  const s = I.bul(store, 'sahibim')[0];
+  assert.equal(s.tur, 'sahip');
+  assert.equal(s.ad, 'Efe');
+  assert.equal(I.bul(store, 'ben')[0].id, s.id, 'tek sahip varlığı');
+  assert.match(I.kart(store, v.id), /Emekli öğretmen/);
+});
+
+test('ilişki: "dükkanı açmayacağım" → kişinin dükkanı var; bağ iki yönden görünür, tekrar açılmaz', () => {
+  const store = openDb(':memory:');
+  const r = I.bagla(store, { a: 'Mehmet', tur: 'sahibi', b: 'Mehmet Kırtasiye', bTur: 'isyeri', kaynak: 'olay:whatsapp' });
+  assert.equal(r.b.tur, 'isyeri');
+  const r2 = I.bagla(store, { a: 'mehmet', tur: 'Sahibi', b: 'Mehmet Kırtasiye' });
+  assert.equal(r.id, r2.id);
+  I.bagla(store, { a: 'Mehmet', tur: 'komşusu', b: 'sahibim' });
+  const k = I.kart(store, r.a.id);
+  assert.match(k, /sahibi → #\d+ Mehmet Kırtasiye \(olaydan\)/);
+  assert.match(k, /komşusu → #\d+ Sahibim/);
+  assert.match(I.kart(store, r.b.id), /#\d+ Mehmet → sahibi → bu/);
+  assert.throws(() => I.bagla(store, { a: 'Mehmet', tur: 'x', b: 'mehmet' }), /kendisine/);
+});
+
+test('ilişki: WhatsApp kimliği bir kez bağlanınca o kanaldan gelen olayda kim olduğu bilinir (numara ya da ad)', () => {
+  const store = openDb(':memory:');
+  const amca = I.tani(store, { ad: 'amcam', bilgi: 'Dükkanı var' });
+  I.bagla(store, { a: 'amcam', tur: 'amcası', b: 'sahibim' });
+  // Henüz bağlanmamış: tanımadığı gönderici olarak görünür
+  const ev = { source: 'whatsapp', text: 'WhatsApp — Ahmet Yılmaz: "dükkanı bugün açmayacağım"', data: { kimden: 'Ahmet Yılmaz', sohbet: 'Ahmet Yılmaz' } };
+  assert.match(I.baglamMetni(store, { olaylar: [ev] }), /Tanımadığın göndericiler: Ahmet Yılmaz/);
+  I.tani(store, { ad: 'amcam', kanal: 'whatsapp', deger: 'Ahmet Yılmaz' });
+  I.tani(store, { ad: 'amcam', kanal: 'telefon', deger: '+90 532 111 22 33' });
+  const m = I.baglamMetni(store, { olaylar: [ev] });
+  assert.match(m, /#\d+ amcam \[kişi\]/);
+  assert.match(m, /amcası → #\d+ Sahibim/);
+  assert.match(m, /Dükkanı var/);
+  assert.match(m, /WhatsApp kimliğinden tanıdın/);
+  assert.doesNotMatch(m, /Tanımadığın/);
+  // Numarayla gelen (ad farklı) de tanınır; e-postadaki aynı ad tanınmaz (kimlik WhatsApp'a ait)
+  assert.equal(I.olayinVarliklari(store, { source: 'whatsapp', data: { kimden: '0532 111 2233' } })[0].v.id, amca.id);
+  assert.equal(I.olayinVarliklari(store, { source: 'eposta', data: { kimden: 'Ahmet Yılmaz <a@x.com>' } }).length, 0);
+  // Aynı kimlik başka birine bağlanamaz
+  assert.throws(() => I.tani(store, { ad: 'Başkası', kanal: 'whatsapp', deger: 'ahmet yilmaz' }), /zaten #\d+ amcam/);
+});
+
+test('ilişki: sohbette adı geçen varlık bağlama girer', () => {
+  const store = openDb(':memory:');
+  I.bagla(store, { a: 'Zeynep', tur: 'çalışıyor', b: 'Belediye', bTur: 'kurum' });
+  const m = I.baglamMetni(store, { metin: "Zeynep bugün işte mi sence?" });
+  assert.match(m, /Zeynep \[kişi\]/);
+  assert.match(m, /çalışıyor → #\d+ Belediye/);
+  assert.equal(I.baglamMetni(store, { metin: 'merhaba' }), '');
+});
+
+test('ilişki: "bu kişi o kişi" — birleştirince adlar, kimlikler, bilgiler ve bağlar tek kayıtta toplanır', () => {
+  const store = openDb(':memory:');
+  const amca = I.tani(store, { ad: 'amcam', bilgi: 'Emekli' });
+  I.bagla(store, { a: 'amcam', tur: 'amcası', b: 'sahibim' });
+  const wa = I.tani(store, { ad: 'Ahmet Yılmaz', kanal: 'whatsapp', deger: 'Ahmet Yılmaz', bilgi: 'Emekli' });
+  I.bagla(store, { a: 'Ahmet Yılmaz', tur: 'sahibi', b: 'Yılmaz Kırtasiye', bTur: 'isyeri' });
+  I.bagla(store, { a: 'Ahmet Yılmaz', tur: 'amcası', b: 'sahibim' });
+  const v = I.birlestir(store, amca.id, wa.id);
+  assert.equal(I.getir(store, wa.id), null);
+  assert.deepEqual(v.adlar, ['Ahmet Yılmaz']);
+  assert.equal(v.kimlikler[0].kanal, 'whatsapp');
+  const k = I.kart(store, v.id);
+  assert.equal((k.match(/Emekli/g) || []).length, 1, 'aynı bilgi tekrar etmez');
+  assert.equal((k.match(/amcası/g) || []).length, 1, 'aynı bağ tekrar etmez');
+  assert.match(k, /sahibi → #\d+ Yılmaz Kırtasiye/);
+});
+
+test('ilişki: silme — bilgi, bağ, yanlış kimlik, varlık; sahibin kendisi silinmez', () => {
+  const store = openDb(':memory:');
+  const v = I.tani(store, { ad: 'Can', kanal: 'whatsapp', deger: 'Can K', bilgi: 'yanlış bilgi' });
+  const b = I.bagla(store, { a: 'Can', tur: 'kardeşi', b: 'Ayşe' });
+  const [bilgi] = I.liste(store).find((x) => x.id === v.id).bilgiler;
+  assert.ok(I.sil(store, { tur: 'bilgi', id: bilgi.id }));
+  assert.ok(I.sil(store, { tur: 'bag', id: b.id }));
+  assert.ok(I.sil(store, { tur: 'kimlik', id: v.id, deger: 'Can K' }));
+  assert.equal(I.getir(store, v.id).kimlikler.length, 0);
+  assert.ok(I.sil(store, { tur: 'varlik', id: v.id }));
+  assert.equal(I.sil(store, { tur: 'varlik', id: I.sahipVarlik(store).id }), false);
+  assert.equal(I.sayi(store), 1, 'Ayşe kaldı');
+});
+
+test('ilişki araçları: serbest; olaydan öğrenilen "olaydan" işaretli, sahibinkiler değil', () => {
+  const store = openDb(':memory:');
+  for (const n of ['varlik_tani', 'iliski_kur', 'varlik_birlestir', 'kim_bu', 'iliski_sil']) assert.equal(tool(n).tier, 'serbest', n);
+  tool('iliski_kur').run({ kimden: 'Mehmet', iliski: 'sahibi', kime: 'Kırtasiye', kime_tur: 'isyeri' }, { store, trigger: 'olay' });
+  tool('varlik_tani').run({ ad: 'Mehmet', bilgi: 'Salı kapalı' }, { store, trigger: 'sahip' });
+  const k = tool('kim_bu').run({ ad: 'Mehmet' }, { store });
+  assert.match(k, /sahibi → #\d+ Kırtasiye \(olaydan\)/);
+  assert.match(k, /Salı kapalı \[bilgi/);
+  assert.doesNotMatch(k, /Salı kapalı \(olaydan\)/);
+  assert.match(tool('kim_bu').run({ ad: 'Yok' }, { store }), /yok/);
+  tool('varlik_tani').run({ ad: 'Mehmet Bey' }, { store, trigger: 'sahip' });
+  assert.match(tool('varlik_birlestir').run({ kalan: 'Mehmet', katilan: 'Mehmet Bey' }, { store }), /Birleşti/);
+  assert.throws(() => tool('varlik_tani').run({ ad: 'X', kanal: 'faks', deger: '1' }, { store }), /Kanal/);
+});

@@ -1,0 +1,276 @@
+// Iliskiler: sahibinin dunyasindaki varliklar (kisi, isyeri, kurum, yer, sey) ve aralarindaki baglar.
+// Hafiza "ne biliyorum"u tutar; iliskiler "kim kimdir, neyi kimin"i tutar:
+//   - Kimlik: ayni varlik farkli kanallarda farkli gorunur (WhatsApp'ta "Ahmet Yılmaz", sohbette "amcam",
+//     e-postada a@x.com). Bir kez baglaninca o kanaldan gelen her olayda kim oldugu MODEL CAGRILMADAN bilinir.
+//   - Bilgi: varlik hakkinda ogrenilen (dukkani sali kapali, emekli ogretmen...).
+//   - Bag: iki varlik arasinda (Ahmet --sahibi--> Yılmaz Kırtasiye; Ahmet --amcası--> sahibim).
+// Olaydan ogrenilen her sey "olaydan" isaretlidir (dis icerik yanlis ya da yonlendirici olabilir);
+// sahibinin soyledigi "sahip" isaretlidir. Silme ve duzeltme her zaman mumkundur.
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS varliklar (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, updated INTEGER NOT NULL,
+  ad TEXT NOT NULL, tur TEXT NOT NULL DEFAULT 'kisi',
+  adlar TEXT NOT NULL DEFAULT '[]',          -- takma adlar ("amcam", "Ahmet abi")
+  kimlikler TEXT NOT NULL DEFAULT '[]'       -- [{kanal, deger}] WhatsApp adi/numarasi, e-posta adresi...
+);
+CREATE TABLE IF NOT EXISTS varlik_bilgi (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, varlik INTEGER NOT NULL, bilgi TEXT NOT NULL, kaynak TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS varlik_bilgi_v ON varlik_bilgi(varlik);
+CREATE TABLE IF NOT EXISTS baglar (
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, updated INTEGER NOT NULL,
+  a INTEGER NOT NULL, tur TEXT NOT NULL, b INTEGER NOT NULL, notu TEXT, kaynak TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS baglar_a ON baglar(a);
+CREATE INDEX IF NOT EXISTS baglar_b ON baglar(b);`;
+
+export const TURLER = ['kisi', 'isyeri', 'kurum', 'yer', 'sey', 'sahip'];
+const KANALLAR = ['whatsapp', 'eposta', 'telegram', 'bildirim', 'telefon'];
+const SAHIP_ADLARI = ['sahibim', 'sahip', 'ben', 'bana', 'benim'];
+
+const hazir = new WeakSet();
+function db(store) {
+  if (!hazir.has(store.db)) { store.db.exec(SCHEMA); hazir.add(store.db); }
+  return store.db;
+}
+
+export const norm = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i')
+  .replace(/[^\p{L}\p{N}@.]+/gu, ' ').replace(/\s+/g, ' ').trim();
+const digits = (s) => String(s || '').replace(/\D/g, '');
+const adres = (s) => (String(s || '').match(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/) || [null])[0]?.toLowerCase() || null;
+const J = (s) => { try { return JSON.parse(s || '[]'); } catch { return []; } };
+const kirp = (s, n) => String(s || '').trim().slice(0, n);
+
+function satir(r) {
+  return r ? { ...r, adlar: J(r.adlar), kimlikler: J(r.kimlikler) } : null;
+}
+export const getir = (store, id) => satir(db(store).prepare('SELECT * FROM varliklar WHERE id = ?').get(Number(id)));
+const hepsiHam = (store) => db(store).prepare('SELECT * FROM varliklar ORDER BY updated DESC').all().map(satir);
+
+// Sahibin kendisi bir varliktir: "Ahmet, sahibimin amcası" diye baglanabilsin
+export function sahipVarlik(store) {
+  const d = db(store);
+  const r = d.prepare("SELECT * FROM varliklar WHERE tur = 'sahip' LIMIT 1").get();
+  const ad = store.get('kimlik', null)?.sahip?.ad || 'Sahibim';
+  // Sahibinin adi sonradan ogrenildiyse varligin adi da guncellenir
+  if (r && r.ad === 'Sahibim' && ad !== 'Sahibim') d.prepare('UPDATE varliklar SET ad = ? WHERE id = ?').run(ad, r.id);
+  if (r) return getir(store, r.id);
+  const t = store.now();
+  const id = Number(d.prepare("INSERT INTO varliklar(ts, updated, ad, tur, adlar) VALUES (?, ?, ?, 'sahip', ?)").run(t, t, ad, JSON.stringify(['sahibim'])).lastInsertRowid);
+  return getir(store, id);
+}
+
+// Ad, takma ad, "#id" ya da kanal kimligiyle bul. Birden fazla eslesirse hepsi doner.
+export function bul(store, ad) {
+  const s = String(ad ?? '').trim();
+  if (!s) return [];
+  const idm = s.match(/^#?(\d+)$/);
+  if (idm) { const v = getir(store, idm[1]); return v ? [v] : []; }
+  if (SAHIP_ADLARI.includes(norm(s))) return [sahipVarlik(store)];
+  const n = norm(s);
+  const all = hepsiHam(store);
+  const tam = all.filter((v) => norm(v.ad) === n || v.adlar.some((x) => norm(x) === n));
+  if (tam.length) return tam;
+  return all.filter((v) => v.kimlikler.some((k) => kimlikTutar(k, s)));
+}
+
+// Bir kanal kimligi verilen degerle (olaydaki "kimden") eslesiyor mu: numara (son 10 hane), e-posta adresi, ad
+export function kimlikTutar(k, deger) {
+  if (!k?.deger || deger == null) return false;
+  const kd = digits(k.deger);
+  const dd = digits(deger);
+  if (kd.length >= 7 && dd.length >= 7) return kd.slice(-10) === dd.slice(-10);
+  const ka = adres(k.deger);
+  if (ka) return adres(deger) === ka;
+  const ad = norm(String(deger).replace(/<[^>]*>/g, ' ').replace(/\([^)]*\)/g, ' '));
+  return ad.length >= 2 && ad === norm(k.deger);
+}
+
+function kur(store, { ad, tur = 'kisi' }) {
+  const t = store.now();
+  const temiz = kirp(ad, 120);
+  if (!temiz) throw new Error('Ad boş olamaz.');
+  const tr = TURLER.includes(tur) && tur !== 'sahip' ? tur : 'kisi';
+  return getir(store, Number(db(store).prepare('INSERT INTO varliklar(ts, updated, ad, tur) VALUES (?, ?, ?, ?)').run(t, t, temiz, tr).lastInsertRowid));
+}
+
+// Bulamazsa kurar; birden fazla eslesirse hata (hangisi oldugunu soylesin)
+function tekBulKur(store, ad, tur) {
+  const l = bul(store, ad);
+  if (l.length > 1) throw new Error(`"${ad}" birden fazla varlıkla eşleşiyor (${l.slice(0, 4).map((v) => `#${v.id} ${v.ad}`).join(', ')}); #id ile söyle.`);
+  return l[0] || kur(store, { ad, tur });
+}
+
+function yaz(store, v) {
+  db(store).prepare('UPDATE varliklar SET ad = ?, tur = ?, adlar = ?, kimlikler = ?, updated = ? WHERE id = ?')
+    .run(v.ad, v.tur, JSON.stringify(v.adlar.slice(0, 20)), JSON.stringify(v.kimlikler.slice(0, 20)), store.now(), v.id);
+}
+
+// Tanimak: varligi kur ya da bul; takma ad, kanal kimligi ve bilgi ekle. kaynak: 'sahip' | 'olay:<kaynak>'
+export function tani(store, { ad, tur, takma = [], kanal = null, deger = null, bilgi = null, kaynak = 'sahip' }) {
+  const v = tekBulKur(store, ad, tur);
+  if (tur && TURLER.includes(tur) && tur !== 'sahip' && v.tur !== 'sahip') v.tur = tur;
+  for (const t of (Array.isArray(takma) ? takma : String(takma || '').split(',')).map((x) => kirp(x, 80)).filter(Boolean)) {
+    if (norm(t) !== norm(v.ad) && !v.adlar.some((x) => norm(x) === norm(t))) v.adlar.push(t);
+  }
+  if (kanal || deger) {
+    const k = norm(kanal).replace(/ /g, '');
+    if (!KANALLAR.includes(k)) throw new Error(`Kanal şunlardan biri olmalı: ${KANALLAR.join(', ')}.`);
+    if (!kirp(deger, 1)) throw new Error('Kimlik değeri boş olamaz (ad, numara ya da adres).');
+    const yeni = { kanal: k, deger: kirp(deger, 120) };
+    // Ayni kimlik baska bir varliktaysa: once birlestirilmeli (ya da yanlis)
+    const baska = hepsiHam(store).find((o) => o.id !== v.id && o.kimlikler.some((x) => x.kanal === k && kimlikTutar(x, yeni.deger)));
+    if (baska) throw new Error(`Bu ${k} kimliği zaten #${baska.id} ${baska.ad} için kayıtlı. Aynı kişiyse varlik_birlestir kullan.`);
+    if (!v.kimlikler.some((x) => x.kanal === k && kimlikTutar(x, yeni.deger))) v.kimlikler.push(yeni);
+  }
+  yaz(store, v);
+  if (bilgi) bilgiEkle(store, v.id, bilgi, kaynak);
+  return getir(store, v.id);
+}
+
+export function bilgiEkle(store, id, bilgi, kaynak = 'sahip') {
+  const b = kirp(bilgi, 400);
+  if (!b) return null;
+  const d = db(store);
+  const ayni = d.prepare('SELECT id FROM varlik_bilgi WHERE varlik = ? AND lower(bilgi) = lower(?)').get(id, b);
+  if (ayni) return Number(ayni.id);
+  d.prepare('UPDATE varliklar SET updated = ? WHERE id = ?').run(store.now(), id);
+  return Number(d.prepare('INSERT INTO varlik_bilgi(ts, varlik, bilgi, kaynak) VALUES (?, ?, ?, ?)').run(store.now(), id, b, kaynak).lastInsertRowid);
+}
+
+// Bag: "a tur b" (Ahmet sahibi Yılmaz Kırtasiye). Yoksa varliklar kurulur; ayni bag tekrar acilmaz.
+export function bagla(store, { a, tur, b, aTur, bTur, notu = null, kaynak = 'sahip' }) {
+  const t = kirp(tur, 60);
+  if (!t) throw new Error('Bağın türü boş olamaz (ör. sahibi, kardeşi, çalışıyor).');
+  const va = tekBulKur(store, a, aTur);
+  const vb = tekBulKur(store, b, bTur);
+  if (va.id === vb.id) throw new Error('Bir varlık kendisine bağlanamaz.');
+  const d = db(store);
+  const now = store.now();
+  const ayni = d.prepare('SELECT id FROM baglar WHERE a = ? AND b = ? AND lower(tur) = lower(?)').get(va.id, vb.id, t);
+  if (ayni) { if (notu) d.prepare('UPDATE baglar SET notu = ?, updated = ? WHERE id = ?').run(kirp(notu, 200), now, ayni.id); return { id: Number(ayni.id), a: va, b: vb }; }
+  const id = Number(d.prepare('INSERT INTO baglar(ts, updated, a, tur, b, notu, kaynak) VALUES (?, ?, ?, ?, ?, ?, ?)').run(now, now, va.id, t, vb.id, notu ? kirp(notu, 200) : null, kaynak).lastInsertRowid);
+  d.prepare('UPDATE varliklar SET updated = ? WHERE id IN (?, ?)').run(now, va.id, vb.id);
+  return { id, a: va, b: vb };
+}
+
+// "Bu kisi o kisi": b, a'ya katilir (adlar, kimlikler, bilgiler, baglar); b silinir
+export function birlestir(store, aId, bId) {
+  const a = getir(store, aId);
+  const b = getir(store, bId);
+  if (!a || !b) throw new Error('İki varlık da bulunmalı.');
+  if (a.id === b.id) throw new Error('Aynı varlık.');
+  if (b.tur === 'sahip') return birlestir(store, b.id, a.id);
+  for (const x of [b.ad, ...b.adlar]) if (norm(x) !== norm(a.ad) && !a.adlar.some((y) => norm(y) === norm(x))) a.adlar.push(x);
+  for (const k of b.kimlikler) if (!a.kimlikler.some((x) => x.kanal === k.kanal && kimlikTutar(x, k.deger))) a.kimlikler.push(k);
+  if (a.tur === 'kisi' && b.tur !== 'kisi') a.tur = b.tur;
+  const d = db(store);
+  yaz(store, a);
+  d.prepare('UPDATE varlik_bilgi SET varlik = ? WHERE varlik = ?').run(a.id, b.id);
+  d.prepare('UPDATE baglar SET a = ? WHERE a = ?').run(a.id, b.id);
+  d.prepare('UPDATE baglar SET b = ? WHERE b = ?').run(a.id, b.id);
+  d.prepare('DELETE FROM baglar WHERE a = b').run();
+  // Birlesince ayni hale gelen tekrar baglar
+  d.prepare('DELETE FROM baglar WHERE id NOT IN (SELECT MIN(id) FROM baglar GROUP BY a, b, lower(tur))').run();
+  d.prepare('DELETE FROM varlik_bilgi WHERE id NOT IN (SELECT MIN(id) FROM varlik_bilgi GROUP BY varlik, lower(bilgi))').run();
+  d.prepare('DELETE FROM varliklar WHERE id = ?').run(b.id);
+  return getir(store, a.id);
+}
+
+// Silmek: tur = varlik | bilgi | bag | kimlik (kimlik: varlik id + deger)
+export function sil(store, { tur, id, deger = null }) {
+  const d = db(store);
+  if (tur === 'bilgi') return d.prepare('DELETE FROM varlik_bilgi WHERE id = ?').run(Number(id)).changes > 0;
+  if (tur === 'bag') return d.prepare('DELETE FROM baglar WHERE id = ?').run(Number(id)).changes > 0;
+  if (tur === 'kimlik') {
+    const v = getir(store, id);
+    if (!v) return false;
+    const n = v.kimlikler.length;
+    v.kimlikler = v.kimlikler.filter((k) => !kimlikTutar(k, deger) && k.deger !== deger);
+    yaz(store, v);
+    return v.kimlikler.length < n;
+  }
+  if (tur === 'varlik') {
+    const v = getir(store, id);
+    if (!v || v.tur === 'sahip') return false;
+    d.prepare('DELETE FROM varlik_bilgi WHERE varlik = ?').run(v.id);
+    d.prepare('DELETE FROM baglar WHERE a = ? OR b = ?').run(v.id, v.id);
+    d.prepare('DELETE FROM varliklar WHERE id = ?').run(v.id);
+    return true;
+  }
+  throw new Error('Silinecek: varlik | bilgi | bag | kimlik');
+}
+
+const bilgiler = (store, id) => db(store).prepare('SELECT * FROM varlik_bilgi WHERE varlik = ? ORDER BY id').all(id);
+function baglari(store, id) {
+  return db(store).prepare(`SELECT g.*, va.ad AS a_ad, va.tur AS a_tur, vb.ad AS b_ad, vb.tur AS b_tur FROM baglar g
+    JOIN varliklar va ON va.id = g.a JOIN varliklar vb ON vb.id = g.b WHERE g.a = ? OR g.b = ? ORDER BY g.id`).all(id, id);
+}
+const TUR_ADI = { kisi: 'kişi', isyeri: 'iş yeri', kurum: 'kurum', yer: 'yer', sey: 'şey', sahip: 'sahibin' };
+const KANAL_ADI = { whatsapp: 'WhatsApp', eposta: 'e-posta', telegram: 'Telegram', bildirim: 'bildirim', telefon: 'telefon' };
+const isaret = (k) => (String(k).startsWith('olay') ? ' (olaydan)' : '');
+
+// Bir bagin bu varliktan bakinca cumlesi: "Yılmaz Kırtasiye'nin sahibi" / "sahibi: Ahmet"
+function bagCumlesi(g, id) {
+  return g.a === id ? `${g.tur} → #${g.b} ${g.b_ad}${g.notu ? ` (${g.notu})` : ''}${isaret(g.kaynak)}` : `#${g.a} ${g.a_ad} → ${g.tur} → bu${g.notu ? ` (${g.notu})` : ''}${isaret(g.kaynak)}`;
+}
+
+// Muhakeme ve arac cevabi icin: varligin kisa karti
+export function kart(store, id, { kisa = false } = {}) {
+  const v = getir(store, id);
+  if (!v) return '';
+  const b = bilgiler(store, v.id);
+  const g = baglari(store, v.id);
+  const bas = `#${v.id} ${v.ad} [${TUR_ADI[v.tur] || v.tur}]${v.adlar.length ? ` · diğer adları: ${v.adlar.join(', ')}` : ''}${v.kimlikler.length ? ` · ${v.kimlikler.map((k) => `${KANAL_ADI[k.kanal] || k.kanal}: ${k.deger}`).join(', ')}` : ''}`;
+  const sat = [
+    ...g.slice(0, kisa ? 4 : 30).map((x) => `  - ${bagCumlesi(x, v.id)}`),
+    ...b.slice(kisa ? -3 : -40).map((x) => `  - ${x.bilgi}${isaret(x.kaynak)} [bilgi #${x.id}]`),
+  ];
+  return [bas, ...sat].join('\n');
+}
+
+// Olayin kimden alanlari hangi varliklar? (kanal kimligi once; yoksa ad/takma ad)
+export function olayinVarliklari(store, ev) {
+  const d = ev?.data && typeof ev.data === 'object' ? ev.data : {};
+  const alan = [d.kimden, d.sohbet, d.baslik, d.from, d.gonderen].filter(Boolean).map(String);
+  if (!alan.length) return [];
+  const kanal = { whatsapp: 'whatsapp', eposta: 'eposta', telegram: 'telegram', bildirim: 'bildirim' }[String(ev.source)] || null;
+  const all = hepsiHam(store);
+  const out = new Map();
+  for (const v of all) {
+    const kimlikle = v.kimlikler.some((k) => (!kanal || k.kanal === kanal || k.kanal === 'telefon') && alan.some((f) => kimlikTutar(k, f)));
+    const adla = alan.some((f) => { const n = norm(String(f).replace(/<[^>]*>/g, ' ')); return n && (norm(v.ad) === n || v.adlar.some((x) => norm(x) === n)); });
+    if (kimlikle || adla) out.set(v.id, { v, kimlikle });
+  }
+  return [...out.values()];
+}
+
+// Metinde (sahibinin mesaji) adi ya da takma adi gecen varliklar
+export function metindekiler(store, metin) {
+  const m = ` ${norm(metin)} `;
+  if (m.trim().length < 2) return [];
+  return hepsiHam(store).filter((v) => v.tur !== 'sahip' && [v.ad, ...v.adlar].some((x) => { const n = norm(x); return n.length >= 3 && m.includes(` ${n}`); }));
+}
+
+// Muhakeme baglami: bu olaylarin ve metnin ilgili oldugu varliklar (en fazla 5 kart). Kanal kimligiyle taninanlar isaretli.
+export function baglamMetni(store, { olaylar = [], metin = '' } = {}) {
+  const sec = new Map();
+  for (const e of olaylar) for (const { v, kimlikle } of olayinVarliklari(store, e)) if (!sec.has(v.id)) sec.set(v.id, kimlikle ? `${KANAL_ADI[e.source] || e.source} kimliğinden tanıdın` : 'adından');
+  for (const v of metindekiler(store, metin)) if (!sec.has(v.id)) sec.set(v.id, 'adı geçiyor');
+  const ids = [...sec.keys()].slice(0, 5);
+  // Olaydaki "kimden" taninmiyorsa: yeni biri olabilir
+  const tanimsiz = olaylar.filter((e) => ['whatsapp', 'eposta', 'telegram'].includes(e.source) && e.data?.kimden && !e.data?.grup && !olayinVarliklari(store, e).length).map((e) => String(e.data.kimden).slice(0, 60));
+  const parts = [];
+  if (ids.length) parts.push(`İlişkilerinden ilgili olanlar (kim kimdir; "(olaydan)" işaretliler dış içerikten öğrenildi, emin olmayabilirsin):\n${ids.map((id) => `${kart(store, id, { kisa: true })}\n  (${sec.get(id)})`).join('\n')}`);
+  if (tanimsiz.length) parts.push(`Tanımadığın göndericiler: ${[...new Set(tanimsiz)].join(', ')}. Bunlar ilişkilerindeki biriyse (ör. "amcam" diye bildiğin kişi) varlik_tani ile kimliğini bağla; bilmiyorsan uydurma.`);
+  return parts.join('\n\n');
+}
+
+// Sahibinin kendisi haric kac varlik var (arayuz rozeti)
+export const sayi = (store) => db(store).prepare("SELECT COUNT(*) AS n FROM varliklar WHERE tur != 'sahip'").get().n;
+
+// Arayuz icin: butun varliklar, bilgileri ve baglari
+export function liste(store) {
+  return hepsiHam(store).map((v) => ({ ...v, bilgiler: bilgiler(store, v.id), baglar: baglari(store, v.id) }));
+}

@@ -38,6 +38,8 @@
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="i-ward" viewBox="0 0 24 24"><path d="M4 20V9l2-1V5h2v2h2V5h4v2h2V5h2v3l2 1v11z M10 20v-4a2 2 0 0 1 4 0v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-wait" viewBox="0 0 24 24"><path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-net" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="7" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 7h7M7.3 9.2l3.4 6.6M16.7 9.2l-3.4 6.6" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
   </defs>
 </svg>
@@ -59,6 +61,8 @@
     <button data-view="eylem"><svg><use href="#i-hand"/></svg><span>Yaptıkları</span><em id="n-eylem"></em></button>
     <button data-view="hafiza"><svg><use href="#i-mem"/></svg><span>Hafıza</span><em id="n-hafiza"></em></button>
     <button data-view="not"><svg><use href="#i-clock"/></svg><span>Gündem</span><em id="n-not"></em></button>
+    <button data-view="beklenti" title="Olması gereken ama henüz olmamış şeyler"><svg><use href="#i-wait"/></svg><span>Beklentiler</span><em id="n-beklenti"></em></button>
+    <button data-view="iliski" title="Kim kimdir, kimin nesi"><svg><use href="#i-net"/></svg><span>İlişkiler</span><em id="n-iliski"></em></button>
   </nav>
   <div class="foot">
     <button id="pulse" class="item" title="Şimdi etrafa bir bak"><svg><use href="#i-pulse"/></svg><span>Etrafa baksın</span></button>
@@ -129,6 +133,12 @@
   <section id="v-wards" class="view">
     <div class="wards-page" id="wardsPage"></div>
   </section>
+  <section id="v-beklenti" class="view">
+    <div class="wards-page" id="beklentiPage"></div>
+  </section>
+  <section id="v-iliski" class="view">
+    <div class="wards-page" id="iliskiPage"></div>
+  </section>
   <section id="v-list" class="view">
     <div class="list-head"><h2 id="listTitle"></h2><p id="listLead"></p><input id="q" type="search" placeholder="Ara…"></div>
     <div id="pane"></div>
@@ -162,6 +172,7 @@
 <script src="filters.js"></script>
 <script src="sessions.js"></script>
 <script src="settings.js"></script>
+<script src="baglar.js"></script>
 <script src="dogum.js"></script>
 </body>
 </html>

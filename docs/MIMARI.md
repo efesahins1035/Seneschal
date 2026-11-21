@@ -18,6 +18,7 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 | `src/core/kapi.js` | Mahremiyet kapısı: sahibinin okunmasını istemediği kişilerin olayları akışa hiç girmez (aşağıya bak). | Kural duyuda değil girişte: yeni duyu eklense de geçerli. |
 | `src/mind/attention.js` | Ucuz/hızlı ilk bakış: "Bu sahibim için önemli mi?" Önemsizleri toplu not eder, önemlileri derin düşünceye yollar. | Kural yok; ölçüt sahibini tanıyan bağlam. |
 | `src/mind/think.js` | Derin muhakeme: hafıza, kişilik, son olaylar ve yeteneklerle ne yapılacağına karar verir. | Önceden tanımlı görev yok, genel yetenekler var. |
+| `src/memory/iliski.js` | İlişkiler: sahibinin dünyasındaki varlıklar (kişi, iş yeri, kurum, yer), kanal kimlikleri, bilgileri ve aralarındaki bağlar (aşağıya bak). | Hafıza "ne biliyorum"u, ilişkiler "kim kimdir"i tutar. |
 | `src/memory/` | Sahibi, insanlar, ilişkiler, alışkanlıklar, geçmiş kararlar ve **sahibinin düzeltmelerinden çıkan dersler**. | Öğrenme = tepkilerin sonraki kararlara bağlam olması. |
 | `src/hands/` | Yetenekler (dosya, not, sahibine bildirim, kendine hatırlatma, web, komut, başkasına mesaj…). | Her yetenek bir **kademe** taşır. |
 | `src/hands/gate.js` | Yetki kapısı: kademe + gölge mod + "sus" freni + sıklık sınırı + kayıt. | Muhakeme ile yetki ayrıdır (4.1/1). |
@@ -57,6 +58,18 @@ Sahibi bir kişiyi "okuma" dediğinde (Ayarlar → WhatsApp → Okumayacağı so
 - **Eşleşme:** Ad (büyük/küçük harf ve aksan fark etmez, "Ad <adres>", "Ad (3 mesaj)" sayılır; "Alişan", "Ali" sayılmaz) ya da numara. Sadece "kimden / hangi sohbet" alanlarına bakılır; başkasının mesajında adının geçmesi o mesajı engellemez.
 - **Kanıt:** Kapı içerik ya da kişi tutmaz, sadece gün ve kaynak başına bir sayı tutar (`kapi.sayac`, 30 gün). Ayarlar'da "son 7 günde kapıda N şey atıldı" diye görünür (`GET /api/kapi`).
 - **Sınırlar:** Sahibi açıkça "ekranıma bak" derse ekranda ne varsa görülür; kapı bir görüntünün içine bakamaz. Kişi engellenmeden önce gelmiş olaylar ve hafızaya geçmiş bilgiler kendiliğinden silinmez.
+
+## İlişkiler: kim kimdir
+
+`src/memory/iliski.js`. Hafıza bilgi tutar, ilişkiler bir ağ tutar:
+
+- **Varlık:** kişi, iş yeri, kurum, yer, şey. Sahibinin kendisi de bir varlıktır ("sahibim"). Her varlığın takma adları (amcam, Ahmet abi) ve **kanal kimlikleri** vardır (WhatsApp'ta görünen adı ya da numarası, e-posta adresi).
+- **Bilgi:** varlık hakkında öğrenilen ("Salı günleri kapalı").
+- **Bağ:** iki varlık arası ("Ahmet → sahibi → Yılmaz Kırtasiye", "Ahmet → amcası → sahibim").
+- **Tanıma:** Bir göndericinin kim olduğu bir kez anlaşılınca (`varlik_tani` ile kanal kimliği bağlanır), o kanaldan gelen her olayda kim olduğu **model çağrılmadan** bulunur ve kartı muhakeme bağlamına girer. Tanınmayan göndericiler bağlamda ayrıca listelenir; zihin tanıyorsa bağlar. Sahibinin mesajında adı geçen varlıkların kartı da bağlama girer.
+- **"Bu kişi o kişi":** `varlik_birlestir` iki kaydı adları, kimlikleri, bilgileri ve bağlarıyla birleştirir.
+- **Güven:** Olaydan çıkarılan bilgi ve bağlar "olaydan" işaretlidir (dış içerik yanlış ya da yönlendirici olabilir); sahibinin söylediği işaretsizdir. Ekranda (İlişkiler) her şey görünür, silinir, birleştirilir; bilgi eklenebilir.
+- Bilgi olay metnine yazılmaz, bağlama ayrı bir bölüm olarak girer: dış içerik çerçevesine karışmaz.
 
 ## Kendi kendine düşünme: gündem ve ritim
 

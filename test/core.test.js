@@ -415,7 +415,7 @@ test('iç düşünce: hafızayı düzenler, özet tutar, sahibine bir şey söyl
   const { mind, store, said, llm } = setup([
     (req) => {
       assert.match(req.messages[0].content, /Hafızan/);
-      assert.deepEqual(req.tools.map((t) => t.name).sort(), ['beklenti_guncelle', 'gundem_guncelle', 'hafizada_ara', 'hafizayi_guncelle', 'hatirla', 'kendime_not', 'unut']);
+      assert.deepEqual(req.tools.map((t) => t.name).sort(), ['beklenti_guncelle', 'gundem_guncelle', 'hafizada_ara', 'hafizayi_guncelle', 'hatirla', 'iliski_kur', 'iliski_sil', 'kendime_not', 'kim_bu', 'unut', 'varlik_birlestir', 'varlik_tani']);
       const ids = [...req.messages[0].content.matchAll(/#(\d+) \[kisi\/Can\]/g)].map((m) => Number(m[1]));
       return { content: '', toolCalls: [
         { id: 'a', name: 'hafizayi_guncelle', args: { id: ids[0], bilgi: 'Can sahibimin üniversiteden yakın arkadaşı.' } },

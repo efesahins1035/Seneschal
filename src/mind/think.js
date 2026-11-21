@@ -6,6 +6,7 @@ import { ayar } from '../core/ayar.js';
 import { currentSession } from './sessions.js';
 import { identityText, isBorn } from '../core/identity.js';
 import { isProtected } from './reflect.js';
+import { baglamMetni as iliskiMetni } from '../memory/iliski.js';
 
 // Adim siniri ayardan (model.adimSiniri); kodlamada 1.5 kati (8 -> 12), en az adimSiniri
 const adimSiniri = (kod) => { const n = ayar('model.adimSiniri'); return kod ? Math.max(n, Math.round(n * 1.5)) : n; };
@@ -16,10 +17,10 @@ const MODE_KOD = `Kodlama modu: Sahibin kodla ilgili bir şey soruyor. Burada uz
 const MODE_SAHIP = `Şu an sahibin seninle doğrudan konuşuyor. Cevabını doğrudan yaz (doğal, sahibinin dilinde). Gerekirse önce yeteneklerini kullan.
 Uzunluk: selam, sohbet, duygu, onay, basit olgu = 1-3 cümle, madde işareti yok. Bilgi sorusu = 3-6 cümle ya da kısa liste. Açıklama/neden/karşılaştırma/plan istenirse ya da kod/teknik konuysa gerektiği kadar, ama önce 1 cümlelik özet. Sahip 'kısa' ya da 'detaylı' derse ona uy.
 Önce cevap ver: Sahibin beklemesin. Birkaç adımda bulamayacağın bir araştırma gerekiyorsa şimdi kısaca cevapla, gerisini kendime_not ile sonra yap.
-Sahibin sana kendisi, insanları ya da tercihleri hakkında kalıcı bir şey söylerse hatırla. Takip edilmesi gereken bir şey söylerse (sınav, teslim, randevu, beklenen cevap) gündemine ekle. Bekleyen bir eylem için açıkça "yap" ya da "yapma" derse onayla kullan. Bir davranışını düzeltir ya da beğenirse ("böyle deme, şöyle de") tepki_kaydet ile ders çıkar; bunu bir komut olarak beklemezsin, konuşmadan anlarsın.`;
+Sahibin sana kendisi, insanları ya da tercihleri hakkında kalıcı bir şey söylerse hatırla; kim kimdir, kimin nesi, neyin sahibi gibi bilgileri ilişkilerine de işle (varlik_tani, iliski_kur). Takip edilmesi gereken bir şey söylerse (sınav, teslim, randevu, beklenen cevap) gündemine ekle. Bekleyen bir eylem için açıkça "yap" ya da "yapma" derse onayla kullan. Bir davranışını düzeltir ya da beğenirse ("böyle deme, şöyle de") tepki_kaydet ile ders çıkar; bunu bir komut olarak beklemezsin, konuşmadan anlarsın.`;
 
 const MODE_EVENT = `Şu an kimse seninle konuşmuyor; dikkatini çeken olay(lar) var. Kendi kararınla hareket ediyorsun.
-Ne yapacağına sen karar ver: hiçbir şey, hatırlamak, dosyalamak, gündemini güncellemek, sonra tekrar düşünmek (kendime_not), sahibine söylemek (hangi aciliyetle?) ya da başka bir şey. Olay gündemindeki bir şeyle ilgiliyse (ödevin dosyası geldi, sınav yeri değişti) gündemi de güncelle.
+Ne yapacağına sen karar ver: hiçbir şey, hatırlamak, dosyalamak, gündemini güncellemek, sonra tekrar düşünmek (kendime_not), sahibine söylemek (hangi aciliyetle?) ya da başka bir şey. Olay gündemindeki bir şeyle ilgiliyse (ödevin dosyası geldi, sınav yeri değişti) gündemi de güncelle. Olay bir kişi, iş yeri ya da aralarındaki bağ hakkında açıkça yeni bir şey gösteriyorsa ("dükkanı bugün açmayacağım" → bu kişinin bir dükkanı var) ya da tanımadığın bir göndericinin ilişkilerindeki kim olduğunu anladıysan ilişkilerine işle.
 Sahibine ancak gerçekten değer katacaksa söyle. Bir şey yaptıysan tek cümleyle ne ve neden yaz (sahibin bunu sadece kayıtlarda görür); hiçbir şey yapmadıysan sadece PAS yaz.`;
 
 const MODE_BIRTH = `Yeni doğdun. Henüz bir adın yok; bu, sahibinle ilk konuşman.
@@ -51,6 +52,7 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
     coding && trigger === 'sahip' && !birth ? MODE_KOD : '',
     nowText(),
     memoryContext(store, query),
+    iliskiMetni(store, { olaylar: events, metin: userText || '' }),
     situation(store, gate?.services, { recent: trigger === 'sahip' ? 0 : 4, oturum, kanallar: trigger === 'sahip' }),
     trigger === 'sahip' && channel === 'telegram' ? "Sahibin şu an Telegram'dan (büyük ihtimalle telefondan) yazıyor: en çok 3-4 cümle; uzun içerik gerekiyorsa özet ver ve devamını isteyip istemediğini sor. Sesli okunacaksa 1-2 cümle." : '',
     ekNotText(),

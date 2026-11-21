@@ -217,12 +217,13 @@ function render() {
   $('#n-akis').textContent = S.events.length || '';
   $('#n-eylem').textContent = S.actions.length || '';
   $('#n-hafiza').textContent = S.memories.length || '';
+  if (S.sayilar) { $('#n-beklenti').textContent = S.sayilar.beklenti || ''; $('#n-iliski').textContent = S.sayilar.iliski || ''; }
   $('#n-not').textContent = (S.agenda || []).filter((a) => a.status === 'acik').length + S.intentions.length || '';
   $$('#nav button').forEach((b) => b.classList.toggle('sel', b.dataset.view === view));
   document.body.dataset.view = view;
   renderStatus();
   window.renderSessions?.();
-  if (view === 'sohbet') renderMessages(); else if (view === 'zihin') renderZihin(); else if (view === 'takvim') renderTakvim(); else if (view === 'wards') renderWards(); else renderList();
+  if (view === 'sohbet') renderMessages(); else if (view === 'zihin') renderZihin(); else if (view === 'takvim') renderTakvim(); else if (view === 'wards') renderWards(); else if (view === 'beklenti') window.renderBeklenti?.(); else if (view === 'iliski') window.renderIliski?.(); else renderList();
 }
 
 // ---------- takvim ----------
