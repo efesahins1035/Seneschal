@@ -110,3 +110,20 @@ test('ilişki araçları: serbest; olaydan öğrenilen "olaydan" işaretli, sahi
   assert.match(tool('varlik_birlestir').run({ kalan: 'Mehmet', katilan: 'Mehmet Bey' }, { store }), /Birleşti/);
   assert.throws(() => tool('varlik_tani').run({ ad: 'X', kanal: 'faks', deger: '1' }, { store }), /Kanal/);
 });
+
+test('ilişki: dikkat katmanı tanınan göndericinin kartını görür; tanımayana talimat vermez', async () => {
+  const { openDb: od } = await import('../src/core/db.js');
+  const { Bus: B2 } = await import('../src/core/bus.js');
+  const I = await import('../src/memory/iliski.js');
+  const { triage } = await import('../src/mind/attention.js');
+  const store = od(':memory:');
+  const bus = new B2(store);
+  I.tani(store, { ad: 'Zeynep', tur: 'kisi', kanal: 'whatsapp', deger: 'Zeynep', bilgi: 'Sevgilisi; birbirlerine sert şakalar yaparlar.' });
+  const e1 = bus.publish({ source: 'whatsapp', kind: 'mesaj', text: 'WhatsApp — Zeynep: "seni döverim eşek"', data: { kimden: 'Zeynep' } });
+  const e2 = bus.publish({ source: 'whatsapp', kind: 'mesaj', text: 'WhatsApp — +90555: "merhaba"', data: { kimden: '+90555' } });
+  let goren = '';
+  const llm = { async chat({ messages }) { goren = messages[0].content; return { content: '[]' }; } };
+  await triage({ llm, store, events: [store.event(e1.id), store.event(e2.id)] });
+  assert.match(goren, /Zeynep[\s\S]*Sevgilisi; birbirlerine sert şakalar yaparlar/);
+  assert.doesNotMatch(goren, /Tanımadığın göndericiler/);
+});

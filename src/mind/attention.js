@@ -4,6 +4,9 @@ import { extractJson } from '../llm/index.js';
 import { memoryContext } from '../memory/index.js';
 import { nowText } from './context.js';
 import { karneMetni as bildirimKarneMetni } from './bildirim-karnesi.js';
+import { baglamMetni as iliskiMetni } from '../memory/iliski.js';
+
+const iliskiMetniGuvenli = (store, olaylar) => { try { return iliskiMetni(store, { olaylar, yalnizTanidiklar: true }); } catch { return ''; } };
 import { ayar } from '../core/ayar.js';
 import { TZ } from '../core/zaman.js';
 
@@ -29,7 +32,8 @@ export async function triage({ llm, store, events }) {
     system: SYSTEM,
     deep: false,
     // Sahibinin "gereksiz / işe yaradı" tepkileri ilk bakışı da ayarlar
-    messages: [{ role: 'user', content: [nowText(), mem, bildirimKarneMetni(store), `Olaylar:\n${list}`].filter(Boolean).join('\n\n') }],
+    // Gonderen kim (iliski karti, model cagrilmadan): ayni cumle farkli kisiden farkli anlama gelir (SENESCHAL.md 4.1/4)
+    messages: [{ role: 'user', content: [nowText(), mem, iliskiMetniGuvenli(store, events), bildirimKarneMetni(store), `Olaylar:\n${list}`].filter(Boolean).join('\n\n') }],
   });
   const arr = extractJson(res.content);
   const byId = new Map((Array.isArray(arr) ? arr : []).map((x) => [Number(x.id), x]));

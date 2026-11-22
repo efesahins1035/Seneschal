@@ -267,7 +267,7 @@ export function metindekiler(store, metin) {
 }
 
 // Muhakeme baglami: bu olaylarin ve metnin ilgili oldugu varliklar (en fazla 5 kart). Kanal kimligiyle taninanlar isaretli.
-export function baglamMetni(store, { olaylar = [], metin = '' } = {}) {
+export function baglamMetni(store, { olaylar = [], metin = '', yalnizTanidiklar = false } = {}) {
   const sec = new Map();
   for (const e of olaylar) for (const { v, kimlikle } of olayinVarliklari(store, e)) if (!sec.has(v.id)) sec.set(v.id, kimlikle ? `${KANAL_ADI[e.source] || e.source} kimliğinden tanıdın` : 'adından');
   for (const v of metindekiler(store, metin)) if (!sec.has(v.id)) sec.set(v.id, 'adı geçiyor');
@@ -276,7 +276,7 @@ export function baglamMetni(store, { olaylar = [], metin = '' } = {}) {
   const tanimsiz = olaylar.filter((e) => ['whatsapp', 'eposta', 'telegram'].includes(e.source) && e.data?.kimden && !e.data?.grup && !olayinVarliklari(store, e).length).map((e) => String(e.data.kimden).slice(0, 60));
   const parts = [];
   if (ids.length) parts.push(`İlişkilerinden ilgili olanlar (kim kimdir; "(olaydan)" işaretliler dış içerikten öğrenildi, emin olmayabilirsin):\n${ids.map((id) => `${kart(store, id, { kisa: true })}\n  (${sec.get(id)})`).join('\n')}`);
-  if (tanimsiz.length) parts.push(`Tanımadığın göndericiler: ${[...new Set(tanimsiz)].join(', ')}. Bunlar ilişkilerindeki biriyse (ör. "amcam" diye bildiğin kişi) varlik_tani ile kimliğini bağla; bilmiyorsan uydurma.`);
+  if (tanimsiz.length && !yalnizTanidiklar) parts.push(`Tanımadığın göndericiler: ${[...new Set(tanimsiz)].join(', ')}. Bunlar ilişkilerindeki biriyse (ör. "amcam" diye bildiğin kişi) varlik_tani ile kimliğini bağla; bilmiyorsan uydurma.`);
   return parts.join('\n\n');
 }
 
