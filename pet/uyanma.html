@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<!-- Vosk: WebAssembly ve kendi worker'i (blob) gerekir; model yalniz yerel Seneschal'dan cekilir -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' blob:; worker-src blob:; connect-src http://127.0.0.1:7900 blob: data:">
+<title>Seneschal uyanma</title>
+</head>
+<body>
+<script src="node_modules/vosk-browser/dist/vosk.js"></script>
+<script src="../public/ad-esle.js"></script>
+<script src="uyanma.js"></script>
+</body>
+</html>

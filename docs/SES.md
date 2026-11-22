@@ -1,8 +1,18 @@
 # Ses: uyanma, dinleme, konuşma
 
-> Durum (2026-11-22): **bas-konuş var**, uyanma kelimesi ertelendi. Ctrl+Alt+Boşluk ile pet dinler, susunca durur; yazıya çevirme ve ses ElevenLabs ile (anahtar zaten var, indirme gerekmedi). Aşağıdaki yerel akış (Vosk, whisper.cpp, Piper) "Hey …" ile uyanma için hâlâ tasarım.
+> Durum (2026-11-22): **bas-konuş ve sesli uyanma var.** Ctrl+Alt+Boşluk ile, ya da Ayarlar → Ses'ten açılınca "Hey <ad>" diyerek. Uyanma yerel Vosk (Türkçe küçük model, `.ses/`, git dışında) ile, yazıya çevirme ve ses ElevenLabs ile. whisper.cpp ve Piper (tam yerel yol) hâlâ tasarım.
 
-## Bugün çalışan: bas-konuş
+## Sesli uyanma ("Hey <ad>")
+
+Seneschal'ın adı çoğu zaman yerel modelin sözlüğünde yoktur ("Nüra"yı "nuri", "Hey Nüra"yı "peyniri" diye yazar). Bu yüzden dar dilbilgisi (yalnız adı arama) işe yaramaz: denendi, "Hayır, bunu istemiyorum" gibi cümlelerde de adı buluyordu. İki aşama kullanılır (`public/ad-esle.js`):
+
+1. **Yerel aday (`aday`).** Pet sürecindeki gizli pencere (`pet/uyanma.js`) mikrofonu sürekli dinler ve sesi bu bilgisayarda çözer. Cümlenin ilk kelimesi (ya da "hey"den sonraki) ada yakınsa (kısa adda 2 harf fark) aday olur. Aday olmayan ses hiçbir yere gitmez; yalnız son 15 sn bellekte döner.
+2. **Doğrulama (`dogrula`).** Aday cümlenin sesi (0,3 sn öncesiyle) Seneschal'a, oradan ElevenLabs'e gider. Yazı adla başlamıyorsa atılır, sohbete hiçbir şey düşmez. Kısa adda yalnız bir harf değişimi kabul edilir ("Nora" evet, "Nur hanım" hayır).
+3. Yalnız ad söylendiyse ("Hey Nüra") buluta bir şey gitmez; pet dinlemeye geçer.
+
+Duraklar: Seneschal konuşurken (kendi sesine uyanmasın), bas-konuş sürerken, "sus"ta, sunum/toplantı/yayında. Seneschal'a ulaşılamazken pencere kapanır (mikrofon kapalı). Açıkken pette küçük yeşil ışık yanar, tepsi ipucu "adını dinliyor" der; tepsi menüsünden kapatılır. Ölçülen: model yüklemesi ~3 sn, "Nüra, bugün ne var?" ~4,8 sn'de aday (sahte mikrofonla). Bilinen: tek başına ve kısa söylenen ad sentetik seste kaçabiliyor.
+
+## Bas-konuş
 
 1. **Ctrl+Alt+Boşluk** (pet menüsü: Konuş). Mikrofon o anda açılır, pet dinliyor görünür (kor sesinle parlar).
 2. İlk 300 ms ortam gürültüsü ölçülür; 1,3 sn sessizlikte kayıt biter. 7 sn hiç konuşulmazsa iptal, en uzun 30 sn (`public/kayit.js`).

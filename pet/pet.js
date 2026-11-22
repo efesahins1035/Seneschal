@@ -12,6 +12,7 @@ let thinking = false;
 let walking = false;
 let hideTimer = null;
 let listening = false; // mikrofon acik (Ctrl+Alt+Space)
+let uyaniyor = false; // uyanma: cumle adla basliyor gibi, dogrulaniyor
 
 // Olay kaynagina gore genel ifade (balonda ozel icerik olmasin)
 const SOURCE = {
@@ -42,8 +43,8 @@ const TOOL = {
 };
 
 function render() {
-  const mode = listening ? 'listen' : !connected ? 'off' : thinking ? 'think' : sleepy ? 'sleep' : walking ? 'walk' : 'idle';
-  pet.className = `pet ${mode}${pet.classList.contains('left') ? ' left' : ''}${pet.classList.contains('speaking') ? ' speaking' : ''}`;
+  const mode = listening || uyaniyor ? 'listen' : !connected ? 'off' : thinking ? 'think' : sleepy ? 'sleep' : walking ? 'walk' : 'idle';
+  pet.className = `pet ${mode}${['left', 'speaking', 'kulak'].filter((c) => pet.classList.contains(c)).map((c) => ` ${c}`).join('')}`;
 }
 
 // Ic ses okunurken siradan balonlar ("dosyaya bakiyorum", dusunme noktalari) onu ezmez; sadece gercek mesaj (force)
@@ -160,6 +161,15 @@ api.onEvent((p) => {
       // Hoparlorden konusurken agzi yok ama kor nabiz gibi atar
       pet.classList.toggle('speaking', Boolean(p.on));
       return;
+    case 'kulak':
+      // Uyanma acik: mikrofon adini dinliyor (gorunur isaret, SES.md)
+      pet.classList.toggle('kulak', Boolean(p.on));
+      return;
+    case 'uyaniyor':
+      uyaniyor = Boolean(p.on);
+      if (uyaniyor) say('', { dots: true, ms: 0, force: true });
+      else if (textEl.querySelector('.dots')) hush();
+      break;
     case 'dinle-devam':
       konus({ devam: true });
       break;

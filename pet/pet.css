@@ -85,3 +85,7 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
 .pet.speaking .glow, .pet.speaking .ember { animation: konus .32s ease-in-out infinite alternate; transform-origin: 32px 45px; }
 .pet.speaking .body { animation: hop .9s ease-in-out infinite; }
 @keyframes konus { from { opacity: .55; transform: scale(.9); } to { opacity: 1; transform: scale(1.18); } }
+/* Uyanma acik: adini dinliyor. Kukuletanin ustunde kucuk, sakin bir isik (mikrofon acik isareti) */
+.pet { position: relative; }
+.pet.kulak::after { content: ""; position: absolute; top: 2px; right: 50%; margin-right: -22px; width: 6px; height: 6px; border-radius: 50%; background: #8fe0b8; box-shadow: 0 0 6px rgba(143, 224, 184, .8); opacity: .85; pointer-events: none; }
+.pet.kulak.sleep::after { opacity: .35; }

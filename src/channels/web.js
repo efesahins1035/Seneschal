@@ -27,11 +27,14 @@ import * as bildirimKarnesi from '../mind/bildirim-karnesi.js';
 import { elevenReady, elevenSpeech, countEleven, elevenTranscribe } from './eleven.js';
 import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
 import { stopSpeaking } from '../hands/system.js';
+import '../../public/ad-esle.js';
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 const WARDROBE = fileURLToPath(new URL('../look/wardrobe.js', import.meta.url));
+// Sesli uyanma modeli (Vosk Turkce kucuk, ~35 MB; git disinda): pet'in uyanma penceresi buradan yukler
+const UYANMA_MODEL = fileURLToPath(new URL('../../.ses/vosk-tr.tar.gz', import.meta.url));
 const THREE_JS = fileURLToPath(new URL('../../node_modules/three/build/three.module.js', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 
@@ -154,6 +157,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       ulasma: (app.ulasma?.acik() || []).map((z) => ({ id: z.id, mesajId: z.mesajId, adim: z.adim, gecmis: z.gecmis })),
       // Konusma sunucuda yaziya cevrilebilir mi (panel mikrofonu buna gore kayit yapar)
       sesYazi: (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get()),
+      // Sesli uyanma: acik mi, model bu bilgisayarda mi, hangi ada uyanir (pet buna gore dinler)
+      uyanma: { acik: Boolean(app.settings.get().ses?.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(store).ad || null, model: '/ses/vosk-tr.tar.gz' },
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };
   };
@@ -243,7 +248,9 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'POST /api/ekran': async (b) => ({ ok: gate.services.screen?.deliver(b) || false }),
     // Konusma (pet ya da panel mikrofonu): kayit ElevenLabs Scribe ile yaziya cevrilir. gonder: sahibin bilgisayarda
     // sesli soyledigi mesaj olur, cevabi hoparlorden gelir. Kayit diske yazilmaz; cevirmeden sonra atilir.
-    'POST /api/ses': async ({ data, mime, gonder } = {}) => {
+    // uyanma: kayit petin yerel "adini duydum" adayindan geldi. Yazi adla baslamiyorsa hicbir sey yapilmaz (atilir);
+    // basliyorsa ad atilip kalan sesli mesaj olur. Yalniz ad soylendiyse { uyandi: true, text: '' }: pet dinlemeye gecer.
+    'POST /api/ses': async ({ data, mime, gonder, uyanma } = {}) => {
       const v = settings.get();
       if (!v.voice.elevenKey) throw Object.assign(new Error('Sesi yazıya çevirmek için ElevenLabs anahtarı gerekli (Ayarlar → Ses → ElevenLabs)'), { code: 409 });
       if (!v.ses.yaziyaCevir) throw Object.assign(new Error('Yazıya çevirme kapalı (Ayarlar → Ses → ElevenLabs → Konuştuklarımı yazıya çevirsin)'), { code: 409 });
@@ -251,6 +258,13 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       if (buf.length < 200) return { ok: true, text: '' };
       const ext = /ogg/.test(mime) ? 'ogg' : /mp4|m4a/.test(mime) ? 'm4a' : /wav/.test(mime) ? 'wav' : 'webm';
       const text = String((await elevenTranscribe({ key: v.voice.elevenKey, data: buf, name: `ses.${ext}` })) || '').trim().slice(0, 4000);
+      if (uyanma) {
+        const ad = identity(app.store).ad;
+        const d = ad && text ? globalThis.AdEsle.dogrula(text, ad) : { ok: false, komut: '' };
+        if (!d.ok) return { ok: true, uyandi: false, text: '' };
+        if (d.komut && gonder) mind.hear(d.komut, 'web', { sesli: true });
+        return { ok: true, uyandi: true, text: d.komut };
+      }
       if (text && gonder) mind.hear(text, 'web', { sesli: true });
       return { ok: true, text };
     },
@@ -491,6 +505,11 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
 
       // Gardirop cizimi sunucu, pet ve arayuz icin ortak: tek kaynak src/look/wardrobe.js
       // Zihin kuresi icin Three.js: projenin bagimliligindan (cevrimdisi da calisir)
+      // Uyanma modeli: petin uyanma penceresindeki worker cekiyor (kokeni yok: "null"); dosya gizli degil
+      if (req.method === 'GET' && p === '/ses/vosk-tr.tar.gz') {
+        if (!fs.existsSync(UYANMA_MODEL)) return json(res, 404, { error: 'Uyanma modeli yok' });
+        return sendFile(res, UYANMA_MODEL, { 'Content-Type': 'application/gzip', 'Cache-Control': 'max-age=86400', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
+      }
       if (req.method === 'GET' && p === '/vendor/three.module.js') {
         return sendFile(res, THREE_JS, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
       }

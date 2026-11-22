@@ -9,5 +9,8 @@
   },
   "devDependencies": {
     "electron": "44.5.1"
+  },
+  "dependencies": {
+    "vosk-browser": "0.0.8"
   }
 }

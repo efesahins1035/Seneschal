@@ -246,6 +246,7 @@ async function connect() {
       updateSleepy();
       // Gorunmezlik: baglanmadan once baslamis bir sunumu da bilsin (degisimler akistan gelir)
       if (st.gorunmez) gorunmezlik(st.gorunmez);
+      uyanmaKur(st);
       const res = await fetch(`${BASE}/api/stream`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setConnected(true);
@@ -267,13 +268,16 @@ async function connect() {
           let p;
           try { p = JSON.parse(data); } catch { continue; }
           if (p.type === 'ekran-iste') { captureScreen(p.id); continue; }
-          if (p.type === 'gorunmez') { gorunmezlik(p); continue; }
+          if (p.type === 'gorunmez') { gorunmezlik(p); uyanmaOrtam = p.ortam || 'normal'; uyanmaDuraklat(); continue; }
+          // Ayar degisti: uyanma acildi/kapandi ya da ad degisti olabilir
+          if (p.type === 'refresh') { uyanmaYenile(); continue; }
+          if (p.type === 'konusma') { live.konusuyor = Boolean(p.on); uyanmaDuraklat(); }
           // Sesli sorusunun cevabini dinlemek: "sus"ta ya da pet kapali/gizliyken mikrofon kendiliginden acilmaz
           if (p.type === 'dinle-devam' && (live.sus || !alive() || !win.isVisible())) continue;
           if (['partial', 'think', 'step', 'status', 'refresh'].includes(p.type)) continue;
           // Ayni anda iki is olabilir (sahibine cevap + arka plan); hangisi surerse dusunuyor gorunur
           if (p.type === 'thinking') { live.modes = { ...(live.modes || {}), [p.mode || 'cevap']: p.on }; if (!p.on && !p.mode) live.modes = {}; live.thinking = Object.values(live.modes).some(Boolean); p = { ...p, on: live.thinking }; }
-          if (p.type === 'state' && 'sus' in p) { live.sus = p.sus; updateSleepy(); }
+          if (p.type === 'state' && 'sus' in p) { live.sus = p.sus; updateSleepy(); uyanmaDuraklat(); }
           if (p.type === 'thinking' && p.on) stopWalk();
           send(p);
         }
@@ -283,6 +287,7 @@ async function connect() {
     }
     setConnected(false);
     live.thinking = false;
+    uyanmaKapat(); // Seneschal yokken dinlemenin anlami yok: mikrofon kapanir
     await new Promise((r) => setTimeout(r, 3000));
   }
 }
@@ -314,6 +319,7 @@ function menuTemplate() {
     { label: 'Tarayıcıda aç', click: () => shell.openExternal(BASE) },
     { label: 'Ekranıma bak', click: () => post('/api/say', { text: 'Ekranıma bak, ne görüyorsun?' }) },
     { label: 'Konuş (Ctrl+Alt+Boşluk)', click: konus },
+    { label: 'Adımı duyunca dinlesin', type: 'checkbox', checked: Boolean(uyanmaAyar), click: (m) => uyanmaAyarla(m.checked) },
     { type: 'separator' },
     { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
     { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
@@ -346,8 +352,85 @@ ipcMain.on('ses-basladi', () => {
 ipcMain.on('ses-bitti', () => { if (gecici && alive()) { gecici = false; if (gizlendi) win.hide(); } });
 // Kisayol: once yaziya cevirmenin kurulu oldugu sorulur (yoksa konusma bosa gitmesin); dinlerken ikinci basis durdurur
 let dinliyor = false;
-ipcMain.on('ses-basladi', () => { dinliyor = true; });
-ipcMain.on('ses-bitti', () => { dinliyor = false; });
+ipcMain.on('ses-basladi', () => { dinliyor = true; uyanmaDuraklat(); });
+ipcMain.on('ses-bitti', () => { dinliyor = false; uyanmaDuraklat(); });
+
+// ---------- sesli uyanma: "Hey <ad>" (pet/uyanma.js, docs/SES.md) ----------
+// Gizli bir pencere mikrofonu dinler ve sesi yalniz bu bilgisayarda tanir. Cumle adla basliyor gibiyse o cumle
+// Seneschal'a gider; orada dogrulanir. Ayar kapaliyken, Seneschal'a ulasilamazken pencere yoktur (mikrofon kapali).
+// Duraklar: Seneschal konusurken (kendi sesine uyanmasin), bas-konus surerken, "sus"ta, sunum/toplanti/yayinda.
+let uyanma = null; // gizli pencere
+let uyanmaAyar = null;
+let uyanmaOrtam = 'normal';
+let uyanmaAcik = false; // mikrofon gercekten acik (pencere bildirdi)
+let sonDuraklat = null; // pencereye son gonderilen duraklatma
+const uyanmaVar = () => Boolean(uyanma && !uyanma.isDestroyed());
+function uyanmaKur(st) {
+  const u = st?.uyanma || {};
+  const iste = Boolean(u.acik && u.hazir && u.ad && st.sesYazi);
+  if (!iste) return uyanmaKapat();
+  const ayar = { ad: u.ad, model: `${BASE}${u.model}` };
+  if (!uyanmaVar()) {
+    sonDuraklat = null; // yeni pencere duraklatilmis baslar: durum mutlaka gonderilsin
+    uyanma = new BrowserWindow({ show: false, width: 200, height: 100, skipTaskbar: true, focusable: false,
+      webPreferences: { preload: path.join(__dirname, 'uyanma-preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+    uyanma.on('closed', () => { uyanma = null; uyanmaAcik = false; isaret(); });
+    uyanma.loadFile(path.join(__dirname, 'uyanma.html'));
+    uyanma.webContents.once('did-finish-load', () => { uyanmaAyar = null; sonDuraklat = null; uyanmaGonder(ayar); }); // yuklenmeden gidenler kayboldu: hepsi yeniden
+    return;
+  }
+  uyanmaGonder(ayar);
+}
+function uyanmaGonder(ayar) {
+  if (!uyanmaVar()) return;
+  if (JSON.stringify(ayar) !== JSON.stringify(uyanmaAyar)) { uyanmaAyar = ayar; uyanma.webContents.send('ayar', ayar); }
+  uyanmaDuraklat();
+}
+function uyanmaKapat() {
+  if (uyanmaVar()) uyanma.destroy();
+  uyanma = null;
+  uyanmaAyar = null;
+  uyanmaAcik = false;
+  sonDuraklat = null;
+  isaret();
+}
+function uyanmaDuraklat() {
+  if (!uyanmaVar()) return;
+  const on = Boolean(live.sus || live.konusuyor || dinliyor || uyanmaOrtam !== 'normal');
+  if (on !== sonDuraklat) { sonDuraklat = on; uyanma.webContents.send('duraklat', on); }
+  isaret();
+}
+let yenileZaman = null;
+function uyanmaYenile() {
+  clearTimeout(yenileZaman);
+  yenileZaman = setTimeout(async () => {
+    try { uyanmaKur(await (await fetch(`${BASE}/api/state`, { signal: AbortSignal.timeout(4000) })).json()); } catch { /* sonra */ }
+  }, 400);
+}
+// Pette gorunur isaret: mikrofon acik ve dinliyorken (duraklamada degil)
+function isaret() { send({ type: 'kulak', on: uyanmaAcik && !sonDuraklat }); buildTray(); }
+ipcMain.on('uyanma-durum', (_e, d) => {
+  if ('acik' in d) uyanmaAcik = Boolean(d.acik);
+  if (d.hata) send({ type: 'peek', text: `Uyanma: ${d.hata}`, force: true });
+  isaret();
+});
+// Cumle adla basliyor gibi: pet dinliyor gorunur (henuz dogrulanmadi)
+ipcMain.on('uyanma-aday', () => { stopWalk(); send({ type: 'uyaniyor', on: true }); });
+ipcMain.on('uyanma-vazgec', () => send({ type: 'uyaniyor', on: false }));
+// Yalniz ad soylendi: bulut yok, pet dinlemeye gecer (konusmazsa sessizce kapanir)
+ipcMain.on('uyanma-sadece-ad', () => { send({ type: 'uyaniyor', on: false }); post('/api/ses/dur', {}); send({ type: 'dinle-devam' }); });
+ipcMain.on('uyanma-ses', async (_e, data) => {
+  try {
+    const r = await fetch(`${BASE}/api/ses`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify({ data, mime: 'audio/wav', gonder: true, uyanma: true }), signal: AbortSignal.timeout(70000) });
+    const j = await r.json().catch(() => ({}));
+    send({ type: 'uyaniyor', on: false });
+    if (!r.ok || !j.uyandi) return; // adla baslamiyormus: sessizce birak
+    if (!j.text) send({ type: 'dinle-devam' }); // "Hey Nüra" dedi, devamini bekliyor
+    else send({ type: 'peek', text: 'Duydum.', force: true });
+  } catch { send({ type: 'uyaniyor', on: false }); }
+});
+// Tepsiden ac/kapat (ayar Seneschal'da: Ayarlar -> Ses)
+const uyanmaAyarla = (on) => post('/api/settings', { ses: { uyanma: Boolean(on) } }).then(uyanmaYenile);
 async function konus() {
   if (dinliyor) return send({ type: 'dinle' });
   try {
@@ -360,9 +443,9 @@ async function konus() {
 function buildTray() {
   if (!tray) {
     tray = new Tray(trayImage());
-    tray.setToolTip('Seneschal');
     tray.on('click', toggle);
   }
+  tray.setToolTip(uyanmaAcik && !sonDuraklat ? 'Seneschal · adını dinliyor' : 'Seneschal');
   tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));
 }
 
@@ -425,6 +508,6 @@ app.whenReady().then(() => {
   connect();
   if (process.argv.includes('--panel')) openPanel();
 });
-app.on('before-quit', () => { saveCfg(); quitting = true; clearInterval(walkTimer); clearInterval(sleepyTimer); });
+app.on('before-quit', () => { uyanmaKapat(); saveCfg(); quitting = true; clearInterval(walkTimer); clearInterval(sleepyTimer); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => app.quit());
