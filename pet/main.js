@@ -73,6 +73,13 @@ async function captureScreen(id) {
 // Tek pencere; boyutu ve yeri hatirlanir. Seneschal henuz acilmadiysa baslatip yuklenene kadar tekrar dener.
 // Seneschal disindaki baglantilar normal tarayicida acilir.
 let panel = null;
+let panelOdakta = false;
+// Petin fare durumu: gizliyken ya da panel ondeyken iletim (forward) kapali
+function petFare(etkilesim = false) {
+  if (!alive()) return;
+  if (!win.isVisible() || panelOdakta) win.setIgnoreMouseEvents(true);
+  else win.setIgnoreMouseEvents(!etkilesim, { forward: true });
+}
 const isLocal = (u) => { try { return new URL(u).origin === new URL(BASE).origin; } catch { return false; } };
 function openPanel() {
   if (panel && !panel.isDestroyed()) {
@@ -114,7 +121,11 @@ function openPanel() {
     cfg.panel = max ? { ...(cfg.panel || {}), max: true } : { x, y, w, h, max: false };
     saveCfg();
   });
-  panel.on('closed', () => { panel = null; });
+  panel.on('closed', () => { panel = null; panelOdakta = false; petFare(); });
+  // Panel ondeyken petin sistem geneli fare kancasi (forward) kapali: aciksa panelde metin secip birakinca odak
+  // kayiyordu (Ctrl+C icin fareyi basili tutmak gerekiyordu). Panelden cikinca geri acilir.
+  panel.on('focus', () => { panelOdakta = true; petFare(); });
+  panel.on('blur', () => { panelOdakta = false; petFare(); });
   panel.loadURL(BASE).catch(() => {});
 }
 
@@ -150,8 +161,8 @@ function createWindow() {
   win.setIgnoreMouseEvents(true, { forward: true });
   // Gizliyken fare iletimi (Windows'ta sistem geneli fare kancasi) kapali: acik kalinca Seneschal penceresindeki
   // metin kutulari tiklamayla odak tutmuyordu (fare basili tutulmadikca yazilamiyordu). Gorununce geri acilir.
-  win.on('hide', () => win.setIgnoreMouseEvents(true));
-  win.on('show', () => win.setIgnoreMouseEvents(true, { forward: true }));
+  win.on('hide', () => petFare());
+  win.on('show', () => petFare());
   win.on('closed', () => { win = null; });
   win.loadFile(path.join(__dirname, 'pet.html'));
   // Saydam pencerede ready-to-show bazen gelmiyor: pet acilista gorunmez kalmasin
@@ -167,7 +178,7 @@ function createWindow() {
 // ---------- surukleme ve tiklanabilirlik ----------
 let drag = null;
 let pauseUntil = Date.now() + 8000;
-ipcMain.on('interactive', (_e, on) => { if (alive() && win.isVisible()) win.setIgnoreMouseEvents(!on, { forward: true }); });
+ipcMain.on('interactive', (_e, on) => petFare(on));
 ipcMain.on('drag', (_e, phase, sx, sy) => {
   if (!alive()) return;
   if (phase === 'start') {
