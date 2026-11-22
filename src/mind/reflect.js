@@ -5,6 +5,8 @@ import { identity, identityText } from '../core/identity.js';
 import { nowText, ekNotText, personaText } from './context.js';
 import { ayar } from '../core/ayar.js';
 import { fmtMemory, vitality } from '../memory/index.js';
+import { karneMetni as bildirimKarneMetni } from './bildirim-karnesi.js';
+import { karneMetni as guvenKarneMetni } from '../hands/guven.js';
 
 const ALLOWED = ['hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'kendime_not', 'gundem_guncelle', 'beklenti_guncelle', 'kim_bu', 'varlik_tani', 'iliski_kur', 'varlik_birlestir', 'iliski_sil'];
 const MAX_STEPS = 12;
@@ -13,6 +15,7 @@ const MODE = `Şu an kimse seninle konuşmuyor; kendi kendine düşünüyorsun. 
 - Aynı şeyi söyleyen kayıtları birleştir (birini hafizayi_guncelle ile toparla, diğerlerini unut).
 - Artık geçersiz ya da yanlış olduğu anlaşılan kayıtları unut. Geçmiş tarihli, bitmiş geçici şeyleri (geçmiş bir sınav gibi) unut; gündemde tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.
 - Son konuşma ve olaylardan, sahibin hakkında yeni ve kalıcı bir şey çıkarıyorsan (alışkanlık, tercih, ilişki) yaz. Tek bir olaydan genelleme yapma; emin değilsen yazma.
+- Sahibinin bildirimlerine ve önerilerine tepkilerini (karneler) gözden geçir: aynı kaynaktan ya da aynı türden en az 3 "gereksiz"/"hayır" görüyorsan bunu kalıcı bir tercih olarak hatirla ile yaz (ör. "Sınıf WhatsApp grubundaki genel mesajlar için bildirim istemiyor; sessiz not yeter"). Aynısı "işe yaradı" için de geçerli. Karneler 30 günü görür; tercih sen yazınca kalıcı olur. Zaten yazılıysa tekrar yazma.
 - Sahibine bir şey söyleme; bu senin iç dünyan.
 Bitirince son mesajın SADECE şu olsun: Sahibinin kim olduğu ve hayatındaki kalıcı şeyler; yalnız YERLEŞİK işaretli kayıtlardan. Bir kez ya da tek günde geçen şey sahibinin odağı değildir; özete koyma. Son günlerde geçen geçici şeyleri en fazla bir cümlede, tarihini söyleyerek yaz. En fazla 6 cümle, kendi notun olarak.
 Önceki özetin bir taslaktır; hafızada yerleşik karşılığı olmayan cümleyi at. Özeti büyütme, sadeleştir.
@@ -53,6 +56,8 @@ export async function reflect({ llm, store, gate }) {
     prev ? `Önceki özetin (taslak; hafızada yerleşik karşılığı olmayan cümleyi at, büyütme, sadeleştir):\n${prev}` : 'Henüz bir özetin yok.',
     `Hafızan (${mems.length} kayıt):\nYerleşik kayıtlar (kalıcı):\n${yerlesik.map((m) => fmtMemory(m, now) + (m.core ? ' (çekirdek)' : '')).join('\n') || '-'}\n\nGeçici kayıtlar (henüz yerleşmedi; sahibinin odağı sayma):\n${gecici.map((m) => fmtMemory(m, now)).join('\n') || '-'}`,
     msgs.length ? `Son düşünceden beri konuşmalar:\n${msgs.map(fmtM).join('\n')}` : 'Son düşünceden beri konuşma yok.',
+    bildirimKarneMetni(store),
+    guvenKarneMetni(store),
     evs.length ? `Üzerinde düşündüğün olaylar:\n${evs.map((e) => `- ${e.text.slice(0, 200)} → ${(e.why || '').slice(0, 160)}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 

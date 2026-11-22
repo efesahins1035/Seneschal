@@ -97,3 +97,18 @@ test('bildirim karnesi: 30 günden eski tepkiler sayılmaz', async () => {
   ileri(31 * 86400e3);
   assert.equal(K.karne(store).gereksiz, 0);
 });
+
+test('bildirim karnesi: gece yansıtması karneleri görür (tekrar eden kalıbı kalıcı tercihe çevirsin diye)', async () => {
+  const { store, bus, gate } = kur();
+  for (const m of ['Grupta yeni mesaj', 'Grupta 5 mesaj', 'Grupta yine mesaj']) {
+    const ev = bus.publish({ source: 'whatsapp', kind: 'mesaj', text: m });
+    await gate.execute('sahibine_soyle', { mesaj: m, aciliyet: 'normal' }, { trigger: 'olay', event: ev });
+    K.kaydet(store, son(store).id, 'gereksiz');
+  }
+  const { reflect } = await import('../src/mind/reflect.js');
+  let goren = '';
+  const fake = { name: 'sahte', async chat({ system, messages }) { goren = `${system}\n${messages[0].content}`; return { content: 'özet', toolCalls: [] }; } };
+  await reflect({ llm: fake, store, gate });
+  assert.match(goren, /0 işe yaradı, 3 gereksiz/);
+  assert.match(goren, /en az 3 "gereksiz"\/"hayır" görüyorsan bunu kalıcı bir tercih olarak hatirla ile yaz/);
+});
