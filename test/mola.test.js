@@ -54,3 +54,27 @@ test('sahibine_soyle ne_zaman mola: odaklanmışsa bekletir, değilse ya da acil
 test('bağlam: odaklanmışsa söylenir', () => {
   assert.match(yerMetni({ idle: () => 10, ortam: () => 'normal', odak: () => ({ app: 'Code', dk: 50 }) }), /50 dakikadır Code ile odaklanmış .*ne_zaman: 'mola'/);
 });
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../src/app.js';
+
+test('Bugün şeridi: arana bıraktıkları görünür; "Şimdi söyle" hepsini söyler ve listeyi boşaltır', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-mola-'));
+  const port = 26000 + Math.floor(Math.random() * 1000);
+  const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
+  await app.start();
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    mola.birak(app.store, { mesaj: 'Ödev 3 teslimi pazartesiye uzadı.' });
+    let s = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(s.bugun.arada.length, 1);
+    assert.match(s.bugun.arada[0].metin, /Ödev 3/);
+    const r = await (await fetch(`${base}/api/mola/simdi`, { method: 'POST', headers: { 'x-seneschal': '1' }, body: '{}' })).json();
+    assert.equal(r.n, 1);
+    s = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(s.bugun.arada.length, 0);
+    assert.ok(s.messages.some((m) => m.role === 'seneschal' && /Ödev 3/.test(m.text)));
+  } finally { await app.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

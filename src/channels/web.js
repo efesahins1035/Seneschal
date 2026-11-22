@@ -29,6 +29,7 @@ import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
 import { stopSpeaking, caliciAyarla } from '../hands/system.js';
 import '../../public/ad-esle.js';
 import { modelIndir } from './uyanma-model.js';
+import * as mola from '../mind/mola.js';
 import { olc, ozet as olcumOzet } from '../core/olcum.js';
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
@@ -138,7 +139,9 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       ...store.openIntentions().map((i) => ({ ozet: i.ozet || kisaOzet(i.text), due: i.due })),
       ...store.openAgenda(15).filter((g) => g.due).map((g) => ({ ozet: g.ozet || kisaOzet(g.title), due: g.due })),
     ].sort((a, b) => a.due - b.due).slice(0, 3);
-    return { kararlar, gordukleri, niyetler, sus: { acik: gate.muted, bitis: gate.susBitis?.() ?? null } };
+    // Arana biraktiklari (ne_zaman: 'mola'): gorunurluk; sahibi isterse hemen soyletir
+    const arada = mola.bekleyenler(store).map((b) => ({ metin: kisaOzet(b.mesaj) || b.mesaj.slice(0, 120), son: b.son }));
+    return { kararlar, gordukleri, niyetler, arada, sus: { acik: gate.muted, bitis: gate.susBitis?.() ?? null } };
   };
 
   // Sure dolunca arayuze haber ver (gate.muted zaten sure dolunca kendiliginden kalkar)
@@ -303,6 +306,13 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     // Sahibi konusmaya baslayinca calan ses susar (soz kesme)
     'POST /api/ses/dur': async () => { stopSpeaking(); return { ok: true }; },
+    // Arana biraktiklarini simdi soyle (Bugun seridi)
+    'POST /api/mola/simdi': async () => {
+      const al = mola.teslimAl(app.store, { mola: true });
+      for (const b of al) await mind.say(b.mesaj, { urgency: 'normal', ...(b.olay ? { olay: b.olay } : {}) });
+      bus.ui({ type: 'refresh' });
+      return { ok: true, n: al.length };
+    },
     // Olcumler (ms): asama basina medyan, p90, son (core/olcum.js)
     'GET /api/olcum': () => olcumOzet(),
     'POST /api/ses/calici': async ({ id, durum } = {}) => {

@@ -87,7 +87,8 @@
     const kararlar = (b.kararlar || []).filter((x) => x && x.id != null);
     const gor = (b.gordukleri || []).slice(0, 3);
     const niy = (b.niyetler || []).slice(0, 3);
-    const cumle = ozet(gor.length, kararlar.length, niy.length);
+    const arada = (b.arada || []).slice(0, 5);
+    const cumle = ozet(gor.length, kararlar.length, niy.length) || (arada.length ? `${arada.length} şeyi arana bıraktım` : '');
     if (!cumle) return '';
     const ad = (state.kimlik && state.kimlik.ad) || 'Seneschal';
     const kat = katlandi();
@@ -97,6 +98,7 @@
       + (kararlar.length ? `<div class="bg-karar">${kararlar.map((k) => (sohbetteVar(k.id) ? kararSatiri(k) : kararKarti(k))).join('')}</div>` : '')
       + (gor.length ? `<div class="bg-blok"><h3>Gördüklerim</h3><ul>${gor.map(sonHtml).join('')}</ul></div>` : '')
       + (niy.length ? `<div class="bg-blok"><h3>Sıradakiler</h3><ul>${niy.map(niyetHtml).join('')}</ul></div>` : '')
+      + (arada.length ? `<div class="bg-blok"><h3>Arana bıraktıklarım</h3><ul>${arada.map((a) => `<li>${esc(a.metin)}</li>`).join('')}</ul><button type="button" class="btn" data-mola-simdi>Şimdi söyle</button></div>` : '')
       + '</div></section>';
   }
 
@@ -120,6 +122,8 @@
       if (s) { s.classList.toggle('kat', yeni); kat.setAttribute('aria-expanded', yeni ? 'false' : 'true'); const ic = s.querySelector('.bg-icerik'); if (ic) ic.hidden = yeni; }
       return;
     }
+    const m = t.closest('[data-mola-simdi]');
+    if (m) { m.disabled = true; fetch('/api/mola/simdi', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: '{}' }).catch(() => { m.disabled = false; }); return; }
     const g = t.closest('[data-karar-goster]');
     if (g) { const k = document.querySelector(`#msgs [data-karar-id="${g.getAttribute('data-karar-goster').replace(/"/g, '')}"]`); k?.closest('.bk, .msg, div')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     const b = t.closest('[data-karar-id]');
