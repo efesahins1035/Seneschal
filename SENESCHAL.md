@@ -100,3 +100,5 @@ Proaktif bir sistemi değerli yapan, ne zaman **yapmayacağını** bilmesidir. Y
 ---
 
 *Durum (2026-10-15): Çekirdek v0 yazıldı (cekirdek-v0 dalı): olay akışı, dikkat katmanı, muhakeme, hafıza, yetki kapısı (gölge mod, sus, sıklık sınırı), dosya ve zaman duyuları, web arayüzü, Telegram kanalı. Ayrıntı: docs/MIMARI.md.*
+
+*Durum (2026-11-22): 4.1'in kalan parçaları koda döküldü. Kademeli ulaşma zinciri ve "haber yok" kuruldu: Telegram, sesli, Twilio araması, seçilen kişi; polis/acil servis yok. Gölge ve bildirim tepkilerinden öğrenme (güven ve bildirim karneleri) eklendi. Yol haritasının 4. adımı başladı: onaylı beceriler ve MCP. Görünmezlik (sunum/paylaşımda içerik yok) ve Telegram'da sesli konuşma eklendi. Ayrıntı: CHANGELOG.md.*
