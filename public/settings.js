@@ -476,6 +476,14 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     {
       id: 'bildirim', label: 'Bildirimler', icon: 'bildirim',
       lead: () => 'Ne zaman, nereden haber vereceği.',
+      // Ogrenmenin gorunur yuzu: bildirimlere verdigin "Ise yaradi / Gereksiz" tepkileri
+      head: () => {
+        const k = ST.CFG?.bildirimKarnesi;
+        if (!k || !(k.iyi + k.gereksiz)) return '<p class="note">Kendiliğinden gelen bildirimlerin altındaki "İşe yaradı" ve "Gereksiz" düğmeleriyle neyi söyleyip neyi sessizce not edeceğini öğrenir.</p>';
+        const ad = { whatsapp: 'WhatsApp', eposta: 'e-posta', email: 'e-posta', telegram: 'Telegram', dosya: 'dosyalar', takvim: 'takvim', bildirim: 'uygulama bildirimleri', kendi: 'kendi kendine' };
+        const en = Object.entries(k.kaynak || {}).filter(([, v]) => v.gereksiz).sort((a, b) => b[1].gereksiz - a[1].gereksiz)[0];
+        return `<p class="note">Son 30 günde bildirimlerine verdiğin tepkiler: <b>${k.iyi}</b> işe yaradı, <b>${k.gereksiz}</b> gereksiz.${en ? ` En çok gereksiz bulduğun: ${esc(ad[en[0]] || en[0])} (${en[1].gereksiz}).` : ''} Bunlardan öğrenir; tekrar eden tercihlerini kalıcı olarak hatırlar.</p>`;
+      },
       fields: [
         { type: 'timepair', key: 'bildirim.sessizBas', key2: 'bildirim.sessizBit', label: 'Sessiz saatler', label2: 'Sessiz saatler (bitiş)', desc: 'Bu saatlerde olaylar seni uyandırmaz; sabah akışta görürsün.' },
         { key: 'bildirim.telegram', type: 'select', label: 'Telefona (Telegram) ne gitsin', desc: 'Telefonuna hangi haberlerin düşeceğini seç.', options: [['normal', 'Önemli olanlar'], ['acil', 'Yalnız acil olanlar'], ['hic', 'Hiçbiri (yalnız cevaplar ve tehlike alarmı)']] },

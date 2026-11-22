@@ -23,6 +23,7 @@ import { politika } from '../senses/gorunmezlik.js';
 import * as beklenti from '../mind/beklenti.js';
 import * as iliski from '../memory/iliski.js';
 import * as beceri from '../hands/beceri.js';
+import * as bildirimKarnesi from '../mind/bildirim-karnesi.js';
 import { elevenReady, elevenSpeech, countEleven } from './eleven.js';
 import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
 
@@ -178,7 +179,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     'GET /api/state': () => state(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
-    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, defaults: publicDefaults() }),
+    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, defaults: publicDefaults() }),
     // Seneschal'in kendine yazdigi beceriyi sahibi siler (gorunurluk: Ayarlar > Guvenlik)
     'POST /api/beceri/sil': ({ ad } = {}) => ({ ok: beceri.sil(app.store, String(ad || '')) }),
     'POST /api/autostart': async ({ on }) => ({ ok: true, on: await autostart.setEnabled(Boolean(on)) }),
