@@ -69,10 +69,13 @@ export function readBody(req, limit = 1e6) {
 export function sendFile(res, file, headers) {
   const rs = fs.createReadStream(file);
   rs.once('open', () => {
+    // Istemci dosya acilmadan baglantiyi kapattiysa (sayfa degisti) borulama ESZAMANLI hata atip surecin tamamini dusuruyordu
+    if (res.destroyed || res.writableEnded) { rs.destroy(); return; }
     res.writeHead(200, headers);
-    pipeline(rs, res, (err) => { if (err) res.destroy(); });
+    try { pipeline(rs, res, (err) => { if (err) res.destroy(); }); } catch { rs.destroy(); res.destroy(); }
   });
   rs.once('error', (e) => {
+    if (res.destroyed || res.writableEnded) return;
     if (res.headersSent) return res.destroy();
     const code = e.code === 'ENOENT' || e.code === 'EISDIR' ? 404 : 500;
     res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

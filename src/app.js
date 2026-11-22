@@ -307,8 +307,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   async function startMcp() {
     if (env.SENESCHAL_MCP === '0') return;
     const { sunucular, anahtarlar } = settings.get().mcp;
-    const env = anahtarlariCoz(anahtarlar);
-    const tanim = satirlariCoz(sunucular).map((t) => ({ ...t, env: env[t.ad] || {} }));
+    const anahtarEnv = anahtarlariCoz(anahtarlar); // 'env' adi fonksiyonun ortam parametresini golgeliyordu (MCP hic baslamiyordu)
+    const tanim = satirlariCoz(sunucular).map((t) => ({ ...t, env: anahtarEnv[t.ad] || {} }));
     status.mcp = tanim.map((t) => ({ ad: t.ad, ok: null, hata: null, arac: 0 }));
     bus.ui({ type: 'status', status });
     status.mcp = await mcp.kur(tanim);
