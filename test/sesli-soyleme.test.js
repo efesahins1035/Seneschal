@@ -117,3 +117,12 @@ test('sesli yol, sahibi masada değil: telefonuna Telegram sesli mesajı (metin 
   await c.say('y', { urgency: 'normal', yol: 'sesli' });
   assert.deepEqual(c.giden, [{ tur: 'metin', t: 'y', dugme: true }]);
 });
+
+test('sıklık sınırı: saatte en fazla 4 kendiliğinden sesli; fazlası yazılı, acil hariç', async () => {
+  const k = kur();
+  for (let i = 0; i < 4; i++) assert.equal((await k.say(`s${i}`, { urgency: 'normal', yol: 'sesli' })).yol, 'sesli');
+  const r = await k.say('beşinci', { urgency: 'normal', yol: 'sesli' });
+  assert.equal(r.yol, 'yaz');
+  assert.match(r.neden, /bu saat 4 kez sesli söyledin \(sınır 4\)/);
+  assert.equal((await k.say('acil', { urgency: 'acil', yol: 'sesli' })).yol, 'sesli', 'acil sınırsız');
+});

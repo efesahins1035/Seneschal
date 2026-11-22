@@ -49,6 +49,12 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
       let pol = { sesYok: false };
       try { pol = politika(ortam?.() || 'normal'); } catch { /* normal */ }
       if (pol.sesYok) u = { ok: false, neden: 'ekranı başkaları görebilir ya da toplantıdasın' };
+      // Siklik siniri (4.1/7): kendiliginden sesli soyleme saatte en fazla ses.saatteSesli (acil haric); fazlasi yazili
+      if (u.ok && urgency !== 'acil') {
+        const sinir = Number(ayar('ses.saatteSesli') ?? 4);
+        const son = store.db.prepare("SELECT COUNT(*) n FROM messages WHERE role = 'seneschal' AND ts >= ? AND meta LIKE '%\"yol\":\"sesli\"%'").get(store.now() - 3600e3).n;
+        if (son >= sinir) u = { ok: false, neden: sinir ? `bu saat ${son} kez sesli söyledin (sınır ${sinir})` : 'sesli söyleme kapalı' };
+      }
       sesliYol = u;
     }
     if (sesliYol?.ok) store.setMessageMeta(msg.id, { yol: 'sesli' });

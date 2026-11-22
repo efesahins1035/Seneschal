@@ -24,7 +24,7 @@ export const DEFAULTS = {
   model: { dusunme: 'normal', kodaGec: true, yedek: '', zamanAsimiSn: 180, adimSiniri: 8 },
   algi: { basindaSn: 600, dosyaBeklemeSn: 4, yokSay: ['.crdownload', '.tmp', '.part', '.lnk'] },
   takvim: { hatirlatDakika: 60 },
-  ses: { sinirKarakter: 600, dakikadaUretim: 20, yaziyaCevir: true, sesliCevap: true, sohbetDevam: true, uyanma: false },
+  ses: { sinirKarakter: 600, dakikadaUretim: 20, yaziyaCevir: true, sesliCevap: true, sohbetDevam: true, uyanma: false, saatteSesli: 4 },
   kanal: { dosyaSinirMb: 25, epostaKb: 300 },
   yetki: { mesajGunluk: 3, epostaGunluk: 5 },
   // Kademeli ulasma (SENESCHAL.md 4.1/3): acil mesaj gorulmezse sirayla; 0 dk = o adim kapali; kisi bos = son adim yok
@@ -58,7 +58,7 @@ export const RULES = {
   'model.zamanAsimiSn': { int: [30, 600] }, 'model.adimSiniri': { int: [2, 24] },
   'algi.basindaSn': { int: [60, 3600] }, 'algi.dosyaBeklemeSn': { int: [1, 30] }, 'algi.yokSay': { list: 30 },
   'takvim.hatirlatDakika': { int: [5, 1440] },
-  'ses.sinirKarakter': { int: [100, 2000] }, 'ses.yaziyaCevir': { bool: true }, 'ses.sesliCevap': { bool: true }, 'ses.sohbetDevam': { bool: true }, 'ses.uyanma': { bool: true }, 'ses.dakikadaUretim': { int: [1, 60] },
+  'ses.sinirKarakter': { int: [100, 2000] }, 'ses.yaziyaCevir': { bool: true }, 'ses.sesliCevap': { bool: true }, 'ses.sohbetDevam': { bool: true }, 'ses.uyanma': { bool: true }, 'ses.saatteSesli': { int: [0, 20] }, 'ses.dakikadaUretim': { int: [1, 60] },
   'kanal.dosyaSinirMb': { int: [1, 200] }, 'kanal.epostaKb': { int: [50, 5000] },
   'yetki.mesajGunluk': { int: [0, 20] }, 'yetki.epostaGunluk': { int: [0, 20] },
   'ulasma.acik': { bool: true }, 'ulasma.telegramDk': { int: [0, 120] }, 'ulasma.sesDk': { int: [0, 240] },
