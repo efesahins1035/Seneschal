@@ -49,7 +49,10 @@ test('/api/ses uyanma: adla başlamayan yazı atılır; adla başlayan komut ses
     assert.equal(st.uyanma.ad, 'Nüra');
     assert.equal(st.uyanma.acik, false, 'varsayılan kapalı');
     const pet = await (await asil(`http://127.0.0.1:${port}/api/pet`)).json();
-    assert.deepEqual(Object.keys(pet).sort(), ['gorunmez', 'sesYazi', 'sus', 'uyanma'], 'pet yalnız gerekeni alır');
+    assert.deepEqual(Object.keys(pet).sort(), ['gorunmez', 'paylasimGizli', 'sesYazi', 'sus', 'uyanma'], 'pet yalnız gerekeni alır');
+    assert.equal(pet.paylasimGizli, true, 'varsayılan: görünmez');
+    app.settings.update({ gizlilik: { paylasimGizli: false } });
+    assert.equal((await (await asil(`http://127.0.0.1:${port}/api/pet`)).json()).paylasimGizli, false);
     assert.equal(pet.uyanma.ad, 'Nüra');
     assert.ok(JSON.stringify(pet).length < 1000);
     yazi = 'Nur hanım yarın gelecek.';

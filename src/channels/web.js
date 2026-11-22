@@ -158,7 +158,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const uyanmaDurum = () => ({ acik: Boolean(app.settings.get().ses?.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(app.store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme });
   const sesYaziVar = () => (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get());
   // Pet'in ihtiyaci olan kucuk durum (tam /api/state gercek veride ~150 KB; olculdu)
-  const petDurum = () => ({ sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
+  const petDurum = () => ({ paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
   const state = () => {
     const store = app.store;
     return {

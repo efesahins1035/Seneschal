@@ -323,7 +323,7 @@ function menuTemplate() {
     { type: 'separator' },
     { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
     { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
-    { label: 'Ekran paylaşımında ve kayıtta görünmesin', type: 'checkbox', checked: cfg.paylasimGizli !== false, click: (m) => { cfg.paylasimGizli = m.checked; saveCfg(); korumaUygula(); } },
+    { label: 'Ekran paylaşımında ve kayıtta görünmesin', type: 'checkbox', checked: cfg.paylasimGizli !== false, click: (m) => { cfg.paylasimGizli = m.checked; saveCfg(); korumaUygula(); post('/api/settings', { gizlilik: { paylasimGizli: m.checked } }); } },
     { label: 'Köşeye dön', click: () => { stopWalk(); moveTo(...corner()); pauseUntil = Date.now() + 30000; saveCfg(); } },
     { type: 'separator' },
     { label: alive() && win.isVisible() ? `Gizle (${HOTKEY.replace('Control', 'Ctrl')})` : 'Göster', click: toggle },
@@ -366,7 +366,16 @@ let uyanmaOrtam = 'normal';
 let uyanmaAcik = false; // mikrofon gercekten acik (pencere bildirdi)
 let sonDuraklat = null; // pencereye son gonderilen duraklatma
 const uyanmaVar = () => Boolean(uyanma && !uyanma.isDestroyed());
+// Gorunmezlik ayari Seneschal'dan (Ayarlar -> Veri ve gizlilik); pet menusu de oraya yazar
+function paylasimAyari(st) {
+  if (typeof st?.paylasimGizli !== 'boolean' || st.paylasimGizli === (cfg.paylasimGizli !== false)) return;
+  cfg.paylasimGizli = st.paylasimGizli;
+  saveCfg();
+  korumaUygula();
+  buildTray();
+}
 function uyanmaKur(st) {
+  paylasimAyari(st);
   const u = st?.uyanma || {};
   const iste = Boolean(u.acik && u.hazir && u.ad && st.sesYazi);
   if (!iste) return uyanmaKapat();
