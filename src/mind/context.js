@@ -11,6 +11,7 @@ import { identity } from '../core/identity.js';
 import { baglamMetni as beklentiMetni } from './beklenti.js';
 import { karneMetni } from '../hands/guven.js';
 import { mcpMetni } from '../hands/mcp.js';
+import { baglamMetni as beceriMetni } from '../hands/beceri.js';
 
 // Persona: sabit bir ad tasimaz; {{sahip}} sahibin adiyla (bilinmiyorsa "sahibin") degisir
 const PERSONA_HAM = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
@@ -173,6 +174,8 @@ ${muse.map((m) => `- ${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-dig
   if (open.length) {
     parts.push(`Bekleyen eylemlerin (sahibi isterse "yap" der; ısrar etme):\n${open.map((a) => `- #${a.id} [${a.status}] ${a.tool} ${JSON.stringify(a.args).slice(0, 200)}`).join('\n')}`);
   }
+  const bec = beceriMetni(store);
+  if (bec) parts.push(bec);
   // Sahibinin onerilerine tepkileri: neyi dogru, neyi gereksiz buldu (golge moddan ogrenme)
   const gk = karneMetni(store);
   if (gk) parts.push(gk);

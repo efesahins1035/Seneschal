@@ -88,6 +88,16 @@ Kendi kendine düşünmenin bir konusu ve bir zamanı vardır; boşlukta dert uy
 - **Görünüm** (`src/look/`): her sabahki ilk düşüncede `kiyafet_sec` ile kendi kıyafetini seçer (ek çağrı yok). Sahibi giydirince `gorunum` olayı gelir ve kendi zevkiyle tepki verir. Çizim tek kaynaktan (`wardrobe.js`): sunucu, arayüz (`/wardrobe.js`) ve pet aynı SVG'yi kullanır.
 Yetkiler `data/yetkiler.json` ile tek tek açılır (sahibi açar, Seneschal açamaz).
 
+## Kendini genişletme: beceriler
+
+`src/hands/beceri.js` (SENESCHAL.md 3.3, yol haritası 4). Yapamadığı ama tekrar gerekebilecek bir iş için Seneschal kendi becerisini yazar. Beceri bir PowerShell betiğidir: adı, ne yaptığı ve parametreleri vardır.
+
+- **Yazmak serbest, kaydetmek onaylı.** `beceri_yaz` yetki kapısından geçer (varsayılan `sor`). İzin sorusunda betiğin **tamamı** görünür; onaylanınca kaydolur. Geçersiz bir tarif (ad, boş betik, parametre adı) sahibine hiç sorulmadan modele hata olarak döner.
+- **Onaylanan kod değişmez.** Betiğin sha256 özeti tutulur. Depoda değişmişse beceri çalışmaz.
+- **Değer koda karışmaz.** Parametreler betik metnine yapıştırılmaz, `$env:P_<ad>` ortam değişkeni olarak geçer.
+- **Çalıştırmak da kapıdan.** `beceri_calistir` için de ayrı bir yetki vardır (varsayılan `sor`). Sahibi isteyince salt okuma bir betik sorulmaz. Değiştiren betik, parametre dışı ortam değişkeni okuyan betik ve olay yüzünden çalıştırılan her beceri sorulur. Tehlikeli betik "Serbest" yetkide bile sorulur. Gizli ortam değişkenleri alt sürece verilmez (`stripSecrets`).
+- Kayıtlı beceriler her muhakemenin bağlamında adları ve parametreleriyle listelenir. En fazla 50 beceri tutulur ve dışa aktarmaya dahildir.
+
 ## MCP
 
 Sunucuyu yalnız sahibi ekler (her satır `ad: komut argümanlar`, en fazla 10). Zihnin sunucu ekleyen ya da komut değiştiren bir yeteneği yoktur. Bağlı sunucular ve araç adları her muhakemenin "Bağlantıların" bölümüne girer. Ayrıntıyı (açıklama, parametreler) zihin `mcp_araclari` ile kendisi alır. `mcp_cagir` bir `sorarak` yeteneğidir ve Güvenlik'te kendi yetkisi vardır ("MCP araçları", varsayılan `sor`). Tek istisna: sahibi isteyince, sunucunun `readOnlyHint` ile salt okunur dediği araç sorulmaz. Bu, sahibin mesajına cevapta `web_ara`'nın serbest olmasıyla aynı mantıktır. "sus" MCP'yi de durdurur (`outward: 'baska'`). Sonuç dış içerik sayılır ve modele güvenilmez çerçeveyle gider. Windows'ta `.exe` olmayan komutlar (npx, uvx) `cmd.exe` ile, argümanları tırnaklanarak başlatılır. Sunucunun kendi istekleri (sampling, roots) desteklenmez ve açıkça reddedilir. Henüz yalnız stdio desteklenir; ortam değişkeni ve HTTP aktarımı yok.

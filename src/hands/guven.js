@@ -38,6 +38,7 @@ function ozet(tool, a) {
   if (tool === 'eposta_gonder') return `${kisa(a.kime, 40)}: ${kisa(a.konu, 50)}`;
   if (tool === 'sayfa_oku') return kisa(a.url, 90);
   if (tool === 'web_ara') return `"${kisa(a.sorgu, 80)}"`;
+  if (tool === 'beceri_yaz' || tool === 'beceri_calistir') return kisa(a.ad, 40);
   if (tool === 'mcp_cagir') return `${kisa(a.sunucu, 20)}/${kisa(a.arac, 30)}`;
   return kisa(JSON.stringify(a), 90);
 }

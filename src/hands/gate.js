@@ -19,6 +19,9 @@ const DEFAULT_PERMS = {
   web_ara: 'sor',
   // Sahibinin ekledigi MCP sunucularinin araclari (hands/mcp.js): ne yaptiklari sunucuya bagli, once sorulur
   mcp_cagir: 'sor',
+  // Kendini genisletme: yeni beceri sahibinin onayiyla kaydolur; kayitli beceriyi calistirmak da once sorulur
+  beceri_yaz: 'sor',
+  beceri_calistir: 'sor',
 };
 
 export const PERM_TOOLS = [
@@ -28,6 +31,8 @@ export const PERM_TOOLS = [
   ['sayfa_oku', 'Kendi kararıyla web sayfası açmak (sen sormadan)'],
   ['web_ara', 'Kendi kararıyla internette aramak (sen sormadan)'],
   ['mcp_cagir', 'Bağladığın MCP sunucularının araçlarını kullanmak'],
+  ['beceri_yaz', 'Kendine yeni beceri (betik) yazıp kaydetmek'],
+  ['beceri_calistir', 'Yazdığı becerileri çalıştırmak'],
 ];
 
 // Sayilar Ayarlar'dan okunur (bildirim.saatteEnFazla, yetki.mesajGunluk, yetki.epostaGunluk)
@@ -149,7 +154,7 @@ export class Gate {
     }
 
     // sorarak
-    const risk = tool.risk?.(args);
+    const risk = tool.risk?.(args, { ...ctx, gate: this });
     let mode = this.perms()[name] || 'golge';
     if (mode === 'izinli' && risk?.level === 'danger') mode = 'sor'; // tehlikeli komutlar hic otomatik yapilmaz
     if (mode === 'izinli') return this.run(tool, args, ctx, base);
@@ -295,12 +300,16 @@ function komutMetni(bas, a, risk, son = '') {
 
 function izinMetni(name, a, risk) {
   if (name === 'komut_calistir') return komutMetni('❓ İzin istiyorum: ', a, risk);
+  // Yeni beceri: betigin tamami gorunur; onay = bu betigin kaydedilmesi
+  if (name === 'beceri_yaz') return komutMetni(`❓ Kendime yeni bir beceri yazdım: ${a.ad}. ${a.aciklama || ''}${(a.parametreler || []).length ? ` Parametreler: ${a.parametreler.map((p) => p?.ad ?? p).join(', ')}.` : ''}
+Neden: `, { komut: a.betik, neden: a.neden }, risk, 'Onaylarsan kaydederim; çalıştırmadan önce yine sorarım.');
   const r = riskSatiri(risk);
   return `❓ İzin istiyorum: ${a.neden ? `${a.neden}\n` : ''}${describe(name, a)}${r ? `\n${r}` : ''}`;
 }
 
 function golgeMetni(name, a, risk) {
   if (name === 'komut_calistir') return komutMetni('👤 Gölge: ', a, risk, '(Yapmadım.)');
+  if (name === 'beceri_yaz') return komutMetni(`👤 Gölge: kendime şu beceriyi yazardım: ${a.ad}. `, { komut: a.betik, neden: a.neden }, risk, '(Kaydetmedim.)');
   return `👤 Gölge: ${describe(name, a)}${a.neden ? `\nNeden: ${a.neden}` : ''}\n(Yapmadım.)`;
 }
 
@@ -309,6 +318,7 @@ function describe(name, a) {
   if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${kisaKomut(a.komut)}`;
   if (name === 'sayfa_oku') return `Şu sayfayı açmak istiyorum: ${a.url}`;
   if (name === 'web_ara') return `İnternette şunu aramak istiyorum: "${a.sorgu}"`;
+  if (name === 'beceri_calistir') return `${a.ad} becerimi şu değerlerle çalıştırmak istiyorum: ${JSON.stringify(a.degerler || {}).slice(0, 600)}`;
   if (name === 'mcp_cagir') return `${a.sunucu} sunucusunun ${a.arac} aracını şu parametrelerle kullanmak istiyorum: ${JSON.stringify(a.args || {}).slice(0, 600)}`;
   if (name === 'eposta_gonder') return `${a.kime} adresine şu e-postayı gönderirdim:
 Konu: ${a.konu}

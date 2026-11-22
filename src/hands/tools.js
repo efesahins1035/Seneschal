@@ -21,6 +21,7 @@ import { TZ } from '../core/zaman.js';
 import * as beklenti from '../mind/beklenti.js';
 import * as iliski from '../memory/iliski.js';
 import { tzToUtc } from '../senses/ical.js';
+import * as beceri from './beceri.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
@@ -588,6 +589,51 @@ export const tools = [
     },
   },
   {
+    // Kendini genisletme (hands/beceri.js): yazilan betik sahibinin onayiyla kaydolur, izin sorusunda tamami gorunur
+    name: 'beceri_yaz',
+    description: "Yapamadığın ama tekrar gerekebilecek bir iş için kendine yeni bir beceri (PowerShell betiği) yaz. Sahibin betiğin tamamını görüp onaylarsa kaydolur; sonra beceri_calistir ile kullanırsın. Parametreleri betiğin içinde $env:P_<ad> olarak oku (değerleri metne gömme). Kısa, tek işi yapan, açıklamalı yaz; silme ya da üzerine yazma gerekiyorsa açıkça belirt.",
+    parameters: { type: 'object', properties: {
+      ad: { type: 'string', description: 'küçük harf, alt çizgi: pdf_birlestir' },
+      aciklama: { type: 'string', description: 'ne yaptığı, tek cümle' },
+      parametreler: { type: 'array', items: { type: 'object', properties: { ad: { type: 'string' }, aciklama: { type: 'string' } }, required: ['ad'] } },
+      betik: { type: 'string', description: 'PowerShell betiği' },
+      neden: { type: 'string', description: 'neden gerekti' },
+    }, required: ['ad', 'aciklama', 'betik', 'neden'] },
+    // Gecersiz tarif sahibine sorulmaz: serbest yoldan run -> kaydet dogrulamada hata verir, hicbir sey yazilmaz
+    tier: (args) => { try { beceri.dogrula(args); return 'sorarak'; } catch { return 'serbest'; } },
+    risk: ({ betik }) => classifyCommand(beceri.siniflanacak(betik)),
+    async run(args, { store }) {
+      const b = beceri.kaydet(store, args);
+      return `Beceri kaydedildi: ${b.ad} (sürüm ${b.surum}). Artık beceri_calistir ile kullanabilirsin.`;
+    },
+  },
+  {
+    name: 'beceri_calistir',
+    description: 'Kendi yazdığın (sahibinin onayladığı) bir beceriyi çalıştır. degerler: parametre adı -> değer.',
+    parameters: { type: 'object', properties: { ad: { type: 'string' }, degerler: { type: 'object' }, neden: { type: 'string' } }, required: ['ad'] },
+    dis: 'komut',
+    // Sahibi isteyince salt okuma betik serbest; degistiren ya da olay yuzunden calisan sorulur
+    tier: ({ ad }, ctx = {}) => {
+      const b = ctx.gate?.store ? beceri.getir(ctx.gate.store, ad) : null;
+      return ctx.trigger === 'sahip' && b && classifyCommand(beceri.siniflanacak(b.betik)).level === 'safe' ? 'serbest' : 'sorarak';
+    },
+    // Kayitli betigin riski: tehlikeliyse "Serbest" (izinli) yetkide bile sorulur (gate.js)
+    risk: ({ ad }, ctx = {}) => { const b = ctx.gate?.store ? beceri.getir(ctx.gate.store, ad) : null; return b ? classifyCommand(beceri.siniflanacak(b.betik)) : null; },
+    async run({ ad, degerler = {} }, { store }) {
+      const { b, env } = beceri.hazirla(store, ad, degerler);
+      const r = await powershell(b.betik, { timeoutMs: 120000, stripSecrets: true, env });
+      beceri.kullanildi(store, b.ad);
+      return clip(`çıkış ${r.code}\n${r.stdout}${r.stderr ? `\n[hata] ${r.stderr}` : ''}`, 6000);
+    },
+  },
+  {
+    name: 'beceri_sil',
+    description: 'Artık gerekmeyen ya da hatalı bir becerini sil.',
+    parameters: { type: 'object', properties: { ad: { type: 'string' } }, required: ['ad'] },
+    tier: 'serbest',
+    async run({ ad }, { store }) { return beceri.sil(store, String(ad || '')) ? `${ad} silindi.` : `"${ad}" diye bir becerin yok.`; },
+  },
+  {
     // MCP: sahibinin Ayarlar'dan ekledigi sunucular (hands/mcp.js). Liste: ad, aciklama, parametreler
     name: 'mcp_araclari',
     description: "Sahibinin bağladığı MCP sunucularını ve araçlarını (ad, ne yaptığı, parametreleri) listeler. Bir aracı kullanmadan önce parametrelerini buradan öğren. sunucu verilirse yalnız onun araçları.",
@@ -757,6 +803,9 @@ const INSAN = {
   eposta_oku: () => 'E-postalarına baktı',
   whatsapp_oku: () => "WhatsApp'ına baktı",
   mcp_araclari: () => 'Bağlı MCP araçlarına baktı',
+  beceri_yaz: (a) => `Kendine yeni bir beceri yazdı: ${kisa(a.ad, 40)}`,
+  beceri_calistir: (a) => `Kendi becerisini kullandı: ${kisa(a.ad, 40)}`,
+  beceri_sil: (a) => `Bir becerisini sildi: ${kisa(a.ad, 40)}`,
   mcp_cagir: (a) => `${kisa(a.sunucu, 30)} üzerinden ${kisa(a.arac, 40)} aracını kullandı`,
   baskasina_mesaj: (a) => `${yonelme(a.kisi)} mesaj: ${kisa(a.mesaj, 60)}`,
 };
@@ -793,6 +842,8 @@ export function kararBilgisi(ad, args = {}) {
   if (ad === 'eposta_gonder') return { baslik: `${kisa(a.kime, 50)} adresine e-posta gönder`, hedef: kisa(a.kime, 60), geriAlinir: false, neden };
   if (ad === 'sayfa_oku') return { baslik: 'Bir web sayfasını aç', hedef: kisa(a.url, 70), geriAlinir: true, neden };
   if (ad === 'web_ara') return { baslik: 'İnternette ara', hedef: kisa(a.sorgu, 70), geriAlinir: true, neden };
+  if (ad === 'beceri_yaz') return { baslik: `Yeni beceri: ${kisa(a.ad, 40)}`, hedef: kisa(a.aciklama, 70), geriAlinir: true, neden };
+  if (ad === 'beceri_calistir') return { baslik: `Becerisini çalıştır: ${kisa(a.ad, 40)}`, hedef: kisa(JSON.stringify(a.degerler || {}), 70), geriAlinir: null, neden };
   if (ad === 'mcp_cagir') return { baslik: `${kisa(a.sunucu, 30)}: ${kisa(a.arac, 50)}`, hedef: kisa(JSON.stringify(a.args || {}), 70), geriAlinir: null, neden };
   return { baslik: buyuk(insanCumlesi(ad, a)), hedef: '', geriAlinir: null, neden };
 }

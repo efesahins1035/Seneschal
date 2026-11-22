@@ -288,6 +288,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     notlar: store.db.prepare('SELECT * FROM intentions ORDER BY id').all(),
     beklentiler: tumBeklentiler(store),
     iliskiler: iliskiListesi(store),
+    beceriler: store.get('beceriler', {}),
     gundem: store.db.prepare('SELECT * FROM agenda ORDER BY id').all(),
     konusmalar: store.db.prepare('SELECT * FROM konusmalar ORDER BY id').all(),
     oturumlar: store.db.prepare('SELECT * FROM oturumlar ORDER BY id').all(),
