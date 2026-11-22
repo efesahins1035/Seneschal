@@ -36,6 +36,7 @@ import { Ulasma } from './channels/ulasma.js';
 import { Arama } from './channels/arama.js';
 import { Mcp, satirlariCoz } from './hands/mcp.js';
 import { anahtarlariCoz } from './hands/mcp-anahtar.js';
+import { olc } from './core/olcum.js';
 import * as bildirimKarnesi from './mind/bildirim-karnesi.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -71,17 +72,25 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // Konusurken pet de konusuyor gorunur: ses calmaya hazir olunca 'konusma' acik, bitince kapali (ust uste binen sesler sayilir)
   let konusan = 0;
   const konusma = (d) => { const once = konusan > 0; konusan = Math.max(0, konusan + d); if (once !== konusan > 0) bus.ui({ type: 'konusma', on: konusan > 0 }); };
-  const speak = async (text) => {
+  // olcum (sesli tur): seslendirme suresi ve ilk sesin duyulmasina kadar toplam (core/olcum.js)
+  const speak = async (text, { olcum = null } = {}) => {
     const v = settings.get().voice;
     let wav = null;
+    const ts = Date.now();
+    const onBasla = olcum?.t0 ? () => {
+      const ilk = Date.now() - olcum.t0;
+      olc('ses.ilk', ilk);
+      log.info(`Sesli tur: ilk ses ${(ilk / 1000).toFixed(1)} sn (yazıya çevirme ${((olcum.yaziBitti - olcum.t0) / 1000).toFixed(1)} sn)`);
+    } : null;
     if (elevenReady(v)) {
       try { wav = pcmToWav(await elevenSpeech({ key: v.elevenKey, voiceId: v.elevenVoice, model: v.elevenModel, text, format: 'pcm_24000', onUsage: (n) => countEleven(app.store, n) })); } catch (e) { log.warn('ElevenLabs sesi olmadı, Windows sesine düşüldü:', e.message); }
     }
     konusma(1);
     try {
       // çalma hatasında aynı metin Windows sesiyle tekrar okunmaz
-      if (wav) { try { return await speakAloud(text, { wav }); } catch (e) { log.warn('Ses çalınamadı:', e.message); return false; } }
-      return await speakAloud(text);
+      if (olcum && wav) olc('ses.seslendirme', Date.now() - ts);
+      if (wav) { try { return await speakAloud(text, { wav, onBasla }); } catch (e) { log.warn('Ses çalınamadı:', e.message); return false; } }
+      return await speakAloud(text, { onBasla });
     } finally { konusma(-1); }
   };
   let ulasma = null; // gate'ten sonra kurulur (son adim yetki kapisindan gecer)

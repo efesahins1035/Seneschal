@@ -4,6 +4,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Değişti (performans)
+- Uyanma penceresi sessiz odada tek çekirdeğin ~%14'ü yerine ~%1'ini kullanıyor: yerel tanıma yalnız konuşma varken çalışıyor (ses kapısı).
+- Bilgisayardan konuşma ~500 ms erken başlıyor: pet açıksa ses PowerShell yerine pette çalıyor (yoksa eski yol).
+- Pet tam durum (~150 KB) yerine küçük bir uç (`/api/pet`) kullanıyor.
+- Uyanmada yanlış aday azaldı (sık cümle başlarında Nüra için %1).
+
 ### Düzeltildi
 - Mesaj kutusundaki mikrofon Seneschal'ın kendi penceresinde çalışmıyordu (tarayıcı ses tanıması Electron'da yok, "ses tanıma servisine ulaşılamadı"). ElevenLabs anahtarı varsa artık kayıt Seneschal'da yazıya çevriliyor; yoksa eski yol.
 - Seneschal Ollama'yı başlatınca 20'den fazla Windows Terminal penceresi yanıp sönüyordu. Ollama konsolsuz başlatıldığı için alt süreçlerinin her biri yeni pencere alıyordu; artık gizli konsolla başlatılıyor (ölçüldü: 23 → 0).
@@ -11,6 +17,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - Pet gizliyken Seneschal penceresinde ayarlardaki metin kutularına tıklayınca odak kalmıyordu (fare basılı tutulmadan yazılamıyor, kopyalanamıyordu). Gizli pet artık fare olaylarını iletmiyor; gösterilince iletim geri açılıyor.
 
 ### Eklendi
+- Ölçüm (`GET /api/olcum`, `docs/OLCUM.md`): sesli turun aşamaları (yazıya çevirme, düşünme, seslendirme, ilk ses) medyan ve p90 ile tutulur; her sesli turda günlüğe tek satır.
 - Sesli uyanma (Ayarlar → Ses → ElevenLabs, varsayılan kapalı): "Hey <adı>" deyince dinler. Ses bu bilgisayarda çözülür (Vosk, Türkçe küçük model `.ses/` altında); yalnız adla başlıyor gibi görünen cümle doğrulanmak için yazıya çevrilir, adla başlamıyorsa atılır. Yalnız ad söylenirse buluta bir şey gitmez, pet dinlemeye geçer. Kendi konuşurken, bas-konuşta, "sus"ta ve sunum/toplantıda durur. Açıkken pette küçük yeşil ışık yanar; tepsi menüsünden kapatılır. Model yoksa aynı sayfada "İndir" düğmesi çıkar (resmi kaynaktan ~35 MB; Windows'un kendi tar'ıyla paketlenir, yarım dosya bırakmaz).
 - Uzak MCP sunucuları (Streamable HTTP): satıra komut yerine adres yazılır (`github: https://api.githubcopilot.com/mcp/`). Anahtar başlık olarak gider (`github.BEARER=…`). Yalnız https; yönlendirme izlenmez. Seneschal da uzak bir sunucuyu adresiyle önerebilir.
 - MCP anahtarları (Ayarlar → Kanallar → MCP → Anahtarlar): GitHub, Notion gibi anahtar isteyen sunucular artık çalışır. `ad.DEĞİŞKEN=değer` biçiminde yazılır, şifreli saklanır, yalnız o sunucuya verilir ve modele gitmez. Seneschal bir sunucu kurarken anahtar gerekiyorsa değeri istemez, buraya eklemeni söyler.

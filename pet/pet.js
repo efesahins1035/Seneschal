@@ -109,6 +109,32 @@ function talk() {
 const clip = (s, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const firstSentence = (s) => String(s || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s/)[0];
 
+// ---------- Seneschal'in sesi: sunucu hazir WAV'i yollar, pet calar (PowerShell acilisi yok, ~500 ms kazanc) ----------
+let calan = null;
+function sesDur() {
+  if (!calan) return;
+  const { a, url } = calan;
+  calan = null;
+  a.onended = a.onerror = null;
+  a.pause();
+  URL.revokeObjectURL(url);
+}
+function sesCal({ id, wav }) {
+  sesDur();
+  try {
+    const ikili = atob(wav);
+    const b = new Uint8Array(ikili.length);
+    for (let i = 0; i < ikili.length; i++) b[i] = ikili.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+    const a = new Audio(url);
+    calan = { a, url };
+    const bit = (durum) => { if (calan?.a === a) { calan = null; URL.revokeObjectURL(url); } api.sesCal?.(id, durum); };
+    a.onended = () => bit('bitti');
+    a.onerror = () => bit('hata');
+    a.play().then(() => api.sesCal?.(id, 'basladi')).catch(() => bit('hata'));
+  } catch { api.sesCal?.(id, 'hata'); }
+}
+
 // ---------- konusma: Ctrl+Alt+Space (ya da menuden "Konuş") ----------
 // Basinca dinler, susunca kendiliginden durur (tekrar basmak da durdurur). Kayit yaziya cevrilip Seneschal'a
 // sesli soylenmis mesaj olarak gider; cevap hoparlorden gelir. Mikrofon yalniz bu sure acik ve pet bunu gosterir.
@@ -170,6 +196,12 @@ api.onEvent((p) => {
       if (uyaniyor) say('', { dots: true, ms: 0, force: true });
       else if (textEl.querySelector('.dots')) hush();
       break;
+    case 'ses-cal':
+      sesCal(p);
+      return;
+    case 'ses-dur':
+      sesDur();
+      return;
     case 'dinle-devam':
       konus({ devam: true });
       break;

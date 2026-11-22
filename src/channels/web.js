@@ -26,9 +26,10 @@ import * as beceri from '../hands/beceri.js';
 import * as bildirimKarnesi from '../mind/bildirim-karnesi.js';
 import { elevenReady, elevenSpeech, countEleven, elevenTranscribe } from './eleven.js';
 import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
-import { stopSpeaking } from '../hands/system.js';
+import { stopSpeaking, caliciAyarla } from '../hands/system.js';
 import '../../public/ad-esle.js';
 import { modelIndir } from './uyanma-model.js';
+import { olc, ozet as olcumOzet } from '../core/olcum.js';
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
@@ -87,6 +88,28 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const { bus, gate, mind, settings, status } = app;
   const clients = new Set();
   bus.on('ui', (p) => { const s = `data: ${JSON.stringify(p)}\n\n`; for (const c of clients) c.write(s); });
+  // Calicilar: /api/stream?calici=1 ile baglanan pet. Hazir ses (WAV) yalniz onlara gider; pet "basladi"/"bitti"/"hata"
+  // der (POST /api/ses/calici). 2 sn'de baslamazsa hata: cagiran PowerShell ile calar (hands/system.js).
+  const calicilar = new Set();
+  const calBekleyen = new Map();
+  let calNo = 0;
+  const caliciyaYaz = (p) => { const s = `data: ${JSON.stringify(p)}\n\n`; for (const c of calicilar) c.write(s); };
+  const calici = {
+    hazir: () => calicilar.size > 0,
+    cal: (wav, { onBasla = null } = {}) => new Promise((resolve, reject) => {
+      const id = ++calNo;
+      const sureMs = Math.max(0, (wav.length - 44) / 48); // 24 kHz 16 bit mono: 48 bayt/ms
+      const b = { resolve, reject, t: setTimeout(() => { calBekleyen.delete(id); reject(new Error('Çalıcı başlamadı')); }, 2000) };
+      b.basladi = () => { try { onBasla?.(); } catch { /* */ } clearTimeout(b.t); b.t = setTimeout(() => { calBekleyen.delete(id); resolve(true); }, sureMs + 5000); };
+      calBekleyen.set(id, b);
+      caliciyaYaz({ type: 'ses-cal', id, wav: wav.toString('base64') });
+    }),
+    dur: () => {
+      caliciyaYaz({ type: 'ses-dur' });
+      for (const [id, b] of calBekleyen) { clearTimeout(b.t); calBekleyen.delete(id); b.resolve(false); }
+    },
+  };
+  const oncekiCalici = caliciAyarla(calici);
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
 
   const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
@@ -129,6 +152,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   };
 
   let indirme = null; // uyanma modeli indiriliyor mu: { suruyor, alinan, toplam, hata }
+  const uyanmaDurum = () => ({ acik: Boolean(app.settings.get().ses?.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(app.store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme });
+  const sesYaziVar = () => (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get());
+  // Pet'in ihtiyaci olan kucuk durum (tam /api/state gercek veride ~150 KB; olculdu)
+  const petDurum = () => ({ sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
   const state = () => {
     const store = app.store;
     return {
@@ -158,9 +185,9 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(),
       ulasma: (app.ulasma?.acik() || []).map((z) => ({ id: z.id, mesajId: z.mesajId, adim: z.adim, gecmis: z.gecmis })),
       // Konusma sunucuda yaziya cevrilebilir mi (panel mikrofonu buna gore kayit yapar)
-      sesYazi: (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get()),
+      sesYazi: sesYaziVar(),
       // Sesli uyanma: acik mi, model bu bilgisayarda mi, hangi ada uyanir (pet buna gore dinler)
-      uyanma: { acik: Boolean(app.settings.get().ses?.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme },
+      uyanma: uyanmaDurum(),
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };
   };
@@ -190,6 +217,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: true, dogdu: isBorn(store), ad: k.ad, neden: k.neden || '', surer: Boolean(dogumTuru && dogumTuru.store === store), hata: store.get('cevapsiz', []).some((m) => m.text === DOGUM_METNI) };
     },
     'GET /api/state': () => state(),
+    'GET /api/pet': () => petDurum(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
     'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, defaults: publicDefaults() }),
     // Seneschal'in kendine yazdigi beceriyi sahibi siler (gorunurluk: Ayarlar > Guvenlik)
@@ -259,19 +287,31 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       const buf = Buffer.from(String(data || ''), 'base64');
       if (buf.length < 200) return { ok: true, text: '' };
       const ext = /ogg/.test(mime) ? 'ogg' : /mp4|m4a/.test(mime) ? 'm4a' : /wav/.test(mime) ? 'wav' : 'webm';
+      const t0 = Date.now();
       const text = String((await elevenTranscribe({ key: v.voice.elevenKey, data: buf, name: `ses.${ext}` })) || '').trim().slice(0, 4000);
+      olc('ses.yazi', Date.now() - t0);
+      const olcum = { t0, yaziBitti: Date.now() };
       if (uyanma) {
         const ad = identity(app.store).ad;
         const d = ad && text ? globalThis.AdEsle.dogrula(text, ad) : { ok: false, komut: '' };
         if (!d.ok) return { ok: true, uyandi: false, text: '' };
-        if (d.komut && gonder) mind.hear(d.komut, 'web', { sesli: true });
+        if (d.komut && gonder) mind.hear(d.komut, 'web', { sesli: true, olcum });
         return { ok: true, uyandi: true, text: d.komut };
       }
-      if (text && gonder) mind.hear(text, 'web', { sesli: true });
+      if (text && gonder) mind.hear(text, 'web', { sesli: true, olcum });
       return { ok: true, text };
     },
     // Sahibi konusmaya baslayinca calan ses susar (soz kesme)
     'POST /api/ses/dur': async () => { stopSpeaking(); return { ok: true }; },
+    // Olcumler (ms): asama basina medyan, p90, son (core/olcum.js)
+    'GET /api/olcum': () => olcumOzet(),
+    'POST /api/ses/calici': async ({ id, durum } = {}) => {
+      const b = calBekleyen.get(Number(id));
+      if (!b) return { ok: false };
+      if (durum === 'basladi') b.basladi();
+      else { clearTimeout(b.t); calBekleyen.delete(Number(id)); if (durum === 'bitti') b.resolve(true); else b.reject(new Error('Çalıcı çalamadı')); }
+      return { ok: true };
+    },
     // Uyanma modelini indir (sahibinin tiklamasi; ~35 MB, resmi kaynak). Arka planda; ilerleme state.uyanma.indirme
     'POST /api/uyanma/indir': async () => {
       if (indirme?.suruyor) return { ok: true, suruyor: true };
@@ -466,6 +506,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
         res.write(': merhaba\n\n');
         clients.add(res);
+        if (url.searchParams.get('calici') === '1') { calicilar.add(res); req.on('close', () => calicilar.delete(res)); }
         const ping = setInterval(() => res.write(': .\n\n'), 25000);
         req.on('close', () => { clearInterval(ping); clients.delete(res); });
         return;
@@ -548,7 +589,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     }
   });
   // Kapanista acik SSE akislarini bitir (yoksa server.close() hic donmez)
-  server.on('close', () => clearTimeout(susZamanlayici));
+  server.on('close', () => { clearTimeout(susZamanlayici); const simdiki = caliciAyarla(oncekiCalici); if (simdiki !== calici) caliciAyarla(simdiki); calici.dur(); });
   server.endStreams = () => { for (const c of clients) { try { c.end(); } catch { /* kopmus */ } } clients.clear(); };
   return new Promise((resolve, reject) => {
     server.once('error', reject);

@@ -5,6 +5,7 @@
 const api = window.uyanmaApi;
 const ORAN = 16000;
 const HALKA = ORAN * 15;
+const IZ = location.hash === '#iz';
 
 let ayar = { ad: null, model: null };
 let model = null;
@@ -53,6 +54,7 @@ function yeniTanima() {
   });
   rec.on('result', (m) => {
     const t = m.result?.text || '';
+    if (IZ) console.log('[uy] ' + t); // olcum duzenegi: uyanma.html#iz
     const bas = cumleBas;
     cumleBas = toplam;
     const a = t ? AdEsle.aday(t, ayar.ad) : { aday: false };
@@ -61,8 +63,8 @@ function yeniTanima() {
     if (!a.aday || duraklat) { if (gosterildi) api.vazgec(); return; }
     // Yalniz ad: buluta hicbir sey gitmez, pet dinlemeye gecer
     if (a.sadeceAd) { api.sadeceAd(); return; }
-    // Cumlenin sesi (baslangicindan 0,3 sn once, en cok 15 sn)
-    api.ses(wav(kes(bas - ORAN * 0.3, toplam)));
+    // Cumlenin sesi (kapinin on ekiyle baslar, en cok 15 sn)
+    api.ses(wav(kes(bas, toplam)));
   });
 }
 
@@ -77,11 +79,21 @@ async function baslat() {
     if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
     const kaynak = ctx.createMediaStreamSource(akis);
     const isleyici = ctx.createScriptProcessor(4096, 1, 1);
+    // Ses kapisi: tanima yalniz konusma varken calisir (olculdu: surekli tanima sessizde de tek cekirdegin ~%14'u).
+    // Konusma baslayinca 0,5 sn oncesiyle beslenir; susunca 1,2 sn kuyruktan sonra son sonuc istenir.
+    const kapi = new AdEsle.Kapi({ oran: ORAN });
+    const besle = (p) => { try { rec.acceptWaveformFloat(p, ORAN); } catch { /* model hazir degil */ } };
     isleyici.onaudioprocess = (e) => {
       if (duraklat) return;
       const parca = new Float32Array(e.inputBuffer.getChannelData(0));
       yaz(parca);
-      try { rec.acceptWaveformFloat(parca, ORAN); } catch { /* model hazir degil */ }
+      let s = 0;
+      for (let i = 0; i < parca.length; i++) s += parca[i] * parca[i];
+      const k = kapi.adim(Math.sqrt(s / parca.length), parca.length);
+      if (k === 'ac') { cumleBas = Math.max(0, toplam - parca.length - ORAN * 0.5); besle(kes(cumleBas, toplam)); }
+      else if (k === 'besle') besle(parca);
+      else if (k === 'kapat') { besle(parca); try { rec.retrieveFinalResult(); } catch { /* */ } }
+      if (IZ && k !== 'bos' && k !== 'besle') console.log(`[uy-kapi] ${k}`);
     };
     kaynak.connect(isleyici);
     isleyici.connect(ctx.destination);

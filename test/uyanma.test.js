@@ -15,7 +15,7 @@ test('ad eşleme: Türkçe harfler katlanır', () => {
 });
 
 test('yerel aday: yerel tanımanın yazdığı biçimler (gerçek Vosk çıktıları) aday, adsız cümleler değil', () => {
-  for (const t of ['nuri bugün ne var', 'peyniri', 'nuri müziği aç', 'hey nura']) assert.equal(aday(t, 'Nüra').aday, true, t);
+  for (const t of ['nuri bugün ne var', 'nivea bugün ne var', 'peyniri', 'nuri müziği aç', 'hey nura']) assert.equal(aday(t, 'Nüra').aday, true, t);
   for (const t of ['annem yarın geliyor hazırlan', 'dün akşam nurlu bir rüya gördüm', 'hayır bunu istemiyorum', 'yarın dersim var mı', '']) assert.equal(aday(t, 'Nüra').aday, false, t);
   assert.equal(aday('peyniri', 'Nüra').sadeceAd, true, 'yalnız ad: buluta gitmez');
   assert.equal(aday('nuri bugün ne var', 'Nüra').sadeceAd, false);
@@ -48,6 +48,10 @@ test('/api/ses uyanma: adla başlamayan yazı atılır; adla başlayan komut ses
     const st = await (await asil(`http://127.0.0.1:${port}/api/state`)).json();
     assert.equal(st.uyanma.ad, 'Nüra');
     assert.equal(st.uyanma.acik, false, 'varsayılan kapalı');
+    const pet = await (await asil(`http://127.0.0.1:${port}/api/pet`)).json();
+    assert.deepEqual(Object.keys(pet).sort(), ['gorunmez', 'sesYazi', 'sus', 'uyanma'], 'pet yalnız gerekeni alır');
+    assert.equal(pet.uyanma.ad, 'Nüra');
+    assert.ok(JSON.stringify(pet).length < 1000);
     yazi = 'Nur hanım yarın gelecek.';
     assert.deepEqual(await post({ data: ses, gonder: true, uyanma: true }), { ok: true, uyandi: false, text: '' });
     assert.equal(sahip().length, 0, 'adsız cümle sohbete düşmez');
@@ -87,4 +91,37 @@ test('uyanma modeli: iner, çevrilir, yerine konur; hatada yarım dosya kalmaz',
     await assert.rejects(modelIndir({ hedef, fetchFn: async () => govde(21e6), cevir: async () => { throw new Error('tar olmadı'); } }), /tar olmadı/);
     assert.deepEqual(fs.readdirSync(path.dirname(hedef)), [], 'hatada hiçbir şey kalmaz');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('yerel aday: sık cümle başlangıçlarında yanlış aday az (ölçüldü: Nüra 1/124, Asaf 4/124, Jarvis 0/124)', () => {
+  const kelimeler = 'ben sen o biz siz onlar bu şu bura burada şurada nerede ne neden nasıl niye kim hangi kaç evet hayır tamam peki olur olmaz yarın bugün dün şimdi sonra önce akşam sabah gece hadi haydi bak dur gel git yap aç kapat ver al söyle anne annem baba babam abi abla kardeş arkadaş hocam hoca merhaba selam günaydın iyi kötü güzel çok az biraz daha hep hiç her bir iki üç dört beş on yüz lütfen teşekkürler sağol kusura unutma hatırlat ara yaz oku mesaj müzik ışık kapı pencere ders sınav vize ödev proje takım yarışma toplantı oyun maç film dizi yemek su çay kahve araba otobüs ama ya ve de ile için gibi şey aslında acaba allah oha off ay anladım'.split(' ');
+  const oran = (ad) => kelimeler.filter((w) => aday(`${w} bir şey`, ad).aday).length / kelimeler.length;
+  assert.ok(oran('Nüra') <= 0.02, `Nüra ${oran('Nüra')}`);
+  assert.ok(oran('Asaf') <= 0.04, `Asaf ${oran('Asaf')}`);
+  assert.ok(oran('Jarvis') <= 0.02, `Jarvis ${oran('Jarvis')}`);
+});
+
+test('ses kapısı: sessizlikte kapalı, konuşmada açılır, kuyruktan sonra kapanır; taban gürültüye uyar', () => {
+  const { Kapi } = globalThis.AdEsle;
+  const k = new Kapi({ oran: 16000, kuyrukSn: 1 });
+  const n = 4096;
+  const adim = (r, kez = 1) => { let s; for (let i = 0; i < kez; i++) s = k.adim(r, n); return s; };
+  assert.equal(adim(0.002, 10), 'bos', 'sessiz oda');
+  assert.equal(adim(0.08), 'ac');
+  assert.equal(adim(0.07), 'besle');
+  assert.equal(adim(0.002), 'besle', 'kuyruk');
+  assert.equal(adim(0.002, 3), 'kapat');
+  assert.equal(adim(0.002), 'bos');
+  // Gurultulu oda (fan): taban yukselir, ayni gurultu kapiyi acmaz
+  const g = new Kapi({ oran: 16000 });
+  for (let i = 0; i < 400; i++) g.adim(0.03, n);
+  assert.equal(g.adim(0.035, n), 'bos');
+  assert.equal(g.adim(0.2, n), 'ac');
+  // Surekli muzik: bir sure sonra kapi kendiliginden kapanir (tanima hep calismaz)
+  const m = new Kapi({ oran: 16000 });
+  for (let i = 0; i < 10; i++) m.adim(0.002, n);
+  const durumlar = [];
+  for (let i = 0; i < 400; i++) durumlar.push(m.adim(0.1 + (i % 3) * 0.01, n));
+  assert.ok(durumlar.includes('kapat'), 'müzik sürerken kapı kapanmalı');
+  assert.equal(durumlar.at(-1), 'bos');
 });

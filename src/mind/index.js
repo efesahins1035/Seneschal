@@ -82,14 +82,15 @@ export class Mind {
   // ---------- Sahip konusuyor ----------
   // ekler: sohbete eklenen gorseller (data/gelen/sohbet altina goreli yollar)
   // sesli: sahibi bunu bilgisayarda sesli soyledi (pet/panel mikrofonu); cevap hoparlorden okunur
-  hear(text, channel = 'web', { ekler = [], sesli = false } = {}) {
+  // olcum: sesli turun zamanlari ({ t0, yaziBitti }; core/olcum.js), cevaba kadar tasinir
+  hear(text, channel = 'web', { ekler = [], sesli = false, olcum = null } = {}) {
     const msg = this.store.addMessage({ role: 'sahip', text, channel });
     if (ekler.length) this.store.setMessageMeta(msg.id, { ekler });
     if (sesli) this.store.setMessageMeta(msg.id, { sesli: true });
     this.bus.ui({ type: 'message', role: 'sahip', text, channel, ekler, oturum: msg.oturum ?? null, ...(sesli ? { sesli: true } : {}) });
     // "sus" sira beklemez: o anda susar (cevabi sonra gelir)
     if (CMD.sus.test(text)) { this.gate.setMuted(true); this.bus.ui({ type: 'state', sus: true }); }
-    this.inbox.push({ text, channel, id: msg.id, ekler, oturum: msg.oturum, sesli: Boolean(sesli) });
+    this.inbox.push({ text, channel, id: msg.id, ekler, oturum: msg.oturum, sesli: Boolean(sesli), olcum });
     // Araya girme: cevap yazilirken yeni mesaj gelirse yarim cevap kesilir; hepsi birlikte okunup bastan cevaplanir
     // (insan gibi: "dur, sunu da soyleyeyim" denince eski cevabi bitirmekte israr etmez)
     if (this.current && !this.current.ac.signal.aborted) this.current.ac.abort(new Error('Sahibin yeni mesaj yazdı'));
@@ -134,7 +135,7 @@ export class Mind {
     // Son mesaj sesliyse cevap hoparlorden okunur: konusur gibi kisa
     const sesli = Boolean(last.sesli);
     if (sesli) notes.push('Sahibin bunu bilgisayarda sesli söyledi (yazıya çevrildi, birkaç kelime yanlış duyulmuş olabilir). Cevabın yüksek sesle okunacak. Kesin sınır: en fazla 2 cümle ve 35 kelime, konuşur gibi; liste, başlık, bağlantı, kod yok, "Kısaca:" gibi giriş yok. Konu uzunsa özünü söyle ve ayrıntıyı isteyip istemediğini sor.');
-    return this.answer(text, last.channel, batch[0].id, notes.length ? `\n\n[Sistem: ${notes.join(' ')}]` : '', { metaId: last.id, oturum: last.oturum, batch, kesikAdimlar: kesik?.adimlar || [], ekler, sesli });
+    return this.answer(text, last.channel, batch[0].id, notes.length ? `\n\n[Sistem: ${notes.join(' ')}]` : '', { metaId: last.id, oturum: last.oturum, batch, kesikAdimlar: kesik?.adimlar || [], ekler, sesli, olcum: sesli ? last.olcum : null });
   }
 
   // retry: model kesintisinde cevapsiz kalan bir mesaji, model donunce yeniden cevapliyor
@@ -195,11 +196,11 @@ export class Mind {
   }
 
   // batch verilirse cevap araya girmeyle kesilebilir (bkz. hear)
-  async answer(text, channel, messageId, note, { retry = false, metaId = null, oturum = null, batch = null, kesikAdimlar = [], ekler = [], sesli = false } = {}) {
+  async answer(text, channel, messageId, note, { retry = false, metaId = null, oturum = null, batch = null, kesikAdimlar = [], ekler = [], sesli = false, olcum = null } = {}) {
     oturum ??= this.oturumOf(messageId);
     const ac = batch ? new AbortController() : null;
     if (ac) this.current = { ac };
-    const reply = async (t, widgets = []) => { await this.say(t, { urgency: 'cevap', channel, widgets, oturum, ...(sesli ? { sesli: true } : {}) }); return t; };
+    const reply = async (t, widgets = []) => { await this.say(t, { urgency: 'cevap', channel, widgets, oturum, ...(sesli ? { sesli: true, olcum } : {}) }); return t; };
     const ev = retry
       ? { id: null, source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) }
       : this.bus.publish({ source: channel, kind: 'sahip_mesaji', text: text.slice(0, 500) });

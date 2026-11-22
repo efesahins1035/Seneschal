@@ -12,4 +12,6 @@ contextBridge.exposeInMainWorld('petApi', {
   ses: (data, mime) => ipcRenderer.invoke('ses', data, mime),
   sesBasladi: () => ipcRenderer.send('ses-basladi'),
   sesBitti: () => ipcRenderer.send('ses-bitti'),
+  // Seneschal'in sesini calmak (PowerShell'siz): durum 'basladi' | 'bitti' | 'hata'
+  sesCal: (id, durum) => ipcRenderer.send('ses-cal', id, durum),
 });

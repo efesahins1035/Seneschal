@@ -241,13 +241,13 @@ function setConnected(ok) {
 async function connect() {
   for (;;) {
     try {
-      const st = await (await fetch(`${BASE}/api/state`, { signal: AbortSignal.timeout(4000) })).json();
+      const st = await (await fetch(`${BASE}/api/pet`, { signal: AbortSignal.timeout(4000) })).json();
       live.sus = Boolean(st.sus);
       updateSleepy();
       // Gorunmezlik: baglanmadan once baslamis bir sunumu da bilsin (degisimler akistan gelir)
       if (st.gorunmez) gorunmezlik(st.gorunmez);
       uyanmaKur(st);
-      const res = await fetch(`${BASE}/api/stream`);
+      const res = await fetch(`${BASE}/api/stream?calici=1`); // calici: Seneschal'in sesini pet calar
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setConnected(true);
       // Gunun kiyafeti: baglaninca guncel cizim; sonra degisince akistan "look" gelir
@@ -334,6 +334,7 @@ ipcMain.on('menu', () => Menu.buildFromTemplate(menuTemplate()).popup({ window: 
 ipcMain.on('open', openPanel);
 // Acil balona tiklamak "gordum" demektir: ulasma zinciri (Telegram, sesli, arama) tirmanmaz
 ipcMain.on('gordum', () => post('/api/ulasma/gordum', {}));
+ipcMain.on('ses-cal', (_e, id, durum) => post('/api/ses/calici', { id, durum }));
 // Konusma: pet kaydi yollar, burada yerel Seneschal'a iletilir (yaziya cevirme ve cevap orada)
 ipcMain.handle('ses', async (_e, data, mime) => {
   try {
@@ -404,7 +405,7 @@ let yenileZaman = null;
 function uyanmaYenile() {
   clearTimeout(yenileZaman);
   yenileZaman = setTimeout(async () => {
-    try { uyanmaKur(await (await fetch(`${BASE}/api/state`, { signal: AbortSignal.timeout(4000) })).json()); } catch { /* sonra */ }
+    try { uyanmaKur(await (await fetch(`${BASE}/api/pet`, { signal: AbortSignal.timeout(4000) })).json()); } catch { /* sonra */ }
   }, 400);
 }
 // Pette gorunur isaret: mikrofon acik ve dinliyorken (duraklamada degil)
@@ -434,7 +435,7 @@ const uyanmaAyarla = (on) => post('/api/settings', { ses: { uyanma: Boolean(on) 
 async function konus() {
   if (dinliyor) return send({ type: 'dinle' });
   try {
-    const st = await (await fetch(`${BASE}/api/state`, { signal: AbortSignal.timeout(3000) })).json();
+    const st = await (await fetch(`${BASE}/api/pet`, { signal: AbortSignal.timeout(3000) })).json();
     if (!st.sesYazi) return send({ type: 'peek', text: 'Konuşmak için Ayarlar → Ses → ElevenLabs’te anahtar ve “Konuştuklarımı yazıya çevirsin” gerekli.', force: true });
   } catch { return send({ type: 'peek', text: "Seneschal'a ulaşamıyorum.", force: true }); }
   send({ type: 'dinle' });

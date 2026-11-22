@@ -80,8 +80,14 @@ export const speakable = (text, { keepTags = false } = {}) => (keepTags ? String
 let speakQueue = Promise.resolve();
 let speakEpoch = 0;
 let speakChild = null;
+// Calici: hazir bir WAV'i PowerShell acmadan calan dis oynatici (pet; channels/web.js baglar).
+// Olculdu: her PowerShell calmasi sesin kendi suresine ~500 ms ekliyor. { hazir(), cal(wav) -> Promise<bool>, dur() }
+let calici = null;
+export function caliciAyarla(c) { const once = calici; calici = c; return once; }
+export const caliciVar = () => Boolean(calici?.hazir?.());
 export function stopSpeaking() {
   speakEpoch++;
+  try { calici?.dur?.(); } catch { /* */ }
   const c = speakChild;
   speakChild = null;
   if (c && c.exitCode === null) { try { c.kill(); } catch { /* zaten bitti */ } }
@@ -96,21 +102,27 @@ function playPs(command, env, timeoutMs, epoch) {
     speakChild = child;
   });
 }
-export function speakAloud(text, { wav = null } = {}) {
+// onBasla: ses gercekten calmaya basladiginda (olcum icin)
+export function speakAloud(text, { wav = null, onBasla = null } = {}) {
   if (process.platform !== 'win32') return Promise.resolve(false);
   const epoch = speakEpoch;
   // Doner: gercekten sonuna kadar calindiysa true (arada susturulduysa false)
-  const job = speakQueue.then(() => speakNow(text, wav, epoch)).then(() => epoch === speakEpoch);
+  const job = speakQueue.then(() => speakNow(text, wav, epoch, onBasla)).then(() => epoch === speakEpoch);
   speakQueue = job.catch(() => {});
   return job;
 }
-async function speakNow(text, wav, epoch) {
+async function speakNow(text, wav, epoch, onBasla = null) {
   if (epoch !== speakEpoch) return;
+  if (wav && calici?.hazir?.()) {
+    // Calamazsa (cevap yok, hata) PowerShell'e duser; susturulduysa dusmez
+    try { await calici.cal(wav, { onBasla }); return; } catch { if (epoch !== speakEpoch) return; }
+  }
   if (wav) {
     const fs = await import('node:fs');
     const f = path.join(os.tmpdir(), `seneschal-${process.pid}-${Date.now()}.wav`);
     fs.writeFileSync(f, wav);
     try {
+      onBasla?.(); // yaklasik: PowerShell acilisi (~500 ms) bunun ustune eklenir
       await playPs('(New-Object System.Media.SoundPlayer $env:WF).PlaySync()', { WF: f }, 90000, epoch);
     } finally { fs.rmSync(f, { force: true }); }
     return;

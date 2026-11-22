@@ -7,6 +7,7 @@ import { toast, speakAloud } from '../hands/system.js';
 import { hasVoiceTags, stripVoiceTags } from './voice-tags.js';
 import { identity } from '../core/identity.js';
 import { ayar } from '../core/ayar.js';
+import { olc } from '../core/olcum.js';
 import { politika, gizliBildirim } from '../senses/gorunmezlik.js';
 
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -23,7 +24,7 @@ export function sesliSoru(text) {
 
 export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal', sesliCevap = null }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
-  return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null, sesli = false } = {}) {
+  return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null, sesli = false, olcum = null } = {}) {
     const store = ref?.store || initial;
     // Ses etiketleri yalniz sesi etkiler: ekranda, kayitta, Telegram'da ve bildirimde gorunmez
     const ses = hasVoiceTags(raw) ? String(raw) : null;
@@ -74,7 +75,8 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
         // beklenmez: konusma surerken siradaki mesaj cevaplanabilsin. Soruyla bittiyse okuma bitince pet cevabi dinler
         // (sohbet surer, tusa yeniden basmak gerekmez); ses.sohbetDevam kapatir.
         const soru = sesliSoru(text) && ayar('ses.sohbetDevam') !== false;
-        if (!sesYok) Promise.resolve().then(() => speak(ses || text)).then((caldi) => { if (soru && caldi === true) bus.ui({ type: 'dinle-devam', id: msg.id }); }).catch(() => {});
+        if (olcum?.yaziBitti) olc('ses.dusunme', Date.now() - olcum.yaziBitti);
+        if (!sesYok) Promise.resolve().then(() => speak(ses || text, { olcum })).then((caldi) => { if (soru && caldi === true) bus.ui({ type: 'dinle-devam', id: msg.id }); }).catch(() => {});
       }
     } else if (urgency !== 'sessiz') {
       // Gorunmezlik: ekrani baskalari gorebilirken (sunum, paylasim, yayin, tam ekran) bildirimde icerik olmaz,
