@@ -18,7 +18,7 @@ export const DEFAULTS = {
   email: { enabled: false, user: '', password: '', imapHost: '', imapPort: 993, smtpHost: '', smtpPort: 465, checkMinutes: 5 },
   oturum: { otoArsivGun: 0, araSaat: 3 }, // otoArsivGun 0 = kapali; araSaat: bu kadar sessizlikten sonra yeni konusma
   // Asagidakiler 2026-11-13'te ayar oldu (once kodda sabitti). Okuma: src/core/ayar.js ayar('bolum.alan')
-  genel: { saatDilimi: 'Europe/Istanbul', ekNot: '' },
+  genel: { saatDilimi: 'Europe/Istanbul', ekNot: '', dil: 'tr' },
   bildirim: { sessizBas: '00:00', sessizBit: '07:00', acilSessizde: true, saatteEnFazla: 4, telegram: 'normal', windows: true },
   hafiza: { gecmisMesaj: 20, baglamAnisi: 12, oncekiOzet: 5, yansitmaSaat: 6, olaySaklamaGun: 30, yariOmurGun: 7, esikCanlilik: 0.15, odakGun: 3 },
   model: { dusunme: 'normal', kodaGec: true, yedek: '', zamanAsimiSn: 180, adimSiniri: 8 },
@@ -45,7 +45,7 @@ export const DEFAULTS = {
 // Yeni ayarlarin dogrulamasi (tek tablo): int [min,max] | enum | time (SS:DD) | bool | text (en fazla) | list | tz
 export const RULES = {
   'oturum.araSaat': { int: [1, 48] },
-  'genel.saatDilimi': { tz: true },
+  'genel.saatDilimi': { tz: true }, 'genel.dil': { enum: ['tr', 'en'] },
   'genel.ekNot': { text: 800 },
   'bildirim.sessizBas': { time: true }, 'bildirim.sessizBit': { time: true },
   'bildirim.acilSessizde': { bool: true }, 'bildirim.windows': { bool: true },

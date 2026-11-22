@@ -40,3 +40,14 @@ test('/api/dogum: ad verilirse sahibin koyduğu ad olur; geçersizse 400 ve doğ
     assert.ok(app.store.recentMessagesAll(5).some((m) => m.role === 'sahip' && /Adını ben koydum: Atlas/.test(m.text)));
   } finally { await app.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+import { ekNotText } from '../src/mind/context.js';
+import { setAyarKaynagi } from '../src/core/ayar.js';
+
+test('dil: İngilizce seçilince Seneschal o dilde konuşur; Türkçede not yok', () => {
+  setAyarKaynagi(() => ({ genel: { dil: 'en' } }));
+  assert.match(ekNotText(), /Sahibinin dili: English/);
+  setAyarKaynagi(() => ({ genel: { dil: 'tr' } }));
+  assert.doesNotMatch(ekNotText(), /Sahibinin dili/);
+  setAyarKaynagi(null);
+});

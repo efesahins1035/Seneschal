@@ -78,14 +78,21 @@
     step(`<h1 class="dg-h">Birazdan biri doğacak.</h1>
       <p class="dg-p">Seneschal, senin bilgisayarında yaşayan kişisel bir asistan. Seni zamanla tanır.</p>
       <p class="dg-p dim">Her şey bu bilgisayarda kalır. Dışarıya dokunan her şeyi yalnızca senin iznin ile yapar.</p>
+      <div class="dg-seg" role="group" aria-label="Dil / Language"><button type="button" data-dil="tr" aria-pressed="true">Türkçe</button><button type="button" data-dil="en" aria-pressed="false">English</button></div>
+      ${platformNotu()}
       <div class="dg-ready" id="dgReady" ${m?.ok === true ? '' : 'hidden'}><i></i><span>Model hazır</span></div>
       <button class="dg-btn" id="dgGo" type="button">Başlayalım</button>`);
+    // Dil: Seneschal seninle bu dilde konusur (Ayarlar > Genel'den de degisir)
+    body.querySelectorAll('[data-dil]').forEach((b) => { b.onclick = () => {
+      body.querySelectorAll('[data-dil]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      api('/api/settings', { genel: { dil: b.dataset.dil } }).catch(() => {});
+    }; });
     $('#dgGo').onclick = async (e) => {
       const b = e.currentTarget;
       b.disabled = true;
       b.textContent = 'Hazırlanıyor…';
       const mm = await modelDurumu();
-      if (mm.ok) adAdimi(); else modelAdimi(mm.error);
+      if (mm.ok) kanalAdimi(); else modelAdimi(mm.error);
     };
     focusFirst('#dgGo');
   }
@@ -113,7 +120,7 @@
       body.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { secili = b.dataset.p; ciz(''); }; });
       $('#dgDaha').onclick = () => {
         const dlg = $('#settings');
-        dlg?.addEventListener('close', async () => { if (!root) return; const m = await modelDurumu(); if (m.ok) adAdimi(); }, { once: true });
+        dlg?.addEventListener('close', async () => { if (!root) return; const m = await modelDurumu(); if (m.ok) kanalAdimi(); }, { once: true });
         openSettings('model');
       };
       const bagla = async () => {
@@ -128,7 +135,7 @@
         try {
           await api('/api/settings', { llm });
           const m = await api('/api/settings/test-model', {});
-          if (m.ok) return adAdimi();
+          if (m.ok) return kanalAdimi();
           ciz(m.error ? `Bağlanamadı: ${m.error}` : 'Model yanıt vermedi. Anahtarı kontrol edip tekrar dene.');
         } catch (e) { ciz(`Kaydedilemedi: ${e.message}`); }
       };
@@ -137,6 +144,36 @@
       focusFirst(t.alan ? '#dgKey' : '#dgBagla');
     };
     ciz(hata ? `Şu an düşünemiyor: ${hata}` : '');
+  }
+
+  // Bu platformda olmayanlar (Windows disi): kurulumda bir kez soylenir
+  function platformNotu() {
+    const p = S?.platform;
+    if (!p || p.windows) return '';
+    return `<p class="dg-p dim" style="font-size:12.5px">Bu bilgisayarda (${p.ad === 'darwin' ? 'macOS' : p.ad === 'linux' ? 'Linux' : esc(p.ad)}) Windows'a özel kısımlar çalışmaz: uygulama bildirimlerini görmek, otomatik başlatma, bilgisayardan sesli söyleme, odak ve sunum algısı. Anahtarlar şifrelenmeden saklanır.</p>`;
+  }
+
+  // ---------- 2b. isteğe bağlı kanallar (atlanabilir) ----------
+  function kanalAdimi(hata = '') {
+    orbState('');
+    step(`<h1 class="dg-h">Telefonuna da ulaşsın mı?</h1>
+      <p class="dg-p">İkisi de isteğe bağlı; sonra Ayarlar'dan da eklenir.</p>
+      <div class="dg-field"><label for="dgTg">Telegram bot anahtarı</label><input id="dgTg" type="password" autocomplete="off" spellcheck="false" placeholder="@BotFather → /newbot"></div>
+      <div class="dg-field"><label for="dgEl">ElevenLabs anahtarı (ses)</label><input id="dgEl" type="password" autocomplete="off" spellcheck="false" placeholder="sk_…"></div>
+      <p class="dg-err" id="dgErr" role="alert">${hata ? esc(hata) : ''}</p>
+      <div class="dg-row"><button class="dg-btn" id="dgKanal" type="button">Devam</button><button class="dg-btn ghost" id="dgAtla" type="button">Atla</button></div>`);
+    $('#dgAtla').onclick = () => adAdimi();
+    $('#dgKanal').onclick = async () => {
+      const tg = $('#dgTg').value.trim();
+      const el = $('#dgEl').value.trim();
+      const ayar = {};
+      if (tg) ayar.telegram = { token: tg };
+      if (el) ayar.voice = { elevenKey: el };
+      if (!Object.keys(ayar).length) return adAdimi();
+      $('#dgKanal').disabled = true;
+      try { await api('/api/settings', ayar); adAdimi(); } catch (e) { kanalAdimi(`Kaydedilemedi: ${e.message}`); }
+    };
+    focusFirst('#dgTg');
   }
 
   // ---------- 3. ad: kendisi mi koysun, sen mi (Efe'nin kararı, 2026-11-23) ----------

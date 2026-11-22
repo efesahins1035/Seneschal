@@ -9,7 +9,7 @@ import { createApp } from '../src/app.js';
 let n = 0;
 async function startApp() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-dogum-'));
-  const port = 7930 + (process.pid % 20) + (n++ * 20);
+  const port = 18100 + (process.pid % 20) + (n++ * 20); // app.test ile ayri aralik
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const base = `http://127.0.0.1:${port}`;

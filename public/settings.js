@@ -339,6 +339,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => `${esc(S?.kimlik?.ad || 'Henüz doğmadı')}${S?.kimlik?.dogum ? ` · ${dt(S.kimlik.dogum)} doğdu` : ''}${S?.kimlik?.neden ? `<br><i>“${esc(S.kimlik.neden)}”</i>` : ''}`,
       fields: [
         { type: 'custom', id: 'autostart', label: 'Windows açılınca başlat', desc: 'Pencere açmadan arka planda çalışır.', show: () => Boolean(ST.CFG.autostart?.supported), render: () => toggleBtn('data-act="autostart"', ST.CFG.autostart?.on) },
+        { key: 'genel.dil', type: 'select', label: 'Dil', desc: 'Seneschal seninle bu dilde konuşur.', options: [['tr', 'Türkçe'], ['en', 'English']] },
         { key: 'genel.saatDilimi', type: 'select', seviye: GEL, options: tzOptions, label: 'Saat dilimi', desc: 'Saatleri ve hatırlatmaları hangi bölgeye göre hesaplasın.' },
       ],
     },

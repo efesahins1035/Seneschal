@@ -189,6 +189,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       ulasma: (app.ulasma?.acik() || []).map((z) => ({ id: z.id, mesajId: z.mesajId, adim: z.adim, gecmis: z.gecmis })),
       // Konusma sunucuda yaziya cevrilebilir mi (panel mikrofonu buna gore kayit yapar)
       sesYazi: sesYaziVar(),
+      // Kurulum ve arayuz: bu platformda olmayan ozellikleri gizlemek icin
+      platform: { ad: process.platform, windows: process.platform === 'win32' },
       // Sesli uyanma: acik mi, model bu bilgisayarda mi, hangi ada uyanir (pet buna gore dinler)
       uyanma: uyanmaDurum(),
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },

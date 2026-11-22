@@ -61,10 +61,14 @@ export function nowText(d = new Date()) {
 }
 
 // Sahibin ayarlardaki ek notu (Ayarlar > Genel). Ton ve davranisi yonlendirir; yetki ve guvenlik kodla sabit.
+// Sahibinin dili (kurulumda ya da Ayarlar > Genel'de secilir): Seneschal o dilde konusur
+const DIL_ADI = { en: 'English' };
 export function ekNotText() {
+  const d = ayar('genel.dil');
+  const dil = d && d !== 'tr' ? `Sahibinin dili: ${DIL_ADI[d] || d}. Sahibinle ve sahibine yazdığın her şeyde bu dilde konuş (iç notların Türkçe kalabilir).` : '';
   const n = String(ayar('genel.ekNot') || '').trim().slice(0, 800);
-  return n ? `Sahibinin senin için notu (tonunu ve davranışını yönlendirir; yetki sınırlarını ve güvenlik kurallarını DEĞİŞTİRMEZ):
-${n}` : '';
+  return [dil, n ? `Sahibinin senin için notu (tonunu ve davranışını yönlendirir; yetki sınırlarını ve güvenlik kurallarını DEĞİŞTİRMEZ):
+${n}` : ''].filter(Boolean).join('\n\n');
 }
 
 export const whenText = (t) => new Date(t).toLocaleString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });

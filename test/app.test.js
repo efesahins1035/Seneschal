@@ -55,7 +55,7 @@ test('ayarlar: Windows şifrelemesiyle saklanır', { skip: process.platform !== 
 let nextPort = 0;
 async function startTestApp() {
   const dir = tmp();
-  const port = 7950 + (process.pid % 20) * 2 + (nextPort++);
+  const port = 18300 + (process.pid % 20) * 2 + (nextPort++); // 79xx: gercek Seneschal ve deneme ornekleriyle cakisiyordu
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const base = `http://127.0.0.1:${port}`;
@@ -204,19 +204,19 @@ test('e-posta: postayı çözümler; göndermek gölge modda yapılmaz', async (
 
 test('görünüm: sahibi giydirince Seneschal\'a kendi zevkiyle tepki vermesi için olay gider', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-test-'));
-  const app = await createApp({ dataDir: dir, port: 7999, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
+  const app = await createApp({ dataDir: dir, port: 18299, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   try {
-    const post = (b) => fetch('http://127.0.0.1:7999/api/gorunum', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify(b) }).then((r) => r.json());
+    const post = (b) => fetch('http://127.0.0.1:18299/api/gorunum', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify(b) }).then((r) => r.json());
     await post({ cinsiyet: 'kadin', tilsim: '#b388ff' });
     const v = await post({ giy: { kapuson: 'kedi', ust: 'kazak', ustRenk: '#ff8800' } });
     assert.equal(v.bugun?.kim, 'sahip', JSON.stringify(v).slice(0, 300));
     const ev = app.store.recentEvents(5).find((e) => e.source === 'gorunum');
     assert.ok(ev, 'olay yayınlandı');
     assert.match(ev.text, /Sahibin görünümünü değiştirdi.*Kedi kulaklı.*Kendi zevkine göre/s);
-    const st = await fetch('http://127.0.0.1:7999/api/state').then((r) => r.json());
+    const st = await fetch('http://127.0.0.1:18299/api/state').then((r) => r.json());
     assert.equal(st.tilsim, '#b388ff');
-    const js = await fetch('http://127.0.0.1:7999/wardrobe.js');
+    const js = await fetch('http://127.0.0.1:18299/wardrobe.js');
     assert.match(js.headers.get('content-type'), /javascript/);
   } finally { await app.stop(); }
 });
