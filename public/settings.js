@@ -416,6 +416,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => 'Neleri görebileceği; ne anlama geldiğine kendisi karar verir.',
       fields: [
         { key: 'notifications.enabled', type: 'toggle', label: 'Diğer uygulamaların bildirimlerini görsün', desc: () => `Discord, Teams, tarayıcı gibi uygulamaların bildirimlerini görür; ne anlama geldiğine kendisi karar verir. Bildirim metni düşünmesi için modele gider. Şu an: ${ST.CUR?.notifications.enabled ? (S?.status?.notifications?.ok === false ? (S.status.notifications.error || 'okunamıyor') : 'açık') : 'kapalı'}` },
+        { key: 'mahremiyet.yetiskin', type: 'toggle', label: 'Yetişkin içeriği hiç görmesin', desc: 'Bu tür sitelerden gelen bildirimler, indirilen dosyalar ve uygulama adları ona hiç ulaşmaz: kaydedilmez, modele gitmez. Kişilerden gelen mesajlara dokunmaz.' },
+        { key: 'mahremiyet.konular', type: 'list', label: 'Görmeyeceği kelimeler ve siteler', desc: 'Virgülle ayır. Bunları içeren dosya adı, bildirim ve uygulama adı hiç girmez (kişilerden gelen mesajlar hariç).', placeholder: 'ör. sitename, kelime' },
         { key: 'notifications.skipApps', type: 'list', label: 'Görmeyeceği uygulamalar', desc: 'Virgülle ayır (ör. Spotify, Steam).', placeholder: 'Spotify, Steam' },
         { key: 'museMinutes', type: 'number', min: 0, max: 240, label: 'Aklından geçen (dakika)', desc: 'Sen bilgisayar başındayken bu aralıkla kendi kendine düşünür; bildirim göndermez (0 = kapalı). Her düşünce bir model çağrısıdır.' },
         { key: 'pulseMinutes', type: 'number', min: 0, max: 1440, label: 'Etrafa bakma aralığı (dakika)', desc: 'Kimse bir şey demese de bu aralıkla etrafa bakar (0 = kapalı).' },

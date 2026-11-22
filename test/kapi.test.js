@@ -138,3 +138,35 @@ test('kapı: e-posta okurken engelli göndericinin postası listede yok, açılm
   assert.doesNotMatch(tek, /gizli/);
   assert.match(tek, /açmıyorum/);
 });
+
+test('konu kapısı: kendi kullanım izlerinde hassas konu girmez; kişilerden gelen mesajlara dokunmaz', async () => {
+  const { Kapi, YETISKIN, konuEslesir } = await import('../src/core/kapi.js');
+  const { openDb } = await import('../src/core/db.js');
+  const { Bus } = await import('../src/core/bus.js');
+  const store = openDb(':memory:');
+  const kapi = new Kapi({ konular: () => [...YETISKIN, 'gizlisite'], store });
+  const bus = new Bus(store, { kapi });
+  assert.equal(bus.publish({ source: 'bildirim', kind: 'bildirim', text: 'Chrome — pornhub.com: Yeni video', data: { uygulama: 'Chrome', baslik: 'pornhub.com' } }), null);
+  assert.equal(bus.publish({ source: 'dosya', kind: 'yeni_dosya', text: 'İndirilenler: XVideos_klip.mp4', data: { ad: 'XVideos_klip.mp4' } }), null);
+  assert.equal(bus.publish({ source: 'dosya', kind: 'yeni_dosya', text: 'gizlisite yedek.zip' }), null, 'sahibinin kendi kelimesi');
+  assert.ok(bus.publish({ source: 'dosya', kind: 'yeni_dosya', text: 'İndirilenler: lojik_vize.pdf' }), 'normal dosya geçer');
+  assert.ok(bus.publish({ source: 'whatsapp', kind: 'mesaj', text: 'WhatsApp — Can: "nsfw link atma grupta"', data: { kimden: 'Can' } }), 'kişi mesajı filtrelenmez');
+  assert.ok(bus.publish({ source: 'dosya', kind: 'yeni_dosya', text: 'Fatura_XXX_2026.pdf' }), '"xxx" varsayılan listede yok');
+  assert.ok(bus.publish({ source: 'dosya', kind: 'yeni_dosya', text: 'pornografi_tezi_kaynakca.pdf' }) === null);
+  assert.equal(store.recentEvents(20).length, 3);
+  assert.equal(kapi.rapor().bugun, 4, 'yalnız sayı kalır');
+  assert.equal(konuEslesir(['porn'], 'pornhub'), false, 'kelime sınırı: porn != pornhub');
+  assert.equal(new Kapi({ konular: () => [] }).konu('pornhub'), false, 'liste boşsa kapalı');
+});
+
+test('konu kapısı: hassas uygulama adı odak kaydına girmez', async () => {
+  const { startRhythm } = await import('../src/senses/rhythm.js');
+  const { openDb } = await import('../src/core/db.js');
+  const { Bus } = await import('../src/core/bus.js');
+  const store = openDb(':memory:');
+  const r = startRhythm({ bus: new Bus(store), store, everyMs: 1e9, measure: async () => ({ idle: 5, app: 'OnlyFans Desktop', ortam: 'normal' }), gizle: (a) => /onlyfans/i.test(a) });
+  await new Promise((res) => setTimeout(res, 30));
+  r.stop();
+  assert.equal(r.presence.app, null);
+  assert.doesNotMatch(JSON.stringify(store.get('odak', {})), /OnlyFans/);
+});

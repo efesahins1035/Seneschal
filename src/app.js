@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openDb } from './core/db.js';
 import { Bus } from './core/bus.js';
-import { Kapi } from './core/kapi.js';
+import { Kapi, YETISKIN } from './core/kapi.js';
 import { Settings } from './core/settings.js';
 import { setAyarKaynagi } from './core/ayar.js';
 import { log } from './core/log.js';
@@ -53,7 +53,10 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   seedMemory(store);
   // Mahremiyet kapisi: sahibinin okunmasini istemedigi kisiler (Ayarlar → WhatsApp → Okumayacağı sohbetler)
   // hangi duyudan gelirse gelsin olay akisina girmez (bkz. core/kapi.js). Depo sifirlanabilir: hep guncelini kullanir.
-  const kapi = new Kapi({ blocked: () => settings.get().whatsapp.blocked, store: { get: (k, d) => store.get(k, d), set: (k, v) => store.set(k, v) } });
+  const kapi = new Kapi({ blocked: () => settings.get().whatsapp.blocked,
+    // Konu kapisi: yetiskin listesi (varsayilan acik) + sahibinin ekledikleri (Ayarlar > Algi)
+    konular: () => { const m = settings.get().mahremiyet || {}; return [...(m.yetiskin !== false ? YETISKIN : []), ...(m.konular || [])]; },
+    store: { get: (k, d) => store.get(k, d), set: (k, v) => store.set(k, v) } });
   const bus = new Bus(store, { kapi });
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
@@ -259,7 +262,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const dirs = cfg.watchDirs.length ? cfg.watchDirs.filter((d) => fs.existsSync(d)) : defaultDirs({});
     watcher = watchFiles({ bus, dirs });
     // Ritim: gune baslama, uzun aradan donus, aksam (Windows; testlerde kapali)
-    rhythm = env.SENESCHAL_RITIM === '0' ? null : startRhythm({ bus, store });
+    rhythm = env.SENESCHAL_RITIM === '0' ? null : startRhythm({ bus, store, gizle: (a) => kapi.konu(a) });
     clock = startClock({ bus, store, minutes: cfg.pulseMinutes, idle: () => rhythm?.idle ?? null });
   }
 

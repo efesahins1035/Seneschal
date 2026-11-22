@@ -34,6 +34,8 @@ export const DEFAULTS = {
   mcp: { sunucular: [] },
   // Sahibinin not kasasi (Obsidian/Markdown klasoru): salt okunur aranir (hands/notlar.js)
   notlar: { klasor: '' },
+  // Konu kapisi (core/kapi.js): kendi kullanim izlerinde bu konular hic girmez
+  mahremiyet: { yetiskin: true, konular: [] },
 };
 
 // Yeni ayarlarin dogrulamasi (tek tablo): int [min,max] | enum | time (SS:DD) | bool | text (en fazla) | list | tz
@@ -60,7 +62,7 @@ export const RULES = {
   'ulasma.acik': { bool: true }, 'ulasma.telegramDk': { int: [0, 120] }, 'ulasma.sesDk': { int: [0, 240] },
   'ulasma.aramaDk': { int: [0, 240] }, 'ulasma.habersizSaat': { int: [0, 168] },
   'arama.icerik': { bool: true }, 'arama.gunluk': { int: [0, 10] },
-  'ulasma.kisi': { text: 80 }, 'notlar.klasor': { text: 400 }, 'ulasma.kisiKanal': { enum: ['', 'whatsapp'] }, 'ulasma.kisiDk': { int: [10, 720] },
+  'ulasma.kisi': { text: 80 }, 'notlar.klasor': { text: 400 }, 'mahremiyet.yetiskin': { bool: true }, 'mahremiyet.konular': { list: 100 }, 'ulasma.kisiKanal': { enum: ['', 'whatsapp'] }, 'ulasma.kisiDk': { int: [10, 720] },
 };
 
 export function checkRule(k, v) {

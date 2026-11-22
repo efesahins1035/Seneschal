@@ -13,7 +13,7 @@ export class Bus extends EventEmitter {
   // source: duyu adi (dosya, saat, efe, telegram...), kind: olay turu, text: insan diliyle ne oldu
   // Kapida atilan olay icin null doner: hicbir yere yazilmaz, kimse uyandirilmaz, sadece sayilir.
   publish({ source, kind, text, data = null, urgent = false }) {
-    if (this.kapi && !this.kapi.gecer({ source, kind, data })) { this.kapi.say(source); return null; }
+    if (this.kapi && !this.kapi.gecer({ source, kind, data, text })) { this.kapi.say(source); return null; }
     const ev = this.store.addEvent({ source, kind, text, data });
     this.emit('event', ev, { urgent });
     this.emit('ui', { type: 'event', event: ev });

@@ -70,7 +70,7 @@ export function focusText(s, now = Date.now()) {
   return `${cur}${top.length ? ` Bugün bilgisayarda: ${top.map(([a, v]) => `${a} ${mins(v)}`).join(', ')}.` : ''}`;
 }
 
-export function startRhythm({ bus, store, everyMs = 60e3, measure = presence }) {
+export function startRhythm({ bus, store, everyMs = 60e3, measure = presence, gizle = () => false }) {
   let last = { idle: null, app: null, ortam: 'normal' };
   let prevOrtam = 'normal';
   let busy = false;
@@ -80,6 +80,8 @@ export function startRhythm({ bus, store, everyMs = 60e3, measure = presence }) 
     try {
       const m = await measure();
       last = typeof m === 'number' || m == null ? { idle: m ?? null, app: null, ortam: 'normal' } : m;
+      // Konu kapisi: hassas bir uygulama adi odak kaydina hic girmez
+      if (last.app && gizle(last.app)) last = { ...last, app: null };
       const now = Date.now();
       // Son canlilik isareti (klavye/fare): "haber yok" kontrolu icin (channels/ulasma.js)
       if (last.idle != null) store.set('son_etkinlik', Math.max(store.get('son_etkinlik', 0), now - last.idle * 1000));

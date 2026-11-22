@@ -38,21 +38,51 @@ export function kisiEslesir(list, deger) {
   return names.some((n) => ad === n);
 }
 
+// Konu kapisi: sahibinin kendi kullanimindan dogan izlerde (indirilen dosya adi, tarayici/uygulama bildirimi,
+// ondeki uygulama, disaridan olay) hassas konular hic girmez. Kisilerden gelen mesajlara (WhatsApp, e-posta,
+// Telegram) uygulanmaz: onlar icin kisi engeli var, bir sakadaki kelime yuzunden onemli mesaj kacmasin.
+// Varsayilan liste yalniz acik yetiskin siteleri ve terimleri (genis anlamli "xxx" gibi kelimeler yok);
+// sahibi kendi kelimelerini ekler (Ayarlar > Algi).
+export const YETISKIN = ['porn', 'porno', 'pornhub', 'xvideos', 'xnxx', 'xhamster', 'redtube', 'youporn', 'onlyfans', 'chaturbate', 'stripchat', 'brazzers', 'spankbang', 'eporner', 'hentai', 'rule34', 'nsfw', 'fansly', 'camsoda', 'bongacams', 'livejasmin', 'xvideo', 'pornografi'];
+export const KONU_KAYNAKLARI = new Set(['dosya', 'bildirim', 'odak', 'dis', 'telefon', 'ekran']);
+
+// Metinde listedeki bir terim kelime olarak geciyor mu (pornhub.com -> "pornhub com": "pornhub" kelimesi)
+export function konuEslesir(terimler, metin) {
+  if (!terimler?.length || metin == null || metin === '') return false;
+  const m = ` ${norm(metin)} `;
+  return terimler.some((t) => { const n = norm(t); return n.length >= 3 && m.includes(` ${n} `); });
+}
+
+// Olayin metni ve veri alanlarindaki duz yazilar (en fazla 4000 karakter)
+const yazilar = (ev) => {
+  const out = [String(ev?.text || '')];
+  const d = ev?.data;
+  if (d && typeof d === 'object') for (const v of Object.values(d)) if (typeof v === 'string') out.push(v);
+  return out.join(' ').slice(0, 4000);
+};
+
 // Bildirim basligi ya da grup bildirimi metni "Ad: mesaj" bicimindeyse ad kismi
 const onEk = (s) => { const m = /^([^:\n]{2,60}):\s/.exec(String(s || '')); return m ? m[1] : null; };
 
 export class Kapi {
   // blocked: () => [{id, name}] (sahibinin okunmasini istemedigi kisiler/sohbetler)
-  constructor({ blocked = () => [], store = null, now = () => Date.now() } = {}) {
-    Object.assign(this, { blocked, store, now });
+  // konular: () => [terim] (yetiskin listesi + sahibinin ekledikleri; bos = konu kapisi kapali)
+  constructor({ blocked = () => [], konular = () => [], store = null, now = () => Date.now() } = {}) {
+    Object.assign(this, { blocked, konular, store, now });
   }
 
   liste() { try { return this.blocked() || []; } catch { return []; } }
+  terimler() { try { return this.konular() || []; } catch { return []; } }
+  // Kendi kullanim izi (uygulama adi, dosya adi...) hassas mi
+  konu(metin) { return konuEslesir(this.terimler(), metin); }
 
   kisi(deger) { return kisiEslesir(this.liste(), deger); }
 
   // Olay kapidan gecebilir mi? false: atilir
-  gecer({ source, data } = {}) {
+  gecer({ source, data, text } = {}) {
+    const src0 = String(source || '');
+    const kisiKaynagi = ['whatsapp', 'eposta', 'telegram', 'sahip', 'web'].includes(src0);
+    if (!kisiKaynagi && (KONU_KAYNAKLARI.has(src0) || !['saat', 'ritim', 'kendim', 'beklenti', 'takvim', 'gorunum'].includes(src0)) && this.konu(yazilar({ text, data }))) return false;
     const list = this.liste();
     if (!list.length || !data || typeof data !== 'object') return true;
     const k = (v) => kisiEslesir(list, v);
@@ -91,6 +121,6 @@ export class Kapi {
     const b = topla(bugun);
     const h = topla(hafta);
     const ay = topla('0000');
-    return { kisi: this.liste().length, bugun: sum(b), hafta: sum(h), ay: sum(ay), kaynaklar: ay };
+    return { kisi: this.liste().length, konu: this.terimler().length, bugun: sum(b), hafta: sum(h), ay: sum(ay), kaynaklar: ay };
   }
 }
