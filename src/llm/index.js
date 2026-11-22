@@ -5,6 +5,7 @@
 // deep=false: dikkat katmani (hizli/ucuz), deep=true: muhakeme (guclu).
 
 import { ayar } from '../core/ayar.js';
+import { baglamKaydet } from '../core/olcum.js';
 import { log } from '../core/log.js';
 
 // Ayarlar > Model: zaman asimi (sn, 180 = eski varsayilanlar) ve dusunme derinligi; cagri aninda okunur
@@ -17,6 +18,8 @@ function etkinRol(role, deep) {
   if (d === 'derin' && role === 'arka') return 'sohbet';
   return role;
 }
+// Ollama baglam penceresi: asilirsa Ollama metni SESSIZCE kirpar (persona ve kurallar dusebilir); olcum bunu isaretler
+export const OLLAMA_PENCERE = 32768;
 const VARSAYILAN_MS = { idleMs: 60e3, streamMs: 240e3, deepMs: 180e3, fastMs: 90e3 };
 
 
@@ -72,7 +75,7 @@ export class OllamaProvider {
       stream,
       // glm-5.3: think kapaliyken dusuncesini cevaba karistiriyor
       think: true,
-      options: { temperature: dusunme() === 'hizli' ? 0.1 : dusunme() === 'derin' && deep ? 0.5 : deep ? 0.4 : 0.1, num_ctx: 32768 },
+      options: { temperature: dusunme() === 'hizli' ? 0.1 : dusunme() === 'derin' && deep ? 0.5 : deep ? 0.4 : 0.1, num_ctx: OLLAMA_PENCERE },
     });
     // Zaman siniri: takilan tek bir cagri zihni dakikalarca kilitliyordu (eskiden 3 dk + yeniden denemeler).
     // Akista 60 sn hic parca gelmezse ya da toplam 4 dk dolarsa kes; akissiz hizli cagrilar (suzme) en fazla 90 sn.
@@ -103,12 +106,13 @@ export class OllamaProvider {
     const calls = [];
     let content = '';
     let thinking = '';
+    let son = null; // son parca (done: true): prompt_eval_count / eval_count
     const take = (m = {}) => {
       if (m.thinking) { thinking += m.thinking; onThink?.(m.thinking); }
       if (m.content) { content += m.content; onText?.(m.content); }
       for (const tc of m.tool_calls || []) calls.push(tc);
     };
-    if (!stream) take((await res.json()).message);
+    if (!stream) { const j = await res.json(); son = j; take(j.message); }
     else {
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -125,12 +129,13 @@ export class OllamaProvider {
           if (!line) continue;
           const j = JSON.parse(line);
           if (j.error) throw new Error(j.error);
+          if (j.done) son = j;
           take(j.message);
         }
       }
       // Son satir yeni satirla bitmeyebilir
       const rest = (buf + dec.decode()).trim();
-      if (rest) { const j = JSON.parse(rest); if (j.error) throw new Error(j.error); take(j.message); }
+      if (rest) { const j = JSON.parse(rest); if (j.error) throw new Error(j.error); if (j.done) son = j; take(j.message); }
     }
     const toolCalls = calls.map((tc, i) => {
       let args = tc.function?.arguments ?? {};
@@ -139,7 +144,7 @@ export class OllamaProvider {
     });
     // Bazi modeller dusunceyi <think> etiketiyle cevabin icine yazar
     for (const t of content.matchAll(/<think>([\s\S]*?)<\/think>/g)) thinking += t[1];
-    return { content: stripThink(content), toolCalls, thinking: thinking.trim() };
+    return { content: stripThink(content), toolCalls, thinking: thinking.trim(), kullanim: kullanimOllama(son) };
   }
 }
 
@@ -217,7 +222,7 @@ export class AnthropicProvider {
       if (b.type === 'text') content += b.text;
       if (b.type === 'tool_use') toolCalls.push({ id: b.id, name: b.name, args: b.input || {} });
     }
-    return { content, toolCalls, usage: j.usage };
+    return { content, toolCalls, usage: j.usage, kullanim: kullanimAnthropic(j.usage) };
   }
 }
 
@@ -291,7 +296,8 @@ export class OpenAICompatProvider {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     }));
     if (!res.ok) throw new Error(`${COMPAT[this.kind].label} HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    const msg = (await res.json()).choices?.[0]?.message || {};
+    const cevap = await res.json();
+    const msg = cevap.choices?.[0]?.message || {};
     const toolCalls = (msg.tool_calls || []).map((tc, i) => {
       let args = tc.function?.arguments ?? {};
       if (typeof args === 'string') { try { args = JSON.parse(args || '{}'); } catch { args = { _raw: args }; } }
@@ -300,8 +306,32 @@ export class OpenAICompatProvider {
     const text = typeof msg.content === 'string' ? msg.content : (msg.content || []).map((p) => p.text || '').join('');
     let thinking = msg.reasoning_content || msg.reasoning || '';
     for (const t of text.matchAll(/<think>([\s\S]*?)<\/think>/g)) thinking += t[1];
-    return { content: stripThink(text), toolCalls, thinking: String(thinking).trim() };
+    return { content: stripThink(text), toolCalls, thinking: String(thinking).trim(), kullanim: kullanimOpenAI(cevap.usage) };
   }
+}
+
+// Saglayicinin kendi bildirdigi token sayilari -> { girdi, cikti, onbellek } (girdi: modelin isledigi TUM girdi).
+// Anthropic: input_tokens onbellegi saymaz; okunan ve yazilan onbellek ayri alanlardadir, toplam = ucu.
+// OpenAI / Gemini (OpenAI uyumlu): prompt_tokens onbellegi zaten icerir (cached_tokens alt kirilim).
+// Ollama: prompt_eval_count. Bilinmeyen/eksikse null (olcum "tahmin" diye isaretler, uydurmaz).
+const sayi = (x) => (Number.isFinite(Number(x)) && x !== null && x !== undefined ? Number(x) : null);
+export function kullanimAnthropic(u) {
+  const g = sayi(u?.input_tokens);
+  if (g == null) return null;
+  const yaz = sayi(u.cache_creation_input_tokens) || 0;
+  const oku = sayi(u.cache_read_input_tokens) || 0;
+  return { girdi: g + yaz + oku, cikti: sayi(u.output_tokens), onbellek: oku };
+}
+export function kullanimOpenAI(u) {
+  const g = sayi(u?.prompt_tokens);
+  if (g == null) return null;
+  return { girdi: g, cikti: sayi(u.completion_tokens), onbellek: sayi(u.prompt_tokens_details?.cached_tokens) || 0 };
+}
+export function kullanimOllama(j) {
+  const g = sayi(j?.prompt_eval_count);
+  if (g == null) return null;
+  // Pencereye dayandiysa (son %2) Ollama girdiyi kirpmis olabilir
+  return { girdi: g, cikti: sayi(j.eval_count), onbellek: null, pencere: OLLAMA_PENCERE, kirpildi: g >= OLLAMA_PENCERE * 0.98 };
 }
 
 function stripThink(s) { return s.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }
@@ -357,13 +387,13 @@ export class SwitchableLLM {
     const onText = req?.onText ? (d) => { yazildi = true; req.onText(d); } : null;
     const onThink = req?.onThink ? (d) => { yazildi = true; req.onThink(d); } : null;
     try {
-      return await this.inner.chat(onText || onThink ? { ...req, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}) } : req);
+      return this.#olc(req, await this.inner.chat(onText || onThink ? { ...req, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}) } : req), this.inner);
     } catch (e) {
       const y = yazildi ? null : this.#yedek(e, req); // cevap yarim akmissa ikinci bir cevap karisir: denenmez
       if (!y) throw e;
       log.warn(`Ana model kesintisi (${String(e?.message).slice(0, 120)}); yedek sağlayıcı deneniyor: ${y.ad}`);
       try {
-        const r = await y.p.chat(req);
+        const r = this.#olc(req, await y.p.chat(req), y.p);
         log.info(`Cevap yedek sağlayıcıdan geldi: ${y.p.name || y.ad}`);
         return { ...r, yedek: y.ad };
       } catch (e2) {
@@ -371,6 +401,16 @@ export class SwitchableLLM {
         throw e;
       }
     }
+  }
+
+  // Her cagrida modele giden baglam (saglayicinin kendi token sayisiyla) olcum kaydina gider (core/olcum.js)
+  #olc(req, r, p) {
+    try {
+      const model = p?.modelFor?.(req?.role, req?.deep ?? true) || p?.name || '';
+      const k = baglamKaydet({ req, kullanim: r?.kullanim || null, model, rol: req?.role || '' });
+      if (k.kirpildi) log.warn(`Bağlam penceresi doldu (${k.girdi}/${k.pencere} token): model girdinin bir kısmını görmemiş olabilir. En büyük bölüm: ${[...k.bolumler].sort((a, b) => b.token - a.token)[0]?.ad}`);
+    } catch { /* olcum cevabi bozmasin */ }
+    return r;
   }
 
   #yedek(e, req) {

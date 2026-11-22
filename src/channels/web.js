@@ -30,7 +30,7 @@ import { stopSpeaking, caliciAyarla } from '../hands/system.js';
 import '../../public/ad-esle.js';
 import { modelIndir } from './uyanma-model.js';
 import * as mola from '../mind/mola.js';
-import { olc, ozet as olcumOzet } from '../core/olcum.js';
+import { olc, ozet as olcumOzet, baglamOzet } from '../core/olcum.js';
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
@@ -315,7 +315,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: true, n: al.length };
     },
     // Olcumler (ms): asama basina medyan, p90, son (core/olcum.js)
-    'GET /api/olcum': () => olcumOzet(),
+    'GET /api/olcum': () => ({ ...olcumOzet(), baglam: baglamOzet() }),
     'POST /api/ses/calici': async ({ id, durum } = {}) => {
       const b = calBekleyen.get(Number(id));
       if (!b) return { ok: false };

@@ -35,3 +35,14 @@ Bu belge Seneschal'ın kaynak kullanımı ve sesli yolun gecikmesi için yapıla
 
 - Gerçek ElevenLabs ve model gecikmeleri: Efe'nin kredisini harcamamak için ölçülmedi. Yukarıdaki `GET /api/olcum` bunları gerçek kullanımda toplar.
 - Gerçek mikrofonla uyanma isabeti: yalnız sentetik Türkçe sesle (Windows "Tolga") ölçüldü.
+
+## Bağlam (modele giden girdi), 2026-11-22
+
+Toplam her zaman sağlayıcının kendi sayısıdır. Ollama'da `prompt_eval_count` önbellek varken de tüm girdiyi sayıyor (bulut ve yerel modelde aynı istek iki kez: 2719/2719, 1222/1222). Bölüm dağılımı karakter payıyla yaklaşıktır; fark yöntemiyle (aynı istek bölümlü/bölümsüz) doğrulandı:
+
+| Bölüm | Kesin | Karakter payı | Hata |
+|---|---|---|---|
+| Araç tanımları (44 araç) | 8.179 | 8.241 | +%0,8 |
+| Persona | 2.066 | 2.135 | +%3,3 |
+
+Gerçek veride (glm-5.3:cloud) bir sahip turu 15.313 token, bir olay turu 13.276 token: Ollama penceresinin (32.768) yaklaşık yarısı. En büyük kalemler: araç tanımları ~%54, persona ~%14, hafıza ~%10, son olaylar ~%7. Türkçe bağlam 2,77 karakter/token (sağlayıcı sayı vermezse tahmin 2,8 ile yapılır ve "tahmin" diye işaretlenir).

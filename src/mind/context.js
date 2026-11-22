@@ -164,53 +164,55 @@ export function yerMetni(yer) {
   return `Sahibin ${ne}${ortam !== 'normal' ? `; ${ORTAM_ADI[ortam] || ortam}${sesYok ? ' (sesli söyleme olmaz)' : ''}` : ''}.${odakMetni}${basinda && !sesYok ? ' Ekrana bakmadan duyması gereken kısa bir şey varsa sahibine_soyle ile yol: sesli seçebilirsin.' : ''}`;
 }
 
-export function situation(store, services = null, { recent = 4, oturum = null, musings = true, kanallar = false } = {}) {
+export function situation(store, services = null, { recent = 4, oturum = null, musings = true, kanallar = false, parcali = false } = {}) {
+  // parcali: [{ ad, metin }] (baglam olcumu icin; metin birlesik haliyle ayni)
   const parts = [];
+  const ekle = (ad, metin) => { if (metin) parts.push({ ad, metin }); };
   const konusma = sessionText(store, store.now(), { recent, oturum });
-  if (konusma) parts.push(konusma);
+  if (konusma) ekle('konuşma', konusma);
   const diger = kanallar ? otherChannelsText(store, oturum) : '';
-  if (diger) parts.push(diger);
-  if (services) parts.push(channelsText(services));
+  if (diger) ekle('diğer kanallar', diger);
+  if (services) ekle('bağlantılar', channelsText(services));
   const yer = yerMetni(services?.yer);
-  if (yer) parts.push(yer);
+  if (yer) ekle('sahibin hali', yer);
   const look = lookText(store);
-  if (look) parts.push(look);
+  if (look) ekle('görünüm', look);
   const odak = focusText(store.get('odak', null), store.now());
-  if (odak) parts.push(`Sahibin bilgisayarda (sadece uygulama adları ve süreler; ne yaptığını içerikten bilmiyorsun):
+  if (odak) ekle('odak', `Sahibin bilgisayarda (sadece uygulama adları ve süreler; ne yaptığını içerikten bilmiyorsun):
 ${odak}`);
   const ozet = store.get('ozet', '');
-  if (ozet) parts.push(`Sahibinle ilişkinizin ve son konuşmalarınızın özeti (kendi notun):
+  if (ozet) ekle('ilişki özeti', `Sahibinle ilişkinizin ve son konuşmalarınızın özeti (kendi notun):
 ${ozet}`);
   const takvim = calendarText(store);
-  if (takvim) parts.push(takvim);
+  if (takvim) ekle('takvim', takvim);
   // Gundem: kendi kendine dusunmenin konusu. Kalan sure insan diliyle; gecmisler isaretli.
   const agenda = store.openAgenda(15);
   if (agenda.length) {
     const now = store.now();
-    parts.push(`Gündemin (peşinde olduğun şeyler; zaman geçtikçe bak, gerekirse doğru anda hatırlat, bitenleri kapat):\n${agenda.map((a) => `- #${a.id} ${a.title}${a.due ? ` — ${whenText(a.due)} (${relText(a.due, now)})` : ''}${a.note ? ` · not: ${a.note.slice(0, 120)}` : ''}`).join('\n')}`);
+    ekle('gündem', `Gündemin (peşinde olduğun şeyler; zaman geçtikçe bak, gerekirse doğru anda hatırlat, bitenleri kapat):\n${agenda.map((a) => `- #${a.id} ${a.title}${a.due ? ` — ${whenText(a.due)} (${relText(a.due, now)})` : ''}${a.note ? ` · not: ${a.note.slice(0, 120)}` : ''}`).join('\n')}`);
   }
   // Beklentiler: olmasi gereken ama henuz olmamis seyler (olmayani fark etmek icin)
   const bek = beklentiMetni(store);
-  if (bek) parts.push(bek);
+  if (bek) ekle('beklentiler', bek);
   const muse = musings ? store.recentMusings(3).reverse() : [];
-  if (muse.length) parts.push(`Son aklından geçenler (kendi iç sesin; sahibin isterse görür):
+  if (muse.length) ekle('iç ses', `Son aklından geçenler (kendi iç sesin; sahibin isterse görür):
 ${muse.map((m) => `- ${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ() })} ${m.text.slice(0, 200)}`).join('\n')}`);
   const intents = store.openIntentions().slice(0, 12); // en yakin 12 not
-  if (intents.length) parts.push(`Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR')}: ${i.text}`).join('\n')}`);
+  if (intents.length) ekle('kendine notlar', `Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR')}: ${i.text}`).join('\n')}`);
   const open = store.openActions();
   if (open.length) {
-    parts.push(`Bekleyen eylemlerin (sahibi isterse "yap" der; ısrar etme):\n${open.map((a) => `- #${a.id} [${a.status}] ${a.tool} ${JSON.stringify(a.args).slice(0, 200)}`).join('\n')}`);
+    ekle('bekleyen eylemler', `Bekleyen eylemlerin (sahibi isterse "yap" der; ısrar etme):\n${open.map((a) => `- #${a.id} [${a.status}] ${a.tool} ${JSON.stringify(a.args).slice(0, 200)}`).join('\n')}`);
   }
   const bec = beceriMetni(store);
-  if (bec) parts.push(bec);
+  if (bec) ekle('beceriler', bec);
   // Kendiliginden bildirimlere tepkiler: ne zaman susmali, ne zaman soylemeli
   const bk = bildirimKarneMetni(store);
-  if (bk) parts.push(bk);
+  if (bk) ekle('bildirim karnesi', bk);
   // Sahibinin onerilerine tepkileri: neyi dogru, neyi gereksiz buldu (golge moddan ogrenme)
   const gk = karneMetni(store);
-  if (gk) parts.push(gk);
+  if (gk) ekle('güven karnesi', gk);
   const ev = store.recentEvents(12).filter((e) => e.status !== 'yeni').reverse();
-  if (ev.length) parts.push(`Son olaylar:\n${ev.map((e) => `- ${new Date(e.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} [${e.source}] ${disKaynak(e) ? disIcerik(e.source, e.text.slice(0, 160)) : e.text.slice(0, 160)}${e.why ? ` → ${e.why.slice(0, 120)}` : ''}`).join('\n')}`);
-  if (store.get('sus', false)) parts.push("DİKKAT: Sahibin 'sus' dedi. Proaktif bildirim ve dışa dönük eylem yok; sadece sessiz not.");
-  return parts.join('\n\n');
+  if (ev.length) ekle('son olaylar', `Son olaylar:\n${ev.map((e) => `- ${new Date(e.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} [${e.source}] ${disKaynak(e) ? disIcerik(e.source, e.text.slice(0, 160)) : e.text.slice(0, 160)}${e.why ? ` → ${e.why.slice(0, 120)}` : ''}`).join('\n')}`);
+  if (store.get('sus', false)) ekle('sus', "DİKKAT: Sahibin 'sus' dedi. Proaktif bildirim ve dışa dönük eylem yok; sadece sessiz not.");
+  return parcali ? parts : parts.map((x) => x.metin).join('\n\n');
 }

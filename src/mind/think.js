@@ -45,18 +45,23 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
   const query = [userText, ...events.map((e) => e.text)].filter(Boolean).join(' ');
   const born = isBorn(store);
   const birth = trigger === 'sahip' && !born;
-  const system = [
-    personaText(store),
-    identityText(store),
-    birth ? birthMode() : trigger === 'sahip' ? MODE_SAHIP : MODE_EVENT,
-    coding && trigger === 'sahip' && !birth ? MODE_KOD : '',
-    nowText(),
-    memoryContext(store, query),
-    iliskiMetni(store, { olaylar: events, metin: userText || '' }),
-    situation(store, gate?.services, { recent: trigger === 'sahip' ? 0 : 4, oturum, kanallar: trigger === 'sahip' }),
-    trigger === 'sahip' && channel === 'telegram' ? "Sahibin şu an Telegram'dan (büyük ihtimalle telefondan) yazıyor: en çok 3-4 cümle; uzun içerik gerekiyorsa özet ver ve devamını isteyip istemediğini sor. Sesli okunacaksa 1-2 cümle." : '',
-    ekNotText(),
-  ].filter(Boolean).join('\n\n---\n\n');
+  // Adli bolumler: modele giden metin eskisiyle birebir ayni; adlar baglam olcumu icindir (core/olcum.js)
+  const durum = situation(store, gate?.services, { recent: trigger === 'sahip' ? 0 : 4, oturum, kanallar: trigger === 'sahip', parcali: true });
+  const ust = [
+    ['persona', personaText(store)],
+    ['kimlik', identityText(store)],
+    ['mod', birth ? birthMode() : trigger === 'sahip' ? MODE_SAHIP : MODE_EVENT],
+    ['kod modu', coding && trigger === 'sahip' && !birth ? MODE_KOD : ''],
+    ['saat', nowText()],
+    ['hafıza', memoryContext(store, query)],
+    ['ilişkiler', iliskiMetni(store, { olaylar: events, metin: userText || '' })],
+    ['durum', durum.map((x) => x.metin).join('\n\n')],
+    ['kanal notu', trigger === 'sahip' && channel === 'telegram' ? "Sahibin şu an Telegram'dan (büyük ihtimalle telefondan) yazıyor: en çok 3-4 cümle; uzun içerik gerekiyorsa özet ver ve devamını isteyip istemediğini sor. Sesli okunacaksa 1-2 cümle." : ''],
+    ['ek not', ekNotText()],
+  ].filter(([, m]) => Boolean(m));
+  const system = ust.map(([, m]) => m).join('\n\n---\n\n');
+  // Olcum icin: "durum" kendi parcalarina acilir
+  const bolumler = ust.flatMap(([ad, m]) => (ad === 'durum' ? durum.map((x) => ({ ad: x.ad, karakter: x.metin.length })) : [{ ad, karakter: m.length }]));
 
   const messages = [];
   if (trigger === 'sahip') {
@@ -96,7 +101,7 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
     const last = step === maxSteps - 1;
     if (last) messages.push({ role: 'user', content: '[Sistem: Adım sınırı. Yetenek kullanmadan şimdi bitir: ' + (trigger === 'sahip' ? "sahibine o ana kadar bulduklarınla kısa cevap ver; eksik kalanı söyle." : 'ne yaptığını tek cümleyle yaz.') + ']' });
     onStep?.(step);
-    const res = await llm.chat({ system, messages, tools: last ? [] : specs, deep: !hizli, role, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}), ...(signal ? { signal } : {}) });
+    const res = await llm.chat({ system, bolumler, messages, tools: last ? [] : specs, deep: !hizli, role, ...(onText ? { onText } : {}), ...(onThink ? { onThink } : {}), ...(signal ? { signal } : {}) });
     if (!res.toolCalls.length) {
       // Yetenek kullanmadan once yazdigi metin de cevabin parcasi ("en yakini Pazartesi" deyip sonra ekler);
       // eskiden sadece son adimin metni gidiyordu, bu kisim kayboluyordu
