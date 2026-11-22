@@ -7,6 +7,7 @@ import { currentSession } from './sessions.js';
 import { identityText, isBorn } from '../core/identity.js';
 import { isProtected } from './reflect.js';
 import { baglamMetni as iliskiMetni } from '../memory/iliski.js';
+import { secAraclar, aracAcTanimi, GRUPLAR } from './arac-secimi.js';
 
 // Adim siniri ayardan (model.adimSiniri); kodlamada 1.5 kati (8 -> 12), en az adimSiniri
 const adimSiniri = (kod) => { const n = ayar('model.adimSiniri'); return kod ? Math.max(n, Math.round(n * 1.5)) : n; };
@@ -85,9 +86,21 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
     messages.push({ role: 'user', content: `Dikkatini çeken olay(lar):\n${list}` });
   }
 
-  const specs = toolSpecs(birth
+  const uygun = birth
     ? tools.filter((t) => ['adimi_koy', 'sahibimin_adi', 'hatirla'].includes(t.name))
-    : tools.filter((t) => !t.birthOnly && !t.museOnly && (trigger === 'sahip' || !t.sahipOnly)));
+    : tools.filter((t) => !t.birthOnly && !t.museOnly && (trigger === 'sahip' || !t.sahipOnly));
+  // Yalniz o tura uygun araclar (mind/arac-secimi.js); dogum ve kod modunda hepsi. Eksik grup arac_ac ile acilir.
+  const hepsi = birth || coding;
+  const acik = new Set();
+  const ipucuMetni = [userText, ...messages.slice(-5).map((m) => m.content)].filter(Boolean).join(' ');
+  const specler = () => {
+    if (hepsi) return toolSpecs(uygun);
+    const { secili, gruplar } = secAraclar(uygun, { trigger, metin: ipucuMetni, olaylar: events, acik: [...acik] });
+    for (const g of gruplar) acik.add(g);
+    const kapali = Object.keys(GRUPLAR).filter((g) => !acik.has(g) && uygun.some((t) => GRUPLAR[g].includes(t.name)));
+    return [...toolSpecs(secili), ...(kapali.length ? [aracAcTanimi(kapali)] : [])];
+  };
+  let specs = specler();
   // ownerText/turnStart yalniz sahip turunda: onayla araci modelin kendi eylemini onaylamasini bunlarla engeller
   const ctx = { trigger, event: events[0], channel, ...(trigger === 'sahip' ? { ownerText, turnStart, ...(oturum != null ? { oturum } : {}) } : {}) };
   const used = [];
@@ -114,6 +127,14 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
     if (signal?.aborted) throw signal.reason;
     for (const call of res.toolCalls) {
       if (signal?.aborted) throw signal.reason; // araya girildi: kalan yetenekleri calistirma
+      // Grup acma: yetki kapisindan gecmez (yalniz tanim acar), kayda gecmez
+      if (call.name === 'arac_ac') {
+        const g = String(call.args?.grup || '');
+        const var_ = GRUPLAR[g] && uygun.some((t) => GRUPLAR[g].includes(t.name));
+        if (var_) { acik.add(g); specs = specler(); }
+        messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: var_ ? `Açıldı: ${GRUPLAR[g].filter((a) => uygun.some((t) => t.name === a)).join(', ')}. Şimdi kullanabilirsin.` : `"${g}" diye bir grup yok ya da bu turda kullanılamaz.` });
+        continue;
+      }
       const out = trigger !== 'sahip' && isProtected(store, call)
         ? { ok: false, text: 'Bu kayıt korunuyor (temel bilgi ya da sahibinin tepkisinden ders); olay turunda değiştirilmez.' }
         : await gate.execute(call.name, call.args, ctx);

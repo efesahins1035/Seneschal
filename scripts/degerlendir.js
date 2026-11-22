@@ -29,6 +29,12 @@ const { saveImages } = await import('../src/channels/attachments.js');
 const { closedUnsummarized, summarize } = await import('../src/mind/sessions.js');
 const zlib = await import('node:zlib');
 const { yokkenOzeti } = await import('../src/mind/yokken.js');
+const { setAyarKaynagi } = await import('../src/core/ayar.js');
+// Gunduz senaryolari gece kosulunca sessiz saate denk gelir (Seneschal dogru olarak sessiz not duser).
+// Sessiz saat simdiki saatin disina alinir ki davranis saatten bagimsiz olculsun; gece davranisi kendi senaryolarinda.
+const simdiSaat = new Date().getHours();
+const disSaat = (h) => `${String((simdiSaat + h) % 24).padStart(2, '0')}:00`;
+setAyarKaynagi(() => ({ bildirim: { sessizBas: disSaat(3), sessizBit: disSaat(4) } }));
 
 // Kucuk PNG uretici (gorsel senaryolari icin): sol yari kirmizi, sag yari mavi
 function twoColorPng(w = 160, h = 100) {

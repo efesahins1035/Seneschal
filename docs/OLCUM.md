@@ -46,3 +46,14 @@ Toplam her zaman sağlayıcının kendi sayısıdır. Ollama'da `prompt_eval_cou
 | Persona | 2.066 | 2.135 | +%3,3 |
 
 Gerçek veride (glm-5.3:cloud) bir sahip turu 15.313 token, bir olay turu 13.276 token: Ollama penceresinin (32.768) yaklaşık yarısı. En büyük kalemler: araç tanımları ~%54, persona ~%14, hafıza ~%10, son olaylar ~%7. Türkçe bağlam 2,77 karakter/token (sağlayıcı sayı vermezse tahmin 2,8 ile yapılır ve "tahmin" diye işaretlenir).
+
+### Araç seçimi sonrası (2026-11-23)
+
+Her turda yalnız uygun araç grupları gidiyor (`src/mind/arac-secimi.js`; çekirdek her zaman, gruplar olay kaynağına ya da mesajdaki ipucuna göre, belirsizse eklenir; eksik grup `arac_ac` ile açılır). Aynı yöntem, gerçek veri kopyası, glm-5.3:cloud:
+
+| Tur | Önce | Sonra | Kazanç | Araç tanımları |
+|---|---|---|---|---|
+| Sahip ("yarın neler var?") | 15.313 | 10.541 | %31 | 8.240 → 3.297 |
+| Olay (e-posta) | 13.276 | 11.887 | %10 | 6.039 → 4.537 |
+
+Davranış: 12 senaryonun 12'si geçti. Gündüz senaryoları artık sessiz saati şimdiki saatin dışına alıyor (gece koşulunca Seneschal doğru olarak sessiz not düşüyordu).

@@ -5,6 +5,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 ## [Yayımlanmadı]
 
 ### Değişti (performans)
+- Her muhakemede yalnız o tura uygun araçlar modele gidiyor (gerekirse model `arac_ac` ile grubu açar): sahip turunda %31, e-posta olayında %10 daha küçük bağlam. 12 davranış senaryosu geçti.
 - Uyanma penceresi sessiz odada tek çekirdeğin ~%14'ü yerine ~%1'ini kullanıyor: yerel tanıma yalnız konuşma varken çalışıyor (ses kapısı).
 - Bilgisayardan konuşma ~500 ms erken başlıyor: pet açıksa ses PowerShell yerine pette çalıyor (yoksa eski yol).
 - Pet tam durum (~150 KB) yerine küçük bir uç (`/api/pet`) kullanıyor.
