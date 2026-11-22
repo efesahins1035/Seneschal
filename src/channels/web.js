@@ -309,7 +309,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     // Arana biraktiklarini simdi soyle (Bugun seridi)
     'POST /api/mola/simdi': async () => {
       const al = mola.teslimAl(app.store, { mola: true });
-      for (const b of al) await mind.say(b.mesaj, { urgency: 'normal', ...(b.olay ? { olay: b.olay } : {}) });
+      const b = mola.birlestir(al);
+      if (b) await mind.say(b.mesaj, { urgency: 'normal', ...(b.olay ? { olay: b.olay } : {}) });
       bus.ui({ type: 'refresh' });
       return { ok: true, n: al.length };
     },

@@ -35,3 +35,14 @@ export function teslimAl(store, { mola = false, now = store.now() } = {}) {
   store.set(ANAHTAR, liste.filter((b) => !al.includes(b)));
   return al;
 }
+
+// Molada birden cok soz birikmisse tek mesaj (art arda bildirim yagmasin). Hepsi sesliyse sesli; tek kaynak varsa o.
+export function birlestir(al = []) {
+  if (al.length <= 1) return al[0] || null;
+  const kaynaklar = new Set(al.map((b) => b.olay?.source || null));
+  return {
+    mesaj: ['Sen çalışırken birkaç şey birikti:', ...al.map((b) => `• ${b.mesaj}`)].join('\n'),
+    yol: al.every((b) => b.yol === 'sesli') ? 'sesli' : 'yaz',
+    olay: kaynaklar.size === 1 ? al[0].olay : null,
+  };
+}

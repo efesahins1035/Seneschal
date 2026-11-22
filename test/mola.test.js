@@ -71,10 +71,23 @@ test('Bugün şeridi: arana bıraktıkları görünür; "Şimdi söyle" hepsini 
     let s = await (await fetch(`${base}/api/state`)).json();
     assert.equal(s.bugun.arada.length, 1);
     assert.match(s.bugun.arada[0].metin, /Ödev 3/);
+    mola.birak(app.store, { mesaj: 'Kulüp atölyesi perşembe.' });
     const r = await (await fetch(`${base}/api/mola/simdi`, { method: 'POST', headers: { 'x-seneschal': '1' }, body: '{}' })).json();
-    assert.equal(r.n, 1);
+    assert.equal(r.n, 2);
     s = await (await fetch(`${base}/api/state`)).json();
     assert.equal(s.bugun.arada.length, 0);
-    assert.ok(s.messages.some((m) => m.role === 'seneschal' && /Ödev 3/.test(m.text)));
+    const son = s.messages.filter((m) => m.role === 'seneschal');
+    assert.equal(son.length, 1, 'biriken sözler tek mesaj');
+    assert.match(son[0].text, /Sen çalışırken birkaç şey birikti:\n• Ödev 3.*\n• Kulüp/s);
   } finally { await app.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('birleştirme: tek söz olduğu gibi; çoğu tek mesaj, hepsi sesliyse sesli', () => {
+  assert.equal(mola.birlestir([]), null);
+  assert.deepEqual(mola.birlestir([{ mesaj: 'a', yol: 'sesli', olay: null }]), { mesaj: 'a', yol: 'sesli', olay: null });
+  const b = mola.birlestir([{ mesaj: 'a', yol: 'sesli', olay: { source: 'eposta' } }, { mesaj: 'b', yol: 'yaz', olay: { source: 'eposta' } }]);
+  assert.equal(b.mesaj, 'Sen çalışırken birkaç şey birikti:\n• a\n• b');
+  assert.equal(b.yol, 'yaz');
+  assert.equal(b.olay.source, 'eposta');
+  assert.equal(mola.birlestir([{ mesaj: 'a', yol: 'sesli' }, { mesaj: 'b', yol: 'sesli' }]).yol, 'sesli');
 });
