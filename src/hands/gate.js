@@ -22,6 +22,8 @@ const DEFAULT_PERMS = {
   // Kendini genisletme: yeni beceri sahibinin onayiyla kaydolur; kayitli beceriyi calistirmak da once sorulur
   beceri_yaz: 'sor',
   beceri_calistir: 'sor',
+  // Hazir MCP sunucusu (entegrasyon) kurmak: komutun tamami gorunur, her zaman sorulur (tehlikeli: izinli olsa bile)
+  mcp_kur: 'sor',
 };
 
 export const PERM_TOOLS = [
@@ -33,6 +35,7 @@ export const PERM_TOOLS = [
   ['mcp_cagir', 'Bağladığın MCP sunucularının araçlarını kullanmak'],
   ['beceri_yaz', 'Kendine yeni beceri (betik) yazıp kaydetmek'],
   ['beceri_calistir', 'Yazdığı becerileri çalıştırmak'],
+  ['mcp_kur', 'Kendine yeni entegrasyon (MCP sunucusu) kurmak'],
 ];
 
 // Sayilar Ayarlar'dan okunur (bildirim.saatteEnFazla, yetki.mesajGunluk, yetki.epostaGunluk)
@@ -303,6 +306,8 @@ function izinMetni(name, a, risk) {
   // Yeni beceri: betigin tamami gorunur; onay = bu betigin kaydedilmesi
   if (name === 'beceri_yaz') return komutMetni(`❓ Kendime yeni bir beceri yazdım: ${a.ad}. ${a.aciklama || ''}${(a.parametreler || []).length ? ` Parametreler: ${a.parametreler.map((p) => p?.ad ?? p).join(', ')}.` : ''}
 Neden: `, { komut: a.betik, neden: a.neden }, risk, 'Onaylarsan kaydederim; çalıştırmadan önce yine sorarım.');
+  if (name === 'mcp_kur') return komutMetni(`❓ Kendime yeni bir entegrasyon kurmak istiyorum: ${a.ad}.${a.aciklama ? ` ${a.aciklama}` : ''}
+Neden: `, { komut: a.komut, neden: a.neden }, risk, 'Onaylarsan MCP listene eklerim ve bağlarım; araçlarını kullanırken yine sorarım.');
   const r = riskSatiri(risk);
   return `❓ İzin istiyorum: ${a.neden ? `${a.neden}\n` : ''}${describe(name, a)}${r ? `\n${r}` : ''}`;
 }
@@ -310,6 +315,7 @@ Neden: `, { komut: a.betik, neden: a.neden }, risk, 'Onaylarsan kaydederim; çal
 function golgeMetni(name, a, risk) {
   if (name === 'komut_calistir') return komutMetni('👤 Gölge: ', a, risk, '(Yapmadım.)');
   if (name === 'beceri_yaz') return komutMetni(`👤 Gölge: kendime şu beceriyi yazardım: ${a.ad}. `, { komut: a.betik, neden: a.neden }, risk, '(Kaydetmedim.)');
+  if (name === 'mcp_kur') return komutMetni(`👤 Gölge: kendime şu entegrasyonu kurardım: ${a.ad}. `, { komut: a.komut, neden: a.neden }, risk, '(Kurmadım.)');
   return `👤 Gölge: ${describe(name, a)}${a.neden ? `\nNeden: ${a.neden}` : ''}\n(Yapmadım.)`;
 }
 

@@ -577,7 +577,9 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       head: () => {
         const list = S?.status?.mcp || [];
         if (!list.length) return '<ol class="steps"><li>Kullanmak istediğin MCP sunucusunun başlatma komutunu bul (genelde <code>npx -y paket-adı</code>).</li><li>Aşağıya her satıra bir sunucu yaz: <code>ad: komut argümanlar</code>.</li><li>Kaydedince bağlanır; araçlarını kendisi görür.</li></ol>';
-        return list.map((m) => statusbar(m.ok, `${m.ad} · bağlı · ${m.arac} araç`, `${m.ad} · ${m.hata || 'bağlanıyor…'}`, '', true)).join('');
+        const kendi = new Set(S?.mcpKendi || []);
+        const ad = (m) => `${m.ad}${kendi.has(m.ad) ? ' (kendisi kurdu)' : ''}`;
+        return list.map((m) => statusbar(m.ok, `${ad(m)} · bağlı · ${m.arac} araç`, `${ad(m)} · ${m.hata || 'bağlanıyor…'}`, '', true)).join('');
       },
       foot: () => 'Bir sunucu bilgisayarında senin yetkinle çalışan bir programdır; yalnız güvendiğin kaynaklardan ekle. Yetkisi: Güvenlik → "MCP araçları".',
       fields: [

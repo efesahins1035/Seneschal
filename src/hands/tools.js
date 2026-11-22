@@ -23,6 +23,7 @@ import * as iliski from '../memory/iliski.js';
 import { tzToUtc } from '../senses/ical.js';
 import * as beceri from './beceri.js';
 import * as notlar from './notlar.js';
+import { kurulumSatiri } from './mcp.js';
 import { ayar } from '../core/ayar.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
@@ -681,6 +682,41 @@ export const tools = [
     },
   },
   {
+    // Kendini genisletme (SENESCHAL.md 3.3): hazir bir MCP sunucusunu sahibinin onayiyla kurar. Komutun tamami gorunur;
+    // her zaman sorulur (tehlikeli sayilir: "izinli" yetkide bile). Yalniz sahibin mesajina cevapta.
+    name: 'mcp_kur',
+    description: "Yapamadığın ve tekrar gerekecek bir iş için hazır bir MCP sunucusu (entegrasyon) kur; ör. komut: npx -y @modelcontextprotocol/server-memory. Sahibin komutun tamamını görüp onaylarsa MCP listesine eklenir ve bağlanır; araçlarını sonra mcp_araclari ile görürsün. Yalnız resmi ya da yaygın, adını bildiğin paketler; uydurma paket adı yazma (emin değilsen önce web_ara). Anahtar ya da şifre gerekiyorsa komuta yazma, sahibine nereden ekleyeceğini söyle. Önce bir beceri ya da var olan araçlar yetiyorsa kurma.",
+    parameters: { type: 'object', properties: {
+      ad: { type: 'string', description: 'kısa ad: github, hafiza, tarayici' },
+      komut: { type: 'string', description: 'tek program ve argümanları; ör. npx -y paket-adi "C:\\Klasör"' },
+      aciklama: { type: 'string', description: 'bu sunucu ne sağlar, tek cümle' },
+      neden: { type: 'string', description: 'neden gerekti' },
+    }, required: ['ad', 'komut', 'neden'] },
+    sahipOnly: true, outward: 'baska',
+    // Gecersiz tarif sahibine sorulmaz: serbest yoldan run -> dogrulamada hata, hicbir sey eklenmez
+    tier: (args, ctx = {}) => { try { kurulumSatiri(args, ctx.gate?.services?.settings?.get?.().mcp?.sunucular || []); return 'sorarak'; } catch { return 'serbest'; } },
+    risk: () => ({ level: 'danger', reason: 'İnternetten bir program indirip bu bilgisayarda çalıştırır; ne yapabileceği o programa bağlı. Onaylarsan Seneschal açıkken sürekli çalışır; Ayarlar → Kanallar → MCP\'den kaldırabilirsin.' }),
+    async run(args, { gate, store } = {}) {
+      const settings = gate?.services?.settings;
+      if (!settings) throw new Error('Ayarlara ulaşılamıyor.');
+      const mevcut = settings.get().mcp?.sunucular || [];
+      const { satir, tanim } = kurulumSatiri(args, mevcut);
+      settings.update({ mcp: { sunucular: [...mevcut, satir] } });
+      // Kim kurdu: arayuzde "Seneschal kurdu" isareti ve neden (sahibi kaldirabilir)
+      const kendi = store?.get('mcp_kendi', {}) || {};
+      store?.set('mcp_kendi', { ...kendi, [tanim.ad]: { komut: satir.slice(tanim.ad.length + 2), aciklama: String(args.aciklama || '').slice(0, 200), neden: String(args.neden || '').slice(0, 300), ts: Date.now() } });
+      // Baglanmayi bekle (npx ilk seferde paketi indirir): en fazla ~45 sn
+      const mcp = gate.services.mcp;
+      for (let i = 0; i < 90; i++) {
+        const s = mcp?.sunucu(tanim.ad);
+        if (s?.durum?.ok) return `Kuruldu ve bağlandı: ${tanim.ad}, ${s.araclar.length} araç (${s.araclar.slice(0, 8).map((t) => t.name).join(', ')}${s.araclar.length > 8 ? ', …' : ''}). mcp_araclari ile parametrelerine bak.`;
+        if (s?.durum?.ok === false) return `Listeye eklendi ama bağlanamadı: ${s.durum.hata}. Kendiliğinden yeniden denenecek; paket adı yanlışsa sahibine söyle, Ayarlar → Kanallar → MCP'den kaldırabilir.`;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return `Listeye eklendi: ${tanim.ad}. Henüz bağlanmadı (paket iniyor olabilir); biraz sonra mcp_araclari ile bak.`;
+    },
+  },
+  {
     name: 'whatsapp_oku',
     description: "Sahibin istediğinde WhatsApp'tan okur: kisi verilirse o sohbetin son mesajlarını (adet, en fazla 50), verilmezse son sohbetleri (okunmamış sayısı ve son mesajla). Sadece sahibin sorduğunda; kendi kendine sohbet karıştırmazsın.",
     parameters: { type: 'object', properties: { kisi: { type: 'string', description: 'sohbet adı, kişi ya da numara; boşsa son sohbetler' }, adet: { type: 'number' } } },
@@ -827,6 +863,7 @@ const INSAN = {
   beceri_calistir: (a) => `Kendi becerisini kullandı: ${kisa(a.ad, 40)}`,
   beceri_sil: (a) => `Bir becerisini sildi: ${kisa(a.ad, 40)}`,
   mcp_cagir: (a) => `${kisa(a.sunucu, 30)} üzerinden ${kisa(a.arac, 40)} aracını kullandı`,
+  mcp_kur: (a) => `Kendine yeni bir entegrasyon kurdu: ${kisa(a.ad, 30)}`,
   baskasina_mesaj: (a) => `${yonelme(a.kisi)} mesaj: ${kisa(a.mesaj, 60)}`,
 };
 // Hafiza ve kendine bakim isleri: arayuzde varsayilan gizlenir ("Ic isler" filtresiyle acilir)

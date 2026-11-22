@@ -1,6 +1,8 @@
 // MCP (Model Context Protocol) istemcisi: sahibinin Ayarlar'dan ekledigi sunucularin araclari (SENESCHAL.md 3.3,
 // "entegrasyonlar mumkun oldugunca MCP uzerinden"). Bagimliliksiz, stdio uzerinden satir satir JSON-RPC 2.0.
-//   - Sunucuyu yalniz SAHIBI ekler (ayar). Zihnin sunucu ekleyen, komut degistiren bir yetenegi yoktur.
+//   - Sunucuyu sahibi ekler (ayar) ya da zihin mcp_kur ile ONERIR: komutun tamami sahibine gosterilir, onaylarsa listeye
+//     eklenir (SENESCHAL.md 3.3 "yeni bir entegrasyon gerekiyorsa kendisi kurar"). Yalniz sahibin mesajina cevapta;
+//     bir olay (e-posta, sayfa) yuzunden kurulum istenemez. Var olan satiri degistiremez, silemez.
 //   - Araclar iki genel yetenekle kullanilir: mcp_araclari (listele) ve mcp_cagir (cagir). Cagri yetki kapisindan gecer
 //     (Ayarlar -> Guvenlik: "MCP araclari", varsayilan "sor"). Sahibi isteyince, sunucunun salt okunur dedigi arac sorulmaz.
 //   - Sonuc dis icerik sayilir: modele guvenilmez cerceveyle gider (tools.js 'dis').
@@ -25,6 +27,26 @@ export function satirlariCoz(liste = []) {
     out.push({ ad: m[1], komut: parcalar[0], argumanlar: parcalar.slice(1) });
   }
   return out;
+}
+
+// mcp_kur tarifi: dogrular, Ayarlar'a eklenecek satiri doner. Gecersizse hata (sahibine sorulmaz).
+export const EN_COK_SUNUCU = 10;
+const GIZLI = /((?<![A-Za-z0-9])sk[-_][A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{10,}|xox[abp]-|AKIA[0-9A-Z]{12,}|(api[_-]?key|token|secret|password|sifre|şifre)\s*[=:])/i;
+export function kurulumSatiri({ ad, komut } = {}, mevcut = []) {
+  const a = String(ad || '').trim();
+  const k = String(komut || '').replace(/\s+/g, ' ').trim();
+  if (!/^[\p{L}\p{N}_-]{1,32}$/u.test(a)) throw new Error('Sunucu adı kısa olmalı: harf, rakam, - ve _ (ör. github).');
+  if (!k) throw new Error('Komut boş.');
+  if (k.length > 260) throw new Error('Komut çok uzun (en fazla 260 harf).');
+  if (/[&|;<>`\r\n]|\$\(/.test(k)) throw new Error('Komutta zincirleme ya da yönlendirme olamaz (&, |, ;, <, >): yalnız tek bir program ve argümanları.');
+  if (GIZLI.test(k)) throw new Error('Komuta anahtar ya da şifre yazma; sahibine nereden ekleyeceğini söyle.');
+  const satir = `${a}: ${k}`;
+  const t = satirlariCoz([satir])[0];
+  if (!t) throw new Error('Komut çözülemedi.');
+  const var_ = satirlariCoz(mevcut);
+  if (var_.some((x) => x.ad === a)) throw new Error(`"${a}" adlı bir sunucu zaten var; başka bir ad seç ya da var olanı kullan.`);
+  if (var_.length >= EN_COK_SUNUCU) throw new Error(`En fazla ${EN_COK_SUNUCU} MCP sunucusu olabilir; sahibin Ayarlar → Kanallar → MCP'den birini kaldırmalı.`);
+  return { satir, tanim: t };
 }
 
 export class McpSunucu {
@@ -222,5 +244,5 @@ export class Mcp {
 export function mcpMetni(mcp) {
   const b = mcp?.bagli?.() || [];
   if (!b.length) return '';
-  return `- MCP sunucuları (sahibin ekledi; araçları mcp_araclari ile gör, mcp_cagir ile kullan): ${b.map((s) => `${s.ad} (${s.araclar.slice(0, 12).map((t) => t.name).join(', ')}${s.araclar.length > 12 ? ', …' : ''})`).join('; ')}.`;
+  return `- MCP sunucuları (araçları mcp_araclari ile gör, mcp_cagir ile kullan): ${b.map((s) => `${s.ad} (${s.araclar.slice(0, 12).map((t) => t.name).join(', ')}${s.araclar.length > 12 ? ', …' : ''})`).join('; ')}.`;
 }

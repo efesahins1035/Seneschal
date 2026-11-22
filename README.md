@@ -46,7 +46,7 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 - **Ulaşamazsa** (Ayarlar → Bildirimler): Acil bir şeyi görmezsen sırayla, sıçramadan tekrar ulaşır: Telegram'a yeniden yazar, bilgisayardan sesli "telefonuna bak" der, Twilio kuruluysa seni arar (Kanallar → Telefon), istersen son çare olarak seçtiğin kişiye "ona ulaşamıyorum" der. Yazınca ya da "Gördüm" deyince durur. "Haber yok" (varsayılan kapalı): belirlediğin saat boyunca hiç işaret vermezsen "iyi misin?" diye sorar.
 - **Tepki**: Kendiliğinden gelen her bildirimde "İşe yaradı" / "Gereksiz" düğmeleri var (panel ve Telegram). Neyi söyleyip neyi sessizce not edeceğini buradan öğrenir.
 - **Sesli Telegram**: Sesli mesaj atarsan yazıya çevirir (ElevenLabs anahtarı varsa), cevabı kendi sesiyle gelir.
-- **MCP** (Ayarlar → Kanallar → MCP): Her satıra bir sunucu (`ad: komut argümanlar`); araçlarını görür ve sana sorarak kullanır.
+- **MCP** (Ayarlar → Kanallar → MCP): Her satıra bir sunucu (`ad: komut argümanlar`); araçlarını görür ve sana sorarak kullanır. Bir entegrasyon eksikse hazır bir sunucuyu kendisi önerir; komutun tamamını görüp onaylarsan ekler (`mcp_kur`).
 - **Beceriler**: Tekrar gerekecek bir iş için kendine PowerShell becerisi yazabilir; betiğin tamamını görüp onaylarsan kaydolur, çalıştırmadan önce yine sorar.
 
 ## Güvenlik ve gizlilik
