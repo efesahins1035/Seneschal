@@ -46,3 +46,6 @@ export function birlestir(al = []) {
     olay: kaynaklar.size === 1 ? al[0].olay : null,
   };
 }
+
+// Bekleyen soz yetki kapisini atlamaz: "sus"ta ve sessiz saatte soylenmez, bekler (suresi dolsa da)
+export const tutulsunMu = (gate) => Boolean(gate?.muted || gate?.inQuietHours?.());

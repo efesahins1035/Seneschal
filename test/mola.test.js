@@ -91,3 +91,9 @@ test('birleştirme: tek söz olduğu gibi; çoğu tek mesaj, hepsi sesliyse sesl
   assert.equal(b.olay.source, 'eposta');
   assert.equal(mola.birlestir([{ mesaj: 'a', yol: 'sesli' }, { mesaj: 'b', yol: 'sesli' }]).yol, 'sesli');
 });
+
+test('bekleyen söz "sus"ta ve sessiz saatte söylenmez', () => {
+  assert.equal(mola.tutulsunMu({ muted: true }), true);
+  assert.equal(mola.tutulsunMu({ muted: false, inQuietHours: () => true }), true);
+  assert.equal(mola.tutulsunMu({ muted: false, inQuietHours: () => false }), false);
+});

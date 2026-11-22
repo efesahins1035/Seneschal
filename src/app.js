@@ -135,6 +135,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const now = Date.now();
     const r = mola.odakAdim(odakDurum, { now, idle: p.idle, app: p.app });
     odakDurum = r.odak;
+    // Yetki kapisindaki gibi: "sus"ta ve sessiz saatte bekleyen soz soylenmez (kaybolmaz, uygun ana kadar bekler)
+    if (mola.tutulsunMu(gate)) return;
     const b = mola.birlestir(mola.teslimAl(app.store, { mola: r.mola || !mola.odaktaMi(odakDurum, now), now }));
     if (b) {
       say(b.mesaj, { urgency: 'normal', ...(b.yol === 'sesli' ? { yol: 'sesli' } : {}), ...(b.olay ? { olay: b.olay } : {}) }).catch(() => {});
