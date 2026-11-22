@@ -125,6 +125,12 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   const locked = (k) => Boolean(ST.CFG?.settings.locked?.includes(k));
   const fold = (s) => String(s ?? '').toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
   const toggleBtn = (attr, on) => `<button type="button" class="toggle ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${Boolean(on)}"></button>`;
+  // Kendine yazdigi beceriler (hands/beceri.js): ne yaptigi, kac kez kullanildi, betigin tamami; silinebilir
+  const becerilerHtml = () => {
+    const list = ST.CFG?.beceriler || [];
+    if (!list.length) return '';
+    return `<h3 style="margin-top:22px" id="setting-field-beceriler">Kendine yazdığı beceriler</h3><div class="card">${list.map((b) => `<div class="row-s sf stack" id="setting-field-beceri-${esc(b.ad)}"><div class="lbl"><b>${esc(b.ad)}</b><small>${esc(b.aciklama)} · sürüm ${b.surum} · ${b.kullanim || 0} kez kullandı${b.parametreler?.length ? ` · parametreler: ${esc(b.parametreler.map((p) => p.ad).join(', '))}` : ''}</small><details><summary>Betiği gör</summary><pre class="kod tam">${esc(b.betik)}</pre></details></div><div class="sf-ctl"><button type="button" class="btn danger" data-becerisil="${esc(b.ad)}">Sil</button></div></div>`).join('')}</div>`;
+  };
   const statusbar = (ok, okText, errText, extra = '', retry = false) => `<div class="statusbar"><i class="dot ${ok === true ? 'ok' : ok === false ? 'err' : ''}"></i><span>${esc(ok === true ? okText : ok === false ? errText : 'Henüz bağlanmadı')}</span>${extra}${retry && ok === false ? '<button class="btn" type="button" data-act="restartCh">Yeniden bağlan</button>' : ''}</div>`;
 
   // Satir: sol baslik + gri aciklama, sag kontrol (genis editorler altta tam genislik). id: setting-field-<id>
@@ -423,7 +429,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'yetki.mesajGunluk', type: 'number', min: 0, max: 20, int: true, strict: true, seviye: GEL, label: 'Günlük mesaj sınırı', desc: 'Onayınla bile bir günde en fazla bu kadar mesaj gider.' },
         { key: 'yetki.epostaGunluk', type: 'number', min: 0, max: 20, int: true, strict: true, seviye: GEL, label: 'Günlük e-posta sınırı', desc: 'Onayınla bile bir günde en fazla bu kadar e-posta gider.' },
       ],
-      custom: () => `<div class="card">${ST.CFG.perms.map((p) => row(`perm-${p.tool}`, p.label, `${p.tool}${p.karne && (p.karne.olumlu || p.karne.olumsuz) ? ` · son 30 günde önerilerine ${p.karne.olumlu} doğru, ${p.karne.olumsuz} hayır dedin` : ''}`, `<div class="seg">${[['golge', 'Gölge'], ['sor', 'Sorsun'], ['izinli', 'Serbest']].map(([v, t]) => `<button type="button" data-perm="${esc(p.tool)}" data-mode="${v}" class="${p.mode === v ? 'sel' : ''}">${t}</button>`).join('')}</div>`)).join('')}</div>`,
+      custom: () => `<div class="card">${ST.CFG.perms.map((p) => row(`perm-${p.tool}`, p.label, `${p.tool}${p.karne && (p.karne.olumlu || p.karne.olumsuz) ? ` · son 30 günde önerilerine ${p.karne.olumlu} doğru, ${p.karne.olumsuz} hayır dedin` : ''}`, `<div class="seg">${[['golge', 'Gölge'], ['sor', 'Sorsun'], ['izinli', 'Serbest']].map(([v, t]) => `<button type="button" data-perm="${esc(p.tool)}" data-mode="${v}" class="${p.mode === v ? 'sel' : ''}">${t}</button>`).join('')}</div>`)).join('')}</div>${becerilerHtml()}`,
       items: () => (ST.CFG?.perms || []).map((p) => ({ id: `perm-${p.tool}`, label: p.label, desc: `${p.tool} · gölge, sorsun ya da serbest` })),
       foot: () => '<b>Gölge</b>: yapmaz, "şunu yapardım" diye raporlar; istersen "Yap" dersin. <b>Sorsun</b>: her seferinde sorar. <b>Serbest</b>: sormadan yapar (riskli komutlar yine de sorulur). Bu ayarları yalnızca sen değiştirebilirsin, o değiştiremez. Polis ve acil servis hiçbir ayarla açılmaz.',
     },
@@ -1107,6 +1113,12 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         body.querySelectorAll('[data-preset]').forEach((x) => x.classList.toggle('sel', x === pr));
         const small = document.querySelector('#setting-field-email-preset small'); if (small) small.textContent = p.hint;
         return;
+      }
+      const bs = t.closest('[data-becerisil]');
+      if (bs) {
+        if (!await confirmDialog({ baslik: 'Beceri silinsin mi?', govde: `"${bs.dataset.becerisil}" becerisi silinecek. Gerekirse yeniden yazar, sen yine onaylarsın.`, onay: 'Sil', tehlikeli: true })) return;
+        await api('/api/beceri/sil', { ad: bs.dataset.becerisil });
+        ST.CFG.beceriler = (ST.CFG.beceriler || []).filter((b) => b.ad !== bs.dataset.becerisil); renderBody(); toast('Beceri silindi'); return;
       }
       const pm = t.closest('[data-perm]');
       if (pm) {
