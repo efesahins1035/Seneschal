@@ -4,6 +4,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Eklendi (2026-11-23)
+- Adını kim koysun (karşılama): "Kendisi koysun" (varsayılan) ya da "Ben koyayım". Sahibin koyduğu ad aynı kurallardan geçer; kimin koyduğu kimlikte durur, Seneschal bunu bilir.
+
 ### Değişti (performans)
 - Her muhakemede yalnız o tura uygun araçlar modele gidiyor (gerekirse model `arac_ac` ile grubu açar): sahip turunda %31, e-posta olayında %10 daha küçük bağlam. 12 davranış senaryosu geçti.
 - Uyanma penceresi sessiz odada tek çekirdeğin ~%14'ü yerine ~%1'ini kullanıyor: yerel tanıma yalnız konuşma varken çalışıyor (ses kapısı).
