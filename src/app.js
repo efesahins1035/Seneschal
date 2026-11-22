@@ -92,7 +92,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const mind = new Mind({ store, bus, llm, gate, say });
   const email = new Email({ settings, bus, store, kapi, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
   const calendar = new Calendar({ settings, bus, store, onStatus: (s) => { status.calendar = s; bus.ui({ type: 'status', status }); } });
-  const mcp = new Mcp({ surum: VERSION });
+  // Coken sunucu kendiliginden yeniden baglanir; durum arayuze gider
+  const mcp = new Mcp({ surum: VERSION, onDegisti: (d) => { status.mcp = d; bus.ui({ type: 'status', status }); } });
   gate.services = { email, calendar, kapi, mcp };
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
   mind.presence = () => rhythm?.presence ?? null;

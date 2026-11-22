@@ -28,8 +28,8 @@ export function satirlariCoz(liste = []) {
 }
 
 export class McpSunucu {
-  constructor({ ad, komut, argumanlar = [], surum = '0', spawnFn = spawn }) {
-    Object.assign(this, { ad, komut, argumanlar, surum, spawnFn });
+  constructor({ ad, komut, argumanlar = [], surum = '0', spawnFn = spawn, onDustu = null }) {
+    Object.assign(this, { ad, komut, argumanlar, surum, spawnFn, onDustu });
     this.durum = { ok: null, hata: null };
     this.araclar = [];
     this.bekleyen = new Map();
@@ -131,8 +131,10 @@ export class McpSunucu {
   #bitti(neden) {
     for (const b of this.bekleyen.values()) { clearTimeout(b.t); b.reject(new Error(neden)); }
     this.bekleyen.clear();
-    if (this.durum.ok) log.warn(`MCP ${this.ad}: ${neden}`);
+    const calisiyordu = this.durum.ok === true;
+    if (calisiyordu) log.warn(`MCP ${this.ad}: ${neden}`);
     this.durum = { ok: false, hata: neden };
+    if (calisiyordu) this.onDustu?.(this); // beklenmedik dusus: yonetici yeniden baglar (bilerek durdurmada degil)
   }
 
   durdur() {
@@ -158,25 +160,62 @@ export function sonucMetni(r) {
   return t;
 }
 
+// Yeniden baglanma beklemeleri: cokunce once kisa, sonra seyrelir; arka arkaya 6 basarisizliktan sonra vazgecer
+// (sahibi ayari degistirince ya da "Yeniden baglan" ile bastan kurulur)
+export const BEKLEMELER = [5e3, 30e3, 2 * 60e3, 5 * 60e3, 15 * 60e3, 30 * 60e3];
+
 // Butun sunucular: ayar degisince yeniden kurulur
 export class Mcp {
-  constructor({ surum = '0', spawnFn = spawn } = {}) { Object.assign(this, { surum, spawnFn }); this.sunucular = new Map(); }
+  constructor({ surum = '0', spawnFn = spawn, beklemeler = BEKLEMELER, onDegisti = null } = {}) {
+    Object.assign(this, { surum, spawnFn, beklemeler, onDegisti });
+    this.sunucular = new Map();
+    this.deneme = new Map(); // ad -> ust uste basarisiz deneme
+    this.zamanlayici = new Map();
+  }
+
+  #yeni(t) { return new McpSunucu({ ...t, surum: this.surum, spawnFn: this.spawnFn, onDustu: (s) => this.#planla(t, s) }); }
+
+  async #bagla(t) {
+    const s = this.#yeni(t);
+    this.sunucular.set(t.ad, s);
+    await s.baslat();
+    if (this.sunucular.get(t.ad) !== s) { s.durdur(); return; } // bu arada yeniden kuruldu
+    if (s.durum.ok) { this.deneme.set(t.ad, 0); log.info(`MCP ${s.ad}: bağlı, ${s.araclar.length} araç`); }
+    else { log.warn(`MCP ${s.ad}: ${s.durum.hata}`); this.#planla(t, s); }
+  }
+
+  #planla(t, s) {
+    if (this.sunucular.get(t.ad) !== s || this.zamanlayici.has(t.ad)) return;
+    const n = this.deneme.get(t.ad) || 0;
+    this.onDegisti?.(this.durumu());
+    if (n >= this.beklemeler.length) { log.warn(`MCP ${t.ad}: ${n} denemeden sonra vazgeçildi.`); return; }
+    this.deneme.set(t.ad, n + 1);
+    const z = setTimeout(async () => {
+      this.zamanlayici.delete(t.ad);
+      if (this.sunucular.get(t.ad) !== s) return;
+      await this.#bagla(t);
+      this.onDegisti?.(this.durumu());
+    }, this.beklemeler[n]);
+    z.unref?.();
+    this.zamanlayici.set(t.ad, z);
+  }
 
   async kur(tanimlar) {
     this.durdur();
-    for (const t of tanimlar) this.sunucular.set(t.ad, new McpSunucu({ ...t, surum: this.surum, spawnFn: this.spawnFn }));
-    await Promise.allSettled([...this.sunucular.values()].map((s) => s.baslat()));
-    for (const s of this.sunucular.values()) {
-      if (s.durum.ok) log.info(`MCP ${s.ad}: bağlı, ${s.araclar.length} araç`);
-      else log.warn(`MCP ${s.ad}: ${s.durum.hata}`);
-    }
+    this.deneme.clear();
+    await Promise.allSettled(tanimlar.map((t) => this.#bagla(t)));
     return this.durumu();
   }
 
   sunucu(ad) { return this.sunucular.get(String(ad || '')) || null; }
   durumu() { return [...this.sunucular.values()].map((s) => ({ ad: s.ad, ok: s.durum.ok, hata: s.durum.hata, arac: s.araclar.length })); }
   bagli() { return [...this.sunucular.values()].filter((s) => s.durum.ok); }
-  durdur() { for (const s of this.sunucular.values()) s.durdur(); this.sunucular.clear(); }
+  durdur() {
+    for (const z of this.zamanlayici.values()) clearTimeout(z);
+    this.zamanlayici.clear();
+    for (const s of this.sunucular.values()) s.durdur();
+    this.sunucular.clear();
+  }
 }
 
 // Zihne verilen kisa liste (baglam): sunucu adi ve arac adlari
