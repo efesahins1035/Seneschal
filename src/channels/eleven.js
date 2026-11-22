@@ -103,3 +103,21 @@ export function countEleven(store, chars, now = store.now()) {
   const u = store.get('eleven_kullanim', null);
   store.set('eleven_kullanim', { ay, karakter: (u?.ay === ay ? u.karakter : 0) + chars });
 }
+
+// Konusmadan yaziya (ElevenLabs Scribe): sahibinin Telegram sesli mesajlari yaziya cevrilir.
+// Ayni anahtar; ses dosyasi ElevenLabs'e gider (yalniz sahibin kendi mesaji). Basarisizsa null: cagiran eski yola duser.
+export async function elevenTranscribe({ key, file, data = null, name = 'ses.ogg', language = 'tr', model = 'scribe_v2', fetchImpl = fetch, timeoutMs = 60000 }) {
+  if (!key) return null;
+  const fs = await import('node:fs/promises');
+  const buf = data || await fs.readFile(file);
+  if (buf.length > 25 * 1024 * 1024) return null;
+  const form = new FormData();
+  form.append('file', new Blob([buf]), name);
+  form.append('model_id', model);
+  if (language) form.append('language_code', language);
+  const r = await fetchImpl('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': key }, body: form, signal: AbortSignal.timeout(timeoutMs) });
+  if (!r.ok) throw new Error(`ElevenLabs yazıya çevirme: HTTP ${r.status}`);
+  const j = await r.json();
+  const text = String(j.text ?? j.transcripts?.map((t) => t.text).join(' ') ?? '').trim();
+  return text || null;
+}

@@ -18,8 +18,8 @@ export function izinDurumu(r, eylem = null) {
 
 export class Telegram {
   // onCallback({ karar, id, messageId }) => { ok?, kapandi?, text? }: izin dugmesi (evet | hayir | yap) basildi
-  constructor({ token, store, bus, onMessage, inbox = null, onCallback = null, onGordum = null, onTepki = null }) {
-    Object.assign(this, { token, store, bus, onMessage, inbox, onCallback, onGordum, onTepki });
+  constructor({ token, store, bus, onMessage, inbox = null, onCallback = null, onGordum = null, onTepki = null, transcribe = null }) {
+    Object.assign(this, { token, store, bus, onMessage, inbox, onCallback, onGordum, onTepki, transcribe });
     this.api = `https://api.telegram.org/bot${token}`;
     this.offset = store.get('telegram_offset', 0);
     this.running = false;
@@ -202,6 +202,12 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
       const kind = m.document ? 'dosya' : m.photo ? 'fotoğraf' : m.voice ? 'sesli mesaj' : m.audio ? 'ses dosyası' : 'video';
       let where = '';
       try { where = await this.download(file, m); } catch (e) { where = `(indirilemedi: ${e.message})`; }
+      // Sesli mesaj: yaziya cevrilebiliyorsa sahibinin yazdigi gibi gelir (ses dosyasi da kayitli kalir)
+      if (m.voice && this.transcribe && !where.startsWith('(')) {
+        let yazi = null;
+        try { yazi = await this.transcribe(where); } catch { yazi = null; }
+        if (yazi) return this.onMessage(`🎤 ${yazi}`);
+      }
       const note = m.voice ? ' Sesli mesajı yazıya çeviremiyorsun; içeriğini bilmediğini söyle.' : '';
       return this.onMessage(`[Telegram'dan ${kind} gönderdi${m.document ? `: ${m.document.file_name}` : ''}${m.caption ? `. Notu: "${m.caption}"` : ''}. Kaydedildi: ${where}.${note}]`);
     }

@@ -453,6 +453,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'voice.elevenKey', type: 'secret', label: 'ElevenLabs anahtarı', desc: 'Doğal Türkçe ses için. Bu bilgisayarda şifreli saklanır.', placeholder: 'sk_…' },
         { key: 'voice.elevenVoice', type: 'text', label: 'Ses kodu (voice ID)', desc: 'ElevenLabs\'ta Voices bölümünde sesin yanındaki kod.', placeholder: 'ör. ElevenLabs > Voices > ID', warn: (c) => (c.voice.elevenKey?.set && !c.voice.elevenVoice ? 'Ses kodu girilmeden ElevenLabs sesi kullanılmaz; şimdilik tarayıcı sesi çalar.' : '') },
         { key: 'voice.elevenModel', type: 'select', label: 'Ses modeli', desc: 'v4 Turbo hem duygulu hem hızlı; Flash en ucuzu.', options: [['eleven_v4_turbo', 'v4 Turbo (önerilen)'], ['eleven_v4', 'v4'], ['eleven_flash_v2_5', 'Flash v2.5'], ['eleven_multilingual_v2', 'Multilingual v2'], ['eleven_v3', 'v3'], ['eleven_v3_conversational', 'v3 Conversational']] },
+        { key: 'ses.yaziyaCevir', type: 'toggle', label: 'Telegram sesli mesajlarımı yazıya çevirsin', desc: 'Sesli mesajın ElevenLabs\'e gider, yazıya çevrilip sana yazmışsın gibi gelir. Kapalıyken yalnız dosya olarak kaydedilir.', show: (c) => Boolean(c.voice.elevenKey?.set) },
         { type: 'custom', id: 'eleven-test', label: 'Sesi dene', desc: 'Kayıtlı sesle kısa bir cümle okur.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice), render: () => '<button class="btn" data-act="elevenTest">Dene</button>' },
       ],
     },
