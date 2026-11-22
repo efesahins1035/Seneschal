@@ -21,6 +21,7 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 | `src/memory/iliski.js` | İlişkiler: sahibinin dünyasındaki varlıklar (kişi, iş yeri, kurum, yer), kanal kimlikleri, bilgileri ve aralarındaki bağlar (aşağıya bak). | Hafıza "ne biliyorum"u, ilişkiler "kim kimdir"i tutar. |
 | `src/memory/` | Sahibi, insanlar, ilişkiler, alışkanlıklar, geçmiş kararlar ve **sahibinin düzeltmelerinden çıkan dersler**. | Öğrenme = tepkilerin sonraki kararlara bağlam olması. |
 | `src/hands/` | Yetenekler (dosya, not, sahibine bildirim, kendine hatırlatma, web, komut, başkasına mesaj…). | Her yetenek bir **kademe** taşır. |
+| `src/hands/notlar.js` | Not kasası: sahibinin gösterdiği Obsidian/Markdown klasöründe salt okunur arama (`notlarda_ara`); okumak `dosya_oku` ile. Sonuç dış içerik çerçevesiyle gider. | Sahibin kendi yazdıkları da bir duyu; klasörü sahibi seçer. |
 | `src/hands/mcp.js` | MCP istemcisi: sahibinin Ayarlar → Kanallar → MCP'de eklediği sunucular (stdio, bağımlılıksız JSON-RPC). Araçlar iki genel yetenekle kullanılır: `mcp_araclari`, `mcp_cagir`. | Yeni entegrasyon = yeni kod değil, bir satır ayar (SENESCHAL.md 3.3). |
 | `src/hands/gate.js` | Yetki kapısı: kademe + gölge mod + "sus" freni + sıklık sınırı + kayıt. | Muhakeme ile yetki ayrıdır (4.1/1). |
 | `src/channels/` | Sahibiyle konuşma: yerel web arayüzü (yazı + ses), Windows bildirimi, Telegram, WhatsApp (görür; göndermek yetki kapısından), acil durumda bilgisayardan sesli söyleme, acil görülmezse kademeli ulaşma (`ulasma.js`). | Kanal da muhakemenin seçtiği bir şey. |

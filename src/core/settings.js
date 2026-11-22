@@ -32,6 +32,8 @@ export const DEFAULTS = {
   arama: { sid: '', token: '', from: '', to: '', icerik: false, gunluk: 3 },
   // MCP sunuculari: her satir "ad: komut arg1 arg2" (hands/mcp.js). Yalniz sahibi ekler.
   mcp: { sunucular: [] },
+  // Sahibinin not kasasi (Obsidian/Markdown klasoru): salt okunur aranir (hands/notlar.js)
+  notlar: { klasor: '' },
 };
 
 // Yeni ayarlarin dogrulamasi (tek tablo): int [min,max] | enum | time (SS:DD) | bool | text (en fazla) | list | tz
@@ -58,7 +60,7 @@ export const RULES = {
   'ulasma.acik': { bool: true }, 'ulasma.telegramDk': { int: [0, 120] }, 'ulasma.sesDk': { int: [0, 240] },
   'ulasma.aramaDk': { int: [0, 240] }, 'ulasma.habersizSaat': { int: [0, 168] },
   'arama.icerik': { bool: true }, 'arama.gunluk': { int: [0, 10] },
-  'ulasma.kisi': { text: 80 }, 'ulasma.kisiKanal': { enum: ['', 'whatsapp'] }, 'ulasma.kisiDk': { int: [10, 720] },
+  'ulasma.kisi': { text: 80 }, 'notlar.klasor': { text: 400 }, 'ulasma.kisiKanal': { enum: ['', 'whatsapp'] }, 'ulasma.kisiDk': { int: [10, 720] },
 };
 
 export function checkRule(k, v) {

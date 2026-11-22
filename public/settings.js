@@ -400,6 +400,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => 'Hangi klasörleri izlediği ve hangi dosyaları görmezden geldiği.',
       fields: [
         { key: 'watchDirs', type: 'list', multiline: true, rows: 4, label: 'İzlenen klasörler', desc: () => `Her satıra bir klasör. Boş bırakılırsa İndirilenler, Masaüstü ve Belgeler. Şu an: ${(S?.dirs || []).map((d) => d.split(/[\\/]/).pop()).join(', ') || '—'}` },
+        { key: 'notlar.klasor', type: 'text', label: 'Not kasası', desc: 'Obsidian ya da Markdown notlarının klasörü. Notlarında arar ve okur, hiçbir şey yazmaz.', placeholder: 'ör. C:\\Users\\Ad\\Notlar' },
         { key: 'algi.dosyaBeklemeSn', type: 'number', min: 1, max: 30, int: true, strict: true, seviye: GEL, label: 'Yeni dosya bekleme süresi (sn)', desc: 'Bir dosya gelince inmesi bitsin diye bu kadar bekler.' },
         { key: 'algi.yokSay', type: 'list', seviye: GEL, label: 'Görmezden geldiği dosya uzantıları', desc: 'Virgülle ayır (ör. .tmp, .part).', placeholder: '.tmp, .part' },
       ],

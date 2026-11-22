@@ -8,6 +8,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - Pet gizliyken Seneschal penceresinde ayarlardaki metin kutularına tıklayınca odak kalmıyordu (fare basılı tutulmadan yazılamıyor, kopyalanamıyordu). Gizli pet artık fare olaylarını iletmiyor; gösterilince iletim geri açılıyor.
 
 ### Eklendi
+- Not kasası (`hands/notlar.js`, Ayarlar → Çalışma alanı): Obsidian ya da Markdown notlarının klasörünü gösterirsen notlarında arar (`notlarda_ara`, Türkçe harf duyarsız, `.obsidian` atlanır) ve okur, hiçbir şey yazmaz. Sana dair bilmediği bir şeyde önce oraya bakar.
 - Telegram'da sesli konuşma: sesli mesaj gönderirsen yazıya çevrilir (ElevenLabs Scribe, var olan anahtarla) ve yazmışsın gibi anlar. Cevabı da kendi sesiyle sesli mesaj olarak gelir, metni altında durur. İkisi de Ayarlar → Ses → ElevenLabs'ten kapatılabilir. Bir adım olmazsa eski yola düşer (dosya kaydı, düz metin).
 - "Haber yok" (Ayarlar → Bildirimler, varsayılan kapalı): belirlediğin saat boyunca hiçbir yoldan işaret vermezsen (mesaj, düğme, klavye/fare) bir kez "iyi misin?" diye sorar ve ulaşma sırasını izler: Telegram, sesli, arama, seçtiğin kişi. Polis ya da acil servis asla.
 - Telefon araması (`channels/arama.js`, Twilio, bağımlılıksız): Ayarlar → Kanallar → Telefon. Kurulunca ulaşma zincirine bir adım eklenir. Acil bir mesajı 10 dakika boyunca hiçbir yoldan görmezsen seni arar. Yalnız seni arar; varsayılan olarak içeriği söylemez, günde en fazla 3 kez arar. "Beni ara" ile denenebilir.

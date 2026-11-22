@@ -22,6 +22,8 @@ import * as beklenti from '../mind/beklenti.js';
 import * as iliski from '../memory/iliski.js';
 import { tzToUtc } from '../senses/ical.js';
 import * as beceri from './beceri.js';
+import * as notlar from './notlar.js';
+import { ayar } from '../core/ayar.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
@@ -386,6 +388,21 @@ export const tools = [
       const ext = path.extname(f).toLowerCase();
       if (ext === '.pdf' || ext === '.docx') return clip(await extractDocText(f), Math.min(max, 20000));
       return clip(await fs.readFile(f, 'utf8'), Math.min(max, 20000));
+    },
+  },
+  {
+    // Sahibinin not kasasi (Ayarlar > Calisma alani): salt okunur arama; okumak icin dosya_oku
+    name: 'notlarda_ara',
+    description: 'Sahibinin not kasasında (Obsidian/Markdown notları) arar: hangi notta geçtiğini ve ilgili satırı döner. Tamamını okumak için dosya_oku ile notun yolunu kullan. Sahibin bir şeyi "notlarımda vardı", "yazmıştım" dediğinde ya da kendisi hakkında bilmediğin bir şeyi öğrenmen gerektiğinde işe yarar.',
+    parameters: { type: 'object', properties: { sorgu: { type: 'string' } }, required: ['sorgu'] },
+    dis: 'not', tier: 'serbest', log: false,
+    async run({ sorgu }) {
+      const kok = String(ayar('notlar.klasor') || '').trim();
+      if (!kok) return 'Not kasası tanımlı değil. Sahibin Ayarlar → Çalışma alanı\'ndan klasörünü gösterebilir.';
+      if (!fss.existsSync(kok)) return `Not kasası bulunamadı: ${kok}`;
+      const r = await notlar.ara(kok, String(sorgu || ''), { isSensitive: isSensitivePath });
+      if (!r.length) return `"${sorgu}" için notlarda bir şey bulamadım.`;
+      return r.map((x) => `- ${path.join(kok, x.dosya)}: ${x.satir}`).join('\n');
     },
   },
   {
@@ -805,6 +822,7 @@ const INSAN = {
   eposta_oku: () => 'E-postalarına baktı',
   whatsapp_oku: () => "WhatsApp'ına baktı",
   mcp_araclari: () => 'Bağlı MCP araçlarına baktı',
+  notlarda_ara: (a) => `Notlarında aradı: ${kisa(a.sorgu, 50)}`,
   beceri_yaz: (a) => `Kendine yeni bir beceri yazdı: ${kisa(a.ad, 40)}`,
   beceri_calistir: (a) => `Kendi becerisini kullandı: ${kisa(a.ad, 40)}`,
   beceri_sil: (a) => `Bir becerisini sildi: ${kisa(a.ad, 40)}`,

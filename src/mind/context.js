@@ -112,6 +112,8 @@ export function channelsText(services = {}) {
       : services.calendar?.ready ? '- Takvim: bağlı (Google Takvim, salt okunur). Yaklaşanlar aşağıda; daha ileri tarihler için takvim_oku. Takvime yazamazsın: eklenmesi gereken bir şey varsa gündemine ekle ve sahibine "takvimine de ekle" de.'
       : '- Takvim: bağlı değil (sahibin Ayarlar → Takvim\'e gizli iCal adresini yapıştırarak bağlar).',
   ];
+  const kasa = String(ayar('notlar.klasor') || '').trim();
+  if (kasa) lines.push(`- Not kasası: sahibinin kendi notları (${kasa}). notlarda_ara ile ara, dosya_oku ile oku. Sahibine dair bilmediğin bir şeyde önce buraya bak.`);
   const m = mcpMetni(services.mcp);
   if (m) lines.push(m);
   // Ulasma: acil bir seyi bir kez soylersin; gorulmezse zincir (Telegram, sesli, arama, secilen kisi) kendisi yurur
