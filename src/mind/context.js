@@ -11,6 +11,7 @@ import { identity } from '../core/identity.js';
 import { baglamMetni as beklentiMetni } from './beklenti.js';
 import { karneMetni } from '../hands/guven.js';
 import { mcpMetni } from '../hands/mcp.js';
+import { politika } from '../senses/gorunmezlik.js';
 import { adimlar as ulasmaAdimlari } from '../channels/ulasma.js';
 import { baglamMetni as beceriMetni } from '../hands/beceri.js';
 import { karneMetni as bildirimKarneMetni } from './bildirim-karnesi.js';
@@ -147,6 +148,20 @@ export function otherChannelsText(store, oturum = null, now = store.now(), { saa
 
 // recent: su anki konusmanin son kac mesaji (sahibiyle konusurken 0: mesajlar zaten gecmiste)
 // oturum: verilirse konusma bolumu o oturumdan kurulur (think.js sahip turunda gecirmeli)
+// Sahibinin su anki hali: kanal secerken (yaz mi, sesli mi, hic mi) bakilir
+const ORTAM_ADI = { sunum: 'sunum yapıyor', toplanti: 'toplantı uygulaması önde', yayin: 'kayıt ya da yayın açık', tamekran: 'tam ekranda (film ya da oyun olabilir)' };
+export function yerMetni(yer) {
+  if (!yer) return '';
+  let idle = null;
+  let ortam = 'normal';
+  try { idle = yer.idle?.(); ortam = yer.ortam?.() || 'normal'; } catch { return ''; }
+  if (idle == null) return '';
+  const basinda = idle < 120;
+  const ne = basinda ? 'şu an bilgisayar başında' : `${idle < 3600 ? `${Math.max(1, Math.round(idle / 60))} dakikadır` : `${Math.round(idle / 3600)} saattir`} bilgisayara dokunmadı`;
+  const sesYok = politika(ortam).sesYok;
+  return `Sahibin ${ne}${ortam !== 'normal' ? `; ${ORTAM_ADI[ortam] || ortam}${sesYok ? ' (sesli söyleme olmaz)' : ''}` : ''}.${basinda && !sesYok ? ' Ekrana bakmadan duyması gereken kısa bir şey varsa sahibine_soyle ile yol: sesli seçebilirsin.' : ''}`;
+}
+
 export function situation(store, services = null, { recent = 4, oturum = null, musings = true, kanallar = false } = {}) {
   const parts = [];
   const konusma = sessionText(store, store.now(), { recent, oturum });
@@ -154,6 +169,8 @@ export function situation(store, services = null, { recent = 4, oturum = null, m
   const diger = kanallar ? otherChannelsText(store, oturum) : '';
   if (diger) parts.push(diger);
   if (services) parts.push(channelsText(services));
+  const yer = yerMetni(services?.yer);
+  if (yer) parts.push(yer);
   const look = lookText(store);
   if (look) parts.push(look);
   const odak = focusText(store.get('odak', null), store.now());

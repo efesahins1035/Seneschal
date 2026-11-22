@@ -765,8 +765,9 @@ function renderMessages() {
     const zn = m.meta?.ulasma && (S.ulasma || []).find((z) => z.id === m.meta.ulasma);
     const ulasmaHtml = zn ? `<div class="acts"><button class="btn primary" data-gordum="${zn.id}">Gördüm</button>${zn.gecmis?.length ? `<span class="meta">Ulaşmayı denedi: ${zn.gecmis.map((g) => esc(g.ad === 'telegram' ? 'Telegram' : g.ad === 'ses' ? 'sesli' : 'kişiye haber')).join(', ')}</span>` : ''}</div>` : '';
     const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : '<span class="chip gold">kendiliğinden</span>';
+    const sesliChip = m.meta?.yol === 'sesli' ? '<span class="chip" title="Bilgisayardan sesli söyledi">sesli söyledi</span>' : '';
     const cards = (m.meta?.widgets || []).map((w) => (w.tur === 'takvim' ? calCardHtml(w) : w.tur === 'ward' ? wardCardHtml(w) : '')).join('');
-    html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}<span class="meta">${hm(m.ts)}</span>${kanalCipi(m.channel)}</div>${kk ? '' : `<div class="content">${md(hideTags(m.text))}</div>`}${cards}${btns}${ulasmaHtml}${mesajEylemleri(m)}</div></div>`);
+    html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}${sesliChip}<span class="meta">${hm(m.ts)}</span>${kanalCipi(m.channel)}</div>${kk ? '' : `<div class="content">${md(hideTags(m.text))}</div>`}${cards}${btns}${ulasmaHtml}${mesajEylemleri(m)}</div></div>`);
   }
   html.push(`<div class="typing ${thinking.cevap ? 'show' : ''}" id="typing">${SIGIL}<div><div class="tlive">${thinking.cevap ? thoughtBox({ dusunce: liveThink, adimlar: liveSteps }, 'live', true) : ''}</div><div class="content">${partial ? md(hideTags(stripThink(partial))) : '<span class="dots"><i></i><i></i><i></i></span>'}</div></div></div>`);
   box.innerHTML = html.join('');
@@ -1192,7 +1193,7 @@ function speakNew(messages, first) {
   for (const m of messages) {
     if (m.role !== 'seneschal' || spoken.has(m.id)) continue;
     spoken.add(m.id);
-    if (!first && m.channel !== 'sessiz' && !m.sesli && !m.meta?.sesli && !S?.gorunmez?.sesYok) say(m.ses || m.meta?.ses || sesByText.get(m.text) || m.text); // ekranda hep text; sesli okunan etiketli hali
+    if (!first && m.channel !== 'sessiz' && !m.sesli && !m.meta?.sesli && m.meta?.yol !== 'sesli' && !S?.gorunmez?.sesYok) say(m.ses || m.meta?.ses || sesByText.get(m.text) || m.text); // ekranda hep text; sesli okunan etiketli hali
     sesByText.delete(m.text);
   }
 }

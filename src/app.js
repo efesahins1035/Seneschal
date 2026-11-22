@@ -96,6 +96,14 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   let ulasma = null; // gate'ten sonra kurulur (son adim yetki kapisindan gecer)
   const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()), sendVoice: (b, o) => telegram?.sendVoice(b, o), sesliCevapMi: () => Boolean(telegram?.sesliCevapMi?.()) }, ulasma: () => ulasma, ortam: () => rhythm?.ortam || 'normal',
     // Sesli cevap (Telegram): ElevenLabs sesi kuruluysa ve sahibi kapatmadiysa; MP3
+    // Kendiliginden sesli soylemek: sahibi son 2 dk icinde klavye/fareye dokunduysa (basinda) ve sessiz saat degilse
+    sesliUygun: () => {
+      const idle = rhythm?.idle;
+      if (idle == null) return { ok: false, neden: 'bilgisayar başında olup olmadığını bilmiyorum' };
+      if (idle >= 120) return { ok: false, neden: `${Math.round(idle / 60)} dakikadır bilgisayar başında değil` };
+      if (gate?.inQuietHours?.()) return { ok: false, neden: 'sessiz saat' };
+      return { ok: true };
+    },
     sesliCevap: () => { const v = settings.get(); return elevenReady(v.voice) && v.ses.sesliCevap ? (t) => elevenSpeech({ key: v.voice.elevenKey, voiceId: v.voice.elevenVoice, model: v.voice.elevenModel, text: t, format: 'mp3_44100_64', onUsage: (n) => countEleven(app.store, n) }) : null; } });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
   const arama = new Arama({ ref: app });
@@ -112,6 +120,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // Coken sunucu kendiliginden yeniden baglanir; durum arayuze gider
   const mcp = new Mcp({ surum: VERSION, onDegisti: (d) => { status.mcp = d; bus.ui({ type: 'status', status }); } });
   gate.services = { email, calendar, kapi, mcp, settings };
+  // Sahibinin su anki hali (zihin kanal secerken bakar): basinda mi, ortam (sunum/toplanti)
+  gate.services.yer = { idle: () => rhythm?.idle ?? null, ortam: () => rhythm?.ortam || 'normal' };
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
   mind.presence = () => rhythm?.presence ?? null;
   mind.museMinutes = () => settings.get().museMinutes;

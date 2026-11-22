@@ -1,0 +1,83 @@
+// Kendiliginden sesli soyleme (SENESCHAL.md 3.2: kanal da muhakemenin sonucu): zihin yol: 'sesli' secer;
+// yalniz sahibi basindayken ve ortam uygunken konusur, yoksa yazili gider. Tepkiler yola gore sayilir.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSay } from '../src/channels/index.js';
+import { openDb } from '../src/core/db.js';
+import { yerMetni } from '../src/mind/context.js';
+import * as karne from '../src/mind/bildirim-karnesi.js';
+
+function kur({ uygun = { ok: true }, ortam = 'normal' } = {}) {
+  const store = openDb(':memory:');
+  const konusulan = [];
+  const bildirim = [];
+  const tg = [];
+  const say = createSay({ store, bus: { ui() {} }, notify: async (_b, t) => { bildirim.push(t); }, speak: async (t) => { konusulan.push(t); return true; },
+    telegram: { send: async (t) => { tg.push(t); } }, ortam: () => ortam, sesliUygun: () => uygun });
+  return { store, say, konusulan, bildirim, tg };
+}
+const bekle = () => new Promise((r) => setTimeout(r, 10));
+
+test('sesli yol: sahibi başındaysa konuşur; bildirim ve Telegram yok; mesaj işaretli', async () => {
+  const k = kur();
+  const r = await k.say('Toplantın on dakika sonra.', { urgency: 'normal', yol: 'sesli' });
+  await bekle();
+  assert.equal(r.yol, 'sesli');
+  assert.deepEqual(k.konusulan, ['Toplantın on dakika sonra.']);
+  assert.deepEqual(k.bildirim, []);
+  assert.deepEqual(k.tg, []);
+  assert.equal(k.store.recentMessagesAll(1)[0].meta.yol, 'sesli');
+});
+
+test('sesli yol: başında değilse ya da toplantıdaysa yazılı gider, neden döner', async () => {
+  const a = kur({ uygun: { ok: false, neden: '12 dakikadır bilgisayar başında değil' } });
+  const r = await a.say('x', { urgency: 'normal', yol: 'sesli' });
+  await bekle();
+  assert.equal(r.yol, 'yaz');
+  assert.match(r.neden, /12 dakika/);
+  assert.deepEqual(a.konusulan, []);
+  assert.equal(a.bildirim.length, 1);
+  for (const o of ['sunum', 'toplanti', 'yayin']) {
+    const b = kur({ ortam: o });
+    const rb = await b.say('y', { urgency: 'normal', yol: 'sesli' });
+    await bekle();
+    assert.equal(rb.yol, 'yaz', o);
+    assert.deepEqual(b.konusulan, [], o);
+  }
+});
+
+test('sesli yol: acil hem söylenir hem her zamanki yollardan gider; sessiz not hiç konuşmaz', async () => {
+  const a = kur();
+  await a.say('Annen acil arıyor.', { urgency: 'acil', yol: 'sesli' });
+  await bekle();
+  assert.deepEqual(a.konusulan, ['Annen acil arıyor.']);
+  assert.equal(a.bildirim.length, 1);
+  const b = kur();
+  const r = await b.say('not', { urgency: 'sessiz', yol: 'sesli' });
+  assert.deepEqual(b.konusulan, []);
+  assert.equal(r.yol, 'yaz');
+});
+
+test('karne: sesli söylenenlere tepkiler ayrı sayılır ve bağlama girer', async () => {
+  const k = kur();
+  const a = await k.say('bir', { urgency: 'normal', yol: 'sesli' });
+  const b = await k.say('iki', { urgency: 'normal', yol: 'sesli' });
+  const c = await k.say('üç', { urgency: 'normal' });
+  karne.kaydet(k.store, a.id, 'gereksiz');
+  karne.kaydet(k.store, b.id, 'gereksiz');
+  karne.kaydet(k.store, c.id, 'iyi');
+  const kr = karne.karne(k.store);
+  assert.deepEqual(kr.yol, { sesli: { iyi: 0, gereksiz: 2 }, yaz: { iyi: 1, gereksiz: 0 } });
+  const m = karne.karneMetni(k.store);
+  assert.match(m, /Sesli söylediklerin: 0 işe yaradı, 2 gereksiz\. Sesli söylemeyi azalt/);
+  assert.match(m, /\[sesli\] \(kendi kendine\) "iki"/);
+});
+
+test('bağlam: sahibinin hali (başında mı, ortam) ve sesli yol ipucu', () => {
+  assert.match(yerMetni({ idle: () => 20, ortam: () => 'normal' }), /şu an bilgisayar başında\. .*yol: sesli/);
+  assert.match(yerMetni({ idle: () => 900, ortam: () => 'normal' }), /15 dakikadır bilgisayara dokunmadı\.$/);
+  assert.match(yerMetni({ idle: () => 10, ortam: () => 'toplanti' }), /toplantı uygulaması önde \(sesli söyleme olmaz\)\.$/);
+  assert.doesNotMatch(yerMetni({ idle: () => 10, ortam: () => 'tamekran' }), /olmaz/);
+  assert.equal(yerMetni({ idle: () => null }), '');
+  assert.equal(yerMetni(null), '');
+});

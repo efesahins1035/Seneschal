@@ -24,7 +24,7 @@ export function kaydet(store, mesajId, tepki) {
 
 export function karne(store, { gun = PENCERE_GUN } = {}) {
   const rows = store.db.prepare("SELECT id, ts, text, urgency, channel, meta FROM messages WHERE role = 'seneschal' AND ts >= ? AND meta LIKE '%\"tepki\"%' ORDER BY id").all(store.now() - gun * GUN);
-  const out = { iyi: 0, gereksiz: 0, kaynak: {}, gereksizler: [], iyiler: [] };
+  const out = { iyi: 0, gereksiz: 0, kaynak: {}, yol: {}, gereksizler: [], iyiler: [] };
   for (const r of rows) {
     const meta = P(r.meta) || {};
     if (!TEPKILER.includes(meta.tepki)) continue;
@@ -32,7 +32,11 @@ export function karne(store, { gun = PENCERE_GUN } = {}) {
     const k = meta.olay?.source || 'kendi';
     out.kaynak[k] ||= { iyi: 0, gereksiz: 0 };
     out.kaynak[k][meta.tepki]++;
-    const satir = { id: r.id, kaynak: k, acil: r.urgency === 'acil', metin: kisa(r.text, 110) };
+    // Yola gore (yazili / sesli): sesli soylemenin ne zaman hosa gittigini ogrenmek icin
+    const y = meta.yol === 'sesli' ? 'sesli' : 'yaz';
+    out.yol[y] ||= { iyi: 0, gereksiz: 0 };
+    out.yol[y][meta.tepki]++;
+    const satir = { id: r.id, kaynak: k, acil: r.urgency === 'acil', sesli: meta.yol === 'sesli', metin: kisa(r.text, 110) };
     (meta.tepki === 'gereksiz' ? out.gereksizler : out.iyiler).push(satir);
   }
   out.gereksizler = out.gereksizler.slice(-5).reverse();
@@ -45,9 +49,11 @@ export function karneMetni(store) {
   const k = karne(store);
   if (!k.iyi && !k.gereksiz) return '';
   const kaynak = Object.entries(k.kaynak).map(([s, v]) => `${KAYNAK_ADI[s] || (s === 'kendi' ? 'kendi kendine' : s)}: ${v.iyi} işe yaradı, ${v.gereksiz} gereksiz`).join('; ');
-  const satir = (x) => `- ${x.acil ? '[acil] ' : ''}(${KAYNAK_ADI[x.kaynak] || x.kaynak}) "${x.metin}"`;
+  const satir = (x) => `- ${x.acil ? '[acil] ' : ''}${x.sesli ? '[sesli] ' : ''}(${KAYNAK_ADI[x.kaynak] || (x.kaynak === 'kendi' ? 'kendi kendine' : x.kaynak)}) "${x.metin}"`;
+  const s = k.yol.sesli;
   return [
     `Kendiliğinden bildirimlerine sahibinin tepkileri (son ${PENCERE_GUN} gün): ${k.iyi} işe yaradı, ${k.gereksiz} gereksiz. Kaynağa göre: ${kaynak}.`,
+    s ? `Sesli söylediklerin: ${s.iyi} işe yaradı, ${s.gereksiz} gereksiz.${s.gereksiz > s.iyi ? ' Sesli söylemeyi azalt; yazmak yeter.' : ''}` : '',
     k.gereksizler.length ? `Gereksiz bulduğu son bildirimler (benzerini bildirme; sessiz not yeter):\n${k.gereksizler.map(satir).join('\n')}` : '',
     k.iyiler.length ? `İşine yarayan son bildirimler (benzerinde söylemekten çekinme):\n${k.iyiler.map(satir).join('\n')}` : '',
   ].filter(Boolean).join('\n');

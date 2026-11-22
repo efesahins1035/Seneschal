@@ -180,14 +180,16 @@ export const tools = [
   // ---------------- Sahibiyle iletisim ----------------
   {
     name: 'sahibine_soyle',
-    description: "Sahibine bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). Kısa yaz. Sahibinin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
-    parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] } }, required: ['mesaj'] },
+    description: "Sahibine bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). yol: 'yaz' (varsayılan: bildirim ve Telegram) ya da 'sesli' (bilgisayardan kendi sesinle, bir insan yanındaki birine söyler gibi). Sesli yalnız sahibin bilgisayar başındayken, sunum ya da toplantıda değilken çalışır; olmazsa yazılı gider. Ekrana bakmadan duyması gereken, kısa ve o an değerli şeyler için seç; sıradan şeyde yazmak yeter. Kısa yaz. Sahibinin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
+    parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] }, yol: { type: 'string', enum: ['yaz', 'sesli'] } }, required: ['mesaj'] },
     tier: 'serbest', outward: 'sahip',
-    async run({ mesaj, aciliyet = 'normal' }, { say, oturum, event, trigger }) {
+    async run({ mesaj, aciliyet = 'normal', yol = 'yaz' }, { say, oturum, event, trigger }) {
       // Sahip turunda mesaj sorunun sorulduğu oturuma gider; kendiliğinden turda oturum yok (aktif oturum)
       // Hangi olaydan doğdu: sahibinin "gereksiz/işe yaradı" tepkisi kaynağa göre öğrenilir (mind/bildirim-karnesi.js)
       const olay = trigger !== 'sahip' && event?.id != null ? { id: event.id, source: event.source, kind: event.kind } : null;
-      await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}), ...(olay ? { olay } : {}) });
+      const r = await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}), ...(olay ? { olay } : {}), ...(yol === 'sesli' && aciliyet !== 'sessiz' ? { yol: 'sesli' } : {}) });
+      if (yol === 'sesli' && aciliyet !== 'sessiz' && r?.yol !== 'sesli') return `Sesli söyleyemedim (${r?.neden || 'şu an uygun değil'}); yazılı bildirim olarak gitti.`;
+      if (r?.yol === 'sesli') return 'Sahibine bilgisayardan sesli söyledin; yazılı hali panelde duruyor.';
       return aciliyet === 'acil' ? "Sahibine acil bildirim gitti. Görmezse sırayla tekrar ulaşılır (Telegram, sonra bilgisayardan sesli); bunu sen yapma, tekrar tekrar yazma." : "Sahibine iletildi.";
     },
   },

@@ -22,9 +22,10 @@ export function sesliSoru(text) {
   return /\?[\s"'”’)\]\p{Extended_Pictographic}️]*$/u.test(String(text || '').trim());
 }
 
-export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal', sesliCevap = null }) {
+// sesliUygun(): kendiliginden sesli soylemek icin { ok, neden } (sahibi basinda mi, sessiz saat mi); app.js verir
+export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal', sesliCevap = null, sesliUygun = () => ({ ok: false, neden: 'bilinmiyor' }) }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
-  return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null, sesli = false, olcum = null } = {}) {
+  return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null, sesli = false, olcum = null, yol = 'yaz' } = {}) {
     const store = ref?.store || initial;
     // Ses etiketleri yalniz sesi etkiler: ekranda, kayitta, Telegram'da ve bildirimde gorunmez
     const ses = hasVoiceTags(raw) ? String(raw) : null;
@@ -40,6 +41,17 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
     if (olay) store.setMessageMeta(msg.id, { olay });
     // Sahibin bilgisayarda sesli sorusuna cevap: hoparlorden okunur (arayuz ayrica okumaz)
     const hoparlor = urgency === 'cevap' && sesli && channel !== 'telegram';
+    // Kendiliginden sesli soyleme (zihin yol: 'sesli' secti): yalniz sahibi basindayken ve ortam uygunken
+    let sesliYol = null;
+    if (yol === 'sesli' && ['normal', 'acil'].includes(urgency) && kind === 'mesaj') {
+      let u = { ok: false, neden: 'bilinmiyor' };
+      try { u = sesliUygun() || u; } catch { /* olculemedi */ }
+      let pol = { sesYok: false };
+      try { pol = politika(ortam?.() || 'normal'); } catch { /* normal */ }
+      if (pol.sesYok) u = { ok: false, neden: 'ekranı başkaları görebilir ya da toplantıdasın' };
+      sesliYol = u;
+    }
+    if (sesliYol?.ok) store.setMessageMeta(msg.id, { yol: 'sesli' });
     if (hoparlor) store.setMessageMeta(msg.id, { sesli: true });
     // Kademeli ulasma: kendiliginden acil mesaj gorulmezse sirayla bir sonraki yol (channels/ulasma.js)
     let zincir = null;
@@ -78,6 +90,9 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
         if (olcum?.yaziBitti) olc('ses.dusunme', Date.now() - olcum.yaziBitti);
         if (!sesYok) Promise.resolve().then(() => speak(ses || text, { olcum })).then((caldi) => { if (soru && caldi === true) bus.ui({ type: 'dinle-devam', id: msg.id }); }).catch(() => {});
       }
+    } else if (sesliYol?.ok && urgency === 'normal') {
+      // Basindaki sahibine sesli: bildirim ve Telegram yok (yaninda biri soyler gibi); yazili hali panelde
+      Promise.resolve().then(() => speak(ses || text)).catch(() => {});
     } else if (urgency !== 'sessiz') {
       // Gorunmezlik: ekrani baskalari gorebilirken (sunum, paylasim, yayin, tam ekran) bildirimde icerik olmaz,
       // yuksek sesle konusulmaz; tam icerik Telegram'a (sahibin telefonu) gider. Tehlike alarmi (zorunlu) haric.
@@ -97,8 +112,11 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
         else if (tepkiSatiri && !buttons) tasks.push(telegram.send(urgency === 'acil' ? `🚨 ${text}` : text, { buttons: [tepkiSatiri] }));
         else tasks.push(tgSend(urgency === 'acil' ? `🚨 ${text}` : text));
       }
-      if (urgency === 'acil' && speakUrgent() && !pol.sesYok) tasks.push(speak(ses || text));
+      if (urgency === 'acil' && speakUrgent() && !pol.sesYok && !sesliYol?.ok) tasks.push(speak(ses || text));
     }
+    // acil + sesli: her zamanki yollar (bildirim, Telegram, ulasma) da isler; ayrica hemen sesli
+    if (sesliYol?.ok && urgency === 'acil') tasks.push(speak(ses || text).catch(() => {}));
     await Promise.allSettled(tasks);
+    return { id: msg.id, yol: sesliYol?.ok ? 'sesli' : 'yaz', ...(sesliYol && !sesliYol.ok ? { neden: sesliYol.neden } : {}) };
   };
 }
