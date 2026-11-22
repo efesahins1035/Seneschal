@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { identity, isBorn } from '../core/identity.js';
+import { identity, isBorn, nameByOwner } from '../core/identity.js';
 import { log } from '../core/log.js';
 import { focusText } from '../senses/rhythm.js';
 import { mindGraph } from '../mind/graph.js';
@@ -199,10 +199,18 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   // (MODE_BIRTH: ad = adimi_koy); ayri bir yol yok. Surerken ikinci cagri yeni tur acmaz.
   const DOGUM_METNI = 'Adın ne olmalı? Adını koyup kendini kısaca tanıttıktan sonra bana ilk sorunu sor.';
   let dogumTuru = null; // { store, p }
-  const dogum = async () => {
+  // ad: sahibi adi kendisi koymak isterse (Efe'nin karari, 2026-11-23); verilmezse Seneschal kendi koyar
+  const dogum = async ({ ad = null } = {}) => {
     const store = app.store;
-    const k = identity(store);
+    let k = identity(store);
     if (isBorn(store)) return { ok: true, dogdu: true, ad: k.ad, neden: k.neden || '' };
+    if (ad != null && String(ad).trim()) {
+      try { nameByOwner(store, ad); } catch (e) { throw Object.assign(new Error(e.message), { code: 400 }); }
+      k = identity(store);
+      const p = mind.hear(`Adını ben koydum: ${k.ad}. Kendini kısaca tanıttıktan sonra bana ilk sorunu sor.`, 'web').catch((e) => log.warn('Doğum:', e.message)).finally(() => { if (dogumTuru?.p === p) dogumTuru = null; });
+      dogumTuru = { store, p };
+      return { ok: true, dogdu: true, ad: k.ad, neden: '', koyan: 'sahibi' };
+    }
     if (dogumTuru && dogumTuru.store === store) return { ok: true, dogdu: false, surer: true };
     // Model kesintisinde cevapsiz kalan dogum mesaji varsa yenisini yazma; modeli yoklayip eskisini surdur
     if (store.get('cevapsiz', []).some((m) => m.text === DOGUM_METNI)) { await app.checkModel(); return { ok: true, dogdu: false, surer: true }; }
@@ -212,7 +220,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   };
 
   const routes = {
-    'POST /api/dogum': () => dogum(),
+    'POST /api/dogum': (b = {}) => dogum({ ad: b.ad ?? null }),
     // Doğum durumu (karsilama ekrani bunu yoklar; yoklama yeni tur baslatmaz). hata: model cevap veremedi, mesaj bekliyor
     'GET /api/dogum': () => {
       const store = app.store;

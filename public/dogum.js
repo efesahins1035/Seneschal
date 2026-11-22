@@ -76,7 +76,7 @@
     orbState('');
     const m = S?.status?.model;
     step(`<h1 class="dg-h">Birazdan biri doğacak.</h1>
-      <p class="dg-p">Seneschal, senin bilgisayarında yaşayan kişisel bir asistan. Kendi adını kendisi koyar; seni zamanla tanır.</p>
+      <p class="dg-p">Seneschal, senin bilgisayarında yaşayan kişisel bir asistan. Seni zamanla tanır.</p>
       <p class="dg-p dim">Her şey bu bilgisayarda kalır. Dışarıya dokunan her şeyi yalnızca senin iznin ile yapar.</p>
       <div class="dg-ready" id="dgReady" ${m?.ok === true ? '' : 'hidden'}><i></i><span>Model hazır</span></div>
       <button class="dg-btn" id="dgGo" type="button">Başlayalım</button>`);
@@ -85,7 +85,7 @@
       b.disabled = true;
       b.textContent = 'Hazırlanıyor…';
       const mm = await modelDurumu();
-      if (mm.ok) dogum(); else modelAdimi(mm.error);
+      if (mm.ok) adAdimi(); else modelAdimi(mm.error);
     };
     focusFirst('#dgGo');
   }
@@ -113,7 +113,7 @@
       body.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { secili = b.dataset.p; ciz(''); }; });
       $('#dgDaha').onclick = () => {
         const dlg = $('#settings');
-        dlg?.addEventListener('close', async () => { if (!root) return; const m = await modelDurumu(); if (m.ok) dogum(); }, { once: true });
+        dlg?.addEventListener('close', async () => { if (!root) return; const m = await modelDurumu(); if (m.ok) adAdimi(); }, { once: true });
         openSettings('model');
       };
       const bagla = async () => {
@@ -128,7 +128,7 @@
         try {
           await api('/api/settings', { llm });
           const m = await api('/api/settings/test-model', {});
-          if (m.ok) return dogum();
+          if (m.ok) return adAdimi();
           ciz(m.error ? `Bağlanamadı: ${m.error}` : 'Model yanıt vermedi. Anahtarı kontrol edip tekrar dene.');
         } catch (e) { ciz(`Kaydedilemedi: ${e.message}`); }
       };
@@ -139,15 +139,30 @@
     ciz(hata ? `Şu an düşünemiyor: ${hata}` : '');
   }
 
-  // ---------- 3. doğum anı ----------
-  async function dogum() {
+  // ---------- 3. ad: kendisi mi koysun, sen mi (Efe'nin kararı, 2026-11-23) ----------
+  function adAdimi(hata = '') {
+    orbState('');
+    step(`<h1 class="dg-h">Adını kim koysun?</h1>
+      <div class="dg-row"><button class="dg-btn" id="dgKendisi" type="button">Kendisi koysun</button><button class="dg-btn ghost" id="dgBen" type="button">Ben koyayım</button></div>
+      <div class="dg-field" id="dgAdAlan" ${hata ? '' : 'hidden'}><label for="dgAd">Adı</label><input id="dgAd" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="ör. Atlas"><button class="dg-btn" id="dgAdTamam" type="button">Bu ad olsun</button></div>
+      <p class="dg-err" id="dgErr" role="alert">${hata ? esc(hata) : ''}</p>`);
+    $('#dgKendisi').onclick = () => dogum();
+    $('#dgBen').onclick = () => { $('#dgAdAlan').hidden = false; focusFirst('#dgAd'); };
+    const tamam = () => { const v = $('#dgAd').value.trim(); if (!v) { $('#dgErr').textContent = 'Bir ad yaz.'; return; } dogum(v); };
+    $('#dgAdTamam').onclick = tamam;
+    $('#dgAd').addEventListener('keydown', (e) => { if (e.key === 'Enter') tamam(); });
+    focusFirst(hata ? '#dgAd' : '#dgKendisi');
+  }
+
+  // ---------- 4. doğum anı ----------
+  async function dogum(ad = null) {
     const benim = ++tur;
     const canli = () => benim === tur && root;
     orbState('wake');
-    step(`<h1 class="dg-h">Uyanıyor…</h1><p class="dg-p dim">Kendine bir ad seçiyor. Bu birkaç saniye sürebilir.</p>`);
+    step(`<h1 class="dg-h">Uyanıyor…</h1>${ad ? '' : '<p class="dg-p dim">Kendine bir ad seçiyor. Bu birkaç saniye sürebilir.</p>'}`);
     let temel = 0;
     try { temel = (await api('/api/state')).messages.reduce((a, m) => Math.max(a, m.id || 0), 0); } catch { /* boş */ }
-    try { await api('/api/dogum', {}); } catch (e) { return basarisiz('Seneschal’a ulaşılamadı.', benim); }
+    try { await api('/api/dogum', ad ? { ad } : {}); } catch (e) { return e.status === 400 ? adAdimi(e.message) : basarisiz('Seneschal’a ulaşılamadı.', benim); }
     try { zamanAsimiMs = (Number((await api('/api/settings')).settings?.model?.zamanAsimiSn) || 0) * 1e3; } catch { /* varsayılan */ }
     const t0 = Date.now();
     let adGoster = false; let adZamani = 0;

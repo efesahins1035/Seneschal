@@ -55,6 +55,9 @@ async function girisVeSoru(h) {
   h.ctx.window.showBirth(h.ctx.S);
   assert.equal(h.stats.mounts, 1);
   await h.get('#dgGo').onclick({ currentTarget: h.get('#dgGo') });
+  // Adı kim koysun: varsayılan yol (kendisi)
+  assert.ok(await until(() => h.get('#dgKendisi')?.onclick), 'ad seçimi ekranı');
+  h.get('#dgKendisi').onclick();
   assert.ok(await until(() => h.get('#dgSend').onclick), 'ilk soru ekrani');
 }
 

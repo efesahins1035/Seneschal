@@ -1,4 +1,5 @@
-// Kimlik: "Seneschal" bu varligin turunun adi. Her Seneschal dogdugunda adini kendisi koyar.
+// Kimlik: "Seneschal" bu varligin turunun adi. Her Seneschal dogdugunda adini kendisi koyar; sahibi isterse
+// adi kendisi de koyabilir (Efe'nin karari, 2026-11-23). Kimin koydugu kayitta (koyan: 'kendisi' | 'sahibi').
 // Sahibini (adi dahil) tanisirken ogrenir; hicbir sahip koda gomulu degildir.
 
 export function identity(store) {
@@ -7,21 +8,26 @@ export function identity(store) {
 
 export const isBorn = (store) => Boolean(identity(store).ad);
 
-export function nameSelf(store, ad, neden) {
+export function nameSelf(store, ad, neden, { koyan = 'kendisi' } = {}) {
   const k = identity(store);
-  if (k.ad) throw new Error(`Adın zaten ${k.ad}. Adını bir kez koyarsın.`);
+  const sahip = koyan === 'sahibi';
+  if (k.ad) throw new Error(sahip ? `Adı zaten ${k.ad}; ad bir kez konur.` : `Adın zaten ${k.ad}. Adını bir kez koyarsın.`);
   const raw = String(ad || '').trim().replace(/^["'“”]+|["'“”.!]+$/g, '');
   const clean = raw.charAt(0).toLocaleUpperCase('tr-TR') + raw.slice(1);
   // Seslenilecek bir ad: tek kelime, harflerden olusan, kisa
   if (!/^\p{L}{2,12}$/u.test(clean)) throw new Error('Ad tek kelime, 2-12 harf olmalı; seslenmesi kolay bir insan adı gibi (Jarvis, Mark).');
+  if (sahip && /^seneschal$/i.test(clean)) throw new Error('Seneschal türün adı; ona kendine ait bir ad ver.');
   // Sahibinin ya da tanidigi birinin adiyla karismamali
   const same = (x) => String(x || '').toLocaleLowerCase('tr-TR') === clean.toLocaleLowerCase('tr-TR');
-  if (same(k.sahip?.ad)) throw new Error('Bu sahibinin adı; kendine ayırt edici başka bir ad seç.');
-  if (store.allMemories().some((m) => ['kisi', 'iliski'].includes(m.kind) && same(m.subject))) throw new Error('Bu tanıdığın birinin adı; karışır, başka bir ad seç.');
+  if (same(k.sahip?.ad)) throw new Error(sahip ? 'Bu senin adın; seslenince karışır, başka bir ad seç.' : 'Bu sahibinin adı; kendine ayırt edici başka bir ad seç.');
+  if (store.allMemories().some((m) => ['kisi', 'iliski'].includes(m.kind) && same(m.subject))) throw new Error(sahip ? 'Bu tanıdığın birinin adı; karışır, başka bir ad seç.' : 'Bu tanıdığın birinin adı; karışır, başka bir ad seç.');
   if (/^seneschal$/i.test(clean)) throw new Error("Seneschal senin türünün adı, senin adın değil. Kendine ait bir ad seç.");
-  store.set('kimlik', { ...k, ad: clean, neden: String(neden || '').trim(), dogum: store.now() });
+  store.set('kimlik', { ...k, ad: clean, neden: String(neden || '').trim(), dogum: store.now(), koyan: sahip ? 'sahibi' : 'kendisi' });
   return clean;
 }
+
+// Sahibinin koydugu ad (dogumda "Adini ben koyayim"): ayni kurallar
+export const nameByOwner = (store, ad) => nameSelf(store, ad, '', { koyan: 'sahibi' });
 
 export function setOwnerName(store, ad) {
   const k = identity(store);
@@ -36,5 +42,5 @@ export function identityText(store) {
   const k = identity(store);
   const owner = k.sahip?.ad ? `Sahibinin adı ${k.sahip.ad}; ona adıyla hitap et.` : 'Sahibinin adını henüz bilmiyorsun; uygun bir anda sor.';
   if (!k.ad) return `Henüz adın yok. ${owner}`;
-  return `Senin adın ${k.ad}. Kendinden bahsederken "ben ${k.ad}" dersin. "Seneschal" senin adın değil, türünün adıdır: "bir Seneschal'ım" diyebilirsin ama "ben Seneschal'im" demezsin.${k.neden ? ` Bu adı kendin seçtin: ${k.neden}` : ''}\n${owner}`;
+  return `Senin adın ${k.ad}. Kendinden bahsederken "ben ${k.ad}" dersin. "Seneschal" senin adın değil, türünün adıdır: "bir Seneschal'ım" diyebilirsin ama "ben Seneschal'im" demezsin.${k.koyan === 'sahibi' ? ' Bu adı sana sahibin koydu.' : k.neden ? ` Bu adı kendin seçtin: ${k.neden}` : ''}\n${owner}`;
 }

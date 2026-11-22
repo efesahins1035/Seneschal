@@ -10,6 +10,7 @@ Efe ile birlikte üzerinde çalıştığımız **nihai hedef.** Diğer projeler 
 
 - **Seneschal ürünün (türün) adıdır**, tek tek asistanların adı değil. İleride ticari bir ürün olabilir: herkese aynı varsayılan sürüm gider, içinde kimseye özel bilgi yoktur.
 - Her yeni Seneschal **doğar**. Kurulumda ilk düğme: **"Adın ne olmalı?"** Adını sahibi değil, **Seneschal kendisi koyar**: bir kez, kalıcı ve nedeniyle. ("Seneschal" kendi adı olamaz.)
+- **Sahibi isterse adı kendisi koyabilir** (Efe'nin kararı, 2026-11-23): kurulumda "Adını kim koysun?" sorulur; varsayılan "Kendisi koysun". Sahibin koyduğu ad da aynı kurallara uyar (tek kelime, "Seneschal" değil, sahibin ya da tanıdığın adı değil). Adı kimin koyduğu kimliğinde durur ve kendini anlatırken bilir.
 - Ad **karakterden bağımsızdır**: Jarvis, Mark, Friday gibi kısa, insan adı gibi duran, "Hey ..." diye seslenmesi kolay bir ad. Karakterini anlatan bir kelime ya da benzetme değil (Kor, Gölge gibi değil). Ayırt edicidir: sahibinin çevresinde yaygın bir ad ya da tanıdığı birinin adı olmaz ("Hey ..." denince odada başkası dönmemeli). Kişilik addan değil davranıştan belli olur.
 - Sahibini (adı dahil) tanışarak ve yaşayarak öğrenir. Kodda hiçbir sahip gömülü değildir; Efe ilk sahiptir, o kadar.
 
