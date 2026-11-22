@@ -217,13 +217,13 @@ test('haber yok: kapalıyken hiçbir şey; açıkken uzun sessizlikte bir kez so
   ileri(23 * 3600e3);
   assert.equal(u.habersiz(), null);
   ileri(2 * 3600e3);
-  assert.match(u.habersiz(), /^25 saattir senden hiçbir işaret yok\. İyi misin\?/);
+  assert.match(u.habersiz(), /^25 saattir senden haber yok\. İyi misin\?$/);
   ileri(3600e3);
   assert.equal(u.habersiz(), null, 'aynı sessizlik için ikinci kez sormaz');
   // Sahibi döndü (klavye), sonra yine kayboldu: yeni sessizlik, yeni soru
   store.set('son_etkinlik', store.now());
   ileri(25 * 3600e3);
-  assert.match(u.habersiz(), /saattir senden hiçbir işaret yok/);
+  assert.match(u.habersiz(), /saattir senden haber yok/);
 });
 
 test('haber yok: mesaj, düğme ve açılış da işaret sayılır', () => {

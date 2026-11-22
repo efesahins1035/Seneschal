@@ -94,7 +94,7 @@ export class Ulasma {
     if (this.store.get('habersiz_tetik', 0) > son) return null; // bu sessizlik icin zaten soruldu
     this.store.set('habersiz_tetik', now);
     const h = Math.floor((now - son) / 3600e3);
-    return `${h} saattir senden hiçbir işaret yok. İyi misin? Bir şey yazman ya da "Gördüm" demen yeter.`;
+    return `${h} saattir senden haber yok. İyi misin?`;
   }
 
   // Sahibi gordu: id verilmezse acik zincirlerin hepsi

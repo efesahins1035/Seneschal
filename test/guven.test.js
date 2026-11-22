@@ -45,7 +45,7 @@ test('güven: gölgede üst üste yeterince "doğru" deyince bir kez yetki öner
   for (let i = 0; i < ONERI_ESIK; i++) { await golge(gate, i); await gate.karar(sonId(store), 'dogru'); }
   const oneri = said.filter((s) => /Ayarlar → Güvenlik/.test(s.text));
   assert.equal(oneri.length, 1);
-  assert.match(oneri[0].text, /Son 5 gölge önerimde "başkasına mesaj göndermek" için hep doğru dedin/);
+  assert.match(oneri[0].text, /"başkasına mesaj göndermek" önerilerime son 5 kez doğru dedin/);
   assert.equal(gate.perms().baskasina_mesaj, 'golge', 'yetki değişmedi');
   // Tekrar dogru: 14 gun icinde yeni oneri yok
   await golge(gate, 9); await gate.karar(sonId(store), 'dogru');

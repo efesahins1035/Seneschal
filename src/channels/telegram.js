@@ -96,7 +96,7 @@ export class Telegram {
     if (b) {
       let ok = true;
       try { this.onTepki?.(Number(b[2]), b[1]); } catch { ok = false; }
-      await cevapla(!ok ? 'Olmadı' : b[1] === 'gereksiz' ? 'Not ettim, benzerini söylemem' : 'Not ettim');
+      await cevapla(ok ? 'Tamam' : 'Olmadı');
       return kapat();
     }
     const k = /^k:(evet|hayir|yap):(\d+)$/.exec(q.data || '');

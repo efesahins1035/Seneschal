@@ -61,5 +61,5 @@ export function oneriVarMi(store, tool, mode) {
   const kayit = store.get('guven_oneri', {});
   if (kayit[tool] && store.now() - kayit[tool] < ONERI_ARA_GUN * GUN) return null;
   store.set('guven_oneri', { ...kayit, [tool]: store.now() });
-  return `Son ${k.seri} gölge önerimde "${etiket(tool).toLocaleLowerCase('tr')}" için hep doğru dedin, hiç hayır demedin. İstersen bu yetkiyi "Sorsun"a alabilirsin: o zaman yapmadan önce sana sorar, onaylarsan gerçekten yapar. Ayarlar → Güvenlik. Ben açamam, karar senin.`;
+  return `"${etiket(tool).toLocaleLowerCase('tr')}" önerilerime son ${k.seri} kez doğru dedin. İstersen Ayarlar → Güvenlik'ten "Sorsun"a alabilirsin.`;
 }

@@ -406,7 +406,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => 'Hangi klasörleri izlediği ve hangi dosyaları görmezden geldiği.',
       fields: [
         { key: 'watchDirs', type: 'list', multiline: true, rows: 4, label: 'İzlenen klasörler', desc: () => `Her satıra bir klasör. Boş bırakılırsa İndirilenler, Masaüstü ve Belgeler. Şu an: ${(S?.dirs || []).map((d) => d.split(/[\\/]/).pop()).join(', ') || '—'}` },
-        { key: 'notlar.klasor', type: 'text', label: 'Not kasası', desc: 'Obsidian ya da Markdown notlarının klasörü. Notlarında arar ve okur, hiçbir şey yazmaz.', placeholder: 'ör. C:\\Users\\Ad\\Notlar' },
+        { key: 'notlar.klasor', type: 'text', label: 'Not kasası', desc: 'Obsidian ya da Markdown klasörü. Yalnız okur.', placeholder: 'ör. C:\\Users\\Ad\\Notlar' },
         { key: 'algi.dosyaBeklemeSn', type: 'number', min: 1, max: 30, int: true, strict: true, seviye: GEL, label: 'Yeni dosya bekleme süresi (sn)', desc: 'Bir dosya gelince inmesi bitsin diye bu kadar bekler.' },
         { key: 'algi.yokSay', type: 'list', seviye: GEL, label: 'Görmezden geldiği dosya uzantıları', desc: 'Virgülle ayır (ör. .tmp, .part).', placeholder: '.tmp, .part' },
       ],
@@ -416,8 +416,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => 'Neleri görebileceği; ne anlama geldiğine kendisi karar verir.',
       fields: [
         { key: 'notifications.enabled', type: 'toggle', label: 'Diğer uygulamaların bildirimlerini görsün', desc: () => `Discord, Teams, tarayıcı gibi uygulamaların bildirimlerini görür; ne anlama geldiğine kendisi karar verir. Bildirim metni düşünmesi için modele gider. Şu an: ${ST.CUR?.notifications.enabled ? (S?.status?.notifications?.ok === false ? (S.status.notifications.error || 'okunamıyor') : 'açık') : 'kapalı'}` },
-        { key: 'mahremiyet.yetiskin', type: 'toggle', label: 'Yetişkin içeriği hiç görmesin', desc: 'Bu tür sitelerden gelen bildirimler, indirilen dosyalar ve uygulama adları ona hiç ulaşmaz: kaydedilmez, modele gitmez. Kişilerden gelen mesajlara dokunmaz.' },
-        { key: 'mahremiyet.konular', type: 'list', label: 'Görmeyeceği kelimeler ve siteler', desc: 'Virgülle ayır. Bunları içeren dosya adı, bildirim ve uygulama adı hiç girmez (kişilerden gelen mesajlar hariç).', placeholder: 'ör. sitename, kelime' },
+        { key: 'mahremiyet.yetiskin', type: 'toggle', label: 'Yetişkin içeriği görmesin', desc: 'Bildirim, indirilen dosya ve uygulama adlarında.' },
+        { key: 'mahremiyet.konular', type: 'list', label: 'Görmeyeceği kelimeler ve siteler', desc: 'Virgülle ayır.', placeholder: 'ör. sitename, kelime' },
         { key: 'notifications.skipApps', type: 'list', label: 'Görmeyeceği uygulamalar', desc: 'Virgülle ayır (ör. Spotify, Steam).', placeholder: 'Spotify, Steam' },
         { key: 'museMinutes', type: 'number', min: 0, max: 240, label: 'Aklından geçen (dakika)', desc: 'Sen bilgisayar başındayken bu aralıkla kendi kendine düşünür; bildirim göndermez (0 = kapalı). Her düşünce bir model çağrısıdır.' },
         { key: 'pulseMinutes', type: 'number', min: 0, max: 1440, label: 'Etrafa bakma aralığı (dakika)', desc: 'Kimse bir şey demese de bu aralıkla etrafa bakar (0 = kapalı).' },
@@ -462,8 +462,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'voice.elevenKey', type: 'secret', label: 'ElevenLabs anahtarı', desc: 'Doğal Türkçe ses için. Bu bilgisayarda şifreli saklanır.', placeholder: 'sk_…' },
         { key: 'voice.elevenVoice', type: 'text', label: 'Ses kodu (voice ID)', desc: 'ElevenLabs\'ta Voices bölümünde sesin yanındaki kod.', placeholder: 'ör. ElevenLabs > Voices > ID', warn: (c) => (c.voice.elevenKey?.set && !c.voice.elevenVoice ? 'Ses kodu girilmeden ElevenLabs sesi kullanılmaz; şimdilik tarayıcı sesi çalar.' : '') },
         { key: 'voice.elevenModel', type: 'select', label: 'Ses modeli', desc: 'v4 Turbo hem duygulu hem hızlı; Flash en ucuzu.', options: [['eleven_v4_turbo', 'v4 Turbo (önerilen)'], ['eleven_v4', 'v4'], ['eleven_flash_v2_5', 'Flash v2.5'], ['eleven_multilingual_v2', 'Multilingual v2'], ['eleven_v3', 'v3'], ['eleven_v3_conversational', 'v3 Conversational']] },
-        { key: 'ses.yaziyaCevir', type: 'toggle', label: 'Telegram sesli mesajlarımı yazıya çevirsin', desc: 'Sesli mesajın ElevenLabs\'e gider, yazıya çevrilip sana yazmışsın gibi gelir. Kapalıyken yalnız dosya olarak kaydedilir.', show: (c) => Boolean(c.voice.elevenKey?.set) },
-        { key: 'ses.sesliCevap', type: 'toggle', label: 'Sesli yazınca sesli cevap versin', desc: 'Telegram\'a sesli mesaj atarsan cevabı kendi sesiyle gelir (metni altında).', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice) },
+        { key: 'ses.yaziyaCevir', type: 'toggle', label: 'Telegram sesli mesajlarımı yazıya çevirsin', desc: 'Ses dosyası ElevenLabs\'e gider.', show: (c) => Boolean(c.voice.elevenKey?.set) },
+        { key: 'ses.sesliCevap', type: 'toggle', label: 'Sesli yazınca sesli cevap versin', desc: 'Telegram\'da.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice) },
         { type: 'custom', id: 'eleven-test', label: 'Sesi dene', desc: 'Kayıtlı sesle kısa bir cümle okur.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice), render: () => '<button class="btn" data-act="elevenTest">Dene</button>' },
       ],
     },
@@ -481,21 +481,21 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       // Ogrenmenin gorunur yuzu: bildirimlere verdigin "Ise yaradi / Gereksiz" tepkileri
       head: () => {
         const k = ST.CFG?.bildirimKarnesi;
-        if (!k || !(k.iyi + k.gereksiz)) return '<p class="note">Kendiliğinden gelen bildirimlerin altındaki "İşe yaradı" ve "Gereksiz" düğmeleriyle neyi söyleyip neyi sessizce not edeceğini öğrenir.</p>';
+        if (!k || !(k.iyi + k.gereksiz)) return '';
         const ad = { whatsapp: 'WhatsApp', eposta: 'e-posta', email: 'e-posta', telegram: 'Telegram', dosya: 'dosyalar', takvim: 'takvim', bildirim: 'uygulama bildirimleri', kendi: 'kendi kendine' };
         const en = Object.entries(k.kaynak || {}).filter(([, v]) => v.gereksiz).sort((a, b) => b[1].gereksiz - a[1].gereksiz)[0];
-        return `<p class="note">Son 30 günde bildirimlerine verdiğin tepkiler: <b>${k.iyi}</b> işe yaradı, <b>${k.gereksiz}</b> gereksiz.${en ? ` En çok gereksiz bulduğun: ${esc(ad[en[0]] || en[0])} (${en[1].gereksiz}).` : ''} Bunlardan öğrenir; tekrar eden tercihlerini kalıcı olarak hatırlar.</p>`;
+        return `<p class="note">Son 30 günde bildirimlerine verdiğin tepkiler: <b>${k.iyi}</b> işe yaradı, <b>${k.gereksiz}</b> gereksiz.${en ? ` En çok gereksiz bulduğun: ${esc(ad[en[0]] || en[0])} (${en[1].gereksiz}).` : ''} </p>`;
       },
       fields: [
         { type: 'timepair', key: 'bildirim.sessizBas', key2: 'bildirim.sessizBit', label: 'Sessiz saatler', label2: 'Sessiz saatler (bitiş)', desc: 'Bu saatlerde olaylar seni uyandırmaz; sabah akışta görürsün.' },
         { key: 'bildirim.telegram', type: 'select', label: 'Telefona (Telegram) ne gitsin', desc: 'Telefonuna hangi haberlerin düşeceğini seç.', options: [['normal', 'Önemli olanlar'], ['acil', 'Yalnız acil olanlar'], ['hic', 'Hiçbiri (yalnız cevaplar ve tehlike alarmı)']] },
         { key: 'bildirim.windows', type: 'toggle', label: 'Bana masaüstü bildirimiyle haber versin', desc: 'Sana bir şey söylediğinde ekranın köşesinde küçük bir bildirim çıkar.' },
         { key: 'bildirim.acilSessizde', type: 'toggle', seviye: GEL, label: 'Acil olanlar sessiz saatte de gelsin', desc: 'Kapatırsan acil şeyler bile sabahı bekler.' },
-        { key: 'ulasma.acik', type: 'toggle', label: 'Acil bir şeyi görmezsem sırayla tekrar ulaşsın', desc: 'Sıçramaz, her adımda bekler; sen yazınca ya da "Gördüm" deyince durur. Acil servisi ya da polisi asla aramaz. Kapatırsan acil mesaj bir kez gider.' },
+        { key: 'ulasma.acik', type: 'toggle', label: 'Acil bir şeyi görmezsem tekrar ulaşsın', desc: 'Sırayla dener; yazınca ya da "Gördüm" deyince durur.' },
         { key: 'ulasma.telegramDk', type: 'number', min: 0, max: 120, int: true, strict: true, label: 'Telegram\'a tekrar yazsın (dakika sonra)', desc: '0: bu adım yok.', show: (c) => c.ulasma.acik },
-        { key: 'ulasma.sesDk', type: 'number', min: 0, max: 240, int: true, strict: true, label: 'Bilgisayardan sesli seslensin (dakika sonra)', desc: 'Yalnız "sana acil bir şey yazdım, telefonuna bak" der; içeriği yüksek sesle söylemez. 0: bu adım yok.', show: (c) => c.ulasma.acik },
-        { key: 'ulasma.kisi', type: 'text', label: 'Son çare: haber vereceği kişi', desc: 'Boş bırakırsan bu adım hiç olmaz. O kişiye yalnız "sana ulaşamıyorum, bakar mısın" yazılır, mesajın içeriği gitmez. Yetkiler\'deki "Başkasına mesaj" ayarına uyar: gölgedeyse yalnız raporlar.', placeholder: 'WhatsApp\'taki adıyla, ör. Annem', show: (c) => c.ulasma.acik },
-        { key: 'ulasma.habersizSaat', type: 'number', min: 0, max: 168, int: true, strict: true, label: 'Hiç haber alamazsa (saat)', desc: 'Bu kadar saat hiçbir yoldan işaret vermezsen (mesaj, düğme, bilgisayarda klavye/fare) "iyi misin?" diye sorar ve yukarıdaki sırayı izler. Seyahatteysen kapat. 0: kapalı.', show: (c) => c.ulasma.acik },
+        { key: 'ulasma.sesDk', type: 'number', min: 0, max: 240, int: true, strict: true, label: 'Bilgisayardan sesli seslensin (dakika sonra)', desc: 'İçeriği söylemez. 0: kapalı.', show: (c) => c.ulasma.acik },
+        { key: 'ulasma.kisi', type: 'text', label: 'Son çare: haber vereceği kişi', desc: 'Mesajın içeriği gitmez; "Başkasına mesaj" yetkisine uyar. Boş: kapalı.', placeholder: 'WhatsApp\'taki adıyla, ör. Annem', show: (c) => c.ulasma.acik },
+        { key: 'ulasma.habersizSaat', type: 'number', min: 0, max: 168, int: true, strict: true, label: 'Hiç haber alamazsa (saat)', desc: 'Bu kadar saat senden hiç haber gelmezse sorar. 0: kapalı.', show: (c) => c.ulasma.acik },
         { key: 'ulasma.kisiDk', type: 'number', min: 10, max: 720, int: true, strict: true, label: 'Kişiye haber (dakika sonra)', show: (c) => c.ulasma.acik && Boolean(c.ulasma.kisi) },
       ],
     },
@@ -557,14 +557,14 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       id: 'telefon', ust: 'kanallar', label: 'Telefon',
       lead: () => 'Acil bir şeyi hiçbir yoldan görmezsen seni telefonla arar (Twilio).',
       head: () => '<ol class="steps"><li><b>twilio.com</b>\'da hesap aç; bir telefon numarası al (deneme hesabında kendi numaranı doğrulaman yeter).</li><li>Konsoldaki <b>Account SID</b> ve <b>Auth Token</b>\'ı aşağıya gir.</li><li>Twilio numarasını ve seni arayacağı kendi numaranı + ile yaz; "Beni ara" ile dene.</li></ol>',
-      foot: () => 'Yalnız seni arar, yalnız ulaşma zincirinin bir adımı olarak (Bildirimler): acil bir mesajı başka hiçbir yoldan görmediysen. Kendi kararıyla ya da başkasını aramaz. Her arama Twilio hesabından ücretlendirilir.',
+      foot: () => 'Her arama Twilio hesabından ücretlendirilir.',
       fields: [
         { key: 'arama.sid', type: 'text', label: 'Account SID', placeholder: 'AC…' },
         { key: 'arama.token', type: 'secret', label: 'Auth Token', desc: 'Bu bilgisayarda şifreli saklanır.' },
         { key: 'arama.from', type: 'text', label: 'Twilio numarası', placeholder: '+1…' },
         { key: 'arama.to', type: 'text', label: 'Seni arayacağı numara', placeholder: '+90…' },
         { key: 'ulasma.aramaDk', type: 'number', min: 0, max: 240, int: true, strict: true, label: 'Görmezsem kaç dakika sonra arasın', desc: '0: arama adımı yok.' },
-        { key: 'arama.icerik', type: 'toggle', label: 'Aramada mesajın içeriğini de söylesin', desc: 'Kapalıyken yalnız "acil bir mesajım var, Telegram\'a bak" der: telefonu başkası açabilir.' },
+        { key: 'arama.icerik', type: 'toggle', label: 'Aramada mesajın içeriğini de söylesin', desc: 'Telefonu başkası açabilir.' },
         { key: 'arama.gunluk', type: 'number', min: 0, max: 10, int: true, strict: true, seviye: GEL, label: 'Günde en fazla arama', desc: 'Ücret ve yanlış alarm için üst sınır.' },
         { type: 'custom', id: 'arama-dene', label: 'Dene', desc: 'Seni şimdi bir kez arar (günlük sınıra sayılır).', show: (c) => Boolean(c.arama.sid && c.arama.token?.set && c.arama.from && c.arama.to), render: () => '<button class="btn" data-act="aramaDene">Beni ara</button>' },
       ],
@@ -577,7 +577,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         if (!list.length) return '<ol class="steps"><li>Kullanmak istediğin MCP sunucusunun başlatma komutunu bul (genelde <code>npx -y paket-adı</code>).</li><li>Aşağıya her satıra bir sunucu yaz: <code>ad: komut argümanlar</code>.</li><li>Kaydedince bağlanır; araçlarını kendisi görür.</li></ol>';
         return list.map((m) => statusbar(m.ok, `${m.ad} · bağlı · ${m.arac} araç`, `${m.ad} · ${m.hata || 'bağlanıyor…'}`, '', true)).join('');
       },
-      foot: () => 'Araçlarını kullanmadan önce sorar (Güvenlik → "MCP araçları"); sen istediğinde sunucunun salt okunur dediği araçlar sorulmaz. "sus" deyince MCP de durur. Bir sunucu bilgisayarında senin yetkinle çalışan bir programdır: yalnız güvendiğin kaynaklardan ekle.',
+      foot: () => 'Bir sunucu bilgisayarında senin yetkinle çalışan bir programdır; yalnız güvendiğin kaynaklardan ekle. Yetkisi: Güvenlik → "MCP araçları".',
       fields: [
         { key: 'mcp.sunucular', type: 'list', multiline: true, rows: 4, label: 'Sunucular', desc: 'Her satıra bir sunucu: ad: komut argümanlar (en fazla 10). Boşluklu argümanı tırnağa al.', placeholder: 'dosyalar: npx -y @modelcontextprotocol/server-filesystem "C:\\Users\\Ben\\Belgeler"' },
       ],

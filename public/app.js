@@ -972,7 +972,7 @@ document.addEventListener('click', async (e) => {
     else if (b.dataset.open) openSettings(b.dataset.open);
     else if (b.id === 'bornBtn') await guard(b, () => send('Adın ne olmalı?'));
     else if (b.id === 'hideSetup') { store.set('setupHidden', '1'); renderMessages(); }
-    else if (b.dataset.tepki) await guard(b, async () => { await api('/api/mesaj/tepki', { id: Number(b.dataset.mid), tepki: b.dataset.tepki }); toast(b.dataset.tepki === 'gereksiz' ? 'Not ettim; benzerini söylemem' : 'Not ettim'); await load(); });
+    else if (b.dataset.tepki) await guard(b, async () => { await api('/api/mesaj/tepki', { id: Number(b.dataset.mid), tepki: b.dataset.tepki }); toast('Tamam'); await load(); });
     else if (b.dataset.gordum) await guard(b, async () => { await api('/api/ulasma/gordum', { id: Number(b.dataset.gordum) }); await load(); });
     else if (b.dataset.decide) await guard(b, async () => { const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(String(r.text || 'Tamam').slice(0, 140)); await load(); });
     else if (b.id === 'museBtn') await guard(b, async () => { const r = await api('/api/muse', {}); if (!r.text) toast('Bir şey çıkmadı'); await load(); }, { metin: 'Düşünüyor…' });
