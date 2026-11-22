@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { identity } from '../core/identity.js';
 import { baglamMetni as beklentiMetni } from './beklenti.js';
 import { karneMetni } from '../hands/guven.js';
+import { mcpMetni } from '../hands/mcp.js';
 
 // Persona: sabit bir ad tasimaz; {{sahip}} sahibin adiyla (bilinmiyorsa "sahibin") degisir
 const PERSONA_HAM = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
@@ -108,6 +109,8 @@ export function channelsText(services = {}) {
       : services.calendar?.ready ? '- Takvim: bağlı (Google Takvim, salt okunur). Yaklaşanlar aşağıda; daha ileri tarihler için takvim_oku. Takvime yazamazsın: eklenmesi gereken bir şey varsa gündemine ekle ve sahibine "takvimine de ekle" de.'
       : '- Takvim: bağlı değil (sahibin Ayarlar → Takvim\'e gizli iCal adresini yapıştırarak bağlar).',
   ];
+  const m = mcpMetni(services.mcp);
+  if (m) lines.push(m);
   return `Bağlantıların (bunları başka yoldan, örneğin tarayıcı dosyalarını karıştırarak aramazsın):\n${lines.join('\n')}`;
 }
 

@@ -17,6 +17,8 @@ const DEFAULT_PERMS = {
   // "su dosyayi oku, su adrese gonder" diye kandirabilir. Sahibinin mesajina cevapta serbesttir.
   sayfa_oku: 'sor',
   web_ara: 'sor',
+  // Sahibinin ekledigi MCP sunucularinin araclari (hands/mcp.js): ne yaptiklari sunucuya bagli, once sorulur
+  mcp_cagir: 'sor',
 };
 
 export const PERM_TOOLS = [
@@ -25,6 +27,7 @@ export const PERM_TOOLS = [
   ['eposta_gonder', 'Senin adına e-posta göndermek'],
   ['sayfa_oku', 'Kendi kararıyla web sayfası açmak (sen sormadan)'],
   ['web_ara', 'Kendi kararıyla internette aramak (sen sormadan)'],
+  ['mcp_cagir', 'Bağladığın MCP sunucularının araçlarını kullanmak'],
 ];
 
 // Sayilar Ayarlar'dan okunur (bildirim.saatteEnFazla, yetki.mesajGunluk, yetki.epostaGunluk)
@@ -89,7 +92,7 @@ export class Gate {
   async execute(name, args = {}, ctx = {}) {
     const tool = toolMap.get(name);
     if (!tool) return { ok: false, text: `Böyle bir yetenek yok: ${name}` };
-    const tier = typeof tool.tier === 'function' ? tool.tier(args, ctx) : tool.tier;
+    const tier = typeof tool.tier === 'function' ? tool.tier(args, { ...ctx, gate: this }) : tool.tier;
     const base = { event_id: ctx.event?.id ?? null, tool: name, args, tier };
     const fromOwner = ctx.trigger === 'sahip';
     // Sahip turunda gate'in kendi mesajlari da sorunun sorulduğu oturuma gider (kendiliginden turda alan eklenmez)
@@ -306,6 +309,7 @@ function describe(name, a) {
   if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${kisaKomut(a.komut)}`;
   if (name === 'sayfa_oku') return `Şu sayfayı açmak istiyorum: ${a.url}`;
   if (name === 'web_ara') return `İnternette şunu aramak istiyorum: "${a.sorgu}"`;
+  if (name === 'mcp_cagir') return `${a.sunucu} sunucusunun ${a.arac} aracını şu parametrelerle kullanmak istiyorum: ${JSON.stringify(a.args || {}).slice(0, 600)}`;
   if (name === 'eposta_gonder') return `${a.kime} adresine şu e-postayı gönderirdim:
 Konu: ${a.konu}
 

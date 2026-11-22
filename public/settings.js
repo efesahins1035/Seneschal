@@ -534,6 +534,19 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       ],
     },
     {
+      id: 'mcp', ust: 'kanallar', label: 'MCP',
+      lead: () => 'Model Context Protocol sunucuları: hazır entegrasyonları (Notion, GitHub, dosya sistemi, tarayıcı…) ona bağla.',
+      head: () => {
+        const list = S?.status?.mcp || [];
+        if (!list.length) return '<ol class="steps"><li>Kullanmak istediğin MCP sunucusunun başlatma komutunu bul (genelde <code>npx -y paket-adı</code>).</li><li>Aşağıya her satıra bir sunucu yaz: <code>ad: komut argümanlar</code>.</li><li>Kaydedince bağlanır; araçlarını kendisi görür.</li></ol>';
+        return list.map((m) => statusbar(m.ok, `${m.ad} · bağlı · ${m.arac} araç`, `${m.ad} · ${m.hata || 'bağlanıyor…'}`, '', true)).join('');
+      },
+      foot: () => 'Araçlarını kullanmadan önce sorar (Güvenlik → "MCP araçları"); sen istediğinde sunucunun salt okunur dediği araçlar sorulmaz. "sus" deyince MCP de durur. Bir sunucu bilgisayarında senin yetkinle çalışan bir programdır: yalnız güvendiğin kaynaklardan ekle.',
+      fields: [
+        { key: 'mcp.sunucular', type: 'list', multiline: true, rows: 4, label: 'Sunucular', desc: 'Her satıra bir sunucu: ad: komut argümanlar (en fazla 10). Boşluklu argümanı tırnağa al.', placeholder: 'dosyalar: npx -y @modelcontextprotocol/server-filesystem "C:\\Users\\Ben\\Belgeler"' },
+      ],
+    },
+    {
       id: 'anahtarlar', label: 'Anahtarlar', icon: 'anahtarlar',
       lead: () => 'Tüm gizli anahtarlar tek yerde; değiştirmek için ilgili sayfaya gider.',
       fields: [], custom: keysHtml,

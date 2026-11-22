@@ -21,6 +21,7 @@ algı → dikkat → muhakeme → (niyet) → yetki kapısı → eylem → hafı
 | `src/memory/iliski.js` | İlişkiler: sahibinin dünyasındaki varlıklar (kişi, iş yeri, kurum, yer), kanal kimlikleri, bilgileri ve aralarındaki bağlar (aşağıya bak). | Hafıza "ne biliyorum"u, ilişkiler "kim kimdir"i tutar. |
 | `src/memory/` | Sahibi, insanlar, ilişkiler, alışkanlıklar, geçmiş kararlar ve **sahibinin düzeltmelerinden çıkan dersler**. | Öğrenme = tepkilerin sonraki kararlara bağlam olması. |
 | `src/hands/` | Yetenekler (dosya, not, sahibine bildirim, kendine hatırlatma, web, komut, başkasına mesaj…). | Her yetenek bir **kademe** taşır. |
+| `src/hands/mcp.js` | MCP istemcisi: sahibinin Ayarlar → Kanallar → MCP'de eklediği sunucular (stdio, bağımlılıksız JSON-RPC). Araçlar iki genel yetenekle kullanılır: `mcp_araclari`, `mcp_cagir`. | Yeni entegrasyon = yeni kod değil, bir satır ayar (SENESCHAL.md 3.3). |
 | `src/hands/gate.js` | Yetki kapısı: kademe + gölge mod + "sus" freni + sıklık sınırı + kayıt. | Muhakeme ile yetki ayrıdır (4.1/1). |
 | `src/channels/` | Sahibiyle konuşma: yerel web arayüzü (yazı + ses), Windows bildirimi, Telegram, WhatsApp (görür; göndermek yetki kapısından), acil durumda bilgisayardan sesli söyleme, acil görülmezse kademeli ulaşma (`ulasma.js`). | Kanal da muhakemenin seçtiği bir şey. |
 | `src/app.js` | Bileşim kökü: parçaları birleştirir, ayar değişince ilgili parçayı yeniden kurar, dışa aktarma ve sıfırlama. | Tek yer, test edilebilir. |
@@ -86,6 +87,10 @@ Kendi kendine düşünmenin bir konusu ve bir zamanı vardır; boşlukta dert uy
 - **Aklından geçen** (`src/mind/muse.js`): sahibi başındayken `museMinutes` (varsayılan 15) dakikada bir, kimse konuşmazken 1-2 cümlelik iç ses. Bildirim değildir (`musings` tablosu, arayüz ve pet). Gerçek bir şeye bağlı olmalı (saat, odak, gündem, hafıza); öncekileri görür, tekrarlamaz. Kendiliğinden sahibine söylemesi en fazla iki saatte bir; ilk hafta günde bir `tanisma_sorusu`. Bu "yaşıyor" hissinin bedeli: sahibi başındayken saatte ~4 model çağrısı.
 - **Görünüm** (`src/look/`): her sabahki ilk düşüncede `kiyafet_sec` ile kendi kıyafetini seçer (ek çağrı yok). Sahibi giydirince `gorunum` olayı gelir ve kendi zevkiyle tepki verir. Çizim tek kaynaktan (`wardrobe.js`): sunucu, arayüz (`/wardrobe.js`) ve pet aynı SVG'yi kullanır.
 Yetkiler `data/yetkiler.json` ile tek tek açılır (sahibi açar, Seneschal açamaz).
+
+## MCP
+
+Sunucuyu yalnız sahibi ekler (her satır `ad: komut argümanlar`, en fazla 10). Zihnin sunucu ekleyen ya da komut değiştiren bir yeteneği yoktur. Bağlı sunucular ve araç adları her muhakemenin "Bağlantıların" bölümüne girer. Ayrıntıyı (açıklama, parametreler) zihin `mcp_araclari` ile kendisi alır. `mcp_cagir` bir `sorarak` yeteneğidir ve Güvenlik'te kendi yetkisi vardır ("MCP araçları", varsayılan `sor`). Tek istisna: sahibi isteyince, sunucunun `readOnlyHint` ile salt okunur dediği araç sorulmaz. Bu, sahibin mesajına cevapta `web_ara`'nın serbest olmasıyla aynı mantıktır. "sus" MCP'yi de durdurur (`outward: 'baska'`). Sonuç dış içerik sayılır ve modele güvenilmez çerçeveyle gider. Windows'ta `.exe` olmayan komutlar (npx, uvx) `cmd.exe` ile, argümanları tırnaklanarak başlatılır. Sunucunun kendi istekleri (sampling, roots) desteklenmez ve açıkça reddedilir. Henüz yalnız stdio desteklenir; ortam değişkeni ve HTTP aktarımı yok.
 
 ## Kademeli ulaşma
 

@@ -28,6 +28,8 @@ export const DEFAULTS = {
   yetki: { mesajGunluk: 3, epostaGunluk: 5 },
   // Kademeli ulasma (SENESCHAL.md 4.1/3): acil mesaj gorulmezse sirayla; 0 dk = o adim kapali; kisi bos = son adim yok
   ulasma: { acik: true, telegramDk: 5, sesDk: 15, kisi: '', kisiKanal: '', kisiDk: 45 },
+  // MCP sunuculari: her satir "ad: komut arg1 arg2" (hands/mcp.js). Yalniz sahibi ekler.
+  mcp: { sunucular: [] },
 };
 
 // Yeni ayarlarin dogrulamasi (tek tablo): int [min,max] | enum | time (SS:DD) | bool | text (en fazla) | list | tz
@@ -187,6 +189,7 @@ export class Settings extends EventEmitter {
     for (const [k, v] of Object.entries(flat)) {
       if (getAt(DEFAULTS, k) === undefined) continue; // bilinmeyen alan
       let val = v;
+      if (k === 'mcp.sunucular') val = (Array.isArray(v) ? v : String(v).split(/\r?\n/)).map((x) => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 10);
       if (k === 'watchDirs') val = (Array.isArray(v) ? v : String(v).split(/[;\n]/)).map((s) => String(s).trim()).filter(Boolean);
       if (k === 'pulseMinutes') val = Math.max(0, Math.min(24 * 60, Number(v) || 0));
       if (k === 'museMinutes') val = Math.max(0, Math.min(240, Number(v) || 0));

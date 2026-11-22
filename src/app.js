@@ -33,6 +33,7 @@ import { hepsi as tumBeklentiler } from './mind/beklenti.js';
 import { liste as iliskiListesi } from './memory/iliski.js';
 import * as ayna from './memory/ayna.js';
 import { Ulasma } from './channels/ulasma.js';
+import { Mcp, satirlariCoz } from './hands/mcp.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -54,7 +55,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const bus = new Bus(store, { kapi });
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
-  const status = { model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
+  const status = { mcp: [], model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
   let telegram = null;
   let whatsapp = null;
   let waRetry = null;
@@ -84,7 +85,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const mind = new Mind({ store, bus, llm, gate, say });
   const email = new Email({ settings, bus, store, kapi, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
   const calendar = new Calendar({ settings, bus, store, onStatus: (s) => { status.calendar = s; bus.ui({ type: 'status', status }); } });
-  gate.services = { email, calendar, kapi };
+  const mcp = new Mcp({ surum: VERSION });
+  gate.services = { email, calendar, kapi, mcp };
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
   mind.presence = () => rhythm?.presence ?? null;
   mind.museMinutes = () => settings.get().museMinutes;
@@ -219,6 +221,17 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   app.kapiRapor = () => kapi.rapor();
   app.whatsappLogout = async () => { try { await whatsapp?.client?.logout(); } catch { /* zaten cikmis */ } settings.update({ whatsapp: { enabled: false } }); };
 
+  // MCP sunuculari (sahibinin ekledikleri): ayar degisince bastan kurulur
+  async function startMcp() {
+    if (env.SENESCHAL_MCP === '0') return;
+    const tanim = satirlariCoz(settings.get().mcp.sunucular);
+    status.mcp = tanim.map((t) => ({ ad: t.ad, ok: null, hata: null, arac: 0 }));
+    bus.ui({ type: 'status', status });
+    status.mcp = await mcp.kur(tanim);
+    bus.ui({ type: 'status', status });
+  }
+  app.restartMcp = startMcp;
+
   function startSenses() {
     watcher?.close();
     clock?.stop();
@@ -240,12 +253,14 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     if (keys.some((k) => k.startsWith('email.'))) email.start();
     if (keys.some((k) => k.startsWith('notifications.'))) startNotifications();
     if (keys.some((k) => k.startsWith('calendar.'))) calendar.start();
+    if (keys.some((k) => k.startsWith('mcp.'))) startMcp().catch((e) => log.warn('MCP:', e.message));
     bus.ui({ type: 'refresh' });
   });
 
   // Kanallari yeniden baslat (Hermes'teki "Restart Gateway"): uygulamayi kapatmadan baglantilari bastan kurar
   app.restartChannels = async () => {
     log.info('Kanallar yeniden başlatılıyor');
+    startMcp().catch((e) => log.warn('MCP:', e.message));
     startTelegram();
     waFails = 0;
     await startWhatsApp();
@@ -313,6 +328,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     email.start();
     startNotifications();
     calendar.start();
+    startMcp().catch((e) => log.warn('MCP:', e.message));
     mind.start();
     // Markdown aynasi: data/iliskiler/*.md ve data/beklentiler.md (sahibi okur, iliskileri elle duzeltebilir)
     if (env.SENESCHAL_AYNA !== '0') app.ayna = ayna.baslat({ app, dataDir, bus });
@@ -363,6 +379,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       await adim('e-posta', () => email.stop());
       await adim('bildirimler', () => notes?.stop());
       await adim('takvim', () => calendar.stop());
+      await adim('mcp', () => mcp.durdur());
     } finally {
       try { store.db.close(); } catch { /* zaten kapali */ }
     }
