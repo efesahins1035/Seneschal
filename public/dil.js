@@ -1,0 +1,86 @@
+'use strict';
+// Arayuz dili (Efe, 2026-11-23): Turkce metin anahtardir; ceviri yoksa Turkce kalir. Panel ve kurulum sihirbazi
+// cizildikce (MutationObserver) metin dugumleri ve placeholder/title/aria-label TAM eslesmeyle cevrilir. Sohbet
+// mesajlarina, yazi alanlarina ve kullanicinin yazdigi icerige dokunulmaz. Yeni dil: asagidaki sozluge ekle.
+(function (root) {
+  const SOZLUK = {
+    en: {
+      // kurulum ve dogum
+      'Birazdan biri doğacak.': 'Someone is about to be born.',
+      'Seneschal, senin bilgisayarında yaşayan kişisel bir asistan. Seni zamanla tanır.': 'Seneschal is a personal assistant that lives on your computer. It gets to know you over time.',
+      'Her şey bu bilgisayarda kalır. Dışarıya dokunan her şeyi yalnızca senin iznin ile yapar.': 'Everything stays on this computer. Anything that touches the outside world happens only with your permission.',
+      'Başlayalım': "Let's begin",
+      'Hazırlanıyor…': 'Getting ready…',
+      'Model hazır': 'Model ready',
+      'Düşünebilmesi için bir modele ihtiyacı var.': 'It needs a model to think.',
+      'Bir anahtar yapıştırman yeterli. Bilgisayarında Ollama çalışıyorsa onu da kullanabilir.': 'Just paste a key. If Ollama runs on your computer, it can use that too.',
+      'Bağla': 'Connect',
+      'Tekrar dene': 'Try again',
+      'Ayarlarda daha fazlası': 'More in Settings',
+      'Telefonuna da ulaşsın mı?': 'Should it reach your phone too?',
+      "İkisi de isteğe bağlı; sonra Ayarlar'dan da eklenir.": 'Both are optional; you can add them later in Settings.',
+      'Telegram bot anahtarı': 'Telegram bot token',
+      'ElevenLabs anahtarı (ses)': 'ElevenLabs key (voice)',
+      'Devam': 'Continue',
+      'Atla': 'Skip',
+      'Adını kim koysun?': 'Who names it?',
+      'Kendisi koysun': 'Let it choose',
+      'Ben koyayım': "I'll name it",
+      'Adı': 'Name',
+      'Bu ad olsun': 'Use this name',
+      'Uyanıyor…': 'Waking up…',
+      'Kendine bir ad seçiyor. Bu birkaç saniye sürebilir.': 'It is choosing a name. This may take a few seconds.',
+      'ADIM': 'MY NAME',
+      'Cevapla': 'Reply',
+      'Sonra konuşuruz': "Let's talk later",
+      'Uyanamadı.': "It couldn't wake up.",
+      'Ayarları aç': 'Open Settings',
+      'Şimdilik geç': 'Skip for now',
+      'Henüz doğmadı': 'Not born yet',
+      'Karşılamayı aç': 'Open welcome',
+      // ana menu
+      'Sohbet': 'Chat', 'Takvim': 'Calendar', 'İç dünya': 'Inner world', 'Zihin': 'Mind', 'Aklından geçenler': 'Musings',
+      'Gördükleri': 'Seen', 'Yaptıkları': 'Actions', 'Hafıza': 'Memory', 'Gündem': 'Agenda', 'Beklentiler': 'Expectations',
+      'İlişkiler': 'Relationships', 'Ayarlar': 'Settings', 'Yeni sohbet': 'New chat', 'Sohbetler': 'Chats', 'Sus': 'Quiet',
+      // yer tutucular ve sik dugmeler
+      'Yaz…': 'Write…', 'Ara…': 'Search…', 'Zihinde ara…': 'Search the mind…', 'Ayarlarda ara…': 'Search settings…',
+      'Kaydet': 'Save', 'Vazgeç': 'Cancel', 'Sil': 'Delete', 'Kapat': 'Close', 'Bitir': 'End', 'Şimdi söyle': 'Say it now',
+      'Arana bıraktıklarım': 'Saved for your break', 'Odak': 'Focus', 'Gördüklerim': 'What I saw', 'Sıradakiler': 'Up next',
+    },
+  };
+  let dil = 'tr';
+  const ATTR = ['placeholder', 'title', 'aria-label'];
+  // Kullanicinin ya da modelin yazdigi icerik cevrilmez
+  const DOKUNMA = '.content, .msg .content, textarea, input, pre, code, .il-list, .why, [data-dil-yok]';
+  const ceviri = (s) => (dil === 'tr' ? null : SOZLUK[dil]?.[s] ?? null);
+  const korunan = (el) => Boolean(el?.closest?.(DOKUNMA));
+
+  function dugum(n) {
+    if (n.nodeType === 3) {
+      const ham = n.nodeValue;
+      const t = ham.trim();
+      if (!t || korunan(n.parentElement)) return;
+      const c = ceviri(t);
+      if (c) n.nodeValue = ham.replace(t, c);
+      return;
+    }
+    if (n.nodeType !== 1 || korunan(n)) return;
+    for (const a of ATTR) { const v = n.getAttribute?.(a); const c = v && ceviri(v.trim()); if (c) n.setAttribute(a, c); }
+    for (const c of n.childNodes) dugum(c);
+  }
+
+  let gozcu = null;
+  function ayarla(yeni) {
+    dil = SOZLUK[yeni] || yeni === 'tr' ? yeni : 'tr';
+    if (typeof document === 'undefined') return;
+    document.documentElement.lang = dil;
+    if (dil === 'tr') { gozcu?.disconnect(); gozcu = null; return; } // Turkceye donus: sayfa yenilenince tam doner
+    dugum(document.body);
+    if (!gozcu) {
+      gozcu = new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') dugum(m.target); else m.addedNodes.forEach(dugum); } });
+      gozcu.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+  }
+
+  root.Dil = { ayarla, ceviri: (s) => ceviri(s) || s, get dil() { return dil; }, SOZLUK };
+})(typeof window !== 'undefined' ? window : globalThis);

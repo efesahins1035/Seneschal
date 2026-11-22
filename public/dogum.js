@@ -78,7 +78,7 @@
     step(`<h1 class="dg-h">Birazdan biri doğacak.</h1>
       <p class="dg-p">Seneschal, senin bilgisayarında yaşayan kişisel bir asistan. Seni zamanla tanır.</p>
       <p class="dg-p dim">Her şey bu bilgisayarda kalır. Dışarıya dokunan her şeyi yalnızca senin iznin ile yapar.</p>
-      <div class="dg-seg" role="group" aria-label="Dil / Language"><button type="button" data-dil="tr" aria-pressed="true">Türkçe</button><button type="button" data-dil="en" aria-pressed="false">English</button></div>
+      <div class="dg-seg" role="group" aria-label="Dil / Language"><button type="button" data-dil="tr" aria-pressed="${(window.Dil?.dil || 'tr') === 'tr'}">Türkçe</button><button type="button" data-dil="en" aria-pressed="${window.Dil?.dil === 'en'}">English</button></div>
       ${platformNotu()}
       <div class="dg-ready" id="dgReady" ${m?.ok === true ? '' : 'hidden'}><i></i><span>Model hazır</span></div>
       <button class="dg-btn" id="dgGo" type="button">Başlayalım</button>`);
@@ -86,6 +86,8 @@
     body.querySelectorAll('[data-dil]').forEach((b) => { b.onclick = () => {
       body.querySelectorAll('[data-dil]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       api('/api/settings', { genel: { dil: b.dataset.dil } }).catch(() => {});
+      // Sihirbaz hemen o dile gecer
+      if (window.Dil && window.Dil.dil !== b.dataset.dil) { window.Dil.ayarla(b.dataset.dil); if (b.dataset.dil === 'tr') giris(); }
     }; });
     $('#dgGo').onclick = async (e) => {
       const b = e.currentTarget;

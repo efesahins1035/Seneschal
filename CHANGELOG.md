@@ -5,6 +5,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 ## [Yayımlanmadı]
 
 ### Eklendi (2026-11-23)
+- Arayüz dili: İngilizce seçilince kurulum sihirbazı, ana menü ve yer tutucular İngilizce (public/dil.js; Türkçe metin anahtar, çevirisi olmayan Türkçe kalır; sohbet içeriğine dokunmaz).
 - İlişkiler kısa: bilgi en çok 160 harf (tek kısa cümle), bağlama giden ilişki kartları ~1.500 harf bütçesinde, İlişkiler ekranında son 5 bilgi ve "+N eski bilgi".
 - Cevabın üstünde adım satırları: her adım kapalı tek satır, tıklayınca ayrıntı; iç işler gizli, en fazla 3 satır.
 - Çalışma modları ve odak oturumu: Ayarlar → Bildirimler'de modlarını yazarsın ("Ders: sınav ve ödev önemli"). "2 saat ders çalışacağım" dersen (ya da pet menüsü → Odaklan, Bugün şeridi) oturum başlar: acil dışında her şey oturum sonuna kalır, bitince tek mesajla gelir. Mod notu muhakemeye girer. Bugün şeridinde kalan süre ve "Bitir".

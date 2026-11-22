@@ -197,6 +197,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       sesYazi: sesYaziVar(),
       // Kurulum ve arayuz: bu platformda olmayan ozellikleri gizlemek icin
       platform: { ad: process.platform, windows: process.platform === 'win32' },
+      dil: app.settings.get().genel?.dil || 'tr',
       // Sesli uyanma: acik mi, model bu bilgisayarda mi, hangi ada uyanir (pet buna gore dinler)
       uyanma: uyanmaDurum(),
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },

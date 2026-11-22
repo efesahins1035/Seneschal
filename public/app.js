@@ -209,6 +209,7 @@ async function load() {
   try {
     const first = !S;
     S = await api('/api/state');
+    if (window.Dil && S.dil && S.dil !== window.Dil.dil) window.Dil.ayarla(S.dil);
     calInvalidate();
     wardInvalidate();
     if (typeof catchOpinion === 'function') catchOpinion();
