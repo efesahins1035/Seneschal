@@ -183,3 +183,26 @@ test('ilgi eki', () => {
   assert.equal(ilgi('Umut'), "Umut'un");
   assert.equal(ilgi('Gül'), "Gül'ün");
 });
+
+test('ulaşma: tikler üst üste binmez; adım beklenirken "Gördüm" denirse zincir yeniden açılmaz', async () => {
+  ayarla();
+  const store = openDb(':memory:');
+  let t = Date.parse('2026-11-22T12:00:00Z');
+  store.now = () => t;
+  let bitir;
+  const gonderiler = [];
+  const telegram = { send: (text) => { gonderiler.push(text); return new Promise((r) => { bitir = r; }); } };
+  const u = new Ulasma({ ref: { store }, gate: null, telegram: () => telegram });
+  const id = u.baslat({ metin: 'acil' });
+  t += 5 * DK;
+  const ilk = u.tick();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(await u.tick(), [], 'ikinci tik bekler');
+  u.gordum(id, 'telegram'); // Telegram gonderimi surerken sahibi gordu
+  bitir();
+  const r = await ilk;
+  assert.equal(r[0].ad, 'telegram');
+  assert.equal(gonderiler.length, 1);
+  assert.equal(u.hepsi()[0].durum, 'goruldu', 'kapanan zincir eski listeyle yeniden açılmadı');
+  assert.equal(u.acik().length, 0);
+});

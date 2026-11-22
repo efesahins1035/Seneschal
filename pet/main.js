@@ -243,6 +243,8 @@ async function connect() {
       const st = await (await fetch(`${BASE}/api/state`, { signal: AbortSignal.timeout(4000) })).json();
       live.sus = Boolean(st.sus);
       updateSleepy();
+      // Gorunmezlik: baglanmadan once baslamis bir sunumu da bilsin (degisimler akistan gelir)
+      if (st.gorunmez) gorunmezlik(st.gorunmez);
       const res = await fetch(`${BASE}/api/stream`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setConnected(true);

@@ -88,7 +88,14 @@ export class Ulasma {
   }
 
   // Zamanlayicidan (30 sn'de bir): sahibi isaret verdiyse kapat, vakti gelen tek adimi at
+  // Ust uste binmez: bir tik (Telegram, yetki kapisi) uzun surerse sonraki atlanir; ayni adim iki kez atilmaz
   async tick() {
+    if (this.calisiyor) return [];
+    this.calisiyor = true;
+    try { return await this.#tick(); } finally { this.calisiyor = false; }
+  }
+
+  async #tick() {
     const list = this.hepsi();
     if (!list.some((z) => z.durum === 'acik')) return [];
     const now = this.store.now();
@@ -111,7 +118,11 @@ export class Ulasma {
       log.info(`Ulaşma #${z.id}: ${adim.ad} → ${sonuc}`);
       if (!plan[z.adim]) { z.durum = 'ulasilamadi'; z.kapanis = now; }
     }
-    this.#yaz(list);
+    // Adimlar beklenirken sahibi "Gordum" demis ya da yeni zincir acilmis olabilir: guncel depoyla birlestir
+    const guncel = new Map(this.hepsi().map((z) => [z.id, z]));
+    const birlesik = list.map((z) => { const g = guncel.get(z.id); return g && g.durum !== 'acik' && z.durum === 'acik' ? { ...z, durum: g.durum, kapanis: g.kapanis, kaynak: g.kaynak } : z; });
+    for (const g of guncel.values()) if (!list.some((z) => z.id === g.id)) birlesik.push(g);
+    this.#yaz(birlesik);
     return yapilan;
   }
 
