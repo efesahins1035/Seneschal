@@ -58,12 +58,13 @@ export class Telegram {
   }
 
   // Sesli mesaj (MP3 kabul edilir; Bot API sendVoice). Basarisizsa cagiran duz metne duser.
-  async sendVoice(buf, { caption = '' } = {}) {
+  async sendVoice(buf, { caption = '', buttons = null } = {}) {
     if (!this.owner) return;
     const form = new FormData();
     form.append('chat_id', String(this.owner));
     form.append('voice', new Blob([buf], { type: 'audio/mpeg' }), 'ses.mp3');
     if (caption) form.append('caption', caption.slice(0, 1024));
+    if (buttons) form.append('reply_markup', JSON.stringify({ inline_keyboard: buttons }));
     const r = await fetch(`${this.api}/sendVoice`, { method: 'POST', body: form, signal: AbortSignal.any([AbortSignal.timeout(60000), this.ac.signal]) });
     const j = await r.json();
     if (!j.ok) throw new Error(`Telegram sendVoice: ${j.description}`);

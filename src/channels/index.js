@@ -109,7 +109,13 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
       const tgOk = zorunlu || tg === 'normal' || (tg === 'acil' && urgency === 'acil');
       if (telegram && tgOk) {
         if (gordum) tasks.push(telegram.send(`🚨 ${text}`, { buttons: gordum }));
-        else if (tepkiSatiri && !buttons) tasks.push(telegram.send(urgency === 'acil' ? `🚨 ${text}` : text, { buttons: [tepkiSatiri] }));
+        else if (sesliYol && !sesliYol.ok && urgency === 'normal' && sesliCevap?.()) {
+          // Sesli soylemek istedi ama sahibi masada degil: telefonuna sesli mesaj (metni altinda, tepki dugmeleriyle)
+          const uret = sesliCevap();
+          const dugme = tepkiSatiri ? [tepkiSatiri] : null;
+          tasks.push(uret(ses || text).then((buf) => telegram.sendVoice(buf, { caption: text, buttons: dugme }).then(() => store.setMessageMeta(msg.id, { yol: 'telegram-sesli' })))
+            .catch(() => telegram.send(text, dugme ? { buttons: dugme } : {})));
+        } else if (tepkiSatiri && !buttons) tasks.push(telegram.send(urgency === 'acil' ? `🚨 ${text}` : text, { buttons: [tepkiSatiri] }));
         else tasks.push(tgSend(urgency === 'acil' ? `🚨 ${text}` : text));
       }
       if (urgency === 'acil' && speakUrgent() && !pol.sesYok && !sesliYol?.ok) tasks.push(speak(ses || text));

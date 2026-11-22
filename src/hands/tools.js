@@ -194,7 +194,7 @@ export const tools = [
         return `Sahibin ${odak.dk} dakikadır ${odak.app} ile çalışıyor; bölmedin. İlk arasında (en geç 2 saatte) söylenecek. Tekrar söyleme.`;
       }
       const r = await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}), ...(olay ? { olay } : {}), ...(yol === 'sesli' && aciliyet !== 'sessiz' ? { yol: 'sesli' } : {}) });
-      if (yol === 'sesli' && aciliyet !== 'sessiz' && r?.yol !== 'sesli') return `Sesli söyleyemedim (${r?.neden || 'şu an uygun değil'}); yazılı bildirim olarak gitti.`;
+      if (yol === 'sesli' && aciliyet !== 'sessiz' && r?.yol !== 'sesli') return `Bilgisayardan sesli söyleyemedim (${r?.neden || 'şu an uygun değil'}); bildirim olarak gitti (Telegram kuruluysa telefonuna sesli mesaj).`;
       if (r?.yol === 'sesli') return 'Sahibine bilgisayardan sesli söyledin; yazılı hali panelde duruyor.';
       return aciliyet === 'acil' ? "Sahibine acil bildirim gitti. Görmezse sırayla tekrar ulaşılır (Telegram, sonra bilgisayardan sesli); bunu sen yapma, tekrar tekrar yazma." : "Sahibine iletildi.";
     },

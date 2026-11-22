@@ -96,3 +96,24 @@ test('doğal tepki: sesli söyledikten hemen sonra "sus" o sözü gereksiz sayar
   await c.say('eski', { urgency: 'normal', yol: 'sesli' });
   assert.equal(karne.susTepkisi(c.store, c.store.now() + 60e3), null, '20 sn sonra sayılmaz');
 });
+
+test('sesli yol, sahibi masada değil: telefonuna Telegram sesli mesajı (metin ve tepki düğmeleriyle); ses üretilemezse düz metin', async () => {
+  const kurTg = (uret) => {
+    const store = openDb(':memory:');
+    const giden = [];
+    const telegram = { send: async (t, o = {}) => { giden.push({ tur: 'metin', t, dugme: Boolean(o.buttons) }); }, sendVoice: async (buf, o = {}) => { giden.push({ tur: 'ses', caption: o.caption, dugme: Boolean(o.buttons) }); } };
+    const say = createSay({ store, bus: { ui() {} }, notify: async () => {}, speak: async () => true, telegram, sesliUygun: () => ({ ok: false, neden: 'masada değil' }), sesliCevap: () => uret });
+    return { store, say, giden };
+  };
+  const a = kurTg(async () => Buffer.from('mp3'));
+  const r = await a.say('Kargon kapıda.', { urgency: 'normal', yol: 'sesli' });
+  assert.deepEqual(a.giden, [{ tur: 'ses', caption: 'Kargon kapıda.', dugme: true }]);
+  assert.equal(r.yol, 'yaz');
+  assert.equal(a.store.recentMessagesAll(1)[0].meta.yol, 'telegram-sesli');
+  const b = kurTg(async () => { throw new Error('kredi'); });
+  await b.say('x', { urgency: 'normal', yol: 'sesli' });
+  assert.deepEqual(b.giden, [{ tur: 'metin', t: 'x', dugme: true }]);
+  const c = kurTg(null);
+  await c.say('y', { urgency: 'normal', yol: 'sesli' });
+  assert.deepEqual(c.giden, [{ tur: 'metin', t: 'y', dugme: true }]);
+});
