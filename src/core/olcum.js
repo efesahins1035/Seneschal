@@ -31,6 +31,7 @@ export function sifirla() { kayit.length = 0; }
 // Bolum dagilimi YAKLASIKTIR: saglayici bolum vermez; toplam, bolumlerin karakter payina gore bolustrulur
 // (arac tanimlari dahil; ayraclar ve rol isaretleri payla dagilir). Gorsel varsa dagilim guvenilmez diye isaretlenir.
 const baglamKayit = [];
+const gunluk = new Map(); // 'YYYY-AA-GG' -> { cagri, girdi, cikti }
 const BAGLAM_EN_COK = 200;
 const TAHMIN_KAR = 2.8; // olculdu: Turkce baglam glm-5.3'te 2,77 karakter/token (docs/OLCUM.md)
 
@@ -71,6 +72,12 @@ export function baglamKaydet({ req = {}, kullanim = null, model = '', rol = '' }
   baglamKayit.push(k);
   if (baglamKayit.length > BAGLAM_EN_COK) baglamKayit.splice(0, baglamKayit.length - BAGLAM_EN_COK);
   olc('baglam.girdi', girdi);
+  // Gunluk kullanim (yerel gun; Seneschal acik kaldigi surece bellekte)
+  const gun = new Date(k.ts).toLocaleDateString('en-CA');
+  const g = gunluk.get(gun) || { cagri: 0, girdi: 0, cikti: 0 };
+  g.cagri++; g.girdi += girdi; g.cikti += Number(k.cikti) || 0;
+  gunluk.set(gun, g);
+  if (gunluk.size > 7) gunluk.delete(gunluk.keys().next().value);
   return k;
 }
 
@@ -93,4 +100,15 @@ export function baglamOzet({ son = 5 } = {}) {
   };
 }
 
-export function baglamSifirla() { baglamKayit.length = 0; }
+export function baglamSifirla() { baglamKayit.length = 0; gunluk.clear(); }
+
+// Sag alttaki gosterge: son sohbet cagrisinin baglami (pencereye orani) ve bugunku kullanim
+export function gosterge(now = Date.now()) {
+  const son = [...baglamKayit].reverse().find((k) => k.rol !== 'arka') || baglamKayit.at(-1) || null;
+  const bugun = gunluk.get(new Date(now).toLocaleDateString('en-CA')) || { cagri: 0, girdi: 0, cikti: 0 };
+  return {
+    son: son ? { girdi: son.girdi, pencere: son.pencere, oran: son.pencere ? Math.round((son.girdi / son.pencere) * 100) : null, kaynak: son.kaynak, model: son.model, kirpildi: son.kirpildi, ts: son.ts,
+      bolumler: [...son.bolumler].sort((a, b) => b.token - a.token).slice(0, 6).map(({ ad, token }) => ({ ad, token })) } : null,
+    bugun,
+  };
+}

@@ -5,6 +5,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 ## [Yayımlanmadı]
 
 ### Eklendi (2026-11-23)
+- Sağ altta bağlam ve kullanım göstergesi: son düşüncenin bağlamı (sağlayıcının saydığı token, pencereye oranı), tıklayınca en büyük bölümler ve bugünkü düşünme sayısı, girdi/çıktı token, ayın ses harfi. Pencere dolarsa kırmızı.
 - Arayüz dili: İngilizce seçilince kurulum sihirbazı, ana menü ve yer tutucular İngilizce (public/dil.js; Türkçe metin anahtar, çevirisi olmayan Türkçe kalır; sohbet içeriğine dokunmaz).
 - İlişkiler kısa: bilgi en çok 160 harf (tek kısa cümle), bağlama giden ilişki kartları ~1.500 harf bütçesinde, İlişkiler ekranında son 5 bilgi ve "+N eski bilgi".
 - Cevabın üstünde adım satırları: her adım kapalı tek satır, tıklayınca ayrıntı; iç işler gizli, en fazla 3 satır.

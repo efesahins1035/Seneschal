@@ -118,3 +118,18 @@ test('gerçek muhakeme: bölümler sistem metnini birebir karşılar; durum kend
   assert.ok(istek.bolumler.some((b) => b.ad === 'persona') && istek.bolumler.some((b) => b.ad === 'saat'));
   assert.ok(!istek.bolumler.some((b) => b.ad === 'durum'), 'durum parçalarına açıldı');
 });
+
+import { gosterge } from '../src/core/olcum.js';
+
+test('gösterge: son sohbet düşüncesinin pencereye oranı, en büyük bölümler ve bugünkü toplam', () => {
+  baglamSifirla();
+  baglamKaydet({ req: { system: 'a'.repeat(100), messages: [] }, kullanim: { girdi: 500, cikti: 10 }, rol: 'arka' });
+  baglamKaydet({ req: { system: 'b'.repeat(100), bolumler: [{ ad: 'persona', karakter: 60 }, { ad: 'hafıza', karakter: 40 }], messages: [] }, kullanim: { girdi: 16384, cikti: 50, pencere: 32768 }, rol: 'sohbet', model: 'm' });
+  const g = gosterge();
+  assert.equal(g.son.girdi, 16384);
+  assert.equal(g.son.oran, 50);
+  assert.equal(g.son.bolumler[0].ad, 'persona');
+  assert.deepEqual(g.bugun, { cagri: 2, girdi: 16884, cikti: 60 });
+  baglamSifirla();
+  assert.equal(gosterge().son, null);
+});
