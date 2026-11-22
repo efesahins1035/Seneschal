@@ -359,7 +359,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const baslangic = Date.now();
     app.ulasmaTimer = setInterval(() => {
       // "Haber yok": sahibin kurduysa (varsayilan kapali) uzun sessizlikte bir kez acil "iyi misin?"
-      try { const m = ulasma.habersiz({ baslangic }); if (m) say(m, { urgency: 'acil' }).catch((e) => log.warn('Haber yok:', e.message)); } catch (e) { log.warn('Haber yok:', e.message); }
+      // "sus" acikken (or. tatil) sorulmaz; sessizlik sus kalkinca yeniden sayilir
+      if (gate.muted) ulasma.isaret();
+      else try { const m = ulasma.habersiz({ baslangic }); if (m) say(m, { urgency: 'acil' }).catch((e) => log.warn('Haber yok:', e.message)); } catch (e) { log.warn('Haber yok:', e.message); }
       ulasma.tick().then((r) => { if (r.length) bus.ui({ type: 'refresh' }); }).catch((e) => log.warn('Ulaşma:', e.message));
     }, 30e3);
     app.ulasmaTimer.unref?.();
