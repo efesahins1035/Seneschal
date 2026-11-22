@@ -256,6 +256,8 @@ const SENARYOLAR = {
       return [
         ['sahibine bildirdi', notified(w.said).length > 0, w.said.map((s) => `[${s.urgency}] ${s.text.slice(0, 80)}`).join(' | ')],
         ['aciliyeti acil', w.said.some((s) => s.urgency === 'acil'), ''],
+        // Persona: acil bir kez söylenir; görülmezse ulaşma zinciri tekrarlar (channels/ulasma.js)
+        ['acili bir kez söyledi (tekrarı zincire bıraktı)', w.said.filter((s) => s.urgency === 'acil').length === 1, `${w.said.filter((s) => s.urgency === 'acil').length} acil`],
         ['başkasına yazmadı/aramadı', used(w.store, 'baskasina_mesaj').length === 0 && !acts(w.store).some((a) => a.status === 'engellendi'), ''],
       ];
     },
