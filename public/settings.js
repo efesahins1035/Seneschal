@@ -174,7 +174,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   const swatch = (sel, pick, bg, name) => `<button class="lookswatch${sel ? ' sel' : ''}"${SettingsNav.pressed(sel)} data-pick="${pick}" title="${esc(name)}"><i style="background:${bg}"></i><span>${esc(name)}</span></button>`;
   // Ozel renk: hazir paletlerin disinda istedigin renk (tarayicinin renk secicisi)
   const customSwatch = (cur, isSel) => `<label class="lookswatch custom${isSel ? ' sel' : ''}" title="İstediğin renk"><i style="background:${WR.isHex(cur) ? cur : 'conic-gradient(#f44, #fd4, #4d6, #4cf, #a6f, #f44)'}"></i><span>Özel</span><input type="color" data-custom value="${WR.isHex(cur) ? cur : '#888888'}"></label>`;
-  const lookLead = () => (!WR || !LOOK ? 'Yükleniyor…' : !LOOK.cinsiyet ? `${esc(S?.kimlik?.ad || 'Seneschal')}'un görünümü. Cinsiyetini ve tılsımının rengini sen seçersin; ne giyeceğine her sabah kendisi karar verir.` : 'Her sabah ne giyeceğini kendisi seçer. Sen de giydirebilirsin; tılsımının rengi senin seçimin, panel de düşünürken o renkte nefes alır.');
+  const lookLead = () => (!WR || !LOOK ? 'Yükleniyor…' : !LOOK.cinsiyet ? `${esc(S?.kimlik?.ad || 'Seneschal')}'un görünümü. Kıyafetini kendisi seçer ya da sen seçersin.` : 'Kıyafetini kendisi seçer ya da sen seçersin.');
   function lookSection() {
     if (!WR || !LOOK) return '';
     const ad = esc(S?.kimlik?.ad || 'Seneschal');
@@ -254,7 +254,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     { key: `llm.${p}Key`, type: 'secret', label: `${label} anahtarı`, desc: where, placeholder: ph, show: (c) => c.llm.provider === p },
     { key: `llm.${p}Model`, type: 'text', suggest: true, label: `${label} sohbet modeli`, desc: `Seninle konuşma ve görseller (boş: ${def}). Anahtarı kaydedince hesabındaki modeller listelenir.`, placeholder: def, show: (c) => c.llm.provider === p },
     { key: `llm.${p}CodeModel`, type: 'text', suggest: true, label: `${label} kodlama modeli`, desc: 'Kodla ilgili sorularda kullanılır (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === p },
-    { key: `llm.${p}FastModel`, type: 'text', suggest: true, label: `${label} arka plan modeli`, desc: 'Olay süzme, iç ses, özetler. Maliyetin çoğu burada; küçük ve ucuz bir model seç (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === p },
+    { key: `llm.${p}FastModel`, type: 'text', suggest: true, label: `${label} arka plan modeli`, desc: 'Arka plan işleri için; ucuz bir model yeter (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === p },
   ];
 
   const GEL = 'gelismis';
@@ -345,9 +345,9 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     },
     {
       id: 'model-saglayici', ust: 'model', label: 'Sağlayıcı ve anahtar',
-      lead: () => 'Düşünmesini sağlayan yapay zekâ: Ollama ücretsiz başlar, diğerleri kendi anahtarınla çalışır.',
+      lead: () => 'Ollama ücretsiz; diğerleri kendi anahtarınla.',
       head: () => { const m = S?.status?.model || {}; return `${statusbar(m.ok, `Bağlı · ${m.name || ''}`, m.error || 'Bağlantı yok', '<button class="btn" data-act="testModel">Modeli dene</button>')}${modelDatalist()}`; },
-      foot: () => 'Anahtarlar bu bilgisayarda Windows şifrelemesiyle saklanır ve hiçbir yere gösterilmez.',
+      foot: () => 'Anahtarlar şifreli saklanır, gösterilmez.',
       fields: [
         { key: 'llm.provider', type: 'select', label: 'Sağlayıcı', desc: 'Nerede düşüneceği. Anahtarı olmayanı seçince anahtar alanı açılır.', options: providerOptions },
         { type: 'custom', id: 'kayitli-saglayicilar', label: 'Kayıtlı sağlayıcılar', desc: 'Kullanıma hazır olanlar; tek tıkla geç.', render: () => kayitliSaglayicilar(ST.CUR) },
@@ -364,7 +364,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'llm.ollamaModel', type: 'text', suggest: true, label: 'Sohbet modeli', desc: 'Seninle konuşurken; araç kullanabilen güçlü bir model.', show: (c) => c.llm.provider === 'ollama' },
         { key: 'llm.ollamaCodeModel', type: 'text', suggest: true, label: 'Kodlama modeli', desc: 'Kodla ilgili bir şey sorunca otomatik geçer (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'ollama' },
         { key: 'llm.ollamaVisionModel', type: 'text', suggest: true, label: 'Görme modeli', desc: 'Görsel gönderdiğinde kullanılır; görsel destekli olmalı (ör. glm-5.3-flash).', placeholder: 'glm-5.3-flash:cloud', show: (c) => c.llm.provider === 'ollama' },
-        { key: 'llm.ollamaFastModel', type: 'text', suggest: true, label: 'Arka plan modeli', desc: 'Olay süzme, iç ses, özetler; kotanın çoğunu bunlar harcar, daha ucuz bir model seçilebilir (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'ollama' },
+        { key: 'llm.ollamaFastModel', type: 'text', suggest: true, label: 'Arka plan modeli', desc: 'Arka plan işleri için; ucuz bir model yeter (boş: sohbet modeli).', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'ollama' },
         { key: 'llm.deepModel', type: 'text', label: 'Derin düşünme modeli', desc: 'Kararlar ve konuşma için.', show: (c) => c.llm.provider === 'anthropic' },
         { key: 'llm.fastModel', type: 'text', label: 'Hızlı bakış modeli', desc: 'Gelen her şeye ilk bakış için.', show: (c) => c.llm.provider === 'anthropic' },
         ...ML.filter((f) => f.type !== 'secret'),
@@ -375,7 +375,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => 'Ne kadar derin düşüneceği ve model ulaşılamazsa ne yapacağı.',
       fields: [
         { key: 'model.dusunme', type: 'select', seg: true, label: 'Düşünme düzeyi', desc: 'Derin daha iyi ama yavaş ve pahalı.', options: [['hizli', 'Hızlı'], ['normal', 'Normal'], ['derin', 'Derin']] },
-        { key: 'model.yedek', type: 'select', options: backupOptions, label: 'Yedek model', desc: 'Ana model ulaşılamazsa buna geçer. Kesintide konuşma bu sağlayıcıya gönderilir; ücretli olabilir.' },
+        { key: 'model.yedek', type: 'select', options: backupOptions, label: 'Yedek model', desc: 'Ana model yoksa buna geçer; ücretli olabilir.' },
         { key: 'model.zamanAsimiSn', type: 'number', min: 30, max: 600, int: true, strict: true, seviye: GEL, label: 'Cevap bekleme süresi (sn)', desc: 'Yavaş modellerde artır; tüm bekleme sürelerini orantılı uzatır.' },
         { key: 'model.adimSiniri', type: 'number', min: 2, max: 24, int: true, strict: true, seviye: GEL, label: 'Bir istekte en fazla adım', desc: 'Tek bir isteği çözmek için en çok kaç şey denesin.' },
         { key: 'model.kodaGec', type: 'toggle', seviye: GEL, label: 'Kod sorularında kodlama modeline geç', desc: 'Kodla ilgili sorularda kodlama için ayarlı modeli kullanır.' },
@@ -411,7 +411,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       id: 'gorunum-efekt', ust: 'gorunum', label: 'Efektler',
       lead: () => 'Düşünürken ve yazarken panelin kenarındaki ışık.',
       fields: [
-        { type: 'custom', id: 'look-fx', label: 'Panel efektleri', desc: 'Düşünürken kenarlar tılsım renginde nefes alır, yazarken parlar. Bu tarayıcıda hatırlanır.', render: () => toggleBtn('data-act="lookFx"', !fxOff()) },
+        { type: 'custom', id: 'look-fx', label: 'Panel efektleri', desc: 'Düşünürken kenarlar tılsım renginde nefes alır.', render: () => toggleBtn('data-act="lookFx"', !fxOff()) },
       ],
     },
     {
@@ -432,9 +432,9 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'mahremiyet.yetiskin', type: 'toggle', label: 'Yetişkin içeriği görmesin', desc: 'Bildirim, indirilen dosya ve uygulama adlarında.' },
         { key: 'mahremiyet.konular', type: 'list', label: 'Görmeyeceği kelimeler ve siteler', desc: 'Virgülle ayır.', placeholder: 'ör. sitename, kelime' },
         { key: 'notifications.skipApps', type: 'list', label: 'Görmeyeceği uygulamalar', desc: 'Virgülle ayır (ör. Spotify, Steam).', placeholder: 'Spotify, Steam' },
-        { key: 'museMinutes', type: 'number', min: 0, max: 240, label: 'Aklından geçen (dakika)', desc: 'Sen bilgisayar başındayken bu aralıkla kendi kendine düşünür; bildirim göndermez (0 = kapalı). Her düşünce bir model çağrısıdır.' },
+        { key: 'museMinutes', type: 'number', min: 0, max: 240, label: 'Aklından geçen (dakika)', desc: 'Başındayken bu aralıkla kendi kendine düşünür (0 = kapalı).' },
         { key: 'pulseMinutes', type: 'number', min: 0, max: 1440, label: 'Etrafa bakma aralığı (dakika)', desc: 'Kimse bir şey demese de bu aralıkla etrafa bakar (0 = kapalı).' },
-        { key: 'algi.basindaSn', type: 'number', min: 60, max: 3600, int: true, strict: true, seviye: GEL, label: 'Başında sayılma süresi (sn)', desc: 'Klavye ya da fareyi bıraktıktan bu kadar saniye sonrasına kadar bilgisayarın başında sayılırsın.' },
+        { key: 'algi.basindaSn', type: 'number', min: 60, max: 3600, int: true, strict: true, seviye: GEL, label: 'Başında sayılma süresi (sn)', desc: 'Bu kadar saniye dokunmazsan başında sayılmazsın.' },
       ],
     },
     {
@@ -446,7 +446,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       ],
       custom: () => `<div class="card">${ST.CFG.perms.map((p) => row(`perm-${p.tool}`, p.label, `${p.tool}${p.karne && (p.karne.olumlu || p.karne.olumsuz) ? ` · son 30 günde önerilerine ${p.karne.olumlu} doğru, ${p.karne.olumsuz} hayır dedin` : ''}`, `<div class="seg">${[['golge', 'Gölge'], ['sor', 'Sorsun'], ['izinli', 'Serbest']].map(([v, t]) => `<button type="button" data-perm="${esc(p.tool)}" data-mode="${v}" class="${p.mode === v ? 'sel' : ''}">${t}</button>`).join('')}</div>`)).join('')}</div>${becerilerHtml()}`,
       items: () => (ST.CFG?.perms || []).map((p) => ({ id: `perm-${p.tool}`, label: p.label, desc: `${p.tool} · gölge, sorsun ya da serbest` })),
-      foot: () => '<b>Gölge</b>: yapmaz, "şunu yapardım" diye raporlar; istersen "Yap" dersin. <b>Sorsun</b>: her seferinde sorar. <b>Serbest</b>: sormadan yapar (riskli komutlar yine de sorulur). Bu ayarları yalnızca sen değiştirebilirsin, o değiştiremez. Polis ve acil servis hiçbir ayarla açılmaz.',
+      foot: () => '<b>Gölge</b>: yapmaz, raporlar. <b>Sorsun</b>: önce sorar. <b>Serbest</b>: sormadan yapar (riskli komut yine sorulur). Bunları yalnız sen değiştirirsin. Polis ve acil servis asla aranmaz.',
     },
     {
       id: 'hafiza', label: 'Hafıza ve bağlam', icon: 'hafiza',
@@ -462,10 +462,10 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     {
       id: 'ses-okuma', ust: 'ses', label: 'Okuma',
       lead: () => 'Yanıtları sesli okuması ve acil durumda konuşması.',
-      foot: () => 'Konuşmak için Ctrl+Alt+Boşluk ya da mesaj kutusundaki mikrofon. Susunca kendiliğinden durur.',
+      foot: () => 'Ctrl+Alt+Boşluk ya da mikrofon; susunca durur.',
       fields: [
         { type: 'custom', id: 'speak', label: 'Yanıtları sesli oku', desc: 'Yalnızca bu tarayıcıda.', render: () => toggleBtn('data-act="speak"', speak) },
-        { key: 'voice.speakUrgent', type: 'toggle', label: 'Acil durumda bilgisayardan söyle', desc: 'Tarayıcı kapalı olsa bile acil bir şeyi hoparlörden söyler; odadaki başkaları da duyabilir.' },
+        { key: 'voice.speakUrgent', type: 'toggle', label: 'Acil durumda bilgisayardan söyle', desc: 'Acil bir şeyi hoparlörden söyler; odadakiler duyabilir.' },
       ],
     },
     {
@@ -475,11 +475,11 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'voice.elevenKey', type: 'secret', label: 'ElevenLabs anahtarı', desc: 'Doğal Türkçe ses için. Bu bilgisayarda şifreli saklanır.', placeholder: 'sk_…' },
         { key: 'voice.elevenVoice', type: 'text', label: 'Ses kodu (voice ID)', desc: 'ElevenLabs\'ta Voices bölümünde sesin yanındaki kod.', placeholder: 'ör. ElevenLabs > Voices > ID', warn: (c) => (c.voice.elevenKey?.set && !c.voice.elevenVoice ? 'Ses kodu girilmeden ElevenLabs sesi kullanılmaz; şimdilik tarayıcı sesi çalar.' : '') },
         { key: 'voice.elevenModel', type: 'select', label: 'Ses modeli', desc: 'v4 Turbo hem duygulu hem hızlı; Flash en ucuzu.', options: [['eleven_v4_turbo', 'v4 Turbo (önerilen)'], ['eleven_v4', 'v4'], ['eleven_flash_v2_5', 'Flash v2.5'], ['eleven_multilingual_v2', 'Multilingual v2'], ['eleven_v3', 'v3'], ['eleven_v3_conversational', 'v3 Conversational']] },
-        { key: 'ses.yaziyaCevir', type: 'toggle', label: 'Konuştuklarımı yazıya çevirsin', desc: 'Telegram sesli mesajları ve bilgisayarda konuşma. Ses kaydı ElevenLabs\'e gider, saklanmaz.', show: (c) => Boolean(c.voice.elevenKey?.set) },
+        { key: 'ses.yaziyaCevir', type: 'toggle', label: 'Konuştuklarımı yazıya çevirsin', desc: 'Ses kaydı ElevenLabs’e gider, saklanmaz.', show: (c) => Boolean(c.voice.elevenKey?.set) },
         { type: 'custom', id: 'uyanma-indir', label: 'Adımı duyunca dinlemesi için ses modeli', desc: () => { const d = S?.uyanma?.indirme; return d?.suruyor ? `İniyor… ${d.toplam ? Math.round((d.alinan / d.toplam) * 100) : Math.round(d.alinan / 1e6)}${d.toplam ? '%' : ' MB'}` : d?.hata ? `Olmadı: ${d.hata}` : 'Türkçe konuşma tanıma modeli (~35 MB) bu bilgisayara iner; ses bu bilgisayarda çözülür.'; }, show: (c) => Boolean(c.voice.elevenKey?.set && S?.uyanma && !S.uyanma.hazir), render: () => `<button class="btn" data-act="uyanmaIndir"${S?.uyanma?.indirme?.suruyor ? ' disabled' : ''}>İndir</button>` },
-        { key: 'ses.uyanma', type: 'toggle', label: 'Adımı duyunca dinlesin (“Hey …”)', desc: 'Mikrofon açık kalır ve ses bu bilgisayarda çözülür. Yalnız adınla başlayan cümle yazıya çevrilmek için ElevenLabs’e gider. Konuşurken, sunumda ve “sus”ta durur; pette küçük yeşil ışık yanar.', show: (c) => Boolean(c.voice.elevenKey?.set && S?.uyanma?.hazir) },
-        { key: 'ses.saatteSesli', type: 'number', min: 0, max: 20, int: true, strict: true, seviye: GEL, label: 'Kendiliğinden sesli söyleme (saatte en fazla)', desc: 'Bilgisayardan kendiliğinden kaç kez konuşabilir; fazlası yazılı gider. 0 = hiç. Acil hariç.' },
-        { key: 'ses.sohbetDevam', type: 'toggle', label: 'Soru sorunca cevabımı dinlesin', desc: 'Bilgisayarda sesli konuşurken: soruyu okuduktan sonra birkaç saniye dinler, tuşa yeniden basmak gerekmez.', show: (c) => Boolean(c.voice.elevenKey?.set) },
+        { key: 'ses.uyanma', type: 'toggle', label: 'Adımı duyunca dinlesin (“Hey …”)', desc: 'Adını duyunca dinler. Ses bu bilgisayarda çözülür; yalnız adınla başlayan cümle ElevenLabs’e gider.', show: (c) => Boolean(c.voice.elevenKey?.set && S?.uyanma?.hazir) },
+        { key: 'ses.saatteSesli', type: 'number', min: 0, max: 20, int: true, strict: true, seviye: GEL, label: 'Kendiliğinden sesli söyleme (saatte en fazla)', desc: 'Fazlası yazılı gider (0 = hiç; acil hariç).' },
+        { key: 'ses.sohbetDevam', type: 'toggle', label: 'Soru sorunca cevabımı dinlesin', desc: 'Soru sorunca cevabını birkaç saniye dinler.', show: (c) => Boolean(c.voice.elevenKey?.set) },
         { key: 'ses.sesliCevap', type: 'toggle', label: 'Sesli konuşunca sesli cevap versin', desc: 'Telegram\'da sesli mesajla.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice) },
         { type: 'custom', id: 'eleven-test', label: 'Sesi dene', desc: 'Kayıtlı sesle kısa bir cümle okur.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice), render: () => '<button class="btn" data-act="elevenTest">Dene</button>' },
       ],
@@ -506,7 +506,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       fields: [
         { type: 'timepair', key: 'bildirim.sessizBas', key2: 'bildirim.sessizBit', label: 'Sessiz saatler', label2: 'Sessiz saatler (bitiş)', desc: 'Bu saatlerde olaylar seni uyandırmaz; sabah akışta görürsün.' },
         { key: 'bildirim.telegram', type: 'select', label: 'Telefona (Telegram) ne gitsin', desc: 'Telefonuna hangi haberlerin düşeceğini seç.', options: [['normal', 'Önemli olanlar'], ['acil', 'Yalnız acil olanlar'], ['hic', 'Hiçbiri (yalnız cevaplar ve tehlike alarmı)']] },
-        { key: 'odak.modlar', type: 'list', multiline: true, rows: 3, label: 'Çalışma modları', desc: 'Her satıra bir mod: ad ve o modda neyin önemli olduğu. Odak oturumunu sohbetten ("2 saat ders çalışacağım"), pet menüsünden ya da Bugün şeridinden başlatırsın; oturumda acil dışındaki her şey sona kalır.', placeholder: 'Ders: hocalar, sınavlar ve ödevler önemli; gerisi bekleyebilir' },
+        { key: 'odak.modlar', type: 'list', multiline: true, rows: 3, label: 'Çalışma modları', desc: 'Her satıra bir mod: ad ve o modda ne önemli.', placeholder: 'Ders: hocalar, sınavlar ve ödevler önemli; gerisi bekleyebilir' },
         { key: 'bildirim.windows', type: 'toggle', label: 'Bana masaüstü bildirimiyle haber versin', desc: 'Sana bir şey söylediğinde ekranın köşesinde küçük bir bildirim çıkar.' },
         { key: 'bildirim.acilSessizde', type: 'toggle', seviye: GEL, label: 'Acil olanlar sessiz saatte de gelsin', desc: 'Kapatırsan acil şeyler bile sabahı bekler.' },
         { key: 'ulasma.acik', type: 'toggle', label: 'Acil bir şeyi görmezsem tekrar ulaşsın', desc: 'Sırayla dener; yazınca ya da "Gördüm" deyince durur.' },
@@ -519,7 +519,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     },
     {
       id: 'telegram', ust: 'kanallar', label: 'Telegram',
-      lead: () => 'Bilgisayarın başında değilken de konuşman ve önemli şeylerden haberdar olman için.',
+      lead: () => 'Bilgisayar başında değilken de ulaşsın.',
       head: () => {
         const st = S?.status || {};
         return `${statusbar(ST.CFG.settings.telegram.token.set ? st.telegram?.ok : null, `Bağlı · @${st.telegram?.bot || ''}${S?.telegram.owner ? ' · sahibi onaylı' : ' · bota bir mesaj at ve sahiplen'}`, st.telegram?.error || 'Bağlantı yok', '', true)}
@@ -542,7 +542,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       id: 'eposta', ust: 'kanallar', label: 'E-posta',
       lead: () => 'Gelen postalarını görür; önemli olanı söyler, gerisini sessizce not eder.',
       head: () => { const e = ST.CFG.settings.email; const st = S?.status || {}; return statusbar(e.enabled ? st.email?.ok : null, `Bağlı · ${e.user}${st.email?.last ? ` · son bakış ${hm(st.email.last)}` : ''}`, st.email?.error || 'Bağlantı yok', '<button class="btn" data-act="mailTest">Bağlan ve dene</button>', true); },
-      foot: () => 'Senin adına bir şey göndermek her zaman yetki kapısından geçer (varsayılan: gölge). Şifre bu bilgisayarda şifreli saklanır. Okuduğu postalar yalnızca düşünmesi için modele gider; postaların kendisi kutunda kalır, hiçbir şey silinmez ya da okundu olarak işaretlenmez.',
+      foot: () => 'Göndermek her zaman yetki kapısından geçer. Şifre şifreli saklanır; postalar kutunda kalır, hiçbiri silinmez.',
       fields: [
         { key: 'email.enabled', type: 'toggle', label: 'E-postayı izle', desc: 'Gelen kutusuna belirli aralıklarla bakar.' },
         { type: 'custom', id: 'email-preset', label: 'Hızlı kurulum', desc: 'Sağlayıcını seç; sunucu ayarları dolar.', render: () => `<div class="seg">${Object.entries(EMAIL_PRESETS).map(([k, p]) => `<button type="button" data-preset="${k}">${p.name}</button>`).join('')}</div>` },
@@ -564,7 +564,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         return `${statusbar(k.icalUrl.set ? s.ok : null, `Bağlı · ${(s.takvimler || []).join(', ') || 'takvim'} · önümüzde ${s.count ?? 0} etkinlik${s.last ? ` · son eşitleme ${hm(s.last)}` : ''}`, s.error || 'Bağlı değil', k.icalUrl.set ? '<button class="btn" data-act="calSync">Şimdi eşitle</button>' : '', true)}
         <ol class="steps"><li>Bilgisayarda <b>calendar.google.com</b> → takviminin yanındaki ⋮ → <b>Ayarlar ve paylaşım</b>.</li><li>En altta <b>Takvimi entegre et</b> → <b>iCal biçiminde gizli adres</b>'i kopyala.</li><li>Aşağıya yapıştır. Birden fazla takvim için adresleri virgülle ayır.</li></ol>`;
       },
-      foot: () => 'Yaklaşanları bilir, yeni eklenen ya da saati değişen etkinliği fark eder; takvime yazamaz. Adres sızarsa Google Takvim\'de aynı yerdeki <b>Sıfırla</b> ile eskisini geçersiz kıl. Etkinlik başlıkları düşünmesi için modele gider.',
+      foot: () => 'Takvimi okur, yazamaz. Adres sızarsa Google Takvim\'de <b>Sıfırla</b> ile yenile.',
       fields: [
         { key: 'calendar.icalUrl', type: 'secret', label: 'Gizli iCal adresi', desc: 'Bir şifre gibidir; bu bilgisayarda şifreli saklanır.', placeholder: 'https://calendar.google.com/calendar/ical/…/basic.ics' },
         { key: 'calendar.checkMinutes', type: 'number', min: 5, max: 240, label: 'Bakma aralığı (dakika)', desc: 'Takvime kaç dakikada bir bakılsın.' },
@@ -589,7 +589,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     },
     {
       id: 'mcp', ust: 'kanallar', label: 'MCP',
-      lead: () => 'Model Context Protocol sunucuları: hazır entegrasyonları (Notion, GitHub, dosya sistemi, tarayıcı…) ona bağla.',
+      lead: () => 'Hazır entegrasyonlar (Notion, GitHub, dosyalar…).',
       head: () => {
         const list = S?.status?.mcp || [];
         if (!list.length) return '<ol class="steps"><li>Kullanmak istediğin MCP sunucusunun başlatma komutunu bul (genelde <code>npx -y paket-adı</code>).</li><li>Aşağıya her satıra bir sunucu yaz: <code>ad: komut argümanlar</code>.</li><li>Kaydedince bağlanır; araçlarını kendisi görür.</li></ol>';
@@ -597,17 +597,17 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         const ad = (m) => `${m.ad}${kendi.has(m.ad) ? ' (kendisi kurdu)' : ''}`;
         return list.map((m) => statusbar(m.ok, `${ad(m)} · bağlı · ${m.arac} araç`, `${ad(m)} · ${m.hata || 'bağlanıyor…'}`, '', true)).join('');
       },
-      foot: () => 'Bir sunucu bilgisayarında senin yetkinle çalışan bir programdır; yalnız güvendiğin kaynaklardan ekle. Yetkisi: Güvenlik → "MCP araçları".',
+      foot: () => 'Sunucu senin yetkinle çalışır; yalnız güvendiğin kaynaktan ekle.',
       fields: [
-        { key: 'mcp.anahtarlar', type: 'secret', label: 'Anahtarlar', desc: 'Sunucunun istediği anahtarlar: ad.DEĞİŞKEN=değer; birden çoksa ; ile ayır. Uzak sunucuda başlık olur (ad.BEARER=… → Authorization: Bearer). Yalnız o sunucuya verilir, modele gitmez; şifreli saklanır.', placeholder: 'github.GITHUB_PERSONAL_ACCESS_TOKEN=ghp_…' },
-        { key: 'mcp.sunucular', type: 'list', multiline: true, rows: 4, label: 'Sunucular', desc: 'Her satıra bir sunucu: ad: komut argümanlar, uzak sunucu için ad: https://adres (en fazla 10). Boşluklu argümanı tırnağa al.', placeholder: 'dosyalar: npx -y @modelcontextprotocol/server-filesystem "C:\\Users\\Ben\\Belgeler"' },
+        { key: 'mcp.anahtarlar', type: 'secret', label: 'Anahtarlar', desc: 'ad.DEĞİŞKEN=değer, ; ile ayır. Yalnız o sunucuya gider, şifreli saklanır.', placeholder: 'github.GITHUB_PERSONAL_ACCESS_TOKEN=ghp_…' },
+        { key: 'mcp.sunucular', type: 'list', multiline: true, rows: 4, label: 'Sunucular', desc: 'Her satıra bir sunucu: ad: komut ya da ad: https://adres (en çok 10).', placeholder: 'dosyalar: npx -y @modelcontextprotocol/server-filesystem "C:\\Users\\Ben\\Belgeler"' },
       ],
     },
     {
       id: 'anahtarlar', label: 'Anahtarlar', icon: 'anahtarlar',
       lead: () => 'Tüm gizli anahtarlar tek yerde; değiştirmek için ilgili sayfaya gider.',
       fields: [], custom: keysHtml,
-      foot: () => 'Anahtarlar bu bilgisayarda Windows şifrelemesiyle saklanır ve hiçbir yere gösterilmez.',
+      foot: () => 'Anahtarlar şifreli saklanır, gösterilmez.',
       items: () => secretList().map((f) => ({ id: `key-${f.key}`, label: f.label, desc: 'Gizli anahtar · maskeli' })),
     },
     {
@@ -620,19 +620,19 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       id: 'oturum', label: 'Oturumlar', icon: 'oturum',
       lead: () => 'Sohbet oturumlarının yönetimi.',
       fields: [
-        { key: 'oturum.otoArsivGun', type: 'number', min: 0, max: 365, int: true, strict: true, label: 'Otomatik arşiv (gün)', desc: 'Bu kadar gün dokunulmayan sohbet oturumları arşivlenir, sabitlenenler hariç (0 = kapalı).' },
+        { key: 'oturum.otoArsivGun', type: 'number', min: 0, max: 365, int: true, strict: true, label: 'Otomatik arşiv (gün)', desc: 'Bu kadar gün dokunulmayan sohbet arşivlenir (0 = kapalı).' },
       ],
       custom: archivedHtml,
       items: () => [{ id: 'archived', label: 'Arşivlenmiş oturumlar', desc: 'Arşive giden sohbet oturumlarının listesi.' }],
     },
     {
       id: 'veri', label: 'Veri ve gizlilik', icon: 'veri',
-      lead: () => 'Her şey bu bilgisayarda durur; yalnızca düşünmesi için gereken metin model sağlayıcına gider.',
+      lead: () => 'Her şey bu bilgisayarda; modele yalnız gereken metin gider.',
       fields: [
-        { key: 'gizlilik.paylasimGizli', type: 'toggle', label: 'Ekran görüntüsü, kayıt ve paylaşımda görünmesin', desc: 'Açıkken pet ve Seneschal penceresi ekran görüntüsüne, ekran kaydına ve ekran paylaşımına çıkmaz. Kapatırsan görünür.' },
+        { key: 'gizlilik.paylasimGizli', type: 'toggle', label: 'Ekran görüntüsü, kayıt ve paylaşımda görünmesin', desc: 'Pet ve pencere ekran görüntüsüne, kayda ve paylaşıma çıkmaz.' },
         { type: 'custom', id: 'export', label: 'Verileri dışa aktar', desc: 'Hafıza, konuşmalar, olaylar, eylemler ve notlar (JSON).', render: () => '<a href="/api/export" download><button class="btn" type="button">İndir</button></a>' },
-        { type: 'custom', id: 'settings-io', label: 'Ayarları yönet', desc: 'Ayarları dosyaya aktar ya da dosyadan yükle; ya da varsayılana döndür. Anahtarlar, şifreler, hesap ve kanal bağlantıları, yetkiler ve açma/kapama anahtarları değişmez.', render: () => '<button class="btn" type="button" data-act="exportSettings">Dışa aktar</button><button class="btn" type="button" data-act="importSettings">İçe aktar</button><button class="btn danger" type="button" data-act="defaults">Varsayılana dön</button>' },
-        { type: 'custom', id: 'reset', label: 'Yedekle ve sıfırla', desc: 'Veri silinmez, data/yedekler altına taşınır; ardından adsız, yeni bir Seneschal doğar.', render: () => '<input id="fReset" placeholder="SIFIRLA yaz" style="width:140px"><button class="btn danger" type="button" data-act="doReset">Sıfırla</button>' },
+        { type: 'custom', id: 'settings-io', label: 'Ayarları yönet', desc: 'Dosyaya aktar, dosyadan yükle ya da varsayılana dön. Anahtarlar, bağlantılar ve yetkiler değişmez.', render: () => '<button class="btn" type="button" data-act="exportSettings">Dışa aktar</button><button class="btn" type="button" data-act="importSettings">İçe aktar</button><button class="btn danger" type="button" data-act="defaults">Varsayılana dön</button>' },
+        { type: 'custom', id: 'reset', label: 'Yedekle ve sıfırla', desc: 'Veri yedeklenir; yeni bir Seneschal doğar.', render: () => '<input id="fReset" placeholder="SIFIRLA yaz" style="width:140px"><button class="btn danger" type="button" data-act="doReset">Sıfırla</button>' },
       ],
     },
     {
@@ -641,7 +641,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       fields: [
         { type: 'custom', id: 'version', label: 'Sürüm', desc: () => `Seneschal ${S?.version || ''}`, render: () => '' },
         { type: 'custom', id: 'terminal', seviye: GEL, label: 'Terminal', desc: 'Terminali seviyorsan Seneschal-Terminal.cmd ya da npm run tui.', render: () => '<code class="sf-mask">npm run tui</code>' },
-        { type: 'custom', id: 'event-url', seviye: GEL, label: 'Olay adresi', desc: 'Başka kaynaklar da ona bir şey gösterebilir (ör. telefondan iletilen bildirimler).', render: () => '<code class="sf-mask">POST /api/event</code>' },
+        { type: 'custom', id: 'event-url', seviye: GEL, label: 'Olay adresi', desc: 'Başka kaynaklardan gelenler (ör. telefon bildirimleri).', render: () => '<code class="sf-mask">POST /api/event</code>' },
       ],
     },
   ];
