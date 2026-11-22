@@ -19,6 +19,7 @@ import * as autostart from '../core/autostart.js';
 import { publicDefaults } from '../core/settings.js';
 import { vitality } from '../memory/index.js';
 import { ayar } from '../core/ayar.js';
+import { politika } from '../senses/gorunmezlik.js';
 import * as beklenti from '../mind/beklenti.js';
 import * as iliski from '../memory/iliski.js';
 import { elevenReady, elevenSpeech, countEleven } from './eleven.js';
@@ -144,6 +145,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       reflectAt: store.get('reflect_at', 0),
       memories: anilarGorunum(store.allMemories()),
       sayilar: { beklenti: beklenti.bekleyenler(store, 500).length, iliski: iliski.sayi(store) },
+      gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(),
       ulasma: (app.ulasma?.acik() || []).map((z) => ({ id: z.id, mesajId: z.mesajId, adim: z.adim, gecmis: z.gecmis })),
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };

@@ -7,6 +7,7 @@ import { toast, speakAloud } from '../hands/system.js';
 import { hasVoiceTags, stripVoiceTags } from './voice-tags.js';
 import { identity } from '../core/identity.js';
 import { ayar } from '../core/ayar.js';
+import { politika, gizliBildirim } from '../senses/gorunmezlik.js';
 
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 // Kod bloklu (```) izin metni Telegram'da <pre> olarak gider; digerleri duz metin
@@ -15,7 +16,7 @@ function tgHtml(t) {
   return t.split(/```\n?([\s\S]*?)\n?```/).map((p, i) => (i % 2 ? `<pre>${esc(p)}</pre>` : esc(p))).join('');
 }
 
-export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null }) {
+export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal' }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
   return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false } = {}) {
     const store = ref?.store || initial;
@@ -49,13 +50,21 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
     if (urgency === 'cevap') {
       if (channel === 'telegram' && telegram) tasks.push(tgSend(text));
     } else if (urgency !== 'sessiz') {
+      // Gorunmezlik: ekrani baskalari gorebilirken (sunum, paylasim, yayin, tam ekran) bildirimde icerik olmaz,
+      // yuksek sesle konusulmaz; tam icerik Telegram'a (sahibin telefonu) gider. Tehlike alarmi (zorunlu) haric.
+      let pol = { icerikGizle: false, sesYok: false };
+      try { pol = zorunlu ? pol : politika(ortam?.() || 'normal'); } catch { /* olculemedi: normal */ }
       // Windows bildirimi ayari yalniz normal mesajlari susturur; acil her zaman bildirir
-      if (urgency === 'acil' || zorunlu || ayar('bildirim.windows')) tasks.push(notify(identity(store).ad || 'Seneschal', text, { loud: urgency === 'acil' }));
+      if (urgency === 'acil' || zorunlu || ayar('bildirim.windows')) {
+        tasks.push(pol.icerikGizle
+          ? notify(identity(store).ad || 'Seneschal', gizliBildirim(urgency), { loud: false })
+          : notify(identity(store).ad || 'Seneschal', text, { loud: urgency === 'acil' }));
+      }
       // Telegram: bildirim.telegram en dusuk onemi belirler ('cevap' etkilenmez); zorunlu (tehlike alarmi) hicbir filtreye takilmaz
       const tg = ayar('bildirim.telegram');
       const tgOk = zorunlu || tg === 'normal' || (tg === 'acil' && urgency === 'acil');
       if (telegram && tgOk) tasks.push(gordum ? telegram.send(`🚨 ${text}`, { buttons: gordum }) : tgSend(urgency === 'acil' ? `🚨 ${text}` : text));
-      if (urgency === 'acil' && speakUrgent()) tasks.push(speak(ses || text));
+      if (urgency === 'acil' && speakUrgent() && !pol.sesYok) tasks.push(speak(ses || text));
     }
     await Promise.allSettled(tasks);
   };

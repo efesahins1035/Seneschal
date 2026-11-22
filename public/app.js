@@ -1184,7 +1184,7 @@ function speakNew(messages, first) {
   for (const m of messages) {
     if (m.role !== 'seneschal' || spoken.has(m.id)) continue;
     spoken.add(m.id);
-    if (!first && m.channel !== 'sessiz') say(m.ses || m.meta?.ses || sesByText.get(m.text) || m.text); // ekranda hep text; sesli okunan etiketli hali
+    if (!first && m.channel !== 'sessiz' && !S?.gorunmez?.sesYok) say(m.ses || m.meta?.ses || sesByText.get(m.text) || m.text); // ekranda hep text; sesli okunan etiketli hali
     sesByText.delete(m.text);
   }
 }
@@ -1247,6 +1247,7 @@ function stream() {
     }
     // Zihin kuresi canli: yeni olay disaridan iceri ucar; ani/gundem degisince harita tazelenir
     if (ZK?.globe && (p.type === 'event' || p.type === 'thought' || p.type === 'refresh' || p.type === 'muse')) { if (p.type === 'event') ZK.globe.spawn(); zihinSoon(); }
+    if (p.type === 'gorunmez') { if (S) S.gorunmez = p; return; } // sunum/paylasim: sesli okuma durur
     if (p.type === 'look') { LOOK = p; applyTilsim(p); ZK?.globe?.setColor(p.tilsim); if (typeof settingsOnLook === 'function') settingsOnLook(); return; }
     if (p.type === 'think') { if (thinking.cevap) { liveThink += p.delta; renderLive(); } return; }
     if (p.type === 'step') { if (thinking.cevap) { liveSteps.push(p); renderLive(); } return; }

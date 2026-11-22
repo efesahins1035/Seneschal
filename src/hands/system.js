@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { stripVoiceTags } from '../channels/voice-tags.js';
+import { ortamOf } from '../senses/gorunmezlik.js';
 
 // Alt sürece gizli anahtar/jeton geçmesin (model komutla `echo $env:...` ile okuyamasın)
 export function cleanEnv(src = process.env) {
@@ -25,7 +26,7 @@ export function powershell(command, { timeoutMs = 60000, env = {}, stripSecrets 
 // Windows disinda ya da okunamazsa { idle: null, app: null }.
 const NOT_APPS = new Set(['explorer', 'ApplicationFrameHost', 'LockApp', 'SearchHost', 'ShellExperienceHost', 'StartMenuExperienceHost', 'Idle']);
 export async function presence() {
-  if (process.platform !== 'win32') return { idle: null, app: null };
+  if (process.platform !== 'win32') return { idle: null, app: null, ortam: 'normal' };
   const r = await powershell(`Add-Type @'
 using System; using System.Runtime.InteropServices;
 public class SenIdle { [StructLayout(LayoutKind.Sequential)] struct L { public uint s; public uint t; }
@@ -33,17 +34,22 @@ public class SenIdle { [StructLayout(LayoutKind.Sequential)] struct L { public u
 [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
 public static uint Ms() { L l = new L(); l.s = 8; GetLastInputInfo(ref l); return (uint)Environment.TickCount - l.t; }
-public static uint Pid() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; } }
+public static uint Pid() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
+[DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int s);
+public static int Q() { int s; return SHQueryUserNotificationState(out s) == 0 ? s : 0; } }
 '@
 $p = Get-Process -Id ([SenIdle]::Pid()) -ErrorAction SilentlyContinue
 $d = ''; try { $d = $p.MainModule.FileVersionInfo.FileDescription } catch {}
-@{ ms = [SenIdle]::Ms(); name = "$($p.ProcessName)"; desc = "$d" } | ConvertTo-Json -Compress`, { timeoutMs: 15000 });
+$obs = [bool](Get-Process -Name obs64, obs32 -ErrorAction SilentlyContinue)
+@{ ms = [SenIdle]::Ms(); name = "$($p.ProcessName)"; desc = "$d"; q = [SenIdle]::Q(); obs = $obs } | ConvertTo-Json -Compress`, { timeoutMs: 15000 });
   try {
     const o = JSON.parse(r.stdout.trim().split('\n').pop());
     const name = String(o.name || '');
     const app = !name || NOT_APPS.has(name) ? null : String(o.desc || '').trim().slice(0, 60) || name;
-    return { idle: Number.isFinite(o.ms) ? Math.round(o.ms / 1000) : null, app };
-  } catch { return { idle: null, app: null }; }
+    // Gorunmezlik: baskalari ekrani gorebilir mi (senses/gorunmezlik.js)
+    const ortam = ortamOf({ quns: Number(o.q) || 0, proc: name, obs: Boolean(o.obs) });
+    return { idle: Number.isFinite(o.ms) ? Math.round(o.ms / 1000) : null, app, ortam };
+  } catch { return { idle: null, app: null, ortam: 'normal' }; }
 }
 export const idleSeconds = async () => (await presence()).idle;
 

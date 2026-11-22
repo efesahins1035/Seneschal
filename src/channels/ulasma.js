@@ -9,6 +9,7 @@
 import { log } from '../core/log.js';
 import { ayar } from '../core/ayar.js';
 import { identity } from '../core/identity.js';
+import { politika, ortamMetni } from '../senses/gorunmezlik.js';
 
 const ANAHTAR = 'ulasma';
 const EN_FAZLA_ACIK = 3; // ayni anda acik zincir
@@ -40,8 +41,8 @@ export function adimlar() {
 export class Ulasma {
   // ref.store her cagrida guncel depo (sifirlamadan sonra yenisi)
   // telegram(): { send(text, { buttons }) } | null (sahip bagli degilse null)
-  constructor({ ref, gate, speak = async () => {}, telegram = () => null }) {
-    Object.assign(this, { ref, gate, speak, telegram });
+  constructor({ ref, gate, speak = async () => {}, telegram = () => null, ortam = () => 'normal' }) {
+    Object.assign(this, { ref, gate, speak, telegram, ortam });
   }
 
   get store() { return this.ref.store; }
@@ -124,6 +125,8 @@ export class Ulasma {
       return 'Telegram\'a yeniden yazıldı';
     }
     if (ad === 'ses') {
+      // Gorunmezlik: sunum/toplanti/yayinda yuksek sesle seslenilmez (yanindakiler duyar)
+      if (politika(this.ortam?.() || 'normal').sesYok && !z.zorunlu) return `atlandı: ${ortamMetni(this.ortam())}`;
       // Icerik soylenmez: odada baskasi olabilir (gorunmezlik). Sadece "telefonuna bak".
       const ad0 = sahip ? `${sahip}, ` : '';
       await this.speak(`${ad0}sana acil bir şey yazdım. Telefonuna ya da ekrana bak.`);

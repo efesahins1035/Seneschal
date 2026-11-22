@@ -75,9 +75,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     return speakAloud(text);
   };
   let ulasma = null; // gate'ten sonra kurulur (son adim yetki kapisindan gecer)
-  const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()) }, ulasma: () => ulasma });
+  const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()) }, ulasma: () => ulasma, ortam: () => rhythm?.ortam || 'normal' });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
-  ulasma = new Ulasma({ ref: app, gate, speak, telegram: () => (telegram?.owner ? telegram : null) });
+  ulasma = new Ulasma({ ref: app, gate, speak, telegram: () => (telegram?.owner ? telegram : null), ortam: () => rhythm?.ortam || 'normal' });
   gate.perms();
   // "sus" (sohbetten, arayuzden, TUI'den; hepsi gate.setMuted'tan gecer) calan sesi de keser
   const setMuted = gate.setMuted.bind(gate);
@@ -273,6 +273,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   };
 
   app.watchedDirs = () => watcher?.dirs || [];
+  app.ortam = () => rhythm?.ortam || 'normal';
   app.pulse = () => clock?.beat?.();
   app.checkModel = checkModel;
 

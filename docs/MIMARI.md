@@ -102,6 +102,14 @@ Yetkiler `data/yetkiler.json` ile tek tek açılır (sahibi açar, Seneschal aç
 
 Sunucuyu yalnız sahibi ekler (her satır `ad: komut argümanlar`, en fazla 10). Zihnin sunucu ekleyen ya da komut değiştiren bir yeteneği yoktur. Bağlı sunucular ve araç adları her muhakemenin "Bağlantıların" bölümüne girer. Ayrıntıyı (açıklama, parametreler) zihin `mcp_araclari` ile kendisi alır. `mcp_cagir` bir `sorarak` yeteneğidir ve Güvenlik'te kendi yetkisi vardır ("MCP araçları", varsayılan `sor`). Tek istisna: sahibi isteyince, sunucunun `readOnlyHint` ile salt okunur dediği araç sorulmaz. Bu, sahibin mesajına cevapta `web_ara`'nın serbest olmasıyla aynı mantıktır. "sus" MCP'yi de durdurur (`outward: 'baska'`). Sonuç dış içerik sayılır ve modele güvenilmez çerçeveyle gider. Windows'ta `.exe` olmayan komutlar (npx, uvx) `cmd.exe` ile, argümanları tırnaklanarak başlatılır. Sunucunun kendi istekleri (sampling, roots) desteklenmez ve açıkça reddedilir. Henüz yalnız stdio desteklenir; ortam değişkeni ve HTTP aktarımı yok.
 
+## Görünmezlik
+
+`src/senses/gorunmezlik.js` (SENESCHAL.md 2: "kimse bilmez, sadece sahibi hisseder"). Ekranı başkaları da görebilecekken Seneschal ekrana içerik koymaz ve yüksek sesle konuşmaz.
+
+- **Algı:** ritim duyusunun dakikalık ölçümüne Windows'un bildirim durumu (`SHQueryUserNotificationState`: sunum modu, tam ekran, D3D), öndeki sürecin adı (Zoom, Teams, Webex) ve OBS'in açık olup olmadığı eklendi. Sonuç bir `ortam` değeridir: `normal`, `sunum`, `tamekran`, `toplanti` ya da `yayin`. Pencere başlığı ve içerik görülmez.
+- **Politika:** `normal` dışındaki her ortamda Windows bildirimi içeriksiz olur ("Acil bir şey var. Telefonuna bak."). Sunum, toplantı ve yayında yüksek sesle hiçbir şey söylenmez; bu kapsama panelin sesli okuması ve ulaşma zincirinin sesli adımı da girer. Tam içerik her zaman Telegram'a gider, çünkü telefon sahibe özeldir. Tehlike alarmı (zorunlu) bu kurala tabi değildir.
+- **Pet:** varsayılan olarak `setContentProtection` açıktır, yani pet ve panel ekran paylaşımında, kayıtta ve ekran görüntüsünde görünmez (pet menüsü → "Ekran paylaşımında ve kayıtta görünmesin"). Projektör ya da ikinci ekran bir yakalama sayılmadığı için pet sunum ve tam ekranda kendiliğinden çekilir, bitince döner. Sahibinin elle gizleme ya da gösterme kararına dokunmaz.
+
 ## Kademeli ulaşma
 
 `src/channels/ulasma.js` (SENESCHAL.md 4.1/3, "kademeli tırmanma, sıçrama yok"). Kendiliğinden giden **acil** bir mesaj sahibine ulaşmadıysa sırayla bir sonraki yol denenir. Her adım bekler ve tek tikte en fazla bir adım atılır:

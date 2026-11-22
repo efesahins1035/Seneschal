@@ -5,6 +5,7 @@
 // Bilinen: kac saniyedir bosta ve ondeki uygulamanin adi (odak). Pencere basligi, icerik gorulmez.
 // Ne yapilacagina (sabah ozeti, hatirlatma, hicbir sey) zihin karar verir.
 import { presence } from '../hands/system.js';
+import { politika } from './gorunmezlik.js';
 
 import { TZ as tz } from '../core/zaman.js';
 const ACTIVE = 120;          // son 2 dakikada dokunduysa basinda
@@ -70,23 +71,27 @@ export function focusText(s, now = Date.now()) {
 }
 
 export function startRhythm({ bus, store, everyMs = 60e3, measure = presence }) {
-  let last = { idle: null, app: null };
+  let last = { idle: null, app: null, ortam: 'normal' };
+  let prevOrtam = 'normal';
   let busy = false;
   const tick = async () => {
     if (busy) return;
     busy = true;
     try {
       const m = await measure();
-      last = typeof m === 'number' || m == null ? { idle: m ?? null, app: null } : m;
+      last = typeof m === 'number' || m == null ? { idle: m ?? null, app: null, ortam: 'normal' } : m;
       const now = Date.now();
       const { state, events } = rhythmStep(store.get('ritim', {}), { now, idle: last.idle });
       store.set('ritim', state);
       store.set('odak', focusStep(store.get('odak', {}), { now, ...last }));
+      // Gorunmezlik: ortam degisince arayuz ve pet haber alir (pet sunum/tam ekranda gizlenir)
+      const ortam = last.ortam || 'normal';
+      if (ortam !== prevOrtam) { prevOrtam = ortam; bus.ui?.({ type: 'gorunmez', ortam, ...politika(ortam) }); }
       for (const e of events) bus.publish({ source: 'ritim', kind: e.kind, text: e.text });
     } catch { /* olculemedi: bir sonraki dakika */ } finally { busy = false; }
   };
   const t = setInterval(tick, everyMs);
   t.unref?.();
   tick();
-  return { stop: () => clearInterval(t), get idle() { return last.idle; }, get presence() { return last; }, tick };
+  return { stop: () => clearInterval(t), get idle() { return last.idle; }, get presence() { return last; }, get ortam() { return last.ortam || 'normal'; }, tick };
 }

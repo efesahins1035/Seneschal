@@ -22,7 +22,8 @@ app.on('second-instance', (_e, argv) => { if (argv.includes('--panel')) openPane
 let win = null;
 let tray = null;
 let cfgFile = null;
-let cfg = { x: null, y: null, wander: true, detailed: false };
+// paylasimGizli: pet ve panel ekran paylasiminda, kayitta ve ekran goruntusunde gorunmez (setContentProtection)
+let cfg = { x: null, y: null, wander: true, detailed: false, paylasimGizli: true };
 const live = { thinking: false, sus: false, sleepy: false, connected: false };
 
 function loadCfg() {
@@ -85,6 +86,7 @@ function openPanel() {
     title: 'Seneschal', icon: appIcon(), backgroundColor: '#0d0612', autoHideMenuBar: true, show: false,
     webPreferences: { contextIsolation: true, sandbox: true },
   });
+  panel.setContentProtection(cfg.paylasimGizli !== false);
   if (b.max) panel.maximize();
   panel.once('ready-to-show', () => panel.show());
   panel.webContents.setWindowOpenHandler(({ url }) => { if (!isLocal(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -142,6 +144,8 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.setAlwaysOnTop(true, 'floating');
+  // Gorunmezlik: ekran paylasimi/kayit/ekran goruntusu peti yakalamaz (Windows: WDA_EXCLUDEFROMCAPTURE)
+  win.setContentProtection(cfg.paylasimGizli !== false);
   win.setIgnoreMouseEvents(true, { forward: true });
   // Gizliyken fare iletimi (Windows'ta sistem geneli fare kancasi) kapali: acik kalinca Seneschal penceresindeki
   // metin kutulari tiklamayla odak tutmuyordu (fare basili tutulmadikca yazilamiyordu). Gorununce geri acilir.
@@ -260,6 +264,7 @@ async function connect() {
           let p;
           try { p = JSON.parse(data); } catch { continue; }
           if (p.type === 'ekran-iste') { captureScreen(p.id); continue; }
+          if (p.type === 'gorunmez') { gorunmezlik(p); continue; }
           if (['partial', 'think', 'step', 'status', 'refresh'].includes(p.type)) continue;
           // Ayni anda iki is olabilir (sahibine cevap + arka plan); hangisi surerse dusunuyor gorunur
           if (p.type === 'thinking') { live.modes = { ...(live.modes || {}), [p.mode || 'cevap']: p.on }; if (!p.on && !p.mode) live.modes = {}; live.thinking = Object.values(live.modes).some(Boolean); p = { ...p, on: live.thinking }; }
@@ -279,9 +284,23 @@ async function connect() {
 
 // ---------- menu, tepsi, kisayol ----------
 let gizlendi = false; // sahip gizlediyse acilis yedegi geri gostermesin
+// Sunum ya da tam ekranda (yansitilan ekrani baskalari gorur) pet kendiliginden cekilir, bitince doner.
+// Sahibin kendi gizlemesine dokunmaz: sahip gizlediyse geri getirmez.
+let otoGizli = false;
+function gorunmezlik(p) {
+  if (!alive()) return;
+  if (p.petGizle && win.isVisible() && !gizlendi) { otoGizli = true; win.hide(); buildTray(); }
+  else if (!p.petGizle && otoGizli) { otoGizli = false; if (!gizlendi) win.showInactive(); buildTray(); }
+}
+function korumaUygula() {
+  const on = cfg.paylasimGizli !== false;
+  if (alive()) win.setContentProtection(on);
+  if (panel && !panel.isDestroyed()) panel.setContentProtection(on);
+}
 function toggle() {
   if (!alive()) return;
   if (win.isVisible()) { win.hide(); gizlendi = true; } else { win.showInactive(); gizlendi = false; }
+  otoGizli = false; // sahibin elle karari otomatik gizlemenin onune gecer
   buildTray();
 }
 function menuTemplate() {
@@ -292,6 +311,7 @@ function menuTemplate() {
     { type: 'separator' },
     { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
     { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
+    { label: 'Ekran paylaşımında ve kayıtta görünmesin', type: 'checkbox', checked: cfg.paylasimGizli !== false, click: (m) => { cfg.paylasimGizli = m.checked; saveCfg(); korumaUygula(); } },
     { label: 'Köşeye dön', click: () => { stopWalk(); moveTo(...corner()); pauseUntil = Date.now() + 30000; saveCfg(); } },
     { type: 'separator' },
     { label: alive() && win.isVisible() ? `Gizle (${HOTKEY.replace('Control', 'Ctrl')})` : 'Göster', click: toggle },
