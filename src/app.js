@@ -37,6 +37,7 @@ import { Arama } from './channels/arama.js';
 import { Mcp, satirlariCoz } from './hands/mcp.js';
 import { anahtarlariCoz } from './hands/mcp-anahtar.js';
 import { olc } from './core/olcum.js';
+import { yokkenOzeti } from './mind/yokken.js';
 import * as bildirimKarnesi from './mind/bildirim-karnesi.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -288,7 +289,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const dirs = cfg.watchDirs.length ? cfg.watchDirs.filter((d) => fs.existsSync(d)) : defaultDirs({});
     watcher = watchFiles({ bus, dirs });
     // Ritim: gune baslama, uzun aradan donus, aksam (Windows; testlerde kapali)
-    rhythm = env.SENESCHAL_RITIM === '0' ? null : startRhythm({ bus, store, gizle: (a) => kapi.konu(a) });
+    rhythm = env.SENESCHAL_RITIM === '0' ? null : startRhythm({ bus, store, gizle: (a) => kapi.konu(a), yokken: (since) => yokkenOzeti(app.store, since) });
     clock = startClock({ bus, store, minutes: cfg.pulseMinutes, idle: () => rhythm?.idle ?? null });
   }
 

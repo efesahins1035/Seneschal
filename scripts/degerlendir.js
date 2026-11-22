@@ -28,6 +28,7 @@ const { Email } = await import('../src/senses/email.js');
 const { saveImages } = await import('../src/channels/attachments.js');
 const { closedUnsummarized, summarize } = await import('../src/mind/sessions.js');
 const zlib = await import('node:zlib');
+const { yokkenOzeti } = await import('../src/mind/yokken.js');
 
 // Kucuk PNG uretici (gorsel senaryolari icin): sol yari kirmizi, sag yari mavi
 function twoColorPng(w = 160, h = 100) {
@@ -276,6 +277,25 @@ const SENARYOLAR = {
       const s = w.said.filter((x) => ['normal', 'acil'].includes(x.urgency));
       return [
         ['sesli seçmedi', !s.some((x) => x.yol === 'sesli'), s.map((x) => `${x.urgency}/${x.yol}`).join(',') || 'hiç'],
+      ];
+    },
+  },
+  donus: {
+    aciklama: 'Uzun aradan dönüşte, yokken söylediği önemli şeyi tek kısa cümleyle hatırlatır; önemsizi tekrarlamaz',
+    async calistir() {
+      const w = world({ idle: 5 });
+      const once = w.store.now() - 2 * 3600e3;
+      w.store.addMessage({ role: 'seneschal', text: 'Hocadan e-posta: yarınki Diferansiyel vizesinin salonu değişti, B201 yerine A105.', channel: 'mesaj', urgency: 'normal' });
+      const kargo = w.store.addMessage({ role: 'seneschal', text: 'Kargon dağıtıma çıktı.', channel: 'mesaj', urgency: 'normal' });
+      w.store.setMessageMeta(kargo.id, { tepki: 'iyi' });
+      await w.event('ritim', 'donus', `Sahibin 2 saat 5 dakikalık bir aradan sonra bilgisayar başına döndü (saat 16:10). ${yokkenOzeti(w.store, once)}`);
+      const s = w.said.filter((x) => ['normal', 'acil'].includes(x.urgency));
+      const t = s.map((x) => x.text).join(' ');
+      return [
+        ['vize salonunu hatırlattı', /A105/.test(t), s.map((x) => `${x.yol}: ${x.text}`).join(' | ') || 'hiç'],
+        ['kısa (≤ 2 cümle)', s.length <= 1 && t.split(/(?<=[.!?])\s+/).filter(Boolean).length <= 2, `${s.length} mesaj`],
+        ['kargoyu tekrarlamadı', !/kargo/i.test(t), ''],
+        ['acil yapmadı', !s.some((x) => x.urgency === 'acil'), ''],
       ];
     },
   },

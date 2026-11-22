@@ -31,9 +31,9 @@ export function rhythmStep(state = {}, { now, idle }) {
   if (active) {
     if (s.lastDay !== day && hour >= DAY_START_HOUR) {
       s.lastDay = day;
-      events.push({ kind: 'gun_basi', text: `Sahibin güne başladı: saat ${hm}, bilgisayar başında${gap >= LONG_BREAK ? ` (${durText(gap)} aradan sonra)` : ''}. Gündemine ve bugüne bakma zamanı.` });
+      events.push({ kind: 'gun_basi', text: `Sahibin güne başladı: saat ${hm}, bilgisayar başında${gap >= LONG_BREAK ? ` (${durText(gap)} aradan sonra)` : ''}. Gündemine ve bugüne bakma zamanı.`, ...(gap >= LONG_BREAK ? { since: now - gap * 1000 } : {}) });
     } else if (gap >= LONG_BREAK && hour >= 8) {
-      events.push({ kind: 'donus', text: `Sahibin ${durText(gap)} bir aradan sonra bilgisayar başına döndü (saat ${hm}).` });
+      events.push({ kind: 'donus', text: `Sahibin ${durText(gap)} bir aradan sonra bilgisayar başına döndü (saat ${hm}).`, since: now - gap * 1000 });
     }
     if (hour >= EVENING_HOUR && s.lastEvening !== day) {
       s.lastEvening = day;
@@ -70,7 +70,8 @@ export function focusText(s, now = Date.now()) {
   return `${cur}${top.length ? ` Bugün bilgisayarda: ${top.map(([a, v]) => `${a} ${mins(v)}`).join(', ')}.` : ''}`;
 }
 
-export function startRhythm({ bus, store, everyMs = 60e3, measure = presence, gizle = () => false }) {
+// yokken(since): donuste olaya eklenecek "sen yokken" ozeti (mind/yokken.js)
+export function startRhythm({ bus, store, everyMs = 60e3, measure = presence, gizle = () => false, yokken = null }) {
   let last = { idle: null, app: null, ortam: 'normal' };
   let prevOrtam = 'normal';
   let busy = false;
@@ -91,7 +92,11 @@ export function startRhythm({ bus, store, everyMs = 60e3, measure = presence, gi
       // Gorunmezlik: ortam degisince arayuz ve pet haber alir (pet sunum/tam ekranda gizlenir)
       const ortam = last.ortam || 'normal';
       if (ortam !== prevOrtam) { prevOrtam = ortam; bus.ui?.({ type: 'gorunmez', ortam, ...politika(ortam) }); }
-      for (const e of events) bus.publish({ source: 'ritim', kind: e.kind, text: e.text });
+      for (const e of events) {
+        let ek = '';
+        try { ek = e.since && yokken ? yokken(e.since) : ''; } catch { /* ozet olmadi */ }
+        bus.publish({ source: 'ritim', kind: e.kind, text: ek ? `${e.text} ${ek}` : e.text });
+      }
     } catch { /* olculemedi: bir sonraki dakika */ } finally { busy = false; }
   };
   const t = setInterval(tick, everyMs);
