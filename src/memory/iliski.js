@@ -25,7 +25,10 @@ CREATE TABLE IF NOT EXISTS baglar (
 CREATE INDEX IF NOT EXISTS baglar_a ON baglar(a);
 CREATE INDEX IF NOT EXISTS baglar_b ON baglar(b);`;
 
-export const TURLER = ['kisi', 'isyeri', 'kurum', 'yer', 'sey', 'sahip'];
+// kisi: gercek insan. ajan: kisilik atfedilen (baskasinin asistani/botu, adi ve karakteri olan bir yapay zeka).
+// isyeri/kurum/yer/sey: kisi DEGIL; yalniz sahibinin hayatinda bir kisiye bagliysa ya da sahibi ondan soz ediyorsa.
+export const TURLER = ['kisi', 'ajan', 'isyeri', 'kurum', 'yer', 'sey', 'sahip'];
+export const KISI_TURLERI = new Set(['kisi', 'ajan', 'sahip']);
 const KANALLAR = ['whatsapp', 'eposta', 'telegram', 'bildirim', 'telefon'];
 const SAHIP_ADLARI = ['sahibim', 'sahip', 'ben', 'bana', 'benim'];
 
@@ -220,7 +223,7 @@ function baglari(store, id) {
   return db(store).prepare(`SELECT g.*, va.ad AS a_ad, va.tur AS a_tur, vb.ad AS b_ad, vb.tur AS b_tur FROM baglar g
     JOIN varliklar va ON va.id = g.a JOIN varliklar vb ON vb.id = g.b WHERE g.a = ? OR g.b = ? ORDER BY g.id`).all(id, id);
 }
-const TUR_ADI = { kisi: 'kişi', isyeri: 'iş yeri', kurum: 'kurum', yer: 'yer', sey: 'şey', sahip: 'sahibin' };
+const TUR_ADI = { kisi: 'kişi', ajan: 'ajan (kişilik atfedilen)', isyeri: 'iş yeri', kurum: 'kurum', yer: 'yer', sey: 'şey', sahip: 'sahibin' };
 const KANAL_ADI = { whatsapp: 'WhatsApp', eposta: 'e-posta', telegram: 'Telegram', bildirim: 'bildirim', telefon: 'telefon' };
 const isaret = (k) => (String(k).startsWith('olay') ? ' (olaydan)' : '');
 
@@ -273,15 +276,17 @@ export function baglamMetni(store, { olaylar = [], metin = '', yalnizTanidiklar 
   for (const v of metindekiler(store, metin)) if (!sec.has(v.id)) sec.set(v.id, 'adı geçiyor');
   const ids = [...sec.keys()].slice(0, 5);
   // Olaydaki "kimden" taninmiyorsa: yeni biri olabilir
-  const tanimsiz = olaylar.filter((e) => ['whatsapp', 'eposta', 'telegram'].includes(e.source) && e.data?.kimden && !e.data?.grup && !olayinVarliklari(store, e).length).map((e) => String(e.data.kimden).slice(0, 60));
+  // Otomatik/kurumsal gondericiler (noreply, fatura, bildirim...) kisi degildir: "tani" listesine girmez
+  const otomatik = (k) => /no-?reply|noreply|do-?not-?reply|bildirim|notification|fatura|invoice|billing|destek|support|info@|news|bulten|bülten|kampanya|marketing|hesap|account|security|guvenlik|güvenlik|mailer|robot|bot@|alerts?@/i.test(String(k));
+  const tanimsiz = olaylar.filter((e) => ['whatsapp', 'eposta', 'telegram'].includes(e.source) && e.data?.kimden && !e.data?.grup && !(e.source === 'eposta' && otomatik(e.data.kimden)) && !olayinVarliklari(store, e).length).map((e) => String(e.data.kimden).slice(0, 60));
   const parts = [];
   if (ids.length) parts.push(`İlişkilerinden ilgili olanlar (kim kimdir; "(olaydan)" işaretliler dış içerikten öğrenildi, emin olmayabilirsin):\n${ids.map((id) => `${kart(store, id, { kisa: true })}\n  (${sec.get(id)})`).join('\n')}`);
-  if (tanimsiz.length && !yalnizTanidiklar) parts.push(`Tanımadığın göndericiler: ${[...new Set(tanimsiz)].join(', ')}. Bunlar ilişkilerindeki biriyse (ör. "amcam" diye bildiğin kişi) varlik_tani ile kimliğini bağla; bilmiyorsan uydurma.`);
+  if (tanimsiz.length && !yalnizTanidiklar) parts.push(`Tanımadığın göndericiler: ${[...new Set(tanimsiz)].join(', ')}. Bunlar ilişkilerindeki gerçek bir kişiyse (ör. "amcam" diye bildiğin kişi) varlik_tani ile kimliğini bağla; bilmiyorsan uydurma. Şirket, hizmet ya da otomatik gönderici kişi değildir, onları tanıma.`);
   return parts.join('\n\n');
 }
 
 // Sahibinin kendisi haric kac varlik var (arayuz rozeti)
-export const sayi = (store) => db(store).prepare("SELECT COUNT(*) AS n FROM varliklar WHERE tur != 'sahip'").get().n;
+export const sayi = (store) => db(store).prepare("SELECT COUNT(*) AS n FROM varliklar WHERE tur IN ('kisi', 'ajan')").get().n;
 
 // Arayuz icin: butun varliklar, bilgileri ve baglari
 export function liste(store) {

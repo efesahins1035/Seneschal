@@ -581,3 +581,7 @@ pre.kod.tam { max-height: 22em; overflow: auto; }
   .bk-btn .btn { width: 100%; justify-content: center; }
 }
 .hint kbd { font: 500 10.5px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; color: var(--ink-2); }
+/* Iliskiler: kurum, hizmet ve yerler kisilerden ayri, altta ve kapali */
+.il-diger { margin-top: 18px; }
+.il-diger > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); padding: 6px 2px; }
+.il-diger[open] > summary { margin-bottom: 8px; }

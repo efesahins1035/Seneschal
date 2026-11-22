@@ -5,9 +5,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 ## [Yayımlanmadı]
 
 ### Düzeltildi
+- Seneschal Ollama'yı başlatınca 20'den fazla Windows Terminal penceresi yanıp sönüyordu. Ollama konsolsuz başlatıldığı için alt süreçlerinin her biri yeni pencere alıyordu; artık gizli konsolla başlatılıyor (ölçüldü: 23 → 0).
+- İlişkiler: şirketler ve hizmetler (fatura, abonelik, banka göndericileri) kişilerle karışıyordu. Artık "Kişiler" yalnız gerçek insanlar ve kişilik atfedilenler (yeni tür: ajan); kurum, hizmet ve yerler altta ayrı ve kapalı. Otomatik e-posta göndericileri (noreply, bildirim, fatura…) "tanı" listesine girmez.
 - Pet gizliyken Seneschal penceresinde ayarlardaki metin kutularına tıklayınca odak kalmıyordu (fare basılı tutulmadan yazılamıyor, kopyalanamıyordu). Gizli pet artık fare olaylarını iletmiyor; gösterilince iletim geri açılıyor.
 
 ### Eklendi
+- Konu kapısı (`core/kapi.js`): kendi kullanım izlerinde (indirilen dosya adı, tarayıcı ve uygulama bildirimi, öndeki uygulama) yetişkin içerik ve senin eklediğin kelimeler ona hiç ulaşmaz: kaydedilmez, modele gitmez, yalnız sayı kalır. Kişilerden gelen mesajlara dokunmaz. Ayarlar → Algı.
 - Not kasası (`hands/notlar.js`, Ayarlar → Çalışma alanı): Obsidian ya da Markdown notlarının klasörünü gösterirsen notlarında arar (`notlarda_ara`, Türkçe harf duyarsız, `.obsidian` atlanır) ve okur, hiçbir şey yazmaz. Sana dair bilmediği bir şeyde önce oraya bakar.
 - Telegram'da sesli konuşma: sesli mesaj gönderirsen yazıya çevrilir (ElevenLabs Scribe, var olan anahtarla) ve yazmışsın gibi anlar. Cevabı da kendi sesiyle sesli mesaj olarak gelir, metni altında durur. İkisi de Ayarlar → Ses → ElevenLabs'ten kapatılabilir. Bir adım olmazsa eski yola düşer (dosya kaydı, düz metin).
 - "Haber yok" (Ayarlar → Bildirimler, varsayılan kapalı): belirlediğin saat boyunca hiçbir yoldan işaret vermezsen (mesaj, düğme, klavye/fare) bir kez "iyi misin?" diye sorar ve ulaşma sırasını izler: Telegram, sesli, arama, seçtiğin kişi. Polis ya da acil servis asla.

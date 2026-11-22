@@ -127,3 +127,19 @@ test('ilişki: dikkat katmanı tanınan göndericinin kartını görür; tanıma
   assert.match(goren, /Zeynep[\s\S]*Sevgilisi; birbirlerine sert şakalar yaparlar/);
   assert.doesNotMatch(goren, /Tanımadığın göndericiler/);
 });
+
+test('ilişki: kişi türleri (kişi, ajan) ayrı sayılır; otomatik e-posta göndericisi "tanı" listesine girmez', async () => {
+  const { openDb: od } = await import('../src/core/db.js');
+  const I = await import('../src/memory/iliski.js');
+  const store = od(':memory:');
+  I.tani(store, { ad: 'FOX Scooter', tur: 'kurum' });
+  I.tani(store, { ad: 'Ayşe', tur: 'kisi' });
+  I.tani(store, { ad: 'Kaan\'ın asistanı Nova', tur: 'ajan' });
+  assert.equal(I.sayi(store), 2, 'kurum sayılmaz');
+  assert.ok(I.TURLER.includes('ajan'));
+  const ev = (kimden) => ({ source: 'eposta', kind: 'yeni_posta', text: 'x', data: { kimden } });
+  const t = I.baglamMetni(store, { olaylar: [ev('FOX <noreply@fox.com.tr>'), ev('Enpara <bildirim@enpara.com>'), ev('Mehmet Hoca <mehmet@okul.edu.tr>')] });
+  assert.match(t, /Tanımadığın göndericiler: Mehmet Hoca/);
+  assert.doesNotMatch(t, /noreply|bildirim@/);
+  assert.match(t, /Şirket, hizmet ya da otomatik gönderici kişi değildir/);
+});

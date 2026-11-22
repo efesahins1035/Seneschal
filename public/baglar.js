@@ -3,7 +3,8 @@
 (() => {
   const BK = { veri: null };
   const IL = { veri: null, q: '', acik: new Set() };
-  const TUR = { kisi: 'kişi', isyeri: 'iş yeri', kurum: 'kurum', yer: 'yer', sey: 'şey', sahip: 'sen' };
+  const KISI_T = new Set(['kisi', 'ajan', 'sahip']);
+  const TUR = { kisi: 'kişi', ajan: 'ajan', isyeri: 'iş yeri', kurum: 'kurum', yer: 'yer', sey: 'şey', sahip: 'sen' };
   const KANAL = { whatsapp: 'WhatsApp', eposta: 'E-posta', telegram: 'Telegram', bildirim: 'Bildirim', telefon: 'Telefon' };
   const DURUM = { bekliyor: 'bekliyor', geldi: 'geldi', gelmedi: 'gelmedi', iptal: 'iptal', soldu: 'düzen bitti' };
   const norm = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
@@ -57,7 +58,7 @@
         ${v.kimlikler.length ? `<div class="list-sub">Kimlikleri</div><ul class="il-list">${v.kimlikler.map((k) => `<li>${esc(KANAL[k.kanal] || k.kanal)}: ${esc(k.deger)}<button class="x" title="Bu kimlik bu kişi değil" data-ilsil="kimlik" data-id="${v.id}" data-deger="${esc(k.deger)}">✕</button></li>`).join('')}</ul>` : ''}
         ${v.baglar.length ? `<div class="list-sub">Bağları</div><ul class="il-list">${v.baglar.map((g) => bagSatiri(g, v.id)).join('')}</ul>` : ''}
         ${v.bilgiler.length ? `<div class="list-sub">Bildikleri</div><ul class="il-list">${v.bilgiler.map((b) => `<li>${esc(b.bilgi)} ${kaynakIsareti(b.kaynak)}<button class="x" title="Bu bilgiyi sil" data-ilsil="bilgi" data-id="${b.id}">✕</button></li>`).join('')}</ul>` : ''}
-        <div class="acts"><button class="btn mini" data-ilbilgi="${v.id}">Bilgi ekle</button><button class="btn mini" data-ilbirles="${v.id}">Başka biriyle aynı kişi…</button>${v.tur === 'sahip' ? '' : `<button class="btn mini danger" data-ilsil="varlik" data-id="${v.id}">Sil</button>`}</div>`
+        <div class="acts"><button class="btn mini" data-ilbilgi="${v.id}">Bilgi ekle</button><button class="btn mini" data-ilbirles="${v.id}">${KISI_T.has(v.tur) ? 'Başka biriyle aynı kişi…' : 'Başka bir kayıtla aynı…'}</button>${v.tur === 'sahip' ? '' : `<button class="btn mini danger" data-ilsil="varlik" data-id="${v.id}">Sil</button>`}</div>`
       : ozet ? `<div class="why">${esc(ozet)}</div>` : ''}
     </div>`;
   }
@@ -68,12 +69,17 @@
       try { IL.veri = (await api('/api/iliskiler')).varliklar; } catch (e) { toastErr(e); return; }
     }
     const list = IL.veri;
-    $('#n-iliski').textContent = list.filter((v) => v.tur !== 'sahip').length || '';
-    const shown = list.filter((v) => eslesir(v, IL.q)).sort((a, b) => (a.tur === 'sahip' ? -1 : b.tur === 'sahip' ? 1 : b.updated - a.updated));
+    // Kisiler (gercek insanlar ve kisilik atfedilenler) ayri; kurum, hizmet ve yerler altta, kapali
+    const KISI = new Set(['kisi', 'ajan', 'sahip']);
+    $('#n-iliski').textContent = list.filter((v) => v.tur === 'kisi' || v.tur === 'ajan').length || '';
+    const sirali = list.filter((v) => eslesir(v, IL.q)).sort((a, b) => (a.tur === 'sahip' ? -1 : b.tur === 'sahip' ? 1 : b.updated - a.updated));
+    const shown = sirali.filter((v) => KISI.has(v.tur));
+    const diger = sirali.filter((v) => !KISI.has(v.tur));
     const odak = document.activeElement?.id === 'ilq';
     page.innerHTML = `<div class="wards-head"><div><h2>İlişkiler</h2><p>Kim kimdir, kimin nesi, neyin sahibi. Konuştukça ve gördükçe öğrenir; bir kişinin WhatsApp'ını bir kez tanıyınca ondan gelen her mesajda kim olduğunu bilir. Yanlışı sil, eksiği ekle.</p></div></div>
       <input id="ilq" type="search" placeholder="Kişi, iş yeri, bilgi ara…" value="${esc(IL.q)}" style="width:100%;margin-bottom:12px;padding:9px 12px;border:1px solid var(--line-2);border-radius:9px;background:var(--panel);font-size:var(--fs-md)">
-      ${shown.map(kart).join('') || `<div class="empty">${IL.q ? 'Eşleşen yok.' : 'Henüz kimseyi tanımıyor. Ona insanlarından bahsettikçe ya da mesajlarından anladıkça burada bir ağ oluşur.'}</div>`}`;
+      ${shown.map(kart).join('') || `<div class="empty">${IL.q ? 'Eşleşen kişi yok.' : 'Henüz kimseyi tanımıyor. Ona insanlarından bahsettikçe ya da mesajlarından anladıkça burada bir ağ oluşur.'}</div>`}
+      ${diger.length ? `<details class="il-diger"${IL.q ? ' open' : ''}><summary>Kurumlar, hizmetler ve yerler (${diger.length})</summary>${diger.map(kart).join('')}</details>` : ''}`;
     if (odak) { const i = $('#ilq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   }
 
