@@ -78,9 +78,29 @@ export class Ulasma {
     return id;
   }
 
+  // Sahibinden bir isaret (dugme, tepki): "haber yok" sayacini sifirlar
+  isaret() { this.store.set('son_isaret', this.store.now()); }
+
+  // "Haber yok" (SENESCHAL.md 4.1/3): sahibi ulasma.habersizSaat boyunca HICBIR yoldan isaret vermezse
+  // (mesaj, dugme, bilgisayarda klavye/fare) bir kez acil "iyi misin?" doner; gerisini zincir yapar.
+  // Varsayilan kapali (0). Sayac Seneschal'in calistigi sureyi sayar: acilis (baslangic) da bir isarettir,
+  // yoksa bilgisayar gunlerce kapali kaldiktan sonra acilir acilmaz alarm verirdi. Bir sessizlik icin bir kez.
+  habersiz({ baslangic = 0 } = {}) {
+    const saat = Number(ayar('ulasma.habersizSaat')) || 0;
+    if (!saat || ayar('ulasma.acik') === false) return null;
+    const now = this.store.now();
+    const son = Math.max(baslangic, this.#sonSahip(), this.store.get('son_etkinlik', 0), this.store.get('son_isaret', 0));
+    if (now - son < saat * 3600e3) return null;
+    if (this.store.get('habersiz_tetik', 0) > son) return null; // bu sessizlik icin zaten soruldu
+    this.store.set('habersiz_tetik', now);
+    const h = Math.floor((now - son) / 3600e3);
+    return `${h} saattir senden hiçbir işaret yok. İyi misin? Bir şey yazman ya da "Gördüm" demen yeter.`;
+  }
+
   // Sahibi gordu: id verilmezse acik zincirlerin hepsi
   gordum(id = null, kaynak = 'dugme') {
     const now = this.store.now();
+    this.isaret();
     let n = 0;
     const list = this.hepsi();
     for (const z of list) {

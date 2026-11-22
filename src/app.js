@@ -153,6 +153,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // Kendiliginden bildirime sahibinin tepkisi (panel ya da Telegram). Acil mesaja tepki "gordum" da sayilir.
   app.mesajTepki = (id, tepki) => {
     const r = bildirimKarnesi.kaydet(app.store, id, tepki);
+    ulasma.isaret();
     if (r.ulasma != null) ulasma.gordum(r.ulasma, 'tepki');
     bus.ui({ type: 'refresh' });
     return r;
@@ -350,7 +351,12 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     checkModel();
     app.healthTimer = setInterval(checkModel, 5 * 60e3);
     // Kademeli ulasma: 30 sn'de bir (acik zincir yoksa hicbir sey yapmaz)
-    app.ulasmaTimer = setInterval(() => { ulasma.tick().then((r) => { if (r.length) bus.ui({ type: 'refresh' }); }).catch((e) => log.warn('Ulaşma:', e.message)); }, 30e3);
+    const baslangic = Date.now();
+    app.ulasmaTimer = setInterval(() => {
+      // "Haber yok": sahibin kurduysa (varsayilan kapali) uzun sessizlikte bir kez acil "iyi misin?"
+      try { const m = ulasma.habersiz({ baslangic }); if (m) say(m, { urgency: 'acil' }).catch((e) => log.warn('Haber yok:', e.message)); } catch (e) { log.warn('Haber yok:', e.message); }
+      ulasma.tick().then((r) => { if (r.length) bus.ui({ type: 'refresh' }); }).catch((e) => log.warn('Ulaşma:', e.message));
+    }, 30e3);
     app.ulasmaTimer.unref?.();
     // Bakim: gunde bir (acilista ve 6 saatte bir kontrol)
     const bakim = () => { try { const r = tidyIfDue(app.store); if (r) log.info('Bakım:', JSON.stringify(r)); const g = settings.get().oturum?.otoArsivGun || 0; if (g) { const n = app.store.archiveIdle(g); if (n) log.info('Oturum arşivi:', n); } } catch (e) { log.warn('Bakım:', e.message); } };

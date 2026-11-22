@@ -476,6 +476,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'ulasma.telegramDk', type: 'number', min: 0, max: 120, int: true, strict: true, label: 'Telegram\'a tekrar yazsın (dakika sonra)', desc: '0: bu adım yok.', show: (c) => c.ulasma.acik },
         { key: 'ulasma.sesDk', type: 'number', min: 0, max: 240, int: true, strict: true, label: 'Bilgisayardan sesli seslensin (dakika sonra)', desc: 'Yalnız "sana acil bir şey yazdım, telefonuna bak" der; içeriği yüksek sesle söylemez. 0: bu adım yok.', show: (c) => c.ulasma.acik },
         { key: 'ulasma.kisi', type: 'text', label: 'Son çare: haber vereceği kişi', desc: 'Boş bırakırsan bu adım hiç olmaz. O kişiye yalnız "sana ulaşamıyorum, bakar mısın" yazılır, mesajın içeriği gitmez. Yetkiler\'deki "Başkasına mesaj" ayarına uyar: gölgedeyse yalnız raporlar.', placeholder: 'WhatsApp\'taki adıyla, ör. Annem', show: (c) => c.ulasma.acik },
+        { key: 'ulasma.habersizSaat', type: 'number', min: 0, max: 168, int: true, strict: true, label: 'Hiç haber alamazsa (saat)', desc: 'Bu kadar saat hiçbir yoldan işaret vermezsen (mesaj, düğme, bilgisayarda klavye/fare) "iyi misin?" diye sorar ve yukarıdaki sırayı izler. Seyahatteysen kapat. 0: kapalı.', show: (c) => c.ulasma.acik },
         { key: 'ulasma.kisiDk', type: 'number', min: 10, max: 720, int: true, strict: true, label: 'Kişiye haber (dakika sonra)', show: (c) => c.ulasma.acik && Boolean(c.ulasma.kisi) },
       ],
     },

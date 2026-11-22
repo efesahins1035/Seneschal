@@ -81,6 +81,8 @@ export function startRhythm({ bus, store, everyMs = 60e3, measure = presence }) 
       const m = await measure();
       last = typeof m === 'number' || m == null ? { idle: m ?? null, app: null, ortam: 'normal' } : m;
       const now = Date.now();
+      // Son canlilik isareti (klavye/fare): "haber yok" kontrolu icin (channels/ulasma.js)
+      if (last.idle != null) store.set('son_etkinlik', Math.max(store.get('son_etkinlik', 0), now - last.idle * 1000));
       const { state, events } = rhythmStep(store.get('ritim', {}), { now, idle: last.idle });
       store.set('ritim', state);
       store.set('odak', focusStep(store.get('odak', {}), { now, ...last }));

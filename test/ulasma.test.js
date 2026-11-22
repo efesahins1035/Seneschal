@@ -206,3 +206,36 @@ test('ulaşma: tikler üst üste binmez; adım beklenirken "Gördüm" denirse zi
   assert.equal(u.hepsi()[0].durum, 'goruldu', 'kapanan zincir eski listeyle yeniden açılmadı');
   assert.equal(u.acik().length, 0);
 });
+
+test('haber yok: kapalıyken hiçbir şey; açıkken uzun sessizlikte bir kez sorar', () => {
+  const { store, u, ileri } = kur();
+  ileri(100 * 3600e3);
+  assert.equal(u.habersiz(), null, 'varsayılan kapalı');
+  ayarla({ habersizSaat: 24 });
+  const t0 = store.now();
+  store.set('son_etkinlik', t0);
+  ileri(23 * 3600e3);
+  assert.equal(u.habersiz(), null);
+  ileri(2 * 3600e3);
+  assert.match(u.habersiz(), /^25 saattir senden hiçbir işaret yok\. İyi misin\?/);
+  ileri(3600e3);
+  assert.equal(u.habersiz(), null, 'aynı sessizlik için ikinci kez sormaz');
+  // Sahibi döndü (klavye), sonra yine kayboldu: yeni sessizlik, yeni soru
+  store.set('son_etkinlik', store.now());
+  ileri(25 * 3600e3);
+  assert.match(u.habersiz(), /saattir senden hiçbir işaret yok/);
+});
+
+test('haber yok: mesaj, düğme ve açılış da işaret sayılır', () => {
+  const { store, u, ileri } = kur({ ulasma: { habersizSaat: 10 } });
+  ileri(11 * 3600e3);
+  assert.equal(u.habersiz({ baslangic: store.now() - 3600e3 }), null, 'Seneschal 1 saat önce açıldı: sayaç oradan');
+  store.addMessage({ role: 'sahip', text: 'naber' });
+  ileri(9 * 3600e3);
+  assert.equal(u.habersiz(), null);
+  u.isaret();
+  ileri(9 * 3600e3);
+  assert.equal(u.habersiz(), null);
+  ileri(2 * 3600e3);
+  assert.ok(u.habersiz());
+});
