@@ -11,6 +11,7 @@ import { identity } from '../core/identity.js';
 import { baglamMetni as beklentiMetni } from './beklenti.js';
 import { karneMetni } from '../hands/guven.js';
 import { mcpMetni } from '../hands/mcp.js';
+import { adimlar as ulasmaAdimlari } from '../channels/ulasma.js';
 import { baglamMetni as beceriMetni } from '../hands/beceri.js';
 import { karneMetni as bildirimKarneMetni } from './bildirim-karnesi.js';
 
@@ -113,6 +114,10 @@ export function channelsText(services = {}) {
   ];
   const m = mcpMetni(services.mcp);
   if (m) lines.push(m);
+  // Ulasma: acil bir seyi bir kez soylersin; gorulmezse zincir (Telegram, sesli, arama, secilen kisi) kendisi yurur
+  const adim = ulasmaAdimlari().map((a) => ({ telegram: "Telegram'a tekrar", ses: 'bilgisayardan sesli', arama: 'telefonla arama', kisi: 'seçtiği kişiye haber' }[a.ad])).filter(Boolean);
+  if (ayar('ulasma.acik') !== false && adim.length) lines.push(`- Ulaşma zinciri: acil bir şeyi görmezse sırayla ${adim.join(', ')}. Bunu sen başlatmazsın, acil bildirimle kendiliğinden başlar; doğrudan arama yapamazsın.`);
+  if (tg?.owner && ayar('ses.yaziyaCevir') && ayar('voice.elevenKey')) lines.push("- Telegram sesli mesajları yazıya çevrilip sana gelir (🎤 ile başlar).");
   return `Bağlantıların (bunları başka yoldan, örneğin tarayıcı dosyalarını karıştırarak aramazsın):\n${lines.join('\n')}`;
 }
 
