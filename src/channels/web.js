@@ -340,7 +340,12 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     // Olcumler (ms): asama basina medyan, p90, son (core/olcum.js)
     'GET /api/olcum': () => ({ ...olcumOzet(), baglam: baglamOzet() }),
     // Sag alt gosterge: baglam ve bugunku kullanim (ses karakteri ayda)
-    'GET /api/gosterge': () => ({ ...gosterge(), ses: app.store.get('eleven_kullanim', null) }),
+    // Son olcum saklanir: yeniden baslayinca ilk dusunceye kadar gosterge bos kalmasin
+    'GET /api/gosterge': () => {
+      const g = gosterge();
+      if (g.son) app.store.set('son_baglam', g.son); else g.son = app.store.get('son_baglam', null);
+      return { ...g, ses: app.store.get('eleven_kullanim', null) };
+    },
     'POST /api/ses/calici': async ({ id, durum } = {}) => {
       const b = calBekleyen.get(Number(id));
       if (!b) return { ok: false };

@@ -4,6 +4,7 @@
 (function () {
   const el = document.getElementById('gosterge');
   if (!el) return;
+  el.hidden = true; // veri gelene kadar
   const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1).replace('.0', '')}k` : String(n || 0)).replace('.', ',');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let veri = null;
@@ -28,11 +29,18 @@
         <div class="g-sat"><span>Girdi / çıktı</span><b>${k(b.girdi)} / ${k(b.cikti)}</b></div>
         ${veri.ses?.karakter ? `<div class="g-sat"><span>Ses (bu ay)</span><b>${k(veri.ses.karakter)} harf</b></div>` : ''}
         <div class="g-not">${esc(s.model)}${s.kaynak === 'tahmin' ? ' · tahmin' : ''}</div>`
-      : '<div class="g-not">Henüz düşünmedi.</div>';
+      : '<div class="g-not">Ölçüm yok.</div>';
   }
 
+  // Uc yoksa (eski surum calisiyor) ya da sunucu yoksa gosterge gizlenir: yaniltici bir sey gostermesin
   async function yenile() {
-    try { veri = await (await fetch('/api/gosterge', { cache: 'no-store' })).json(); ciz(); } catch { /* sunucu yok */ }
+    try {
+      const r = await fetch('/api/gosterge', { cache: 'no-store' });
+      if (!r.ok) { el.hidden = true; return; }
+      veri = await r.json();
+      el.hidden = false;
+      ciz();
+    } catch { el.hidden = true; }
   }
   el.addEventListener('click', () => {
     const p = document.getElementById('gostergeAyr');

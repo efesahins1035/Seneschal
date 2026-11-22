@@ -45,7 +45,7 @@
       // yer tutucular ve sik dugmeler
       'Yaz…': 'Write…', 'Ara…': 'Search…', 'Zihinde ara…': 'Search the mind…', 'Ayarlarda ara…': 'Search settings…',
       'Kaydet': 'Save', 'Vazgeç': 'Cancel', 'Sil': 'Delete', 'Kapat': 'Close', 'Bitir': 'End', 'Şimdi söyle': 'Say it now',
-      'Arana bıraktıklarım': 'Saved for your break', 'Odak': 'Focus', 'Gördüklerim': 'What I saw', 'Sıradakiler': 'Up next',
+      'Arana bıraktıklarım': 'Saved for your break', 'Ölçüm yok.': 'No measurement yet.', 'Bağlam': 'Context', 'Bugün': 'Today', 'Son düşünce': 'Last thought', 'Düşünme': 'Thoughts', 'Girdi / çıktı': 'Input / output', 'Odak': 'Focus', 'Gördüklerim': 'What I saw', 'Sıradakiler': 'Up next',
     },
   };
   let dil = 'tr';

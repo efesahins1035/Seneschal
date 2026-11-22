@@ -139,3 +139,24 @@ test('Ollama bulut modeli: num_ctx yok sayılır; pencere modelin kendi sınır�
   assert.deepEqual([k.pencere, k.kirpildi], [1048576, false]);
   assert.equal(kullanimOllama({ prompt_eval_count: 32768 }).kirpildi, true, 'yerelde 32.768 gerçek sınır');
 });
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../src/app.js';
+
+test('/api/gosterge: son ölçüm saklanır; yeniden başlayınca (bellek boş) saklanan gösterilir', async () => {
+  baglamSifirla();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-gos-'));
+  const port = 29100 + Math.floor(Math.random() * 500);
+  const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
+  await app.start();
+  const al = async () => (await fetch(`http://127.0.0.1:${port}/api/gosterge`)).json();
+  try {
+    assert.equal((await al()).son, null);
+    baglamKaydet({ req: { system: 'x', messages: [] }, kullanim: { girdi: 1234, pencere: 1048576 }, rol: 'sohbet', model: 'glm-5.3:cloud' });
+    assert.equal((await al()).son.girdi, 1234);
+    baglamSifirla();
+    assert.equal((await al()).son.girdi, 1234, 'saklanan');
+  } finally { await app.stop(); fs.rmSync(dir, { recursive: true, force: true }); baglamSifirla(); }
+});
