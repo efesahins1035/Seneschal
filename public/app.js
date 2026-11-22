@@ -861,9 +861,9 @@ function paintList(v, rows, total) {
   const filtered = Flt.active(v) > 0;
   Flt.count(v, rows.length, total);
   if (v === 'ic') {
-    const head = `<div class="row summary"><div class="h"><b>Şu an</b><span>${S.museMinutes ? `${S.museMinutes} dakikada bir, sen başındayken` : 'kapalı (Ayarlar)'}</span><span class="spacer"></span><button class="btn" id="museBtn">Şimdi düşün</button></div>${S.odak ? esc(S.odak) : '<span class="why">Bilgisayarda ne kadar süredir ne açık, henüz bilmiyor.</span>'}</div>`;
+    const head = `<div class="row summary"><div class="h"><b>Şu an</b><span class="spacer"></span><button class="btn" id="museBtn">Şimdi düşün</button></div>${S.odak ? esc(S.odak) : ''}</div>`;
     pane.innerHTML = (filtered ? '' : head) + (rows.map((m) => `<div class="row"><div class="h"><span>${dt(m.ts)}</span></div><i>${esc(m.text)}</i></div>`).join('')
-      || (filtered ? '<div class="empty">Eşleşen bir şey yok.</div>' : bosGorsel('bos-ic', 'Henüz aklından bir şey geçmedi. Sen bilgisayar başındayken birkaç dakikada bir düşünür.')));
+      || (filtered ? '<div class="empty">Eşleşen bir şey yok.</div>' : bosGorsel('bos-ic', 'Henüz aklından bir şey geçmedi.')));
   } else if (v === 'akis') {
     pane.innerHTML = rows.map((e) => `<div class="row"><div class="h"><b>${esc(e.source)}</b><span>${dt(e.ts)}</span><span class="chip t-${e.status}">${esc(statusName(e.status))}</span>${e.salience != null ? `<span>önem ${e.salience}/10</span>` : ''}</div>${esc(e.text)}${e.why ? `<div class="why">→ ${esc(e.why)}</div>` : ''}</div>`).join('')
       || bos(filtered, 'bos-gordukleri', 'Henüz bir şey görmedi. Dosya, e-posta ve takvim gibi kaynakları Ayarlar\'dan bağlarsan gördükleri buraya akar.');
