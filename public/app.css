@@ -586,3 +586,14 @@ pre.kod.tam { max-height: 22em; overflow: auto; }
 .il-diger { margin-top: 18px; }
 .il-diger > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); padding: 6px 2px; }
 .il-diger[open] > summary { margin-bottom: 8px; }
+
+/* Cevabin altinda adimlar: kapali tek satirlar, tiklayinca ayrinti (Claude uygulamasindaki adim satirlari gibi) */
+.adimlar { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; }
+.adim, .adim > summary { font-size: 12.5px; color: var(--muted, #9a93a8); }
+.adim > summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; }
+.adim > summary::-webkit-details-marker { display: none; }
+.adim > summary::after { content: '›'; opacity: .6; transition: transform .15s; }
+.adim[open] > summary::after { transform: rotate(90deg); }
+.adim > summary:hover { color: var(--text, #e9e6ef); }
+.adim-ayr { padding: 2px 0 4px 10px; font-size: 12px; opacity: .8; border-left: 1px solid rgba(160, 150, 180, .25); margin-left: 2px; }
+.adim.bad > summary, .adim.bad span { color: var(--red, #e07070); }

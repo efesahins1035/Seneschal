@@ -154,15 +154,30 @@ const STEP = {
 const openThoughts = new Set(); // kullanicinin actigi kutular yeniden cizimde kapanmasin
 let liveThink = '';
 let liveSteps = [];
+// Cevabin altinda adimlar: her biri kapali tek satir ("Takvime baktı ›"); tiklayinca kisa ayrinti. Ic isler gizli,
+// en fazla 3 satir, fazlasi "+N adım". Cumle sunucudan (insan); eski kayitlarda STEP; arac adi gorunmez.
+function adimSatiri(s) {
+  const metin = s.insan || STEP[s.ad] || 'Bir iş yaptı';
+  const ayr = [s.ozet, s.ok === false ? 'olmadı' : ''].filter(Boolean).join(' · ');
+  return ayr ? `<details class="adim${s.ok === false ? ' bad' : ''}"><summary>${esc(metin)}</summary><div class="adim-ayr">${esc(ayr)}</div></details>` : `<div class="adim${s.ok === false ? ' bad' : ''}"><span>${esc(metin)}</span></div>`;
+}
+function adimSatirlari(adimlar = []) {
+  const gor = adimlar.filter((s) => !s.ic && !['sahibine_soyle', 'tepki_kaydet', 'onayla'].includes(s.ad));
+  if (!gor.length) return '';
+  const ilk = gor.slice(0, 3).map(adimSatiri).join('');
+  const kalan = gor.slice(3);
+  return `<div class="adimlar">${ilk}${kalan.length ? `<details class="adim adim-daha"><summary>+${kalan.length} adım</summary>${kalan.map(adimSatiri).join('')}</details>` : ''}</div>`;
+}
 function thoughtBox({ dusunce = '', adimlar = [], mod = null, model = null } = {}, key, live = false) {
-  if (!dusunce && !adimlar.length && !live && !mod) return '';
-  const n = adimlar.length;
-  const title = (live ? 'Düşünüyor…' : n ? `Düşündü · ${n} adım` : 'Düşündü') + (mod ? ` · ${mod === 'gorsel' ? 'görsel' : 'kodlama modu'}${model ? ` (${String(model).replace(/:cloud$/, '')})` : ''}` : '');
-  const steps = adimlar.map((s) => `<li class="${s.ok === false ? 'bad' : ''}">${esc(STEP[s.ad] || s.ad)}${s.ozet ? ` <span>${esc(s.ozet)}</span>` : ''}</li>`).join('');
+  const satirlar = adimSatirlari(adimlar);
+  if (!dusunce && !live && !mod) return satirlar;
+  const title = (live ? 'Düşünüyor…' : 'Düşündü') + (mod ? ` · ${mod === 'gorsel' ? 'görsel' : 'kodlama modu'}${model ? ` (${String(model).replace(/:cloud$/, '')})` : ''}` : '');
+  const steps = '';
+  const n = 0;
   const rawKey = `${key}:ham`;
   const raw = dusunce ? `<details class="raw" data-tk="${rawKey}"${openThoughts.has(rawKey) ? ' open' : ''}><summary>Ham düşünce <small>modelin kendi dili</small></summary><pre>${esc(dusunce)}</pre></details>` : '';
   const open = live ? !openThoughts.has(`${key}:kapali`) : openThoughts.has(key);
-  return `<details class="thought${live ? ' live' : ''}" data-tk="${key}"${open ? ' open' : ''}><summary>${title}</summary>${steps ? `<ol>${steps}</ol>` : ''}${raw}${live && !n && !dusunce ? '<div class="why">Henüz bir adım yok.</div>' : ''}</details>`;
+  return `${satirlar}${raw || live ? `<details class="thought${live ? ' live' : ''}" data-tk="${key}"${open ? ' open' : ''}><summary>${title}</summary>${steps ? `<ol>${steps}</ol>` : ''}${raw}${live && !n && !dusunce ? '<div class="why">Henüz bir adım yok.</div>' : ''}</details>` : ''}`;
 }
 document.addEventListener('toggle', (e) => {
   const k = e.target?.dataset?.tk;

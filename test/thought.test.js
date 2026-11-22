@@ -24,7 +24,7 @@ test('düşünce kutusu: ham düşünce ve adımlar canlı akar, sahibinin mesaj
   const mind = new Mind({ store, bus, llm, gate, say, tickMs: 1e9 });
   await mind.hear('sınavım var mıydı?', 'web');
   const own = store.recentMessages(5).find((m) => m.role === 'sahip');
-  assert.deepEqual(own.meta.adimlar, [{ ad: 'hafizada_ara', ok: true, ozet: 'sınav' }]);
+  assert.deepEqual(own.meta.adimlar, [{ ad: 'hafizada_ara', ok: true, ozet: 'sınav', insan: 'Hafızasında aradı', ic: true }]);
   assert.match(own.meta.dusunce, /exams\.[\s\S]*Nothing found/);
   assert.ok(ui.some((p) => p.type === 'think' && /exams/.test(p.delta)), 'düşünce canlı akar');
   assert.ok(ui.some((p) => p.type === 'step' && p.ad === 'hafizada_ara'), 'adım canlı akar');

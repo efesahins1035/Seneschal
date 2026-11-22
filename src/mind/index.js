@@ -12,6 +12,7 @@ import { isHazard } from './hazard.js';
 import { imageData } from '../channels/attachments.js';
 import { log } from '../core/log.js';
 import { isPas } from './context.js';
+import { insanCumlesi, icIs } from '../hands/tools.js';
 import { olayGeldi, denetle, gunlukOgren } from './beklenti.js';
 
 const CMD = {
@@ -228,7 +229,10 @@ export class Mind {
         onStep: (i) => { if (i > 0 && dusunce) dusunce += '\n\n'; this.bus.ui({ type: 'partial', reset: true }); },
         onThink: (d) => { dusunce += d; this.bus.ui({ type: 'think', delta: d }); },
         onTool: (t) => {
-          const step = { ad: t.name, ok: t.ok, ozet: argSummary(t.args) };
+          // insan: arayuzde gorunen cumle (arac adi gorunmez); ic: hafiza/not gibi ic isler varsayilan gizli
+          let insan = '';
+          try { insan = insanCumlesi(t.name, t.args); } catch { /* */ }
+          const step = { ad: t.name, ok: t.ok, ozet: argSummary(t.args), insan, ic: icIs(t.name) };
           adimlar.push(step);
           this.bus.ui({ type: 'step', ...step });
         },
