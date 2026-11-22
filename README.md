@@ -9,7 +9,7 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 - [SENESCHAL.md](SENESCHAL.md): vizyon, çekirdek (algı, zihin, yetenek) ve eylem sınırları.
 - [docs/MIMARI.md](docs/MIMARI.md): vizyonun koda dökülmüşü; parçalar, kademeler, gündem ve ritim.
 - [docs/WARD.md](docs/WARD.md): sohbette kurulan ekranlar (Ward), tarif biçimi ve güvenlik modeli.
-- [docs/SES.md](docs/SES.md): sesli uyanma ve dinleme tasarımı (ertelendi).
+- [docs/SES.md](docs/SES.md): bas-konuş (var) ve sesli uyanma tasarımı (ertelendi).
 - [docs/DEGERLENDIRME.md](docs/DEGERLENDIRME.md): gerçek modelle davranış değerlendirmesi sonuçları.
 - [docs/DENETIM.md](docs/DENETIM.md): çekirdek denetimi: bulgular ve düzeltmeler.
 - [docs/FIYAT-HESABI.md](docs/FIYAT-HESABI.md): bulut planları için model maliyeti tahmini (taslak).
@@ -36,7 +36,7 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 - **Onay**: İzin sorusuna `evet #12` / `hayır #12` ya da mesajdaki düğmeler. Gölge raporu gerçekten yaptırmak için `yap #12` (ya da "Yap" düğmesi); gölge raporda `evet` hiçbir şey yapmaz.
 - **Düzeltmek için komut yok**: "böyle deme, şöyle de", "bunu bana sorma" demen yeterli; Seneschal dersi konuşmadan çıkarır.
 - **Gündem**: Sınav, teslim, randevu, beklenen bir cevap gibi takip edilecek şeylerden bahsedince gündemine alır (arayüzde "Gündem", terminalde `/gundem`). Kendi kendine düşünmesinin konusu bu: güne başladığında, uzun bir aradan döndüğünde ve akşam gündemine bakar; yaklaşan ve hazırlıksız görünen bir şey varsa söyler. Nabız sadece bilgisayar başındaysan ve 3 gün içinde bir şey varsa modeli çağırır.
-- **Ses**: Mesaj kutusundaki mikrofonla konuşarak yaz; hoparlörle yanıtları sesli dinle.
+- **Ses**: Bilgisayarda **Ctrl+Alt+Boşluk** ile konuş: pet dinler, susunca durur, cevabı hoparlörden kendi sesiyle verir (sunum ve toplantıda sesli konuşmaz). Mesaj kutusundaki mikrofon da aynı yolla yazıya çevirir. İkisi de ElevenLabs anahtarı ister; ses kaydı saklanmaz. Hoparlör düğmesi yazılı yanıtları da okutur.
 - **Sıfırlama**: Geliştirme sırasında `Sıfırla.cmd` (veri silinmez, yedeğe taşınır).
 - **İç dünya**: Kenar çubuğunda ne gördüğü, ne yaptığı, ne hatırladığı ve kendine bıraktığı notlar.
 - **Aklından geçenler**: Sen bilgisayar başındayken 15 dakikada bir (Ayarlar → Algı'dan değişir, 0 kapatır) kısa bir iç ses yazar; bildirim değildir, pette ve kenar çubuğunda görünür. Başında değilsen düşünmez. İlk hafta günde en fazla bir tanışma sorusu sorabilir (10:00-23:00).

@@ -18,7 +18,7 @@ function tgHtml(t) {
 
 export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal', sesliCevap = null }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
-  return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null } = {}) {
+  return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null, sesli = false } = {}) {
     const store = ref?.store || initial;
     // Ses etiketleri yalniz sesi etkiler: ekranda, kayitta, Telegram'da ve bildirimde gorunmez
     const ses = hasVoiceTags(raw) ? String(raw) : null;
@@ -32,11 +32,14 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
     if (actionId != null && ['onay', 'rapor'].includes(kind)) store.setMessageMeta(msg.id, { actionId });
     if (widgets?.length) store.setMessageMeta(msg.id, { widgets: widgets.slice(0, 3) });
     if (olay) store.setMessageMeta(msg.id, { olay });
+    // Sahibin bilgisayarda sesli sorusuna cevap: hoparlorden okunur (arayuz ayrica okumaz)
+    const hoparlor = urgency === 'cevap' && sesli && channel !== 'telegram';
+    if (hoparlor) store.setMessageMeta(msg.id, { sesli: true });
     // Kademeli ulasma: kendiliginden acil mesaj gorulmezse sirayla bir sonraki yol (channels/ulasma.js)
     let zincir = null;
     if (urgency === 'acil' && ulasma) { try { zincir = ulasma().baslat({ mesajId: msg.id, metin: text, zorunlu }); } catch { zincir = null; } }
     if (zincir) store.setMessageMeta(msg.id, { ulasma: zincir });
-    bus.ui({ type: 'message', role: 'seneschal', text, channel: ch, urgency, actionId, id: msg.id, ...(ses ? { ses } : {}) });
+    bus.ui({ type: 'message', role: 'seneschal', text, channel: ch, urgency, actionId, id: msg.id, ...(ses ? { ses } : {}), ...(hoparlor ? { sesli: true } : {}) });
     // Izin sorusu Evet/Hayir, golge rapor Yap dugmesiyle gider (yazili cevap da calisir)
     const buttons = actionId == null ? null : kind === 'onay'
       ? [[{ text: 'Evet', callback_data: `k:evet:${actionId}` }, { text: 'Hayır', callback_data: `k:hayir:${actionId}` }]]
@@ -58,6 +61,13 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
         tasks.push(sesli
           ? sesli(ses || text).then((buf) => (text.length <= 1024 ? telegram.sendVoice(buf, { caption: text }) : telegram.sendVoice(buf).then(() => tgSend(text)))).catch(() => tgSend(text))
           : tgSend(text));
+      }
+      // Gorunmezlik: sunum/toplanti/yayinda yuksek sesle konusmaz (cevap ekranda durur)
+      if (hoparlor) {
+        let sesYok = false;
+        try { sesYok = politika(ortam?.() || 'normal').sesYok; } catch { /* olculemedi: normal */ }
+        // beklenmez: konusma surerken siradaki mesaj cevaplanabilsin
+        if (!sesYok) Promise.resolve().then(() => speak(ses || text)).catch(() => {});
       }
     } else if (urgency !== 'sessiz') {
       // Gorunmezlik: ekrani baskalari gorebilirken (sunum, paylasim, yayin, tam ekran) bildirimde icerik olmaz,

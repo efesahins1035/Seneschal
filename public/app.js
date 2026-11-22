@@ -1192,14 +1192,36 @@ function speakNew(messages, first) {
   for (const m of messages) {
     if (m.role !== 'seneschal' || spoken.has(m.id)) continue;
     spoken.add(m.id);
-    if (!first && m.channel !== 'sessiz' && !S?.gorunmez?.sesYok) say(m.ses || m.meta?.ses || sesByText.get(m.text) || m.text); // ekranda hep text; sesli okunan etiketli hali
+    if (!first && m.channel !== 'sessiz' && !m.sesli && !m.meta?.sesli && !S?.gorunmez?.sesYok) say(m.ses || m.meta?.ses || sesByText.get(m.text) || m.text); // ekranda hep text; sesli okunan etiketli hali
     sesByText.delete(m.text);
   }
 }
 if ('speechSynthesis' in window) setSpeak(speak); else $('#speakBtn').style.display = 'none';
 $('#speakBtn').onclick = () => { setSpeak(!speak); if (speak) resetEleven(); toast(speak ? 'Yanıtları sesli okuyacak' : 'Sesli okuma kapalı'); };
-if (!Rec) $('#micBtn').style.display = 'none';
+if (!Rec && !Kayit.destek()) $('#micBtn').style.display = 'none';
+// Konusarak yaz: ElevenLabs ayarliysa kayit sunucuda yaziya cevrilir (Seneschal penceresinde tarayici ses tanimasi calismaz);
+// degilse tarayicinin kendi ses tanimasi. Susunca kendiliginden durur, metin mesaj kutusuna yazilip gonderilir.
+let kayitDinle = null;
+const micDurum = (on) => { $('#micBtn').classList.toggle('listening', on); $('#micBtn').setAttribute('aria-pressed', String(on)); };
+async function sunucuyaKonus() {
+  if (kayitDinle) { kayitDinle.durdur(); return; }
+  try { kayitDinle = await Kayit.dinle(); } catch (e) { kayitDinle = null; toast(e?.name === 'NotAllowedError' ? 'Mikrofon izni yok' : e?.name === 'NotFoundError' ? 'Mikrofon bulunamadı' : 'Mikrofon açılamadı', true); return; }
+  micDurum(true);
+  window.speechSynthesis?.cancel(); stopEleven(); // soz kesme: konusmaya baslayinca okuma susar
+  api('/api/ses/dur', {}).catch(() => {});
+  try {
+    const r = await kayitDinle.sonuc;
+    if (!r.konustu || !r.blob) { toast('Ses duyulmadı'); return; }
+    $('#micBtn').classList.add('busy');
+    const { text } = await api('/api/ses', { data: await Kayit.base64(r.blob), mime: r.mime });
+    if (!text) { toast('Ne dediğini anlayamadım'); return; }
+    ta.value = ta.value ? `${ta.value} ${text}` : text; grow();
+    $('#composer').requestSubmit();
+  } catch (e) { toastErr(e); } finally { kayitDinle = null; micDurum(false); $('#micBtn').classList.remove('busy'); }
+}
 $('#micBtn').onclick = () => {
+  if (kayitDinle || (S?.sesYazi && Kayit.destek())) { sunucuyaKonus(); return; }
+  if (!Rec) { toast('Konuşarak yazmak için Ayarlar → Ses → ElevenLabs anahtarı gerekli', true); return; }
   if (rec) { rec.stop(); return; }
   try { rec = new Rec(); } catch { rec = null; toast('Ses tanıma başlatılamadı', true); return; }
   rec.lang = 'tr-TR'; rec.interimResults = true; rec.continuous = false;

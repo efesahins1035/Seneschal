@@ -11,6 +11,7 @@ let connected = false;
 let thinking = false;
 let walking = false;
 let hideTimer = null;
+let listening = false; // mikrofon acik (Ctrl+Alt+Space)
 
 // Olay kaynagina gore genel ifade (balonda ozel icerik olmasin)
 const SOURCE = {
@@ -41,7 +42,7 @@ const TOOL = {
 };
 
 function render() {
-  const mode = !connected ? 'off' : thinking ? 'think' : sleepy ? 'sleep' : walking ? 'walk' : 'idle';
+  const mode = listening ? 'listen' : !connected ? 'off' : thinking ? 'think' : sleepy ? 'sleep' : walking ? 'walk' : 'idle';
   pet.className = `pet ${mode}${pet.classList.contains('left') ? ' left' : ''}`;
 }
 
@@ -107,8 +108,51 @@ function talk() {
 const clip = (s, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const firstSentence = (s) => String(s || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s/)[0];
 
+// ---------- konusma: Ctrl+Alt+Space (ya da menuden "Konuş") ----------
+// Basinca dinler, susunca kendiliginden durur (tekrar basmak da durdurur). Kayit yaziya cevrilip Seneschal'a
+// sesli soylenmis mesaj olarak gider; cevap hoparlorden gelir. Mikrofon yalniz bu sure acik ve pet bunu gosterir.
+let kayit = null;
+async function konus() {
+  if (kayit) { kayit.durdur(); return; }
+  if (!window.Kayit?.destek()) { say('Bu bilgisayarda mikrofonu açamıyorum.', { ms: 4000, force: true }); return; }
+  try {
+    kayit = await Kayit.dinle({ onSeviye: (r) => pet.style.setProperty('--seviye', Math.min(1, r * 12).toFixed(2)) });
+  } catch (e) {
+    kayit = null;
+    say(e?.name === 'NotAllowedError' ? 'Mikrofon izni yok.' : 'Mikrofonu açamadım.', { ms: 4000, force: true });
+    return;
+  }
+  listening = true;
+  api.sesBasladi?.();
+  say('Dinliyorum…', { ms: 0, force: true });
+  render();
+  try {
+    const r = await kayit.sonuc;
+    listening = false;
+    pet.style.removeProperty('--seviye');
+    render();
+    if (!r.konustu || !r.blob) { say('Bir şey duymadım.', { ms: 2500, force: true }); return; }
+    say('', { dots: true, ms: 0, force: true });
+    const out = await api.ses(await Kayit.base64(r.blob), r.mime);
+    if (out?.error) say(out.error, { ms: 7000, force: true });
+    else if (!out?.text) say('Ne dediğini anlayamadım.', { ms: 3500, force: true });
+    else say(detailed ? clip(`“${out.text}”`) : 'Duydum.', { ms: 3000, force: true });
+  } catch {
+    say('Kayıt yarıda kaldı.', { ms: 3500, force: true });
+  } finally {
+    kayit = null;
+    listening = false;
+    pet.style.removeProperty('--seviye');
+    api.sesBitti?.();
+    render();
+  }
+}
+
 api.onEvent((p) => {
   switch (p.type) {
+    case 'dinle':
+      konus();
+      break;
     case 'conn':
       connected = p.ok;
       if (!p.ok) say('Seneschal\'a ulaşamıyorum…', { ms: 4000 });
@@ -153,7 +197,7 @@ api.onEvent((p) => {
       break;
     case 'message':
       if (p.role !== 'seneschal') break;
-      if (p.urgency === 'cevap') { say(detailed ? clip(firstSentence(p.text)) : 'Cevap yazdım.', { ms: 5000, force: true }); talk(); }
+      if (p.urgency === 'cevap') { say(detailed ? clip(firstSentence(p.text)) : p.sesli ? 'Söylüyorum.' : 'Cevap yazdım.', { ms: 5000, force: true }); talk(); }
       else if (p.urgency !== 'sessiz') { say(detailed ? clip(firstSentence(p.text)) : 'Sana bir şey söyledim.', { ms: 9000, urgent: p.urgency === 'acil', force: true }); talk(); }
       break;
     case 'state':

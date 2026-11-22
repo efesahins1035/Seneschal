@@ -14,6 +14,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const W = 300;
 const H = 420;
 const HOTKEY = 'Control+Alt+S';
+const KONUS = 'Control+Alt+Space'; // bas-konus: pet dinler, susunca durur
 
 // Tek kopya: ikinci kez acilirsa (or. Seneschal.cmd --panel ile) mevcut kopya paneli one getirir
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -310,6 +311,7 @@ function menuTemplate() {
     { label: 'Seneschal\'ı aç', click: openPanel },
     { label: 'Tarayıcıda aç', click: () => shell.openExternal(BASE) },
     { label: 'Ekranıma bak', click: () => post('/api/say', { text: 'Ekranıma bak, ne görüyorsun?' }) },
+    { label: 'Konuş (Ctrl+Alt+Boşluk)', click: konus },
     { type: 'separator' },
     { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
     { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
@@ -324,6 +326,23 @@ ipcMain.on('menu', () => Menu.buildFromTemplate(menuTemplate()).popup({ window: 
 ipcMain.on('open', openPanel);
 // Acil balona tiklamak "gordum" demektir: ulasma zinciri (Telegram, sesli, arama) tirmanmaz
 ipcMain.on('gordum', () => post('/api/ulasma/gordum', {}));
+// Konusma: pet kaydi yollar, burada yerel Seneschal'a iletilir (yaziya cevirme ve cevap orada)
+ipcMain.handle('ses', async (_e, data, mime) => {
+  try {
+    const r = await fetch(`${BASE}/api/ses`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify({ data, mime, gonder: true }), signal: AbortSignal.timeout(70000) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? { text: j.text || '' } : { error: j.error || 'Sesi yazıya çeviremedim.' };
+  } catch { return { error: "Seneschal'a ulaşamıyorum." }; }
+});
+// Dinlerken pet gizliyse gecici gorunur (mikrofon acikken isaret gorunsun); sunumda (otoGizli) gizli kalir
+let gecici = false;
+ipcMain.on('ses-basladi', () => {
+  post('/api/ses/dur', {}); // soz kesme: konusmaya baslayinca calan ses susar
+  stopWalk();
+  if (alive() && !win.isVisible() && !otoGizli) { gecici = true; win.showInactive(); }
+});
+ipcMain.on('ses-bitti', () => { if (gecici && alive()) { gecici = false; if (gizlendi) win.hide(); } });
+const konus = () => send({ type: 'dinle' });
 
 function buildTray() {
   if (!tray) {
@@ -388,6 +407,7 @@ app.whenReady().then(() => {
   createWindow();
   buildTray();
   globalShortcut.register(HOTKEY, toggle);
+  try { globalShortcut.register(KONUS, konus); } catch { /* baska uygulama aldiysa menuden */ }
   updateSleepy();
   connect();
   if (process.argv.includes('--panel')) openPanel();

@@ -75,3 +75,9 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
 @keyframes dot { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) { .pet, .pet *, .bubble, .bubble *, .bubble::after, .bubble *::after, .bubble::before { animation: none !important; transition: none !important; } }
+
+/* Dinliyor: mikrofon acik (gorunur isaret) — kor buyur, seviyeyle parlar; gozler kalkar */
+.pet.listen .glow { opacity: calc(.55 + var(--seviye, 0) * .45); transform: scale(calc(1 + var(--seviye, 0) * .5)); transform-origin: 32px 45px; transition: transform .08s, opacity .08s; }
+.pet.listen .ember { fill: #ffe1bd; }
+.pet.listen .eyes { transform: translateY(-1px); animation: none; }
+.pet.listen .body { animation: none; }

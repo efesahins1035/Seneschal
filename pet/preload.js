@@ -8,4 +8,8 @@ contextBridge.exposeInMainWorld('petApi', {
   menu: () => ipcRenderer.send('menu'),
   open: () => ipcRenderer.send('open'),
   gordum: () => ipcRenderer.send('gordum'),
+  // Konusma kaydi ana surece gider, o yerel Seneschal'a iletir (pet dogrudan agla konusmaz)
+  ses: (data, mime) => ipcRenderer.invoke('ses', data, mime),
+  sesBasladi: () => ipcRenderer.send('ses-basladi'),
+  sesBitti: () => ipcRenderer.send('ses-bitti'),
 });

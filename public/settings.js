@@ -319,6 +319,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     ['Herhangi bir harf', 'Ayarlarda aramayı başlat (Esc aramayı temizler)', 'Ayarlar'],
     ['↓ / ↑', 'Arama sonuçlarında gezin', 'Ayarlar'],
     ['Ctrl + Alt + S', 'Masaüstü Seneschal penceresini göster ya da gizle', 'Masaüstü uygulaması'],
+    ['Ctrl + Alt + Boşluk', 'Konuş: dinler, susunca durur, sesli cevap verir', 'Masaüstü uygulaması'],
   ];
   const shortcutsHtml = () => `<div class="card">${SHORTCUTS.map(([k, t, w], i) => row(`kisayol-${i}`, t, w, `<span class="keys">${k.split(' + ').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>')}</span>`)).join('')}</div>`;
 
@@ -449,7 +450,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     {
       id: 'ses-okuma', ust: 'ses', label: 'Okuma',
       lead: () => 'Yanıtları sesli okuması ve acil durumda konuşması.',
-      foot: () => 'Konuşarak yazmak için mesaj kutusundaki mikrofonu kullan. Ses tanıma tarayıcının kendi hizmetini kullanır; Microsoft Edge\'de daha doğal Türkçe sesler bulunur.',
+      foot: () => 'Konuşmak için Ctrl+Alt+Boşluk ya da mesaj kutusundaki mikrofon. Susunca kendiliğinden durur.',
       fields: [
         { type: 'custom', id: 'speak', label: 'Yanıtları sesli oku', desc: 'Yalnızca bu tarayıcıda.', render: () => toggleBtn('data-act="speak"', speak) },
         { key: 'voice.speakUrgent', type: 'toggle', label: 'Acil durumda bilgisayardan söyle', desc: 'Tarayıcı kapalı olsa bile acil bir şeyi hoparlörden söyler; odadaki başkaları da duyabilir.' },
@@ -462,8 +463,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'voice.elevenKey', type: 'secret', label: 'ElevenLabs anahtarı', desc: 'Doğal Türkçe ses için. Bu bilgisayarda şifreli saklanır.', placeholder: 'sk_…' },
         { key: 'voice.elevenVoice', type: 'text', label: 'Ses kodu (voice ID)', desc: 'ElevenLabs\'ta Voices bölümünde sesin yanındaki kod.', placeholder: 'ör. ElevenLabs > Voices > ID', warn: (c) => (c.voice.elevenKey?.set && !c.voice.elevenVoice ? 'Ses kodu girilmeden ElevenLabs sesi kullanılmaz; şimdilik tarayıcı sesi çalar.' : '') },
         { key: 'voice.elevenModel', type: 'select', label: 'Ses modeli', desc: 'v4 Turbo hem duygulu hem hızlı; Flash en ucuzu.', options: [['eleven_v4_turbo', 'v4 Turbo (önerilen)'], ['eleven_v4', 'v4'], ['eleven_flash_v2_5', 'Flash v2.5'], ['eleven_multilingual_v2', 'Multilingual v2'], ['eleven_v3', 'v3'], ['eleven_v3_conversational', 'v3 Conversational']] },
-        { key: 'ses.yaziyaCevir', type: 'toggle', label: 'Telegram sesli mesajlarımı yazıya çevirsin', desc: 'Ses dosyası ElevenLabs\'e gider.', show: (c) => Boolean(c.voice.elevenKey?.set) },
-        { key: 'ses.sesliCevap', type: 'toggle', label: 'Sesli yazınca sesli cevap versin', desc: 'Telegram\'da.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice) },
+        { key: 'ses.yaziyaCevir', type: 'toggle', label: 'Konuştuklarımı yazıya çevirsin', desc: 'Telegram sesli mesajları ve bilgisayarda konuşma. Ses kaydı ElevenLabs\'e gider, saklanmaz.', show: (c) => Boolean(c.voice.elevenKey?.set) },
+        { key: 'ses.sesliCevap', type: 'toggle', label: 'Sesli konuşunca sesli cevap versin', desc: 'Telegram\'da sesli mesajla.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice) },
         { type: 'custom', id: 'eleven-test', label: 'Sesi dene', desc: 'Kayıtlı sesle kısa bir cümle okur.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice), render: () => '<button class="btn" data-act="elevenTest">Dene</button>' },
       ],
     },

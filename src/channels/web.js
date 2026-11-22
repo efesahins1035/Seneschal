@@ -24,8 +24,9 @@ import * as beklenti from '../mind/beklenti.js';
 import * as iliski from '../memory/iliski.js';
 import * as beceri from '../hands/beceri.js';
 import * as bildirimKarnesi from '../mind/bildirim-karnesi.js';
-import { elevenReady, elevenSpeech, countEleven } from './eleven.js';
+import { elevenReady, elevenSpeech, countEleven, elevenTranscribe } from './eleven.js';
 import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
+import { stopSpeaking } from '../hands/system.js';
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
@@ -86,8 +87,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
 
   const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
   // Gorsel tasiyan /api/say icin 40 MB (4 gorsel x 8 MB, base64 ile buyur); digerleri 1 MB. Sadece yerel adresten.
-  // /api/ekran: pet 1600 px JPEG'i base64 gonderir (1 MB'i asar) -> 10 MB.
-  const body = (req, p) => readBody(req, p === '/api/say' ? 40e6 : p === '/api/ekran' ? 10e6 : 1e6);
+  // /api/ekran: pet 1600 px JPEG'i base64 gonderir (1 MB'i asar) -> 10 MB. /api/ses: en cok ~30 sn konusma -> 10 MB.
+  const body = (req, p) => readBody(req, p === '/api/say' ? 40e6 : ['/api/ekran', '/api/ses'].includes(p) ? 10e6 : 1e6);
 
   // Eylem satirina insan cumlesi, ic is bayragi ve (onay bekleyense) yapisal karar bilgisi eklenir
   const eylemGorunum = (a) => ({
@@ -149,6 +150,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       sayilar: { beklenti: beklenti.bekleyenler(store, 500).length, iliski: iliski.sayi(store) },
       gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(),
       ulasma: (app.ulasma?.acik() || []).map((z) => ({ id: z.id, mesajId: z.mesajId, adim: z.adim, gecmis: z.gecmis })),
+      // Konusma sunucuda yaziya cevrilebilir mi (panel mikrofonu buna gore kayit yapar)
+      sesYazi: (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get()),
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };
   };
@@ -236,6 +239,20 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: true, ekler };
     },
     'POST /api/ekran': async (b) => ({ ok: gate.services.screen?.deliver(b) || false }),
+    // Konusma (pet ya da panel mikrofonu): kayit ElevenLabs Scribe ile yaziya cevrilir. gonder: sahibin bilgisayarda
+    // sesli soyledigi mesaj olur, cevabi hoparlorden gelir. Kayit diske yazilmaz; cevirmeden sonra atilir.
+    'POST /api/ses': async ({ data, mime, gonder } = {}) => {
+      const v = settings.get();
+      if (!v.voice.elevenKey || !v.ses.yaziyaCevir) throw Object.assign(new Error('Sesi yazıya çevirmek için ElevenLabs anahtarı gerekli (Ayarlar → Ses → ElevenLabs)'), { code: 409 });
+      const buf = Buffer.from(String(data || ''), 'base64');
+      if (buf.length < 200) return { ok: true, text: '' };
+      const ext = /ogg/.test(mime) ? 'ogg' : /mp4|m4a/.test(mime) ? 'm4a' : /wav/.test(mime) ? 'wav' : 'webm';
+      const text = String((await elevenTranscribe({ key: v.voice.elevenKey, data: buf, name: `ses.${ext}` })) || '').trim().slice(0, 4000);
+      if (text && gonder) mind.hear(text, 'web', { sesli: true });
+      return { ok: true, text };
+    },
+    // Sahibi konusmaya baslayinca calan ses susar (soz kesme)
+    'POST /api/ses/dur': async () => { stopSpeaking(); return { ok: true }; },
     'POST /api/muse': async () => { const r = await app.mind.museNow(); return { ok: true, text: r?.text || '' }; },
     // Sus: on (eski) ya da dakika. dakika:null ya da on:false kapatir; dakika yok/0 suresiz; dakika>0 o kadar susar ve kendiliginden acilir
     'POST /api/sus': async ({ on, dakika } = {}) => {

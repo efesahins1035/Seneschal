@@ -1,6 +1,14 @@
 # Ses: uyanma, dinleme, konuşma
 
-> Durum: ertelendi (2026-11-11). Tasarım hazır; indirme ve uygulama yapılmadı.
+> Durum (2026-11-22): **bas-konuş var**, uyanma kelimesi ertelendi. Ctrl+Alt+Boşluk ile pet dinler, susunca durur; yazıya çevirme ve ses ElevenLabs ile (anahtar zaten var, indirme gerekmedi). Aşağıdaki yerel akış (Vosk, whisper.cpp, Piper) "Hey …" ile uyanma için hâlâ tasarım.
+
+## Bugün çalışan: bas-konuş
+
+1. **Ctrl+Alt+Boşluk** (pet menüsü: Konuş). Mikrofon o anda açılır, pet dinliyor görünür (kor sesinle parlar).
+2. İlk 300 ms ortam gürültüsü ölçülür; 1,3 sn sessizlikte kayıt biter. 7 sn hiç konuşulmazsa iptal, en uzun 30 sn (`public/kayit.js`).
+3. Kayıt `POST /api/ses` ile Seneschal'a, oradan ElevenLabs Scribe'a gider; diske yazılmaz. Metin sohbete sesli söylenmiş mesaj olarak düşer.
+4. Zihin cevabın sesli okunacağını bilir: 1-2 kısa cümle. Cevap hoparlörden okunur; sunum, toplantı ve yayında okunmaz.
+5. Konuşmaya başlamak çalan sesi keser (`POST /api/ses/dur`).
 
 "Timur" deyince uyanır, söyleneni yazıya çevirir, cevabı doğal bir Türkçe sesle söyler. SENESCHAL.md'deki "sesli" ve "yaşayan" maddelerinin karşılığı.
 
