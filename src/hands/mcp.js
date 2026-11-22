@@ -1,5 +1,6 @@
 // MCP (Model Context Protocol) istemcisi: sahibinin Ayarlar'dan ekledigi sunucularin araclari (SENESCHAL.md 3.3,
 // "entegrasyonlar mumkun oldugunca MCP uzerinden"). Bagimliliksiz, stdio uzerinden satir satir JSON-RPC 2.0.
+//   - Aktarim: yerel program (stdio) ya da uzak adres (Streamable HTTP; satir "ad: https://..."), bkz. McpHttpSunucu.
 //   - Sunucuyu sahibi ekler (ayar) ya da zihin mcp_kur ile ONERIR: komutun tamami sahibine gosterilir, onaylarsa listeye
 //     eklenir (SENESCHAL.md 3.3 "yeni bir entegrasyon gerekiyorsa kendisi kurar"). Yalniz sahibin mesajina cevapta;
 //     bir olay (e-posta, sayfa) yuzunden kurulum istenemez. Var olan satiri degistiremez, silemez.
@@ -40,6 +41,7 @@ export function kurulumSatiri({ ad, komut } = {}, mevcut = []) {
   if (k.length > 260) throw new Error('Komut çok uzun (en fazla 260 harf).');
   if (/[&|;<>`\r\n]|\$\(/.test(k)) throw new Error('Komutta zincirleme ya da yönlendirme olamaz (&, |, ;, <, >): yalnız tek bir program ve argümanları.');
   if (GIZLI.test(k)) throw new Error('Komuta anahtar ya da şifre yazma; sahibine Ayarlar → Kanallar → MCP → Anahtarlar’a eklemesini söyle.');
+  if (uzakMi(k) && (k.includes(' ') || !uzakAdresUygun(k))) throw new Error('Uzak sunucu tek bir https adresi olmalı (ör. https://ornek.com/mcp).');
   const satir = `${a}: ${k}`;
   const t = satirlariCoz([satir])[0];
   if (!t) throw new Error('Komut çözülemedi.');
@@ -167,6 +169,137 @@ export class McpSunucu {
   }
 }
 
+// Uzak sunucu (Streamable HTTP, MCP 2025-06-18): satir "ad: https://..." ise. Her JSON-RPC mesaji bir POST;
+// cevap ya JSON ya da SSE akisi. Oturum kimligi (Mcp-Session-Id) sunucu verirse sonraki isteklere eklenir.
+// Anahtarlar burada HTTP basligidir: ad.BEARER=x -> "Authorization: Bearer x"; ad.X_Api_Key=y -> "X-Api-Key: y".
+// Yalniz https (ya da bu bilgisayardaki http). Yonlendirme izlenmez (anahtar baska adrese gitmesin).
+export const uzakMi = (komut) => /^https?:\/\//i.test(String(komut || ''));
+export function uzakAdresUygun(u) {
+  try {
+    const x = new URL(u);
+    if (x.protocol === 'https:') return true;
+    return x.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(x.hostname);
+  } catch { return false; }
+}
+export function basliklar(env = {}) {
+  const h = {};
+  for (const [k, v] of Object.entries(env || {})) {
+    if (/^bearer$/i.test(k)) h.Authorization = `Bearer ${v}`;
+    else h[k.replace(/_/g, '-')] = String(v);
+  }
+  return h;
+}
+
+export class McpHttpSunucu extends McpSunucu {
+  constructor({ fetchFn = fetch, ...o }) {
+    super(o);
+    this.url = o.komut;
+    this.fetchFn = fetchFn;
+    this.oturum = null;
+    this.ac = new AbortController();
+  }
+
+  async baslat() {
+    try {
+      if (!uzakAdresUygun(this.url)) throw new Error('Uzak MCP adresi https olmalı (ya da bu bilgisayardaki http).');
+      this.ac = new AbortController();
+      this.oturum = null;
+      this.surumBasligi = null;
+      const init = await this.istek('initialize', { protocolVersion: PROTOKOL, capabilities: {}, clientInfo: { name: 'seneschal', version: this.surum } });
+      this.bilgi = init?.serverInfo || null;
+      this.surumBasligi = init?.protocolVersion || PROTOKOL;
+      await this.bildir('notifications/initialized');
+      await this.yenile();
+      this.durum = { ok: true, hata: null };
+    } catch (e) {
+      this.durdur();
+      this.durum = { ok: false, hata: e.message };
+    }
+    return this.durum;
+  }
+
+  #baslik() {
+    return {
+      ...basliklar(this.env),
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      ...(this.oturum ? { 'Mcp-Session-Id': this.oturum } : {}),
+      ...(this.surumBasligi ? { 'MCP-Protocol-Version': this.surumBasligi } : {}),
+    };
+  }
+
+  async #gonder(mesaj) {
+    const r = await this.fetchFn(this.url, { method: 'POST', headers: this.#baslik(), body: JSON.stringify(mesaj), redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(ZAMAN_ASIMI), this.ac.signal]) });
+    const sid = r.headers?.get?.('mcp-session-id');
+    if (sid) this.oturum = sid;
+    if (r.status === 404 && this.oturum && mesaj.method !== 'initialize') {
+      // Oturum dustu: yonetici yeniden baglar
+      const calisiyordu = this.durum.ok === true;
+      this.durum = { ok: false, hata: 'oturum sona erdi' };
+      if (calisiyordu) this.onDustu?.(this);
+    }
+    if (r.status === 401 || r.status === 403) throw new Error(`${this.ad}: yetki yok (HTTP ${r.status}); anahtarı Ayarlar → Kanallar → MCP → Anahtarlar'da kontrol et`);
+    if (!r.ok && r.status !== 202) throw new Error(`${this.ad}: HTTP ${r.status}`);
+    return r;
+  }
+
+  async istek(method, params) {
+    const id = ++this.sira;
+    const r = await this.#gonder({ jsonrpc: '2.0', id, method, params });
+    const tur = r.headers?.get?.('content-type') || '';
+    const cevap = (m) => {
+      if (m?.error) throw new Error(String(m.error.message || 'MCP hatası').slice(0, 300));
+      return m?.result;
+    };
+    if (/text\/event-stream/i.test(tur)) {
+      // SSE: bizim kimligimizle gelen cevaba kadar oku; araya giren sunucu istegini reddet, bildirimi isle
+      const rd = r.body.getReader();
+      const dec = new TextDecoder();
+      let tampon = '';
+      let boy = 0;
+      try {
+        for (;;) {
+          const { value, done } = await rd.read();
+          if (done) break;
+          boy += value.length;
+          if (boy > 8e6) throw new Error(`${this.ad}: cevap çok büyük`);
+          tampon += dec.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+          let i;
+          while ((i = tampon.indexOf('\n\n')) >= 0) {
+            const olay = tampon.slice(0, i);
+            tampon = tampon.slice(i + 2);
+            const veri = olay.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
+            if (!veri) continue;
+            let m;
+            try { m = JSON.parse(veri); } catch { continue; }
+            if (m.id === id && ('result' in m || 'error' in m)) return cevap(m);
+            if (m.id != null && m.method) this.#gonder({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'Desteklenmiyor' } }).catch(() => {});
+            else if (m.method === 'notifications/tools/list_changed') this.yenile().catch(() => {});
+          }
+        }
+      } finally { rd.cancel().catch(() => {}); }
+      throw new Error(`${method}: cevap gelmeden akış bitti`);
+    }
+    const j = await r.json().catch(() => null);
+    const m = Array.isArray(j) ? j.find((x) => x?.id === id) : j;
+    if (!m) throw new Error(`${method}: anlaşılır cevap yok`);
+    return cevap(m);
+  }
+
+  async bildir(method, params) {
+    try { await this.#gonder({ jsonrpc: '2.0', method, ...(params ? { params } : {}) }); } catch { /* bildirim: cevap beklenmez */ }
+  }
+
+  durdur() {
+    this.durum = { ok: false, hata: 'durduruldu' };
+    const oturum = this.oturum;
+    try { this.ac.abort(); } catch { /* */ }
+    // Oturumu kapat (istege bagli; sunucu desteklemezse onemsiz)
+    if (oturum) this.fetchFn(this.url, { method: 'DELETE', headers: { ...basliklar(this.env), 'Mcp-Session-Id': oturum }, redirect: 'error', signal: AbortSignal.timeout(5000) }).catch(() => {});
+    this.oturum = null;
+  }
+}
+
 // tools/call sonucu -> duz metin (resim/kaynak kisaca belirtilir)
 export function sonucMetni(r) {
   const parcalar = (r?.content || []).map((c) => {
@@ -189,14 +322,17 @@ export const BEKLEMELER = [5e3, 30e3, 2 * 60e3, 5 * 60e3, 15 * 60e3, 30 * 60e3];
 
 // Butun sunucular: ayar degisince yeniden kurulur
 export class Mcp {
-  constructor({ surum = '0', spawnFn = spawn, beklemeler = BEKLEMELER, onDegisti = null } = {}) {
-    Object.assign(this, { surum, spawnFn, beklemeler, onDegisti });
+  constructor({ surum = '0', spawnFn = spawn, fetchFn = fetch, beklemeler = BEKLEMELER, onDegisti = null } = {}) {
+    Object.assign(this, { surum, spawnFn, fetchFn, beklemeler, onDegisti });
     this.sunucular = new Map();
     this.deneme = new Map(); // ad -> ust uste basarisiz deneme
     this.zamanlayici = new Map();
   }
 
-  #yeni(t) { return new McpSunucu({ ...t, surum: this.surum, spawnFn: this.spawnFn, onDustu: (s) => this.#planla(t, s) }); }
+  #yeni(t) {
+    const o = { ...t, surum: this.surum, onDustu: (s) => this.#planla(t, s) };
+    return uzakMi(t.komut) ? new McpHttpSunucu({ ...o, fetchFn: (...a) => this.fetchFn(...a) }) : new McpSunucu({ ...o, spawnFn: this.spawnFn });
+  }
 
   async #bagla(t) {
     const s = this.#yeni(t);

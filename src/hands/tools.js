@@ -23,7 +23,7 @@ import * as iliski from '../memory/iliski.js';
 import { tzToUtc } from '../senses/ical.js';
 import * as beceri from './beceri.js';
 import * as notlar from './notlar.js';
-import { kurulumSatiri } from './mcp.js';
+import { kurulumSatiri, uzakMi } from './mcp.js';
 import { ayar } from '../core/ayar.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
@@ -685,7 +685,7 @@ export const tools = [
     // Kendini genisletme (SENESCHAL.md 3.3): hazir bir MCP sunucusunu sahibinin onayiyla kurar. Komutun tamami gorunur;
     // her zaman sorulur (tehlikeli sayilir: "izinli" yetkide bile). Yalniz sahibin mesajina cevapta.
     name: 'mcp_kur',
-    description: "Yapamadığın ve tekrar gerekecek bir iş için hazır bir MCP sunucusu (entegrasyon) kur; ör. komut: npx -y @modelcontextprotocol/server-memory. Sahibin komutun tamamını görüp onaylarsa MCP listesine eklenir ve bağlanır; araçlarını sonra mcp_araclari ile görürsün. Yalnız resmi ya da yaygın, adını bildiğin paketler; uydurma paket adı yazma (emin değilsen önce web_ara). Anahtar ya da şifre gerekiyorsa komuta yazma: sahibine Ayarlar → Kanallar → MCP → Anahtarlar'a ad.DEĞİŞKEN=değer biçiminde (ör. github.GITHUB_PERSONAL_ACCESS_TOKEN=…) eklemesini söyle; değeri senden istemez, sen de görmezsin. Önce bir beceri ya da var olan araçlar yetiyorsa kurma.",
+    description: "Yapamadığın ve tekrar gerekecek bir iş için hazır bir MCP sunucusu (entegrasyon) kur; ör. komut: npx -y @modelcontextprotocol/server-memory ya da uzak sunucu için yalnız adresi (https://…/mcp). Sahibin komutun tamamını görüp onaylarsa MCP listesine eklenir ve bağlanır; araçlarını sonra mcp_araclari ile görürsün. Yalnız resmi ya da yaygın, adını bildiğin paketler; uydurma paket adı yazma (emin değilsen önce web_ara). Anahtar ya da şifre gerekiyorsa komuta yazma: sahibine Ayarlar → Kanallar → MCP → Anahtarlar'a ad.DEĞİŞKEN=değer biçiminde (ör. github.GITHUB_PERSONAL_ACCESS_TOKEN=…) eklemesini söyle; değeri senden istemez, sen de görmezsin. Önce bir beceri ya da var olan araçlar yetiyorsa kurma.",
     parameters: { type: 'object', properties: {
       ad: { type: 'string', description: 'kısa ad: github, hafiza, tarayici' },
       komut: { type: 'string', description: 'tek program ve argümanları; ör. npx -y paket-adi "C:\\Klasör"' },
@@ -695,7 +695,9 @@ export const tools = [
     sahipOnly: true, outward: 'baska',
     // Gecersiz tarif sahibine sorulmaz: serbest yoldan run -> dogrulamada hata, hicbir sey eklenmez
     tier: (args, ctx = {}) => { try { kurulumSatiri(args, ctx.gate?.services?.settings?.get?.().mcp?.sunucular || []); return 'sorarak'; } catch { return 'serbest'; } },
-    risk: () => ({ level: 'danger', reason: 'İnternetten bir program indirip bu bilgisayarda çalıştırır; ne yapabileceği o programa bağlı. Onaylarsan Seneschal açıkken sürekli çalışır; Ayarlar → Kanallar → MCP\'den kaldırabilirsin.' }),
+    risk: ({ komut } = {}) => ({ level: 'danger', reason: uzakMi(komut)
+      ? 'Uzak bir sunucuya bağlanır; araçları ona verdiğin anahtarla hesabında iş yapabilir. Ayarlar → Kanallar → MCP’den kaldırabilirsin.'
+      : 'İnternetten bir program indirip bu bilgisayarda çalıştırır; ne yapabileceği o programa bağlı. Onaylarsan Seneschal açıkken sürekli çalışır; Ayarlar → Kanallar → MCP’den kaldırabilirsin.' }),
     async run(args, { gate, store } = {}) {
       const settings = gate?.services?.settings;
       if (!settings) throw new Error('Ayarlara ulaşılamıyor.');

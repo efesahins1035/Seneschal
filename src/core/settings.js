@@ -224,7 +224,8 @@ export class Settings extends EventEmitter {
       if (k === 'voice.elevenVoice') { val = String(v || '').trim(); if (val && !/^[A-Za-z0-9]{10,40}$/.test(val)) throw new Error('Ses kodu harf ve rakamlardan oluşmalı'); }
       if (k === 'voice.elevenModel' && !['eleven_flash_v2_5', 'eleven_v4_turbo', 'eleven_v4', 'eleven_multilingual_v2', 'eleven_v3', 'eleven_v3_conversational'].includes(val)) throw new Error('Bilinmeyen ses modeli');
       if (SECRETS.includes(k)) {
-        val = String(val || '').replace(/[\s​-‍﻿]/g, '');
+        // MCP anahtarlari bosluk tasiyabilir ("Bearer x" gibi baslik degerleri): yalniz gorunmez karakterler atilir
+        val = k === 'mcp.anahtarlar' ? String(val || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : String(val || '').replace(/[\s​-‍﻿]/g, '');
         if (k === 'mcp.anahtarlar' && val) anahtarlariCoz(val, { kati: true });
         if (k === 'voice.elevenKey' && val && !val.startsWith('sk_')) throw new Error("Bu anahtarın kimliği (key ID). ElevenLabs'ta anahtarı oluştururken bir kez gösterilen, sk_ ile başlayan anahtarın kendisini gir.");
         if (this.secure) val = protect(val);
