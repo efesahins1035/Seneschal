@@ -133,3 +133,9 @@ test('gösterge: son sohbet düşüncesinin pencereye oranı, en büyük bölüm
   baglamSifirla();
   assert.equal(gosterge().son, null);
 });
+
+test('Ollama bulut modeli: num_ctx yok sayılır; pencere modelin kendi sınırı, kırpıldı uyarısı yok', () => {
+  const k = kullanimOllama({ prompt_eval_count: 45019, eval_count: 3 }, { bulut: true, pencere: 1048576 });
+  assert.deepEqual([k.pencere, k.kirpildi], [1048576, false]);
+  assert.equal(kullanimOllama({ prompt_eval_count: 32768 }).kirpildi, true, 'yerelde 32.768 gerçek sınır');
+});

@@ -18,8 +18,11 @@ function etkinRol(role, deep) {
   if (d === 'derin' && role === 'arka') return 'sohbet';
   return role;
 }
-// Ollama baglam penceresi: asilirsa Ollama metni SESSIZCE kirpar (persona ve kurallar dusebilir); olcum bunu isaretler
+// Ollama baglam penceresi (yerel modeller): asilirsa Ollama metni SESSIZCE kirpar; olcum bunu isaretler.
+// Bulut modelleri (":cloud") num_ctx'i yok sayar (olculdu: 32768 verilip 45.019 token islendi); onlarda pencere
+// modelin kendi siniridir (/api/show context_length; glm-5.3:cloud 1.048.576).
 export const OLLAMA_PENCERE = 32768;
+export const bulutMu = (model) => /:cloud$/i.test(String(model || ''));
 const VARSAYILAN_MS = { idleMs: 60e3, streamMs: 240e3, deepMs: 180e3, fastMs: 90e3 };
 
 
@@ -144,7 +147,24 @@ export class OllamaProvider {
     });
     // Bazi modeller dusunceyi <think> etiketiyle cevabin icine yazar
     for (const t of content.matchAll(/<think>([\s\S]*?)<\/think>/g)) thinking += t[1];
-    return { content: stripThink(content), toolCalls, thinking: thinking.trim(), kullanim: kullanimOllama(son) };
+    const model = JSON.parse(body).model;
+    const bulut = bulutMu(model);
+    return { content: stripThink(content), toolCalls, thinking: thinking.trim(), kullanim: son?.prompt_eval_count == null ? null : kullanimOllama(son, { bulut, pencere: bulut ? (await this.pencereOf(model)) || OLLAMA_PENCERE : OLLAMA_PENCERE }) };
+  }
+
+  // Modelin kendi baglam siniri (/api/show; bir kez sorulur, onbellekte)
+  async pencereOf(model) {
+    this.pencereler ||= new Map();
+    if (this.pencereler.has(model)) return this.pencereler.get(model);
+    let n = null;
+    try {
+      const j = await (await fetch(`${this.url}/api/show`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model }), signal: AbortSignal.timeout(5000) })).json();
+      const mi = j.model_info || {};
+      const k = Object.keys(mi).find((x) => /context_length$/.test(x));
+      n = Number(mi[k]) || null;
+    } catch { /* bilinmiyor */ }
+    this.pencereler.set(model, n);
+    return n;
   }
 }
 
@@ -327,11 +347,11 @@ export function kullanimOpenAI(u) {
   if (g == null) return null;
   return { girdi: g, cikti: sayi(u.completion_tokens), onbellek: sayi(u.prompt_tokens_details?.cached_tokens) || 0 };
 }
-export function kullanimOllama(j) {
+export function kullanimOllama(j, { pencere = OLLAMA_PENCERE, bulut = false } = {}) {
   const g = sayi(j?.prompt_eval_count);
   if (g == null) return null;
   // Pencereye dayandiysa (son %2) Ollama girdiyi kirpmis olabilir
-  return { girdi: g, cikti: sayi(j.eval_count), onbellek: null, pencere: OLLAMA_PENCERE, kirpildi: g >= OLLAMA_PENCERE * 0.98 };
+  return { girdi: g, cikti: sayi(j.eval_count), onbellek: null, pencere, kirpildi: !bulut && g >= pencere * 0.98 };
 }
 
 function stripThink(s) { return s.replace(/<think>[\s\S]*?<\/think>/g, '').trim(); }

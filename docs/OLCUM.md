@@ -57,3 +57,7 @@ Her turda yalnız uygun araç grupları gidiyor (`src/mind/arac-secimi.js`; çek
 | Olay (e-posta) | 13.276 | 11.887 | %10 | 6.039 → 4.537 |
 
 Davranış: 12 senaryonun 12'si geçti. Gündüz senaryoları artık sessiz saati şimdiki saatin dışına alıyor (gece koşulunca Seneschal doğru olarak sessiz not düşüyordu).
+
+### Bağlam penceresi: bulut ve yerel (2026-11-23)
+
+Seneschal Ollama'ya `num_ctx: 32768` gönderiyor. Ölçüm: glm-5.3:cloud bunu yok sayıyor (32.768 verilip ~45.000 token gönderildi, sağlayıcı 45.019 saydı); modelin kendi sınırı 1.048.576 (`/api/show`). Bu yüzden bulut modellerinde pencere modelin kendi sınırı, kırpılma uyarısı yok. Yerel modellerde (ör. qwen3.5 4B, kendi sınırı 262.144) 32.768 gerçek sınırdır: bellek (KV önbelleği) bağlamla büyüdüğü için bilerek düşük tutulur; aşılırsa Ollama sessizce kırpar ve gösterge kırmızı olur.
