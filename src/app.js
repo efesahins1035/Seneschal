@@ -38,6 +38,7 @@ import { Mcp, satirlariCoz } from './hands/mcp.js';
 import { anahtarlariCoz } from './hands/mcp-anahtar.js';
 import { olc } from './core/olcum.js';
 import { yokkenOzeti } from './mind/yokken.js';
+import * as mola from './mind/mola.js';
 import * as bildirimKarnesi from './mind/bildirim-karnesi.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -122,7 +123,22 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const mcp = new Mcp({ surum: VERSION, onDegisti: (d) => { status.mcp = d; bus.ui({ type: 'status', status }); } });
   gate.services = { email, calendar, kapi, mcp, settings };
   // Sahibinin su anki hali (zihin kanal secerken bakar): basinda mi, ortam (sunum/toplanti)
-  gate.services.yer = { idle: () => rhythm?.idle ?? null, ortam: () => rhythm?.ortam || 'normal' };
+  // odak: ayni uygulamada en az 20 dk (mind/mola.js); "molada soyle" sozleri bunu bekler
+  let odakDurum = null;
+  const odakNe = () => (mola.odaktaMi(odakDurum, Date.now()) ? { app: odakDurum.app, dk: Math.round((Date.now() - odakDurum.since) / 60e3) } : null);
+  gate.services.yer = { idle: () => rhythm?.idle ?? null, ortam: () => rhythm?.ortam || 'normal', odak: odakNe, birak: (b) => mola.birak(app.store, b) };
+  // Yarim dakikada bir: odak izlenir; mola gelince (uygulama degisti, ara verdi, kalkti) ya da suresi dolunca bekleyen sozler soylenir
+  const molaZaman = setInterval(() => {
+    const p = rhythm?.presence;
+    if (!p) return;
+    const now = Date.now();
+    const r = mola.odakAdim(odakDurum, { now, idle: p.idle, app: p.app });
+    odakDurum = r.odak;
+    for (const b of mola.teslimAl(app.store, { mola: r.mola || !mola.odaktaMi(odakDurum, now), now })) {
+      say(b.mesaj, { urgency: 'normal', ...(b.yol === 'sesli' ? { yol: 'sesli' } : {}), ...(b.olay ? { olay: b.olay } : {}) }).catch(() => {});
+    }
+  }, 30e3);
+  molaZaman.unref?.();
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
   mind.presence = () => rhythm?.presence ?? null;
   mind.museMinutes = () => settings.get().museMinutes;
@@ -428,6 +444,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       clearInterval(app.healthTimer);
       clearInterval(app.tidyTimer);
       clearInterval(app.ulasmaTimer);
+      clearInterval(molaZaman);
       clearTimeout(waRetry);
       await adim('dosya izleme', () => watcher?.close());
       await adim('saat', () => clock?.stop());

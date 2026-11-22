@@ -180,13 +180,19 @@ export const tools = [
   // ---------------- Sahibiyle iletisim ----------------
   {
     name: 'sahibine_soyle',
-    description: "Sahibine bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). yol: 'yaz' (varsayılan: bildirim ve Telegram) ya da 'sesli' (bilgisayardan kendi sesinle, bir insan yanındaki birine söyler gibi). Sesli yalnız sahibin bilgisayar başındayken, sunum ya da toplantıda değilken çalışır; olmazsa yazılı gider. Ekrana bakmadan duyması gereken, kısa ve o an değerli şeyler için seç; sıradan şeyde yazmak yeter. Kısa yaz. Sahibinin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
-    parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] }, yol: { type: 'string', enum: ['yaz', 'sesli'] } }, required: ['mesaj'] },
+    description: "Sahibine bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). ne_zaman: 'simdi' (varsayılan) ya da 'mola' (acil olmayan bir şeyi, sahibin bir işe odaklanmışsa bölmeden ilk arasında söyler: uygulama değiştirince, ara verince ya da en geç 2 saatte; odaklanmamışsa hemen). yol: 'yaz' (varsayılan: bildirim ve Telegram) ya da 'sesli' (bilgisayardan kendi sesinle, bir insan yanındaki birine söyler gibi). Sesli yalnız sahibin bilgisayar başındayken, sunum ya da toplantıda değilken çalışır; olmazsa yazılı gider. Ekrana bakmadan duyması gereken, kısa ve o an değerli şeyler için seç; sıradan şeyde yazmak yeter. Kısa yaz. Sahibinin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
+    parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] }, yol: { type: 'string', enum: ['yaz', 'sesli'] }, ne_zaman: { type: 'string', enum: ['simdi', 'mola'] } }, required: ['mesaj'] },
     tier: 'serbest', outward: 'sahip',
-    async run({ mesaj, aciliyet = 'normal', yol = 'yaz' }, { say, oturum, event, trigger }) {
+    async run({ mesaj, aciliyet = 'normal', yol = 'yaz', ne_zaman: neZaman = 'simdi' }, { say, oturum, event, trigger, gate }) {
       // Sahip turunda mesaj sorunun sorulduğu oturuma gider; kendiliğinden turda oturum yok (aktif oturum)
       // Hangi olaydan doğdu: sahibinin "gereksiz/işe yaradı" tepkisi kaynağa göre öğrenilir (mind/bildirim-karnesi.js)
       const olay = trigger !== 'sahip' && event?.id != null ? { id: event.id, source: event.source, kind: event.kind } : null;
+      // Molada soyle: yalniz acil olmayan, kendiliginden ve sahibi su an odaklanmissa bekler
+      const odak = neZaman === 'mola' && aciliyet === 'normal' && trigger !== 'sahip' ? gate?.services?.yer?.odak?.() : null;
+      if (odak && gate.services.yer.birak) {
+        gate.services.yer.birak({ mesaj, yol: yol === 'sesli' ? 'sesli' : 'yaz', olay });
+        return `Sahibin ${odak.dk} dakikadır ${odak.app} ile çalışıyor; bölmedin. İlk arasında (en geç 2 saatte) söylenecek. Tekrar söyleme.`;
+      }
       const r = await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}), ...(olay ? { olay } : {}), ...(yol === 'sesli' && aciliyet !== 'sessiz' ? { yol: 'sesli' } : {}) });
       if (yol === 'sesli' && aciliyet !== 'sessiz' && r?.yol !== 'sesli') return `Sesli söyleyemedim (${r?.neden || 'şu an uygun değil'}); yazılı bildirim olarak gitti.`;
       if (r?.yol === 'sesli') return 'Sahibine bilgisayardan sesli söyledin; yazılı hali panelde duruyor.';

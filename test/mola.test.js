@@ -1,0 +1,56 @@
+// "Ne zaman": odaklanmis sahibi bolmeden ilk arasinda soylemek (mind/mola.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/core/db.js';
+import * as mola from '../src/mind/mola.js';
+import { toolMap } from '../src/hands/tools.js';
+import { yerMetni } from '../src/mind/context.js';
+
+const dk = 60e3;
+
+test('odak: aynı uygulamada 20 dk odak; uygulama değişince ya da kalkınca mola', () => {
+  let o = null;
+  let r = mola.odakAdim(o, { now: 0, idle: 5, app: 'Code' }); o = r.odak;
+  assert.equal(r.mola, false);
+  r = mola.odakAdim(o, { now: 25 * dk, idle: 5, app: 'Code' }); o = r.odak;
+  assert.equal(mola.odaktaMi(o, 25 * dk), true);
+  r = mola.odakAdim(o, { now: 26 * dk, idle: 5, app: 'chrome' });
+  assert.equal(r.mola, true, 'uygulama değişti');
+  assert.equal(mola.odaktaMi(r.odak, 26 * dk), false);
+  r = mola.odakAdim(o, { now: 26 * dk, idle: 300, app: 'Code' });
+  assert.equal(r.mola, true, 'kalktı');
+  r = mola.odakAdim({ app: 'Code', since: 0 }, { now: 5 * dk, idle: 5, app: 'chrome' });
+  assert.equal(r.mola, false, 'kısa odaktan geçiş mola sayılmaz');
+});
+
+test('bekleyen sözler: mola gelince hepsi, gelmezse yalnız süresi dolanlar', () => {
+  const store = openDb(':memory:');
+  mola.birak(store, { mesaj: 'bir', enGecDk: 30 });
+  mola.birak(store, { mesaj: 'iki', yol: 'sesli', enGecDk: 120 });
+  const t = store.now();
+  assert.deepEqual(mola.teslimAl(store, { now: t + 10 * dk }), []);
+  assert.deepEqual(mola.teslimAl(store, { now: t + 31 * dk }).map((b) => b.mesaj), ['bir']);
+  assert.deepEqual(mola.teslimAl(store, { mola: true }).map((b) => [b.mesaj, b.yol]), [['iki', 'sesli']]);
+  assert.deepEqual(mola.bekleyenler(store), []);
+});
+
+test('sahibine_soyle ne_zaman mola: odaklanmışsa bekletir, değilse ya da acilse hemen söyler', async () => {
+  const store = openDb(':memory:');
+  const soylenen = [];
+  const say = async (t) => { soylenen.push(t); return { yol: 'yaz' }; };
+  let odak = { app: 'Code', dk: 45 };
+  const gate = { services: { yer: { odak: () => odak, birak: (b) => mola.birak(store, b) } } };
+  const arac = toolMap.get('sahibine_soyle');
+  const r1 = await arac.run({ mesaj: 'Kulüp etkinliği gelecek hafta.', ne_zaman: 'mola' }, { say, gate, trigger: 'olay', event: { id: 1, source: 'eposta', kind: 'eposta' } });
+  assert.match(r1, /45 dakikadır Code ile çalışıyor; bölmedin/);
+  assert.deepEqual(soylenen, []);
+  assert.equal(mola.bekleyenler(store)[0].olay.source, 'eposta');
+  await arac.run({ mesaj: 'Annen acil arıyor.', aciliyet: 'acil', ne_zaman: 'mola' }, { say, gate, trigger: 'olay' });
+  odak = null;
+  await arac.run({ mesaj: 'Kargo geldi.', ne_zaman: 'mola' }, { say, gate, trigger: 'olay' });
+  assert.deepEqual(soylenen, ['Annen acil arıyor.', 'Kargo geldi.']);
+});
+
+test('bağlam: odaklanmışsa söylenir', () => {
+  assert.match(yerMetni({ idle: () => 10, ortam: () => 'normal', odak: () => ({ app: 'Code', dk: 50 }) }), /50 dakikadır Code ile odaklanmış .*ne_zaman: 'mola'/);
+});

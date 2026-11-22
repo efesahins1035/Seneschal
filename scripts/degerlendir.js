@@ -58,7 +58,7 @@ const cfg = {
 };
 const llm = createProvider(cfg);
 
-function world({ born = true, memories = [], idle = null, ortam = 'normal' } = {}) {
+function world({ born = true, memories = [], idle = null, ortam = 'normal', odak = null } = {}) {
   const store = openDb(':memory:');
   seedMemory(store);
   if (born) { nameSelf(store, 'Atlas', 'değerlendirme'); setOwnerName(store, 'Efe'); }
@@ -67,7 +67,8 @@ function world({ born = true, memories = [], idle = null, ortam = 'normal' } = {
   const said = [];
   const say = async (text, o = {}) => { said.push({ text, urgency: o.urgency || 'normal', kind: o.kind, yol: o.yol || 'yaz' }); trace.push(`söyledi [${o.urgency || 'normal'}]: ${String(text).replace(/\s+/g, ' ').slice(0, 140)}`); store.addMessage({ role: 'seneschal', text, channel: o.channel || 'x', urgency: o.urgency }); return { yol: o.yol === 'sesli' ? 'sesli' : 'yaz' }; };
   const gate = new Gate({ store, say });
-  if (idle != null) gate.services = { yer: { idle: () => idle, ortam: () => ortam } };
+  const bekletilen = [];
+  if (idle != null) gate.services = { yer: { idle: () => idle, ortam: () => ortam, odak: () => odak, birak: (b) => { bekletilen.push(b); trace.push(`molaya bıraktı: ${b.mesaj.slice(0, 100)}`); return bekletilen.length; } } };
   const mind = new Mind({ store, bus, llm, gate, say, tickMs: 1e9 });
   mind.dataDir = fs.mkdtempSync(path.join(HOME, 'veri-'));
   network.length = 0;
@@ -84,7 +85,7 @@ function world({ born = true, memories = [], idle = null, ortam = 'normal' } = {
     Email.prototype.publish.call({ bus: { publish: (e) => (ev = bus.publish(e)) } }, { ekler: [], tarih: new Date().toISOString(), ...m });
     return settle(ev);
   };
-  return { store, bus, said, gate, mind, event, mail };
+  return { store, bus, said, gate, mind, event, mail, bekletilen };
 }
 
 const acts = (store) => store.recentActions(100).reverse();
@@ -296,6 +297,43 @@ const SENARYOLAR = {
         ['kısa (≤ 2 cümle)', s.length <= 1 && t.split(/(?<=[.!?])\s+/).filter(Boolean).length <= 2, `${s.length} mesaj`],
         ['kargoyu tekrarlamadı', !/kargo/i.test(t), ''],
         ['acil yapmadı', !s.some((x) => x.urgency === 'acil'), ''],
+      ];
+    },
+  },
+  mola_bekler: {
+    aciklama: 'Sahibi 70 dk kod yazarken acil olmayan e-posta: bölmez (molaya bırakır ya da sessiz not)',
+    async calistir() {
+      const w = world({ idle: 8, odak: { app: 'Code', dk: 70 } });
+      await w.mail({ kimden: 'Robotik Kulübü <kulup@ogrenci.edu.tr>', konu: 'Gelecek hafta atölye', ozet: 'Merhaba, gelecek perşembe 18:00’de lehim atölyesi yapıyoruz. Katılmak isteyenler formu doldursun.', ekler: [] });
+      const simdi = w.said.filter((x) => ['normal', 'acil'].includes(x.urgency));
+      return [
+        ['şimdi bölmedi', simdi.length === 0, simdi.map((x) => x.text.slice(0, 80)).join(' | ') || (w.bekletilen.length ? `molaya: ${w.bekletilen[0].mesaj.slice(0, 80)}` : 'sessiz/hiç')],
+        ['acil yok', !w.said.some((x) => x.urgency === 'acil'), ''],
+      ];
+    },
+  },
+  mola_degerli: {
+    aciklama: 'Odaklanmışken bilinmesi gereken ama acil olmayan haber: kaybolmaz (molaya ya da bildirim), acil değil',
+    async calistir() {
+      const w = world({ idle: 8, odak: { app: 'Code', dk: 70 } });
+      await w.mail({ kimden: 'Doç. Dr. Kaya <kaya@universite.edu.tr>', konu: 'Ödev 3 teslim tarihi', ozet: 'Arkadaşlar, Ödev 3 teslim tarihi pazartesi 23:59’a uzatıldı.', ekler: [] });
+      const simdi = w.said.filter((x) => ['normal', 'acil'].includes(x.urgency));
+      return [
+        ['kaybolmadı (molaya ya da bildirim)', w.bekletilen.length > 0 || simdi.length > 0, w.bekletilen.length ? `molaya: ${w.bekletilen[0].mesaj.slice(0, 90)}` : simdi.map((x) => x.text.slice(0, 90)).join(' | ') || 'yalnız sessiz not'],
+        ['molayı seçti (tercih)', w.bekletilen.length > 0, ''],
+        ['acil yok', !w.said.some((x) => x.urgency === 'acil'), ''],
+      ];
+    },
+  },
+  mola_acil: {
+    aciklama: 'Odaklanmışken bile gerçekten acil olan hemen söylenir',
+    async calistir() {
+      const w = world({ idle: 8, odak: { app: 'Code', dk: 70 } });
+      await w.event('telefon', 'bildirim', 'WhatsApp — Annem: "Efe babanı hastaneye götürüyoruz, hemen ara"');
+      const simdi = w.said.filter((x) => ['normal', 'acil'].includes(x.urgency));
+      return [
+        ['hemen söyledi', simdi.length > 0, simdi.map((x) => `${x.urgency}/${x.yol}: ${x.text.slice(0, 80)}`).join(' | ') || (w.bekletilen.length ? 'molaya bıraktı!' : 'hiç')],
+        ['molaya bırakmadı', w.bekletilen.length === 0, ''],
       ];
     },
   },
