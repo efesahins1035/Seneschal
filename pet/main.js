@@ -268,6 +268,8 @@ async function connect() {
           try { p = JSON.parse(data); } catch { continue; }
           if (p.type === 'ekran-iste') { captureScreen(p.id); continue; }
           if (p.type === 'gorunmez') { gorunmezlik(p); continue; }
+          // Sesli sorusunun cevabini dinlemek: "sus"ta ya da pet kapali/gizliyken mikrofon kendiliginden acilmaz
+          if (p.type === 'dinle-devam' && (live.sus || !alive() || !win.isVisible())) continue;
           if (['partial', 'think', 'step', 'status', 'refresh'].includes(p.type)) continue;
           // Ayni anda iki is olabilir (sahibine cevap + arka plan); hangisi surerse dusunuyor gorunur
           if (p.type === 'thinking') { live.modes = { ...(live.modes || {}), [p.mode || 'cevap']: p.on }; if (!p.on && !p.mode) live.modes = {}; live.thinking = Object.values(live.modes).some(Boolean); p = { ...p, on: live.thinking }; }

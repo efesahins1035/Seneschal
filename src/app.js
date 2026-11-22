@@ -67,17 +67,21 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   let waFails = 0; // ust uste basarisiz WhatsApp denemesi
   const app = {};
   // Bilgisayardan sesli soyleme: ElevenLabs ayarliysa Seneschal'in kendi sesi, olmazsa Windows sesi
+  // Konusurken pet de konusuyor gorunur: ses calmaya hazir olunca 'konusma' acik, bitince kapali (ust uste binen sesler sayilir)
+  let konusan = 0;
+  const konusma = (d) => { const once = konusan > 0; konusan = Math.max(0, konusan + d); if (once !== konusan > 0) bus.ui({ type: 'konusma', on: konusan > 0 }); };
   const speak = async (text) => {
     const v = settings.get().voice;
+    let wav = null;
     if (elevenReady(v)) {
-      let wav = null;
       try { wav = pcmToWav(await elevenSpeech({ key: v.elevenKey, voiceId: v.elevenVoice, model: v.elevenModel, text, format: 'pcm_24000', onUsage: (n) => countEleven(app.store, n) })); } catch (e) { log.warn('ElevenLabs sesi olmadı, Windows sesine düşüldü:', e.message); }
-      if (wav) {
-        // çalma hatasında aynı metin Windows sesiyle tekrar okunmaz
-        try { return await speakAloud(text, { wav }); } catch (e) { log.warn('Ses çalınamadı:', e.message); return; }
-      }
     }
-    return speakAloud(text);
+    konusma(1);
+    try {
+      // çalma hatasında aynı metin Windows sesiyle tekrar okunmaz
+      if (wav) { try { return await speakAloud(text, { wav }); } catch (e) { log.warn('Ses çalınamadı:', e.message); return; } }
+      return await speakAloud(text);
+    } finally { konusma(-1); }
   };
   let ulasma = null; // gate'ten sonra kurulur (son adim yetki kapisindan gecer)
   const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()), sendVoice: (b, o) => telegram?.sendVoice(b, o), sesliCevapMi: () => Boolean(telegram?.sesliCevapMi?.()) }, ulasma: () => ulasma, ortam: () => rhythm?.ortam || 'normal',

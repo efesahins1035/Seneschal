@@ -43,7 +43,7 @@ const TOOL = {
 
 function render() {
   const mode = listening ? 'listen' : !connected ? 'off' : thinking ? 'think' : sleepy ? 'sleep' : walking ? 'walk' : 'idle';
-  pet.className = `pet ${mode}${pet.classList.contains('left') ? ' left' : ''}`;
+  pet.className = `pet ${mode}${pet.classList.contains('left') ? ' left' : ''}${pet.classList.contains('speaking') ? ' speaking' : ''}`;
 }
 
 // Ic ses okunurken siradan balonlar ("dosyaya bakiyorum", dusunme noktalari) onu ezmez; sadece gercek mesaj (force)
@@ -112,26 +112,29 @@ const firstSentence = (s) => String(s || '').replace(/\s+/g, ' ').split(/(?<=[.!
 // Basinca dinler, susunca kendiliginden durur (tekrar basmak da durdurur). Kayit yaziya cevrilip Seneschal'a
 // sesli soylenmis mesaj olarak gider; cevap hoparlorden gelir. Mikrofon yalniz bu sure acik ve pet bunu gosterir.
 let kayit = null;
-async function konus() {
-  if (kayit) { kayit.durdur(); return; }
+// devam: Seneschal sesli bir soru sordu, okuma bitti; tusa basmadan kisa bir sure cevap beklenir.
+// Konusulmazsa sessizce kapanir (balon yok).
+async function konus({ devam = false } = {}) {
+  if (kayit) { if (!devam) kayit.durdur(); return; }
   if (!window.Kayit?.destek()) { say('Bu bilgisayarda mikrofonu açamıyorum.', { ms: 4000, force: true }); return; }
   try {
-    kayit = await Kayit.dinle({ onSeviye: (r) => pet.style.setProperty('--seviye', Math.min(1, r * 12).toFixed(2)) });
+    kayit = await Kayit.dinle({ ...(devam ? { ilkBekleMs: 5000 } : {}), onSeviye: (r) => pet.style.setProperty('--seviye', Math.min(1, r * 12).toFixed(2)) });
   } catch (e) {
     kayit = null;
+    if (devam) return;
     say(e?.name === 'NotAllowedError' ? 'Mikrofon izni yok.' : 'Mikrofonu açamadım.', { ms: 4000, force: true });
     return;
   }
   listening = true;
   api.sesBasladi?.();
-  say('Dinliyorum…', { ms: 0, force: true });
+  say(devam ? 'Seni dinliyorum…' : 'Dinliyorum…', { ms: 0, force: true });
   render();
   try {
     const r = await kayit.sonuc;
     listening = false;
     pet.style.removeProperty('--seviye');
     render();
-    if (!r.konustu || !r.blob) { say('Bir şey duymadım.', { ms: 2500, force: true }); return; }
+    if (!r.konustu || !r.blob) { if (devam) hush(); else say('Bir şey duymadım.', { ms: 2500, force: true }); return; }
     say('', { dots: true, ms: 0, force: true });
     const out = await api.ses(await Kayit.base64(r.blob), r.mime);
     if (out?.error) say(out.error, { ms: 7000, force: true });
@@ -153,8 +156,16 @@ api.onEvent((p) => {
     case 'dinle':
       konus();
       break;
+    case 'konusma':
+      // Hoparlorden konusurken agzi yok ama kor nabiz gibi atar
+      pet.classList.toggle('speaking', Boolean(p.on));
+      return;
+    case 'dinle-devam':
+      konus({ devam: true });
+      break;
     case 'conn':
       connected = p.ok;
+      if (!p.ok) pet.classList.remove('speaking');
       if (!p.ok) say('Seneschal\'a ulaşamıyorum…', { ms: 4000 });
       break;
     case 'settings':

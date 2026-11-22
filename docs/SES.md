@@ -9,6 +9,8 @@
 3. Kayıt `POST /api/ses` ile Seneschal'a, oradan ElevenLabs Scribe'a gider; diske yazılmaz. Metin sohbete sesli söylenmiş mesaj olarak düşer.
 4. Zihin cevabın sesli okunacağını bilir: 1-2 kısa cümle. Cevap hoparlörden okunur; sunum, toplantı ve yayında okunmaz.
 5. Konuşmaya başlamak çalan sesi keser (`POST /api/ses/dur`).
+6. Cevap soruyla bittiyse okuma bitince pet 5 sn cevabı dinler (`dinle-devam`); konuşulmazsa sessizce kapanır. "sus"ta ve pet gizliyken olmaz.
+7. Konuşurken pet de konuşuyor görünür (`konusma` olayı).
 
 "Timur" deyince uyanır, söyleneni yazıya çevirir, cevabı doğal bir Türkçe sesle söyler. SENESCHAL.md'deki "sesli" ve "yaşayan" maddelerinin karşılığı.
 

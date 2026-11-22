@@ -96,3 +96,29 @@ test('/api/ses: ElevenLabs yoksa 409; varsa yazıya çevirir, gonder ile sesli m
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+import { sesliSoru } from '../src/channels/index.js';
+
+test('sesli soru: soruyla biten cevap (sonda emoji/tırnak olabilir)', () => {
+  assert.equal(sesliSoru('Olur mu?'), true);
+  assert.equal(sesliSoru('Gidelim mi? 🙂'), true);
+  assert.equal(sesliSoru('"Ne dersin?"'), true);
+  assert.equal(sesliSoru('Neden? Çünkü öyle.'), false);
+  assert.equal(sesliSoru(''), false);
+});
+
+test('sesli soru okununca pet cevabı dinler; düz cevapta ve yazılı soruda dinlemez', async () => {
+  const a = kur();
+  await a.say('Yarın erken mi kalkacaksın?', { urgency: 'cevap', channel: 'web', sesli: true });
+  await bekle();
+  assert.equal(a.ui.filter((p) => p.type === 'dinle-devam').length, 1);
+  const b = kur();
+  await b.say('Tamam, not ettim.', { urgency: 'cevap', channel: 'web', sesli: true });
+  await b.say('Bir şey sorayım mı?', { urgency: 'cevap', channel: 'web' });
+  await bekle();
+  assert.equal(b.ui.filter((p) => p.type === 'dinle-devam').length, 0);
+  const c = kur({ ortam: 'sunum' });
+  await c.say('Olur mu?', { urgency: 'cevap', channel: 'web', sesli: true });
+  await bekle();
+  assert.equal(c.ui.filter((p) => p.type === 'dinle-devam').length, 0, 'sunumda okunmadı, dinlemez');
+});

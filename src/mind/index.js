@@ -133,7 +133,7 @@ export class Mind {
     if (ekler.length) notes.push(`Sahibin ${ekler.length} görsel gönderdi; görsel(ler) bu mesajda. Ne gördüğünü kısaca söyle ve sorusuna ona göre cevap ver; okuyamadığın ya da emin olmadığın yeri uydurma.`);
     // Son mesaj sesliyse cevap hoparlorden okunur: konusur gibi kisa
     const sesli = Boolean(last.sesli);
-    if (sesli) notes.push('Sahibin bunu bilgisayarda sesli söyledi (yazıya çevrildi, birkaç kelime yanlış duyulmuş olabilir). Cevabın yüksek sesle okunacak: konuşur gibi 1-2 kısa cümle; liste, başlık, bağlantı, kod yok. Uzun bir şey gerekiyorsa kısaca söyle, ayrıntıyı ekranda isteyip istemediğini sor.');
+    if (sesli) notes.push('Sahibin bunu bilgisayarda sesli söyledi (yazıya çevrildi, birkaç kelime yanlış duyulmuş olabilir). Cevabın yüksek sesle okunacak. Kesin sınır: en fazla 2 cümle ve 35 kelime, konuşur gibi; liste, başlık, bağlantı, kod yok, "Kısaca:" gibi giriş yok. Konu uzunsa özünü söyle ve ayrıntıyı isteyip istemediğini sor.');
     return this.answer(text, last.channel, batch[0].id, notes.length ? `\n\n[Sistem: ${notes.join(' ')}]` : '', { metaId: last.id, oturum: last.oturum, batch, kesikAdimlar: kesik?.adimlar || [], ekler, sesli });
   }
 

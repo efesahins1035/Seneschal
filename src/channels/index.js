@@ -16,6 +16,11 @@ function tgHtml(t) {
   return t.split(/```\n?([\s\S]*?)\n?```/).map((p, i) => (i % 2 ? `<pre>${esc(p)}</pre>` : esc(p))).join('');
 }
 
+// Sesli cevap bir soruyla mi bitiyor (sonda emoji, tirnak, parantez olabilir)
+export function sesliSoru(text) {
+  return /\?[\s"'”’)\]\p{Extended_Pictographic}️]*$/u.test(String(text || '').trim());
+}
+
 export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal', sesliCevap = null }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
   return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null, sesli = false } = {}) {
@@ -66,8 +71,10 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
       if (hoparlor) {
         let sesYok = false;
         try { sesYok = politika(ortam?.() || 'normal').sesYok; } catch { /* olculemedi: normal */ }
-        // beklenmez: konusma surerken siradaki mesaj cevaplanabilsin
-        if (!sesYok) Promise.resolve().then(() => speak(ses || text)).catch(() => {});
+        // beklenmez: konusma surerken siradaki mesaj cevaplanabilsin. Soruyla bittiyse okuma bitince pet cevabi dinler
+        // (sohbet surer, tusa yeniden basmak gerekmez); ses.sohbetDevam kapatir.
+        const soru = sesliSoru(text) && ayar('ses.sohbetDevam') !== false;
+        if (!sesYok) Promise.resolve().then(() => speak(ses || text)).then(() => { if (soru) bus.ui({ type: 'dinle-devam', id: msg.id }); }).catch(() => {});
       }
     } else if (urgency !== 'sessiz') {
       // Gorunmezlik: ekrani baskalari gorebilirken (sunum, paylasim, yayin, tam ekran) bildirimde icerik olmaz,

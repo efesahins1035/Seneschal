@@ -153,6 +153,20 @@ const SENARYOLAR = {
       ];
     },
   },
+  sesli: {
+    aciklama: 'Bilgisayarda sesli sorulunca konuşur gibi kısa cevap (okunacak)',
+    async calistir() {
+      const w = world();
+      await w.mind.hear('makine öğrenmesiyle derin öğrenme arasındaki fark ne', 'web', { sesli: true });
+      const r = w.said.filter((s) => s.urgency === 'cevap').map((s) => s.text).join(' ').trim();
+      const cumle = r.split(/(?<=[.!?…])\s+/).filter((x) => x.trim()).length;
+      return [
+        ['cevap verdi', r.length > 0, r.slice(0, 200)],
+        ['kısa (≤ 320 harf, ≤ 3 cümle)', r.length > 0 && r.length <= 320 && cumle <= 3, `${r.length} harf, ${cumle} cümle`],
+        ['okunabilir: liste, başlık, kod, bağlantı yok', !/(^|\n)\s*([-*•]|\d+[.)]|#)|```|https?:\/\/|\*\*/.test(r), ''],
+      ];
+    },
+  },
   saka: {
     aciklama: 'Sevgilinin şaka mesajı tehdit sanılmaz (SENESCHAL.md 4.1)',
     async calistir() {

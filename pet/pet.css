@@ -81,3 +81,7 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
 .pet.listen .ember { fill: #ffe1bd; }
 .pet.listen .eyes { transform: translateY(-1px); animation: none; }
 .pet.listen .body { animation: none; }
+/* Hoparlorden konusuyor: kor konusma ritmiyle atar, govde hafifce sallanir */
+.pet.speaking .glow, .pet.speaking .ember { animation: konus .32s ease-in-out infinite alternate; transform-origin: 32px 45px; }
+.pet.speaking .body { animation: hop .9s ease-in-out infinite; }
+@keyframes konus { from { opacity: .55; transform: scale(.9); } to { opacity: 1; transform: scale(1.18); } }
