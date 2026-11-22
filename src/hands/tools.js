@@ -685,7 +685,7 @@ export const tools = [
     // Kendini genisletme (SENESCHAL.md 3.3): hazir bir MCP sunucusunu sahibinin onayiyla kurar. Komutun tamami gorunur;
     // her zaman sorulur (tehlikeli sayilir: "izinli" yetkide bile). Yalniz sahibin mesajina cevapta.
     name: 'mcp_kur',
-    description: "Yapamadığın ve tekrar gerekecek bir iş için hazır bir MCP sunucusu (entegrasyon) kur; ör. komut: npx -y @modelcontextprotocol/server-memory. Sahibin komutun tamamını görüp onaylarsa MCP listesine eklenir ve bağlanır; araçlarını sonra mcp_araclari ile görürsün. Yalnız resmi ya da yaygın, adını bildiğin paketler; uydurma paket adı yazma (emin değilsen önce web_ara). Anahtar ya da şifre gerekiyorsa komuta yazma, sahibine nereden ekleyeceğini söyle. Önce bir beceri ya da var olan araçlar yetiyorsa kurma.",
+    description: "Yapamadığın ve tekrar gerekecek bir iş için hazır bir MCP sunucusu (entegrasyon) kur; ör. komut: npx -y @modelcontextprotocol/server-memory. Sahibin komutun tamamını görüp onaylarsa MCP listesine eklenir ve bağlanır; araçlarını sonra mcp_araclari ile görürsün. Yalnız resmi ya da yaygın, adını bildiğin paketler; uydurma paket adı yazma (emin değilsen önce web_ara). Anahtar ya da şifre gerekiyorsa komuta yazma: sahibine Ayarlar → Kanallar → MCP → Anahtarlar'a ad.DEĞİŞKEN=değer biçiminde (ör. github.GITHUB_PERSONAL_ACCESS_TOKEN=…) eklemesini söyle; değeri senden istemez, sen de görmezsin. Önce bir beceri ya da var olan araçlar yetiyorsa kurma.",
     parameters: { type: 'object', properties: {
       ad: { type: 'string', description: 'kısa ad: github, hafiza, tarayici' },
       komut: { type: 'string', description: 'tek program ve argümanları; ör. npx -y paket-adi "C:\\Klasör"' },

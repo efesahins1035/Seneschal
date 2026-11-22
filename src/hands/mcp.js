@@ -39,7 +39,7 @@ export function kurulumSatiri({ ad, komut } = {}, mevcut = []) {
   if (!k) throw new Error('Komut boş.');
   if (k.length > 260) throw new Error('Komut çok uzun (en fazla 260 harf).');
   if (/[&|;<>`\r\n]|\$\(/.test(k)) throw new Error('Komutta zincirleme ya da yönlendirme olamaz (&, |, ;, <, >): yalnız tek bir program ve argümanları.');
-  if (GIZLI.test(k)) throw new Error('Komuta anahtar ya da şifre yazma; sahibine nereden ekleyeceğini söyle.');
+  if (GIZLI.test(k)) throw new Error('Komuta anahtar ya da şifre yazma; sahibine Ayarlar → Kanallar → MCP → Anahtarlar’a eklemesini söyle.');
   const satir = `${a}: ${k}`;
   const t = satirlariCoz([satir])[0];
   if (!t) throw new Error('Komut çözülemedi.');
@@ -50,8 +50,9 @@ export function kurulumSatiri({ ad, komut } = {}, mevcut = []) {
 }
 
 export class McpSunucu {
-  constructor({ ad, komut, argumanlar = [], surum = '0', spawnFn = spawn, onDustu = null }) {
-    Object.assign(this, { ad, komut, argumanlar, surum, spawnFn, onDustu });
+  // env: bu sunucuya ozel anahtarlar (mcp-anahtar.js); yalniz bu surecin ortamina girer
+  constructor({ ad, komut, argumanlar = [], env = {}, surum = '0', spawnFn = spawn, onDustu = null }) {
+    Object.assign(this, { ad, komut, argumanlar, env, surum, spawnFn, onDustu });
     this.durum = { ok: null, hata: null };
     this.araclar = [];
     this.bekleyen = new Map();
@@ -64,7 +65,7 @@ export class McpSunucu {
     // cmd.exe acikca cagrilir (shell:true argumanlari kacirmadan birlestirir); bosluklu/ozel karakterli olanlar tirnaklanir
     const cmd = process.platform === 'win32' && !/\.exe$/i.test(this.komut);
     const q = (a) => (/[\s"&|<>^()%!]/.test(a) ? `"${String(a).replace(/"/g, '""')}"` : String(a));
-    const opts = { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true };
+    const opts = { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, ...(Object.keys(this.env || {}).length ? { env: { ...process.env, ...this.env } } : {}) };
     this.proc = cmd
       ? this.spawnFn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${[this.komut, ...this.argumanlar].map(q).join(' ')}"`], { ...opts, windowsVerbatimArguments: true })
       : this.spawnFn(this.komut, this.argumanlar, opts);
@@ -244,5 +245,7 @@ export class Mcp {
 export function mcpMetni(mcp) {
   const b = mcp?.bagli?.() || [];
   if (!b.length) return '';
-  return `- MCP sunucuları (araçları mcp_araclari ile gör, mcp_cagir ile kullan): ${b.map((s) => `${s.ad} (${s.araclar.slice(0, 12).map((t) => t.name).join(', ')}${s.araclar.length > 12 ? ', …' : ''})`).join('; ')}.`;
+  // Anahtarlarin degeri degil, yalniz hangi degiskenlerin tanimli oldugu
+  const anahtar = (s) => { const k = Object.keys(s.env || {}); return k.length ? `; anahtar: ${k.join(', ')}` : ''; };
+  return `- MCP sunucuları (araçları mcp_araclari ile gör, mcp_cagir ile kullan): ${b.map((s) => `${s.ad} (${s.araclar.slice(0, 12).map((t) => t.name).join(', ')}${s.araclar.length > 12 ? ', …' : ''}${anahtar(s)})`).join('; ')}.`;
 }

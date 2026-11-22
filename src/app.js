@@ -35,6 +35,7 @@ import * as ayna from './memory/ayna.js';
 import { Ulasma } from './channels/ulasma.js';
 import { Arama } from './channels/arama.js';
 import { Mcp, satirlariCoz } from './hands/mcp.js';
+import { anahtarlariCoz } from './hands/mcp-anahtar.js';
 import * as bildirimKarnesi from './mind/bildirim-karnesi.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -250,7 +251,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // MCP sunuculari (sahibinin ekledikleri): ayar degisince bastan kurulur
   async function startMcp() {
     if (env.SENESCHAL_MCP === '0') return;
-    const tanim = satirlariCoz(settings.get().mcp.sunucular);
+    const { sunucular, anahtarlar } = settings.get().mcp;
+    const env = anahtarlariCoz(anahtarlar);
+    const tanim = satirlariCoz(sunucular).map((t) => ({ ...t, env: env[t.ad] || {} }));
     status.mcp = tanim.map((t) => ({ ad: t.ad, ok: null, hata: null, arac: 0 }));
     bus.ui({ type: 'status', status });
     status.mcp = await mcp.kur(tanim);

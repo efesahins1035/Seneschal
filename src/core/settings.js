@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { protect, unprotectMany, mask } from './secret.js';
+import { anahtarlariCoz } from '../hands/mcp-anahtar.js';
 
 export const DEFAULTS = {
   llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', ollamaFastModel: '', ollamaCodeModel: '', ollamaVisionModel: 'glm-5.3-flash:cloud', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5', openaiKey: '', openaiModel: '', openaiFastModel: '', openaiCodeModel: '', geminiKey: '', geminiModel: '', geminiFastModel: '', geminiCodeModel: '' },
@@ -30,8 +31,9 @@ export const DEFAULTS = {
   ulasma: { acik: true, telegramDk: 5, sesDk: 15, aramaDk: 10, kisi: '', kisiKanal: '', kisiDk: 45, habersizSaat: 0 },
   // Telefon aramasi (Twilio; channels/arama.js): yalniz sahibini arar, yalniz ulasma zincirinden
   arama: { sid: '', token: '', from: '', to: '', icerik: false, gunluk: 3 },
-  // MCP sunuculari: her satir "ad: komut arg1 arg2" (hands/mcp.js). Yalniz sahibi ekler.
-  mcp: { sunucular: [] },
+  // MCP sunuculari: her satir "ad: komut arg1 arg2" (hands/mcp.js). Sahibi ekler ya da zihin mcp_kur ile onerir.
+  // anahtarlar (gizli): "ad.DEGISKEN=deger;ad2.D2=..." -> yalniz o sunucunun ortamina
+  mcp: { sunucular: [], anahtarlar: '' },
   // Sahibinin not kasasi (Obsidian/Markdown klasoru): salt okunur aranir (hands/notlar.js)
   notlar: { klasor: '' },
   // Konu kapisi (core/kapi.js): kendi kullanim izlerinde bu konular hic girmez
@@ -91,7 +93,7 @@ export function checkRule(k, v) {
   return v;
 }
 
-const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey', 'arama.token'];
+const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey', 'arama.token', 'mcp.anahtarlar'];
 const ENV = {
   'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
   'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.openaiKey': 'OPENAI_API_KEY', 'llm.geminiKey': 'GEMINI_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
@@ -223,6 +225,7 @@ export class Settings extends EventEmitter {
       if (k === 'voice.elevenModel' && !['eleven_flash_v2_5', 'eleven_v4_turbo', 'eleven_v4', 'eleven_multilingual_v2', 'eleven_v3', 'eleven_v3_conversational'].includes(val)) throw new Error('Bilinmeyen ses modeli');
       if (SECRETS.includes(k)) {
         val = String(val || '').replace(/[\s​-‍﻿]/g, '');
+        if (k === 'mcp.anahtarlar' && val) anahtarlariCoz(val, { kati: true });
         if (k === 'voice.elevenKey' && val && !val.startsWith('sk_')) throw new Error("Bu anahtarın kimliği (key ID). ElevenLabs'ta anahtarı oluştururken bir kez gösterilen, sk_ ile başlayan anahtarın kendisini gir.");
         if (this.secure) val = protect(val);
       }

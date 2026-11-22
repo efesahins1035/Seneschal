@@ -583,6 +583,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       },
       foot: () => 'Bir sunucu bilgisayarında senin yetkinle çalışan bir programdır; yalnız güvendiğin kaynaklardan ekle. Yetkisi: Güvenlik → "MCP araçları".',
       fields: [
+        { key: 'mcp.anahtarlar', type: 'secret', label: 'Anahtarlar', desc: 'Sunucunun istediği anahtarlar: ad.DEĞİŞKEN=değer; birden çoksa ; ile ayır. Yalnız o sunucuya verilir, modele gitmez. Bu bilgisayarda şifreli saklanır.', placeholder: 'github.GITHUB_PERSONAL_ACCESS_TOKEN=ghp_…' },
         { key: 'mcp.sunucular', type: 'list', multiline: true, rows: 4, label: 'Sunucular', desc: 'Her satıra bir sunucu: ad: komut argümanlar (en fazla 10). Boşluklu argümanı tırnağa al.', placeholder: 'dosyalar: npx -y @modelcontextprotocol/server-filesystem "C:\\Users\\Ben\\Belgeler"' },
       ],
     },

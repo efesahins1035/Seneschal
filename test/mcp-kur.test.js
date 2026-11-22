@@ -79,3 +79,32 @@ test('mcp_kur: geçersiz tarif sahibine sorulmaz, hata modele döner', async () 
   assert.match(r.text, /zincirleme/);
   assert.deepEqual(cfg.mcp.sunucular, ['git: uvx mcp-git']);
 });
+
+import { anahtarlariCoz } from '../src/hands/mcp-anahtar.js';
+import { McpSunucu, mcpMetni } from '../src/hands/mcp.js';
+import { Settings } from '../src/core/settings.js';
+
+test('MCP anahtarları: ad.DEĞİŞKEN=değer, ; ile; bozuk biçim kaydedilmez', () => {
+  assert.deepEqual(anahtarlariCoz('github.GITHUB_TOKEN=ghp_x=y;notion.NOTION_KEY=abc;github.ORG=efe'), { github: { GITHUB_TOKEN: 'ghp_x=y', ORG: 'efe' }, notion: { NOTION_KEY: 'abc' } });
+  assert.deepEqual(anahtarlariCoz('bozuk;a.B=1'), { a: { B: '1' } });
+  assert.throws(() => anahtarlariCoz('bozuk', { kati: true }), /ad\.DEĞİŞKEN=değer/);
+  const s = new Settings({ file: null, env: {}, secure: false });
+  assert.throws(() => s.update({ mcp: { anahtarlar: 'GITHUB_TOKEN=x' } }), /biçimi/);
+  s.update({ mcp: { anahtarlar: 'github.GITHUB_TOKEN=ghp_abc' } });
+  assert.equal(s.get().mcp.anahtarlar, 'github.GITHUB_TOKEN=ghp_abc');
+});
+
+test('MCP anahtarları: yalnız o sunucunun sürecine gider; bağlamda yalnız değişken adı görünür', async () => {
+  let opts = null;
+  const spawnFn = (_c, _a, o) => { opts = o; throw new Error('başlatma yok'); };
+  const s = new McpSunucu({ ad: 'github', komut: 'x.exe', env: { GITHUB_TOKEN: 'ghp_gizli' }, spawnFn });
+  await s.baslat().catch(() => {});
+  assert.equal(opts.env.GITHUB_TOKEN, 'ghp_gizli');
+  assert.ok(opts.env.PATH || opts.env.Path, 'ortamın geri kalanı korunur');
+  const t = new McpSunucu({ ad: 'b', komut: 'y.exe', spawnFn });
+  await t.baslat().catch(() => {});
+  assert.equal(opts.env, undefined, 'anahtarsız sunucu ortamı değiştirmez');
+  const metin = mcpMetni({ bagli: () => [{ ad: 'github', araclar: [{ name: 'issue_list' }], env: { GITHUB_TOKEN: 'ghp_gizli' } }] });
+  assert.match(metin, /anahtar: GITHUB_TOKEN/);
+  assert.doesNotMatch(metin, /ghp_gizli/);
+});
