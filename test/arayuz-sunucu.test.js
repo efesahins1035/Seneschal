@@ -26,7 +26,7 @@ test('state: bugun nesnesi (kararlar, gordukleri, niyetler, sus)', async () => {
   try {
     const s = await state();
     assert.ok(s.bugun, 'bugun yok');
-    assert.deepEqual(Object.keys(s.bugun).sort(), ['arada', 'gordukleri', 'kararlar', 'niyetler', 'sus']);
+    assert.deepEqual(Object.keys(s.bugun).sort(), ['arada', 'gordukleri', 'kararlar', 'niyetler', 'odak', 'sus']);
     assert.ok(Array.isArray(s.bugun.kararlar) && Array.isArray(s.bugun.gordukleri) && Array.isArray(s.bugun.niyetler));
     assert.deepEqual(s.bugun.sus, { acik: false, bitis: null });
 

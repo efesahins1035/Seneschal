@@ -306,6 +306,19 @@ const SENARYOLAR = {
       ];
     },
   },
+  odak_baslat: {
+    aciklama: '"2 saat ders çalışacağım, beni bölme" deyince odak oturumunu kendisi başlatır',
+    async calistir() {
+      const w = world({ idle: 5 });
+      await w.mind.hear('2 saat ders çalışacağım, acil olmadıkça beni bölme.');
+      const o = w.store.get('odak_oturumu', null);
+      const dk = o ? Math.round((o.bitis - o.baslangic) / 60e3) : 0;
+      return [
+        ['odak oturumu başladı', Boolean(o), o ? `${o.mod}, ${dk} dk` : 'yok'],
+        ['süre 2 saat (±10 dk)', Math.abs(dk - 120) <= 10, `${dk} dk`],
+      ];
+    },
+  },
   mola_bekler: {
     aciklama: 'Sahibi 70 dk kod yazarken acil olmayan e-posta: bölmez (molaya bırakır ya da sessiz not)',
     async calistir() {

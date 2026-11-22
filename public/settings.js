@@ -506,6 +506,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       fields: [
         { type: 'timepair', key: 'bildirim.sessizBas', key2: 'bildirim.sessizBit', label: 'Sessiz saatler', label2: 'Sessiz saatler (bitiş)', desc: 'Bu saatlerde olaylar seni uyandırmaz; sabah akışta görürsün.' },
         { key: 'bildirim.telegram', type: 'select', label: 'Telefona (Telegram) ne gitsin', desc: 'Telefonuna hangi haberlerin düşeceğini seç.', options: [['normal', 'Önemli olanlar'], ['acil', 'Yalnız acil olanlar'], ['hic', 'Hiçbiri (yalnız cevaplar ve tehlike alarmı)']] },
+        { key: 'odak.modlar', type: 'list', multiline: true, rows: 3, label: 'Çalışma modları', desc: 'Her satıra bir mod: ad ve o modda neyin önemli olduğu. Odak oturumunu sohbetten ("2 saat ders çalışacağım"), pet menüsünden ya da Bugün şeridinden başlatırsın; oturumda acil dışındaki her şey sona kalır.', placeholder: 'Ders: hocalar, sınavlar ve ödevler önemli; gerisi bekleyebilir' },
         { key: 'bildirim.windows', type: 'toggle', label: 'Bana masaüstü bildirimiyle haber versin', desc: 'Sana bir şey söylediğinde ekranın köşesinde küçük bir bildirim çıkar.' },
         { key: 'bildirim.acilSessizde', type: 'toggle', seviye: GEL, label: 'Acil olanlar sessiz saatte de gelsin', desc: 'Kapatırsan acil şeyler bile sabahı bekler.' },
         { key: 'ulasma.acik', type: 'toggle', label: 'Acil bir şeyi görmezsem tekrar ulaşsın', desc: 'Sırayla dener; yazınca ya da "Gördüm" deyince durur.' },

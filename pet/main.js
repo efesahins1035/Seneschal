@@ -319,6 +319,9 @@ function menuTemplate() {
     { label: 'Tarayıcıda aç', click: () => shell.openExternal(BASE) },
     { label: 'Ekranıma bak', click: () => post('/api/say', { text: 'Ekranıma bak, ne görüyorsun?' }) },
     { label: 'Konuş (Ctrl+Alt+Boşluk)', click: konus },
+    { label: odakSon.aktif ? `Odak: ${odakSon.aktif.mod}` : 'Odaklan', submenu: odakSon.aktif
+      ? [{ label: 'Odağı bitir', click: () => post('/api/odak', { bitir: true }).then(uyanmaYenile) }]
+      : (odakSon.modlar.length ? odakSon.modlar : ['Odak']).flatMap((m) => [60, 120].map((dk) => ({ label: `${m} · ${dk / 60} saat`, click: () => post('/api/odak', { mod: m, dakika: dk }).then(uyanmaYenile) }))) },
     { label: 'Adımı duyunca dinlesin', type: 'checkbox', checked: Boolean(uyanmaAyar), click: (m) => uyanmaAyarla(m.checked) },
     { type: 'separator' },
     { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
@@ -367,7 +370,9 @@ let uyanmaAcik = false; // mikrofon gercekten acik (pencere bildirdi)
 let sonDuraklat = null; // pencereye son gonderilen duraklatma
 const uyanmaVar = () => Boolean(uyanma && !uyanma.isDestroyed());
 // Gorunmezlik ayari Seneschal'dan (Ayarlar -> Veri ve gizlilik); pet menusu de oraya yazar
+let odakSon = { aktif: null, modlar: [] }; // pet menusundeki Odak alt menusu icin
 function paylasimAyari(st) {
+  if (st?.odak) odakSon = st.odak;
   if (typeof st?.paylasimGizli !== 'boolean' || st.paylasimGizli === (cfg.paylasimGizli !== false)) return;
   cfg.paylasimGizli = st.paylasimGizli;
   saveCfg();

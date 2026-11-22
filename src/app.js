@@ -39,6 +39,7 @@ import { anahtarlariCoz } from './hands/mcp-anahtar.js';
 import { olc } from './core/olcum.js';
 import { yokkenOzeti } from './mind/yokken.js';
 import * as mola from './mind/mola.js';
+import * as odak from './mind/odak.js';
 import * as bildirimKarnesi from './mind/bildirim-karnesi.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
@@ -127,7 +128,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // odak: ayni uygulamada en az 20 dk (mind/mola.js); "molada soyle" sozleri bunu bekler
   let odakDurum = null;
   const odakNe = () => (mola.odaktaMi(odakDurum, Date.now()) ? { app: odakDurum.app, dk: Math.round((Date.now() - odakDurum.since) / 60e3) } : null);
-  gate.services.yer = { idle: () => rhythm?.idle ?? null, ortam: () => rhythm?.ortam || 'normal', odak: odakNe, birak: (b) => mola.birak(app.store, b) };
+  gate.services.yer = { idle: () => rhythm?.idle ?? null, ortam: () => rhythm?.ortam || 'normal', odak: odakNe, birak: (b) => mola.birak(app.store, b), oturum: () => odak.oturumMetni(app.store) };
   // Yarim dakikada bir: odak izlenir; mola gelince (uygulama degisti, ara verdi, kalkti) ya da suresi dolunca bekleyen sozler soylenir
   const molaZaman = setInterval(() => {
     const p = rhythm?.presence;
@@ -137,6 +138,20 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     odakDurum = r.odak;
     // Yetki kapisindaki gibi: "sus"ta ve sessiz saatte bekleyen soz soylenmez (kaybolmaz, uygun ana kadar bekler)
     if (mola.tutulsunMu(gate)) return;
+    // Odak oturumu surerken hicbir bekleyen soylenmez; bitince biriken tek mesajla (basinda oturumun adi)
+    if (odak.aktif(app.store)) return;
+    const biten = odak.bitmis(app.store) || null;
+    if (biten) {
+      odak.bitir(app.store);
+      const al = mola.teslimAl(app.store, { mola: true, now });
+      if (al.length) {
+        const bb = mola.birlestir(al);
+        const mesaj = al.length === 1 ? `"${biten.mod}" bitti. ${bb.mesaj}` : bb.mesaj.replace('Sen çalışırken birkaç şey birikti:', `"${biten.mod}" bitti; bu sürede:`);
+        say(mesaj, { urgency: 'normal', ...(bb.olay ? { olay: bb.olay } : {}) }).catch(() => {});
+      }
+      bus.ui({ type: 'refresh' });
+      return;
+    }
     const b = mola.birlestir(mola.teslimAl(app.store, { mola: r.mola || !mola.odaktaMi(odakDurum, now), now }));
     if (b) {
       say(b.mesaj, { urgency: 'normal', ...(b.yol === 'sesli' ? { yol: 'sesli' } : {}), ...(b.olay ? { olay: b.olay } : {}) }).catch(() => {});

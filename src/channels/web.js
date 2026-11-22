@@ -30,6 +30,7 @@ import { stopSpeaking, caliciAyarla } from '../hands/system.js';
 import '../../public/ad-esle.js';
 import { modelIndir } from './uyanma-model.js';
 import * as mola from '../mind/mola.js';
+import * as odak from '../mind/odak.js';
 import { olc, ozet as olcumOzet, baglamOzet } from '../core/olcum.js';
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
@@ -141,7 +142,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     ].sort((a, b) => a.due - b.due).slice(0, 3);
     // Arana biraktiklari (ne_zaman: 'mola'): gorunurluk; sahibi isterse hemen soyletir
     const arada = mola.bekleyenler(store).map((b) => ({ metin: kisaOzet(b.mesaj) || b.mesaj.slice(0, 120), son: b.son }));
-    return { kararlar, gordukleri, niyetler, arada, sus: { acik: gate.muted, bitis: gate.susBitis?.() ?? null } };
+    const o = odak.aktif(store);
+    return { kararlar, gordukleri, niyetler, arada, odak: o ? { mod: o.mod, kalan: odak.kalanMetni(o, store.now()) } : null, sus: { acik: gate.muted, bitis: gate.susBitis?.() ?? null } };
   };
 
   // Sure dolunca arayuze haber ver (gate.muted zaten sure dolunca kendiliginden kalkar)
@@ -158,7 +160,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const uyanmaDurum = () => ({ acik: Boolean(app.settings.get().ses?.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(app.store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme });
   const sesYaziVar = () => (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get());
   // Pet'in ihtiyaci olan kucuk durum (tam /api/state gercek veride ~150 KB; olculdu)
-  const petDurum = () => ({ paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
+  const odakDurum = () => { const o = odak.aktif(app.store); return { aktif: o ? { mod: o.mod, bitis: o.bitis } : null, modlar: odak.modlar().map((m) => m.ad) }; };
+  const petDurum = () => ({ odak: odakDurum(), paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
   const state = () => {
     const store = app.store;
     return {
@@ -316,6 +319,12 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     // Sahibi konusmaya baslayinca calan ses susar (soz kesme)
     'POST /api/ses/dur': async () => { stopSpeaking(); return { ok: true }; },
+    // Odak oturumu (pet menusu, Bugun seridi): { mod, dakika } baslatir, { bitir: true } bitirir
+    'POST /api/odak': async ({ mod, dakika, bitir } = {}) => {
+      if (bitir) odak.bitir(app.store); else odak.baslat(app.store, { mod, dakika });
+      bus.ui({ type: 'refresh' });
+      return { ok: true, ...odakDurum() };
+    },
     // Arana biraktiklarini simdi soyle (Bugun seridi)
     'POST /api/mola/simdi': async () => {
       const al = mola.teslimAl(app.store, { mola: true });

@@ -88,7 +88,8 @@
     const gor = (b.gordukleri || []).slice(0, 3);
     const niy = (b.niyetler || []).slice(0, 3);
     const arada = (b.arada || []).slice(0, 5);
-    const cumle = ozet(gor.length, kararlar.length, niy.length) || (arada.length ? `${arada.length} şeyi arana bıraktım` : '');
+    const od = b.odak || null;
+    const cumle = (od ? `${od.mod} · ${od.kalan} kaldı` : '') || ozet(gor.length, kararlar.length, niy.length) || (arada.length ? `${arada.length} şeyi arana bıraktım` : '');
     if (!cumle) return '';
     const ad = (state.kimlik && state.kimlik.ad) || 'Seneschal';
     const kat = katlandi();
@@ -98,6 +99,7 @@
       + (kararlar.length ? `<div class="bg-karar">${kararlar.map((k) => (sohbetteVar(k.id) ? kararSatiri(k) : kararKarti(k))).join('')}</div>` : '')
       + (gor.length ? `<div class="bg-blok"><h3>Gördüklerim</h3><ul>${gor.map(sonHtml).join('')}</ul></div>` : '')
       + (niy.length ? `<div class="bg-blok"><h3>Sıradakiler</h3><ul>${niy.map(niyetHtml).join('')}</ul></div>` : '')
+      + (od ? `<div class="bg-blok"><h3>Odak</h3><ul><li>${esc(od.mod)} · ${esc(od.kalan)} kaldı</li></ul><button type="button" class="btn" data-odak-bitir>Bitir</button></div>` : '')
       + (arada.length ? `<div class="bg-blok"><h3>Arana bıraktıklarım</h3><ul>${arada.map((a) => `<li>${esc(a.metin)}</li>`).join('')}</ul><button type="button" class="btn" data-mola-simdi>Şimdi söyle</button></div>` : '')
       + '</div></section>';
   }
@@ -122,6 +124,8 @@
       if (s) { s.classList.toggle('kat', yeni); kat.setAttribute('aria-expanded', yeni ? 'false' : 'true'); const ic = s.querySelector('.bg-icerik'); if (ic) ic.hidden = yeni; }
       return;
     }
+    const ob = t.closest('[data-odak-bitir]');
+    if (ob) { ob.disabled = true; fetch('/api/odak', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify({ bitir: true }) }).catch(() => { ob.disabled = false; }); return; }
     const m = t.closest('[data-mola-simdi]');
     if (m) { m.disabled = true; fetch('/api/mola/simdi', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: '{}' }).catch(() => { m.disabled = false; }); return; }
     const g = t.closest('[data-karar-goster]');

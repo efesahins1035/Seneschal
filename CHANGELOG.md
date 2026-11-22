@@ -5,6 +5,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 ## [Yayımlanmadı]
 
 ### Eklendi (2026-11-23)
+- Çalışma modları ve odak oturumu: Ayarlar → Bildirimler'de modlarını yazarsın ("Ders: sınav ve ödev önemli"). "2 saat ders çalışacağım" dersen (ya da pet menüsü → Odaklan, Bugün şeridi) oturum başlar: acil dışında her şey oturum sonuna kalır, bitince tek mesajla gelir. Mod notu muhakemeye girer. Bugün şeridinde kalan süre ve "Bitir".
+- Kurulum: dil seçimi (Seneschal seçilen dilde konuşur), Windows dışında olmayanlar söylenir, isteğe bağlı Telegram/ElevenLabs adımı.
+- Ayarlar → Model: sağlayıcı açılır listeden, kayıtlı sağlayıcılar düz liste; ekran görüntüsü ayarı Veri ve gizlilik'te.
 - Adını kim koysun (karşılama): "Kendisi koysun" (varsayılan) ya da "Ben koyayım". Sahibin koyduğu ad aynı kurallardan geçer; kimin koyduğu kimlikte durur, Seneschal bunu bilir.
 
 ### Değişti (performans)

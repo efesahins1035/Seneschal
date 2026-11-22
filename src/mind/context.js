@@ -164,6 +164,9 @@ export function yerMetni(yer) {
   const basinda = idle < 120;
   const ne = basinda ? 'şu an bilgisayar başında' : `${idle < 3600 ? `${Math.max(1, Math.round(idle / 60))} dakikadır` : `${Math.round(idle / 3600)} saattir`} bilgisayara dokunmadı`;
   const sesYok = politika(ortam).sesYok;
+  let oturum = '';
+  try { oturum = yer.oturum?.() || ''; } catch { /* */ }
+  if (oturum) return `${oturum}${ortam !== 'normal' && politika(ortam).sesYok ? ' Şu an sesli söyleme olmaz.' : ''}`;
   const odakMetni = basinda && odak ? ` ${odak.dk} dakikadır ${odak.app} ile odaklanmış çalışıyor: acil olmayan bir şeyi bölmeden söylemek için ne_zaman: 'mola' seç.` : '';
   return `Sahibin ${ne}${ortam !== 'normal' ? `; ${ORTAM_ADI[ortam] || ortam}${sesYok ? ' (sesli söyleme olmaz)' : ''}` : ''}.${odakMetni}${basinda && !sesYok ? ' Ekrana bakmadan duyması gereken kısa bir şey varsa sahibine_soyle ile yol: sesli seçebilirsin.' : ''}`;
 }

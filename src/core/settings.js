@@ -26,6 +26,8 @@ export const DEFAULTS = {
   takvim: { hatirlatDakika: 60 },
   // Gorunmezlik: pet ve panel ekran goruntusu, kayit ve paylasimda gorunmez (pet uygular; pet menusu de bunu degistirir)
   gizlilik: { paylasimGizli: true },
+  // Calisma modlari: her satir "Ad: bu modda ne onemli" (mind/odak.js)
+  odak: { modlar: [] },
   ses: { sinirKarakter: 600, dakikadaUretim: 20, yaziyaCevir: true, sesliCevap: true, sohbetDevam: true, uyanma: false, saatteSesli: 4 },
   kanal: { dosyaSinirMb: 25, epostaKb: 300 },
   yetki: { mesajGunluk: 3, epostaGunluk: 5 },
@@ -58,7 +60,7 @@ export const RULES = {
   'model.dusunme': { enum: ['hizli', 'normal', 'derin'] }, 'model.kodaGec': { bool: true },
   'model.yedek': { enum: ['', 'ollama', 'anthropic', 'openai', 'gemini'] },
   'model.zamanAsimiSn': { int: [30, 600] }, 'model.adimSiniri': { int: [2, 24] },
-  'algi.basindaSn': { int: [60, 3600] }, 'algi.dosyaBeklemeSn': { int: [1, 30] }, 'algi.yokSay': { list: 30 },
+  'algi.basindaSn': { int: [60, 3600] }, 'algi.dosyaBeklemeSn': { int: [1, 30] }, 'algi.yokSay': { list: 30 }, 'odak.modlar': { list: 10 },
   'takvim.hatirlatDakika': { int: [5, 1440] },
   'ses.sinirKarakter': { int: [100, 2000] }, 'ses.yaziyaCevir': { bool: true }, 'ses.sesliCevap': { bool: true }, 'ses.sohbetDevam': { bool: true }, 'ses.uyanma': { bool: true }, 'gizlilik.paylasimGizli': { bool: true }, 'ses.saatteSesli': { int: [0, 20] }, 'ses.dakikadaUretim': { int: [1, 60] },
   'kanal.dosyaSinirMb': { int: [1, 200] }, 'kanal.epostaKb': { int: [50, 5000] },

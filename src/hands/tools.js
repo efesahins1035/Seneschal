@@ -24,6 +24,7 @@ import { tzToUtc } from '../senses/ical.js';
 import * as beceri from './beceri.js';
 import * as notlar from './notlar.js';
 import { kurulumSatiri, uzakMi } from './mcp.js';
+import * as odakMod from '../mind/odak.js';
 import { ayar } from '../core/ayar.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
@@ -187,6 +188,12 @@ export const tools = [
       // Sahip turunda mesaj sorunun sorulduğu oturuma gider; kendiliğinden turda oturum yok (aktif oturum)
       // Hangi olaydan doğdu: sahibinin "gereksiz/işe yaradı" tepkisi kaynağa göre öğrenilir (mind/bildirim-karnesi.js)
       const olay = trigger !== 'sahip' && event?.id != null ? { id: event.id, source: event.source, kind: event.kind } : null;
+      // Odak oturumu: acil olmayan kendiliginden her sey oturum sonuna kalir (mind/odak.js)
+      const odakOt = aciliyet === 'normal' && trigger !== 'sahip' && gate?.store ? odakMod.aktif(gate.store) : null;
+      if (odakOt && gate.services?.yer?.birak) {
+        gate.services.yer.birak({ mesaj, yol: yol === 'sesli' ? 'sesli' : 'yaz', olay, enGecDk: Math.ceil((odakOt.bitis - Date.now()) / 60e3) + 1 });
+        return `Sahibin "${odakOt.mod}" odak oturumunda; bölmedin. Oturum bitince söylenecek. Tekrar söyleme.`;
+      }
       // Molada soyle: yalniz acil olmayan, kendiliginden ve sahibi su an odaklanmissa bekler
       const odak = neZaman === 'mola' && aciliyet === 'normal' && trigger !== 'sahip' ? gate?.services?.yer?.odak?.() : null;
       if (odak && gate.services.yer.birak) {
@@ -229,6 +236,24 @@ export const tools = [
       const img = await gate.services.screen.request();
       return { text: 'Ekran görüntüsü alındı (imlecin olduğu ekran); görsel bir sonraki mesajda.', images: [img] };
     },
+  },
+  {
+    // Odak oturumu (sahibi "2 saat ders calisacagim" deyince): mod adi Ayarlar'daki modlardan ya da serbest
+    name: 'odak_baslat',
+    description: "Sahibin bir süre odaklanacağını söylediğinde (\"2 saat ders çalışacağım\") odak oturumu başlat: o sürede acil olmayan her şey oturum sonuna kalır. mod: Ayarlar'daki çalışma modlarından biri ya da kısa bir ad; dakika: süre.",
+    parameters: { type: 'object', properties: { mod: { type: 'string' }, dakika: { type: 'number' } }, required: ['mod', 'dakika'] },
+    tier: 'serbest', sahipOnly: true,
+    async run({ mod, dakika }, { store }) {
+      const o = odakMod.baslat(store, { mod, dakika });
+      return `"${o.mod}" odak oturumu başladı; ${odakMod.kalanMetni(o, store.now())} sürecek. Sahibine kısaca onayla.`;
+    },
+  },
+  {
+    name: 'odak_bitir',
+    description: 'Sahibin odak oturumunu bitirmek istediğinde (erken bitirdi, "tamam bitti").',
+    parameters: { type: 'object', properties: {} },
+    tier: 'serbest', sahipOnly: true,
+    async run(_a, { store }) { const o = odakMod.bitir(store); return o ? `"${o.mod}" odağı bitti; biriken şeyler birazdan tek mesajla gelir.` : 'Açık bir odak oturumu yok.'; },
   },
   {
     name: 'kendime_not',
