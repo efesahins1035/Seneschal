@@ -1,5 +1,5 @@
 // Ollama kapaliysa Seneschal onu kendisi baslatir: "her zaman acik beyin" kendi kanini kendisi pompalasin.
-// Sadece yerel adreste ve kurulu bir Ollama varsa; pencere acmaz, Seneschal kapansa da calismaya devam eder.
+// Sadece yerel adreste ve kurulu bir Ollama varsa; pencere acmaz (alt surecleri de), Seneschal kapansa da calismaya devam eder.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -21,8 +21,19 @@ export const isLocalUrl = (u) => {
   } catch { return false; }
 };
 
-export function startOllama({ exe = findOllama(), spawnImpl = spawn } = {}) {
+export function startOllama({ exe = findOllama(), spawnImpl = spawn, platform = process.platform } = {}) {
   if (!exe) return false;
+  // Windows: Ollama konsolsuz (CREATE_NO_WINDOW) baslatilirsa, acip kapattigi alt surecler (llama-server,
+  // gpu-discover...) her biri yeni bir konsol penceresi alir; varsayilan konsol Windows Terminal ise ekranda
+  // 20+ pencere yanip soner. Bunun yerine GIZLI bir konsolla baslatilir (Start-Process -WindowStyle Hidden):
+  // alt surecler o gizli konsolu paylasir, hic pencere acilmaz. Yol ortam degiskeniyle gecer (komuta gomulmez).
+  if (platform === 'win32') {
+    const ps = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:SEN_OLLAMA -ArgumentList serve -WindowStyle Hidden'],
+      { stdio: 'ignore', windowsHide: true, env: { ...process.env, SEN_OLLAMA: exe } }); // detached degil: konsolsuz ve bagimsiz PowerShell hic calismadan cikiyor; baslattigi Ollama zaten bagimsiz
+    ps.on?.('error', () => {});
+    ps.unref?.();
+    return true;
+  }
   const child = spawnImpl(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true });
   child.on?.('error', () => {});
   child.unref?.();
