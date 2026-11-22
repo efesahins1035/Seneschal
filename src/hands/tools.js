@@ -180,9 +180,11 @@ export const tools = [
     description: "Sahibine bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). Kısa yaz. Sahibinin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
     parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] } }, required: ['mesaj'] },
     tier: 'serbest', outward: 'sahip',
-    async run({ mesaj, aciliyet = 'normal' }, { say, oturum }) {
+    async run({ mesaj, aciliyet = 'normal' }, { say, oturum, event, trigger }) {
       // Sahip turunda mesaj sorunun sorulduğu oturuma gider; kendiliğinden turda oturum yok (aktif oturum)
-      await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}) });
+      // Hangi olaydan doğdu: sahibinin "gereksiz/işe yaradı" tepkisi kaynağa göre öğrenilir (mind/bildirim-karnesi.js)
+      const olay = trigger !== 'sahip' && event?.id != null ? { id: event.id, source: event.source, kind: event.kind } : null;
+      await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}), ...(olay ? { olay } : {}) });
       return aciliyet === 'acil' ? "Sahibine acil bildirim gitti. Görmezse sırayla tekrar ulaşılır (Telegram, sonra bilgisayardan sesli); bunu sen yapma, tekrar tekrar yazma." : "Sahibine iletildi.";
     },
   },

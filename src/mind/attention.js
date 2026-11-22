@@ -3,6 +3,7 @@
 import { extractJson } from '../llm/index.js';
 import { memoryContext } from '../memory/index.js';
 import { nowText } from './context.js';
+import { karneMetni as bildirimKarneMetni } from './bildirim-karnesi.js';
 import { ayar } from '../core/ayar.js';
 import { TZ } from '../core/zaman.js';
 
@@ -27,7 +28,8 @@ export async function triage({ llm, store, events }) {
   const res = await llm.chat({
     system: SYSTEM,
     deep: false,
-    messages: [{ role: 'user', content: [nowText(), mem, `Olaylar:\n${list}`].filter(Boolean).join('\n\n') }],
+    // Sahibinin "gereksiz / işe yaradı" tepkileri ilk bakışı da ayarlar
+    messages: [{ role: 'user', content: [nowText(), mem, bildirimKarneMetni(store), `Olaylar:\n${list}`].filter(Boolean).join('\n\n') }],
   });
   const arr = extractJson(res.content);
   const byId = new Map((Array.isArray(arr) ? arr : []).map((x) => [Number(x.id), x]));

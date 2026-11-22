@@ -539,6 +539,9 @@ pre.kod.tam { max-height: 22em; overflow: auto; }
 .m.me .macts { justify-content: flex-end; }
 .mact { border: 0; background: transparent; color: var(--muted); font-size: var(--fs-xs); padding: 2px 8px; border-radius: 7px; min-height: 24px; }
 .mact:hover, .mact:focus-visible { background: var(--raise); color: var(--ink); }
+/* Bildirime verilmis tepki: secili olan hep gorunur (mesaj uzerine gelinmese de) */
+.mact.sel { background: var(--raise); color: var(--ink); }
+.macts:has(.mact.sel) { opacity: 1; }
 /* Kanal cipi */
 .kchip { font-size: var(--fs-2xs); letter-spacing: .04em; padding: 0 6px; line-height: 1.6; border-radius: 6px; color: var(--accent); background: var(--accent-soft); margin-left: 4px; }
 .kchip.k-whatsapp { color: var(--green); background: color-mix(in srgb, var(--green) 14%, transparent); }

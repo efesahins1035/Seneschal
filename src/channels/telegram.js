@@ -18,8 +18,8 @@ export function izinDurumu(r, eylem = null) {
 
 export class Telegram {
   // onCallback({ karar, id, messageId }) => { ok?, kapandi?, text? }: izin dugmesi (evet | hayir | yap) basildi
-  constructor({ token, store, bus, onMessage, inbox = null, onCallback = null, onGordum = null }) {
-    Object.assign(this, { token, store, bus, onMessage, inbox, onCallback, onGordum });
+  constructor({ token, store, bus, onMessage, inbox = null, onCallback = null, onGordum = null, onTepki = null }) {
+    Object.assign(this, { token, store, bus, onMessage, inbox, onCallback, onGordum, onTepki });
     this.api = `https://api.telegram.org/bot${token}`;
     this.offset = store.get('telegram_offset', 0);
     this.running = false;
@@ -69,6 +69,14 @@ export class Telegram {
     if (u) {
       try { this.onGordum?.(Number(u[1])); } catch { /* zincir yok */ }
       await cevapla('Tamam');
+      return kapat();
+    }
+    // Kendiliginden bildirime tepki: ise yaradi / gereksiz (mind/bildirim-karnesi.js)
+    const b = /^b:(iyi|gereksiz):(\d+)$/.exec(q.data || '');
+    if (b) {
+      let ok = true;
+      try { this.onTepki?.(Number(b[2]), b[1]); } catch { ok = false; }
+      await cevapla(!ok ? 'Olmadı' : b[1] === 'gereksiz' ? 'Not ettim, benzerini söylemem' : 'Not ettim');
       return kapat();
     }
     const k = /^k:(evet|hayir|yap):(\d+)$/.exec(q.data || '');

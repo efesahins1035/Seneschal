@@ -34,6 +34,7 @@ import { liste as iliskiListesi } from './memory/iliski.js';
 import * as ayna from './memory/ayna.js';
 import { Ulasma } from './channels/ulasma.js';
 import { Mcp, satirlariCoz } from './hands/mcp.js';
+import * as bildirimKarnesi from './mind/bildirim-karnesi.js';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -145,6 +146,14 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     return status.model;
   }
 
+  // Kendiliginden bildirime sahibinin tepkisi (panel ya da Telegram). Acil mesaja tepki "gordum" da sayilir.
+  app.mesajTepki = (id, tepki) => {
+    const r = bildirimKarnesi.kaydet(app.store, id, tepki);
+    if (r.ulasma != null) ulasma.gordum(r.ulasma, 'tepki');
+    bus.ui({ type: 'refresh' });
+    return r;
+  };
+
   // Telegram izin dugmesi: eylem hala bekliyorsa karar uygulanir
   async function telegramKarar({ karar, id }) {
     const a = app.store.action(id);
@@ -161,7 +170,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const token = settings.get().telegram.token;
     status.telegram = { ok: null, error: null, bot: null };
     if (!token) return;
-    telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram'), onCallback: telegramKarar, onGordum: (id) => { ulasma.gordum(id, 'telegram'); bus.ui({ type: 'refresh' }); } });
+    telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram'), onCallback: telegramKarar, onGordum: (id) => { ulasma.gordum(id, 'telegram'); bus.ui({ type: 'refresh' }); }, onTepki: (id, tepki) => app.mesajTepki(id, tepki) });
     telegram.onStatus = (s) => { status.telegram = s; bus.ui({ type: 'status', status }); };
     telegram.start();
     gate.services.telegram = telegram;

@@ -377,6 +377,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: true, id };
     },
     'GET /api/whatsapp/chats': () => app.whatsappChats(),
+    'POST /api/mesaj/tepki': ({ id, tepki } = {}) => { const r = app.mesajTepki(Number(id), String(tepki || '')); return { ok: true, tepki: r.tepki }; },
     'POST /api/ulasma/gordum': ({ id } = {}) => { const n = app.ulasma?.gordum(id ?? null, 'panel') || 0; bus.ui({ type: 'refresh' }); return { ok: true, kapanan: n }; },
     'GET /api/ulasma': () => ({ zincirler: app.ulasma?.hepsi() || [] }),
     'GET /api/kapi': () => app.kapiRapor?.() || { kisi: 0, bugun: 0, hafta: 0, ay: 0, kaynaklar: {} },

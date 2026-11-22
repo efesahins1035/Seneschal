@@ -74,7 +74,7 @@ test('gölge rapor: "yap #id" satırı yok', async () => {
   assert.equal(said[0].kind, 'rapor');
 });
 
-test('say: onay mesajı Telegram\'a Evet/Hayır düğmeleriyle, gölge rapor tek Yap ile gider; düz mesajda düğme yok', async () => {
+test('say: onay mesajı Telegram\'a Evet/Hayır düğmeleriyle, gölge rapor tek Yap ile gider; düz mesajda izin düğmesi yok', async () => {
   const store = openDb(':memory:');
   const gidenler = [];
   const say = createSay({ store, bus: { ui() {} }, telegram: { send: (t, o) => { gidenler.push({ t, o }); return Promise.resolve(); } }, notify: async () => {} });
@@ -83,7 +83,8 @@ test('say: onay mesajı Telegram\'a Evet/Hayır düğmeleriyle, gölge rapor tek
   await say('merhaba', { urgency: 'normal' });
   assert.deepEqual(gidenler[0].o.buttons, [[{ text: 'Evet', callback_data: 'k:evet:7' }, { text: 'Hayır', callback_data: 'k:hayir:7' }]]);
   assert.deepEqual(gidenler[1].o.buttons, [[{ text: 'Yap', callback_data: 'k:yap:8' }]]);
-  assert.equal(gidenler[2].o, undefined);
+  // Duz kendiliginden mesajda izin dugmesi yok; yalniz tepki dugmeleri (ise yaradi / gereksiz)
+  assert.deepEqual(gidenler[2].o.buttons.flat().map((b) => b.callback_data.split(':')[0]), ['b', 'b']);
   const metas = store.db.prepare("SELECT meta FROM messages WHERE role = 'seneschal' ORDER BY id").all().map((r) => JSON.parse(r.meta || 'null'));
   assert.equal(metas[0].actionId, 7, 'panel düğmesi için actionId meta olarak saklanır');
 });

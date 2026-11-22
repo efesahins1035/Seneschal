@@ -705,7 +705,14 @@ function setupCard() {
 }
 
 // Mesaj eylemleri (hover/odakta): Kopyala, Sesli oku, Bunu hatirla
-const mesajEylemleri = (m) => (m.id == null ? '' : `<div class="macts" role="group" aria-label="Mesaj eylemleri"><button type="button" class="mact" data-mact="kopya" data-mid="${m.id}">Kopyala</button>${m.role === 'seneschal' && 'speechSynthesis' in window ? `<button type="button" class="mact" data-mact="ses" data-mid="${m.id}">Sesli oku</button>` : ''}<button type="button" class="mact" data-mact="hatirla" data-mid="${m.id}">Bunu hatırla</button></div>`);
+const mesajEylemleri = (m) => (m.id == null ? '' : `<div class="macts" role="group" aria-label="Mesaj eylemleri"><button type="button" class="mact" data-mact="kopya" data-mid="${m.id}">Kopyala</button>${m.role === 'seneschal' && 'speechSynthesis' in window ? `<button type="button" class="mact" data-mact="ses" data-mid="${m.id}">Sesli oku</button>` : ''}<button type="button" class="mact" data-mact="hatirla" data-mid="${m.id}">Bunu hatırla</button>${tepkiDugmeleri(m)}</div>`);
+// Kendiliginden bildirime tek tikla tepki: Seneschal ne zaman susacagini buradan ogrenir (mind/bildirim-karnesi.js)
+const kendiliginden = (m) => m.role === 'seneschal' && ['normal', 'acil'].includes(m.urgency) && !['onay', 'rapor', 'sessiz'].includes(m.channel);
+function tepkiDugmeleri(m) {
+  if (!kendiliginden(m)) return '';
+  const t = m.meta?.tepki;
+  return ['iyi', 'gereksiz'].map((k) => `<button type="button" class="mact${t === k ? ' sel' : ''}" data-tepki="${k}" data-mid="${m.id}" aria-pressed="${t === k}">${k === 'iyi' ? 'İşe yaradı' : 'Gereksiz'}</button>`).join('');
+}
 const kanalCipi = (c) => { const e = PanelGor.kanalEtiketi(c); return e ? `<span class="kchip k-${esc(c)}">${esc(e)}</span>` : ''; };
 let forceScroll = false; // kendi mesajini gonderince en alta in
 let lastMsgKey = '';
@@ -965,6 +972,7 @@ document.addEventListener('click', async (e) => {
     else if (b.dataset.open) openSettings(b.dataset.open);
     else if (b.id === 'bornBtn') await guard(b, () => send('Adın ne olmalı?'));
     else if (b.id === 'hideSetup') { store.set('setupHidden', '1'); renderMessages(); }
+    else if (b.dataset.tepki) await guard(b, async () => { await api('/api/mesaj/tepki', { id: Number(b.dataset.mid), tepki: b.dataset.tepki }); toast(b.dataset.tepki === 'gereksiz' ? 'Not ettim; benzerini söylemem' : 'Not ettim'); await load(); });
     else if (b.dataset.gordum) await guard(b, async () => { await api('/api/ulasma/gordum', { id: Number(b.dataset.gordum) }); await load(); });
     else if (b.dataset.decide) await guard(b, async () => { const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(String(r.text || 'Tamam').slice(0, 140)); await load(); });
     else if (b.id === 'museBtn') await guard(b, async () => { const r = await api('/api/muse', {}); if (!r.text) toast('Bir şey çıkmadı'); await load(); }, { metin: 'Düşünüyor…' });
