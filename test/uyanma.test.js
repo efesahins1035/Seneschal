@@ -66,3 +66,25 @@ test('/api/ses uyanma: adla başlamayan yazı atılır; adla başlayan komut ses
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+import { modelIndir } from '../src/channels/uyanma-model.js';
+
+test('uyanma modeli: iner, çevrilir, yerine konur; hatada yarım dosya kalmaz', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-model-'));
+  const hedef = path.join(dir, '.ses', 'vosk-tr.tar.gz');
+  const govde = (n) => new Response(new Uint8Array(n), { headers: { 'content-length': String(n) } });
+  try {
+    const ilerleme = [];
+    const r = await modelIndir({ hedef, fetchFn: async () => govde(21e6), cevir: async (zip, ara) => fs.copyFileSync(zip, ara), ilerleme: (a, t) => ilerleme.push([a, t]) });
+    assert.equal(r.ok, true);
+    assert.equal(fs.statSync(hedef).size, 21e6);
+    assert.deepEqual(ilerleme.at(-1), [21e6, 21e6]);
+    assert.deepEqual(fs.readdirSync(path.dirname(hedef)), ['vosk-tr.tar.gz'], 'ara dosya kalmadı');
+
+    fs.rmSync(hedef);
+    await assert.rejects(modelIndir({ hedef, fetchFn: async () => govde(1000) }), /boyutu beklenmedik/);
+    await assert.rejects(modelIndir({ hedef, fetchFn: async () => new Response('yok', { status: 404 }) }), /HTTP 404/);
+    await assert.rejects(modelIndir({ hedef, fetchFn: async () => govde(21e6), cevir: async () => { throw new Error('tar olmadı'); } }), /tar olmadı/);
+    assert.deepEqual(fs.readdirSync(path.dirname(hedef)), [], 'hatada hiçbir şey kalmaz');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

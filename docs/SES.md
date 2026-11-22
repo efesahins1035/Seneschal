@@ -10,7 +10,7 @@ Seneschal'ın adı çoğu zaman yerel modelin sözlüğünde yoktur ("Nüra"yı 
 2. **Doğrulama (`dogrula`).** Aday cümlenin sesi (0,3 sn öncesiyle) Seneschal'a, oradan ElevenLabs'e gider. Yazı adla başlamıyorsa atılır, sohbete hiçbir şey düşmez. Kısa adda yalnız bir harf değişimi kabul edilir ("Nora" evet, "Nur hanım" hayır).
 3. Yalnız ad söylendiyse ("Hey Nüra") buluta bir şey gitmez; pet dinlemeye geçer.
 
-Duraklar: Seneschal konuşurken (kendi sesine uyanmasın), bas-konuş sürerken, "sus"ta, sunum/toplantı/yayında. Seneschal'a ulaşılamazken pencere kapanır (mikrofon kapalı). Açıkken pette küçük yeşil ışık yanar, tepsi ipucu "adını dinliyor" der; tepsi menüsünden kapatılır. Ölçülen: model yüklemesi ~3 sn, "Nüra, bugün ne var?" ~4,8 sn'de aday (sahte mikrofonla). Bilinen: tek başına ve kısa söylenen ad sentetik seste kaçabiliyor.
+Duraklar: Seneschal konuşurken (kendi sesine uyanmasın), bas-konuş sürerken, "sus"ta, sunum/toplantı/yayında. Seneschal'a ulaşılamazken pencere kapanır (mikrofon kapalı). Açıkken pette küçük yeşil ışık yanar, tepsi ipucu "adını dinliyor" der; tepsi menüsünden kapatılır. Ölçülen: model yüklemesi ~3 sn, "Nüra, bugün ne var?" ~4,8 sn'de aday (sahte mikrofonla). Bilinen: tek başına ve kısa söylenen ad sentetik seste kaçabiliyor. Model Ayarlar → Ses → Okuma'daki "İndir" ile iner (`src/channels/uyanma-model.js`): zip resmi kaynaktan gelir, Windows'un `tar.exe`'si (bsdtar) tar.gz'ye çevirir.
 
 ## Bas-konuş
 

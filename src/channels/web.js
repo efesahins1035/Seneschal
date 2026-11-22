@@ -28,6 +28,7 @@ import { elevenReady, elevenSpeech, countEleven, elevenTranscribe } from './elev
 import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
 import { stopSpeaking } from '../hands/system.js';
 import '../../public/ad-esle.js';
+import { modelIndir } from './uyanma-model.js';
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
@@ -127,6 +128,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     susZamanlayici.unref?.();
   };
 
+  let indirme = null; // uyanma modeli indiriliyor mu: { suruyor, alinan, toplam, hata }
   const state = () => {
     const store = app.store;
     return {
@@ -158,7 +160,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       // Konusma sunucuda yaziya cevrilebilir mi (panel mikrofonu buna gore kayit yapar)
       sesYazi: (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get()),
       // Sesli uyanma: acik mi, model bu bilgisayarda mi, hangi ada uyanir (pet buna gore dinler)
-      uyanma: { acik: Boolean(app.settings.get().ses?.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(store).ad || null, model: '/ses/vosk-tr.tar.gz' },
+      uyanma: { acik: Boolean(app.settings.get().ses?.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme },
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };
   };
@@ -270,6 +272,17 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     // Sahibi konusmaya baslayinca calan ses susar (soz kesme)
     'POST /api/ses/dur': async () => { stopSpeaking(); return { ok: true }; },
+    // Uyanma modelini indir (sahibinin tiklamasi; ~35 MB, resmi kaynak). Arka planda; ilerleme state.uyanma.indirme
+    'POST /api/uyanma/indir': async () => {
+      if (indirme?.suruyor) return { ok: true, suruyor: true };
+      indirme = { suruyor: true, alinan: 0, toplam: 0, hata: null };
+      let son = 0;
+      modelIndir({ hedef: UYANMA_MODEL, ilerleme: (alinan, toplam) => { indirme = { ...indirme, alinan, toplam }; if (Date.now() - son > 1500) { son = Date.now(); bus.ui({ type: 'refresh' }); } } })
+        .then(() => { indirme = null; log.info('Uyanma modeli indi'); })
+        .catch((e) => { indirme = { suruyor: false, alinan: 0, toplam: 0, hata: e.message }; log.warn('Uyanma modeli:', e.message); })
+        .finally(() => bus.ui({ type: 'refresh' }));
+      return { ok: true, suruyor: true };
+    },
     'POST /api/muse': async () => { const r = await app.mind.museNow(); return { ok: true, text: r?.text || '' }; },
     // Sus: on (eski) ya da dakika. dakika:null ya da on:false kapatir; dakika yok/0 suresiz; dakika>0 o kadar susar ve kendiliginden acilir
     'POST /api/sus': async ({ on, dakika } = {}) => {
