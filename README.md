@@ -43,6 +43,11 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 - **Düşünce kutusu**: Her cevabın üstünde "Düşündü · N adım": ne yaptığı (hafızaya baktı, WhatsApp'ı okudu…) ve istersen modelin ham düşüncesi (modelin kendi dili, çoğu zaman İngilizce).
 - **Görünüm**: Ayarlar → Görünüm. Cinsiyetini ve tılsımının rengini sen seçersin; ne giyeceğine her sabah kendisi karar verir (10+10 kapüşon, 10 üst, 10 aksesuar, hazır ve özel renkler). Sen giydirirsen beğenip beğenmediğini kendi söyler. Panel düşünürken kenarları tılsım renginde nefes alır (kapatılabilir).
 - **Pencere**: Pet kuruluysa arayüz kendi penceresinde açılır; Başlat menüsündeki "Seneschal" kısayolu da onu açar.
+- **Ulaşamazsa** (Ayarlar → Bildirimler): Acil bir şeyi görmezsen sırayla, sıçramadan tekrar ulaşır: Telegram'a yeniden yazar, bilgisayardan sesli "telefonuna bak" der, Twilio kuruluysa seni arar (Kanallar → Telefon), istersen son çare olarak seçtiğin kişiye "ona ulaşamıyorum" der. Yazınca ya da "Gördüm" deyince durur. "Haber yok" (varsayılan kapalı): belirlediğin saat boyunca hiç işaret vermezsen "iyi misin?" diye sorar.
+- **Tepki**: Kendiliğinden gelen her bildirimde "İşe yaradı" / "Gereksiz" düğmeleri var (panel ve Telegram). Neyi söyleyip neyi sessizce not edeceğini buradan öğrenir.
+- **Sesli Telegram**: Sesli mesaj atarsan yazıya çevirir (ElevenLabs anahtarı varsa), cevabı kendi sesiyle gelir.
+- **MCP** (Ayarlar → Kanallar → MCP): Her satıra bir sunucu (`ad: komut argümanlar`); araçlarını görür ve sana sorarak kullanır.
+- **Beceriler**: Tekrar gerekecek bir iş için kendine PowerShell becerisi yazabilir; betiğin tamamını görüp onaylarsan kaydolur, çalıştırmadan önce yine sorar.
 
 ## Güvenlik ve gizlilik
 
@@ -56,6 +61,7 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 - **Ayarlar → Veri**: bütün veriyi JSON olarak indir ya da yedekleyerek sıfırla (veri silinmez, `data/yedekler/` altına taşınır).
 - **Odak**: Öndeki pencerenin sadece uygulama adını ve ne kadar süredir önde olduğunu bilir; pencere başlığını, içeriği, ekranı görmez.
 - **WhatsApp**: Bağlandıktan sonra gelen kişisel mesajlar olay olur (kanallar ve yayınlar sayılmaz). Eski sohbetleri sadece sen isteyince okur; okuduğu metin modele gider.
+- **Görünmezlik**: Sunum yaparken, Zoom/Teams öndeyken, OBS açıkken ya da tam ekrandayken bildirimde içerik göstermez ve yüksek sesle konuşmaz (içerik Telegram'a gider). Pet ve panel ekran paylaşımında ve kayıtta görünmez (pet menüsünden kapatılır).
 - Kayıtlar: `data/logs/seneschal.log`.
 
 ## Dışarıdan olay atmak
