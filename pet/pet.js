@@ -90,6 +90,12 @@ function muse(text) {
     }
   }, 28);
 }
+// Acil balon: tiklamak "gordum" (ulasma zinciri durur) ve balon kapanir
+bubble.addEventListener('click', () => {
+  if (!bubble.classList.contains('urgent')) return;
+  api.gordum?.();
+  bubble.classList.remove('urgent', 'show');
+});
 bubble.addEventListener('mouseenter', () => { if (bubble.classList.contains('muse')) { clearTimeout(hideTimer); museUntil = Date.now() + 3600e3; } });
 bubble.addEventListener('mouseleave', () => { if (bubble.classList.contains('muse') && !bubble.classList.contains('typing')) { museUntil = Date.now() + 8000; museHide(8000); } });
 

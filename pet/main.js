@@ -322,6 +322,8 @@ function menuTemplate() {
 }
 ipcMain.on('menu', () => Menu.buildFromTemplate(menuTemplate()).popup({ window: win }));
 ipcMain.on('open', openPanel);
+// Acil balona tiklamak "gordum" demektir: ulasma zinciri (Telegram, sesli, arama) tirmanmaz
+ipcMain.on('gordum', () => post('/api/ulasma/gordum', {}));
 
 function buildTray() {
   if (!tray) {

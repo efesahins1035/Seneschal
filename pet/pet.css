@@ -53,7 +53,7 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
 .bubble { position: relative; max-width: 270px; margin: 0 10px 8px; padding: 8px 12px; border-radius: 14px; background: rgba(14, 19, 34, .92); color: #e9edf5; border: 1px solid rgba(169, 188, 226, .25); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); opacity: 0; transform: translateY(6px) scale(.96); transition: opacity .2s, transform .2s; pointer-events: none; word-wrap: break-word; }
 .bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -5px; background: inherit; border-right: 1px solid rgba(169, 188, 226, .25); border-bottom: 1px solid rgba(169, 188, 226, .25); transform: rotate(45deg); }
 .bubble.show { opacity: 1; transform: none; pointer-events: auto; }
-.bubble.urgent { border-color: #f0a35e; }
+.bubble.urgent { border-color: #f0a35e; cursor: pointer; } /* tiklamak "gordum": ulasma zinciri durur */
 /* Aklindan gecen: dusunce bulutu. Gizliyken gorunmez (eskiden muse sinifi opaklik veriyordu, balon takili kaliyordu) */
 .bubble.muse { border-radius: 22px 22px 22px 22px; padding: 10px 14px; font-style: italic; line-height: 1.5; color: #f3ead9;
   background: radial-gradient(130% 150% at 25% 0%, rgba(52, 40, 30, .95), rgba(16, 19, 32, .95) 70%);

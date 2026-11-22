@@ -7,4 +7,5 @@ contextBridge.exposeInMainWorld('petApi', {
   interactive: (on) => ipcRenderer.send('interactive', on),
   menu: () => ipcRenderer.send('menu'),
   open: () => ipcRenderer.send('open'),
+  gordum: () => ipcRenderer.send('gordum'),
 });
