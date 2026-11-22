@@ -2,6 +2,7 @@
 //   0. acil mesaj (akis + sesli Windows bildirimi + Telegram)       -> createSay
 //   1. telegramDk sonra: Telegram'a yeniden ("hala gormedin")          -> sahibine donuk, serbest
 //   2. sesDk sonra: bilgisayardan sesli "telefonuna bak" (icerik soylenmez: yanindaki duymasin)
+//   2b. aramaDk sonra (Twilio kuruluysa): sahibinin telefonu aranir; varsayilan icerik soylenmez (channels/arama.js)
 //   3. kisiDk sonra: sahibinin SECTIGI kisiye "sana ulasamiyor" (yalniz sahibi kurduysa; yetki kapisindan gecer:
 //      golge modda yalniz raporlanir, 'sor'da sorulur, 'izinli'de gonderilir; mesaj icerigi o kisiye gitmez)
 // Sahibinden herhangi bir isaret (her kanaldan mesaj, "Gordum" dugmesi) zinciri kapatir. "sus" zinciri durdurur
@@ -10,6 +11,7 @@ import { log } from '../core/log.js';
 import { ayar } from '../core/ayar.js';
 import { identity } from '../core/identity.js';
 import { politika, ortamMetni } from '../senses/gorunmezlik.js';
+import { hazirMi as aramaHazir } from './arama.js';
 
 const ANAHTAR = 'ulasma';
 const EN_FAZLA_ACIK = 3; // ayni anda acik zincir
@@ -32,8 +34,10 @@ export function adimlar() {
   const tg = Number(ayar('ulasma.telegramDk')) || 0;
   const ses = Number(ayar('ulasma.sesDk')) || 0;
   const kisi = String(ayar('ulasma.kisi') || '').trim();
+  const arama = Number(ayar('ulasma.aramaDk')) || 0;
   if (tg) out.push({ ad: 'telegram', dk: tg });
   if (ses) out.push({ ad: 'ses', dk: ses });
+  if (arama && aramaHazir()) out.push({ ad: 'arama', dk: arama });
   if (kisi) out.push({ ad: 'kisi', dk: Number(ayar('ulasma.kisiDk')) || 45 });
   return out.sort((a, b) => a.dk - b.dk);
 }
@@ -41,8 +45,8 @@ export function adimlar() {
 export class Ulasma {
   // ref.store her cagrida guncel depo (sifirlamadan sonra yenisi)
   // telegram(): { send(text, { buttons }) } | null (sahip bagli degilse null)
-  constructor({ ref, gate, speak = async () => {}, telegram = () => null, ortam = () => 'normal' }) {
-    Object.assign(this, { ref, gate, speak, telegram, ortam });
+  constructor({ ref, gate, speak = async () => {}, telegram = () => null, ortam = () => 'normal', arama = null }) {
+    Object.assign(this, { ref, gate, speak, telegram, ortam, arama });
   }
 
   get store() { return this.ref.store; }
@@ -142,6 +146,12 @@ export class Ulasma {
       const ad0 = sahip ? `${sahip}, ` : '';
       await this.speak(`${ad0}sana acil bir şey yazdım. Telefonuna ya da ekrana bak.`);
       return 'bilgisayardan sesli söylendi';
+    }
+    if (ad === 'arama') {
+      // Sahibinin kendi telefonu (Twilio). Icerik varsayilan soylenmez.
+      if (!this.arama) return 'atlandı: arama kanalı yok';
+      const r = await this.arama.ara(z.metin);
+      return r.ok ? 'telefonla arandı' : `aranamadı: ${r.hata}`;
     }
     if (ad === 'kisi') {
       const kisi = String(ayar('ulasma.kisi') || '').trim();

@@ -33,6 +33,7 @@ import { hepsi as tumBeklentiler } from './mind/beklenti.js';
 import { liste as iliskiListesi } from './memory/iliski.js';
 import * as ayna from './memory/ayna.js';
 import { Ulasma } from './channels/ulasma.js';
+import { Arama } from './channels/arama.js';
 import { Mcp, satirlariCoz } from './hands/mcp.js';
 import * as bildirimKarnesi from './mind/bildirim-karnesi.js';
 
@@ -78,7 +79,10 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   let ulasma = null; // gate'ten sonra kurulur (son adim yetki kapisindan gecer)
   const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()) }, ulasma: () => ulasma, ortam: () => rhythm?.ortam || 'normal' });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
-  ulasma = new Ulasma({ ref: app, gate, speak, telegram: () => (telegram?.owner ? telegram : null), ortam: () => rhythm?.ortam || 'normal' });
+  const arama = new Arama({ ref: app });
+  ulasma = new Ulasma({ ref: app, gate, speak, telegram: () => (telegram?.owner ? telegram : null), ortam: () => rhythm?.ortam || 'normal', arama });
+  // Ayarlar'daki "Beni ara (deneme)": sahibin kendi istegi; gunluk sinira sayilir
+  app.aramaDene = () => arama.ara('Bu bir deneme araması. Acil bir durumda seni böyle arayacağım.', { deneme: true });
   gate.perms();
   // "sus" (sohbetten, arayuzden, TUI'den; hepsi gate.setMuted'tan gecer) calan sesi de keser
   const setMuted = gate.setMuted.bind(gate);

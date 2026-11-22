@@ -27,7 +27,9 @@ export const DEFAULTS = {
   kanal: { dosyaSinirMb: 25, epostaKb: 300 },
   yetki: { mesajGunluk: 3, epostaGunluk: 5 },
   // Kademeli ulasma (SENESCHAL.md 4.1/3): acil mesaj gorulmezse sirayla; 0 dk = o adim kapali; kisi bos = son adim yok
-  ulasma: { acik: true, telegramDk: 5, sesDk: 15, kisi: '', kisiKanal: '', kisiDk: 45 },
+  ulasma: { acik: true, telegramDk: 5, sesDk: 15, aramaDk: 10, kisi: '', kisiKanal: '', kisiDk: 45 },
+  // Telefon aramasi (Twilio; channels/arama.js): yalniz sahibini arar, yalniz ulasma zincirinden
+  arama: { sid: '', token: '', from: '', to: '', icerik: false, gunluk: 3 },
   // MCP sunuculari: her satir "ad: komut arg1 arg2" (hands/mcp.js). Yalniz sahibi ekler.
   mcp: { sunucular: [] },
 };
@@ -54,6 +56,8 @@ export const RULES = {
   'kanal.dosyaSinirMb': { int: [1, 200] }, 'kanal.epostaKb': { int: [50, 5000] },
   'yetki.mesajGunluk': { int: [0, 20] }, 'yetki.epostaGunluk': { int: [0, 20] },
   'ulasma.acik': { bool: true }, 'ulasma.telegramDk': { int: [0, 120] }, 'ulasma.sesDk': { int: [0, 240] },
+  'ulasma.aramaDk': { int: [0, 240] },
+  'arama.icerik': { bool: true }, 'arama.gunluk': { int: [0, 10] },
   'ulasma.kisi': { text: 80 }, 'ulasma.kisiKanal': { enum: ['', 'whatsapp'] }, 'ulasma.kisiDk': { int: [10, 720] },
 };
 
@@ -83,7 +87,7 @@ export function checkRule(k, v) {
   return v;
 }
 
-const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey'];
+const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey', 'arama.token'];
 const ENV = {
   'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
   'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.openaiKey': 'OPENAI_API_KEY', 'llm.geminiKey': 'GEMINI_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
@@ -189,6 +193,11 @@ export class Settings extends EventEmitter {
     for (const [k, v] of Object.entries(flat)) {
       if (getAt(DEFAULTS, k) === undefined) continue; // bilinmeyen alan
       let val = v;
+      if (k === 'arama.from' || k === 'arama.to') {
+        val = String(v ?? '').replace(/[\s()-]/g, '');
+        if (val && !/^\+[1-9]\d{6,14}$/.test(val)) throw new Error('Numara ülke koduyla, + ile başlamalı (ör. +905551112233)');
+      }
+      if (k === 'arama.sid') { val = String(v ?? '').trim(); if (val && !/^AC[0-9a-f]{32}$/i.test(val)) throw new Error('Account SID "AC" ile başlar ve 34 karakterdir'); }
       if (k === 'mcp.sunucular') val = (Array.isArray(v) ? v : String(v).split(/\r?\n/)).map((x) => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 10);
       if (k === 'watchDirs') val = (Array.isArray(v) ? v : String(v).split(/[;\n]/)).map((s) => String(s).trim()).filter(Boolean);
       if (k === 'pulseMinutes') val = Math.max(0, Math.min(24 * 60, Number(v) || 0));

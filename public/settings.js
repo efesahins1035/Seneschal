@@ -534,6 +534,22 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       ],
     },
     {
+      id: 'telefon', ust: 'kanallar', label: 'Telefon',
+      lead: () => 'Acil bir şeyi hiçbir yoldan görmezsen seni telefonla arar (Twilio).',
+      head: () => '<ol class="steps"><li><b>twilio.com</b>\'da hesap aç; bir telefon numarası al (deneme hesabında kendi numaranı doğrulaman yeter).</li><li>Konsoldaki <b>Account SID</b> ve <b>Auth Token</b>\'ı aşağıya gir.</li><li>Twilio numarasını ve seni arayacağı kendi numaranı + ile yaz; "Beni ara" ile dene.</li></ol>',
+      foot: () => 'Yalnız seni arar, yalnız ulaşma zincirinin bir adımı olarak (Bildirimler): acil bir mesajı başka hiçbir yoldan görmediysen. Kendi kararıyla ya da başkasını aramaz. Her arama Twilio hesabından ücretlendirilir.',
+      fields: [
+        { key: 'arama.sid', type: 'text', label: 'Account SID', placeholder: 'AC…' },
+        { key: 'arama.token', type: 'secret', label: 'Auth Token', desc: 'Bu bilgisayarda şifreli saklanır.' },
+        { key: 'arama.from', type: 'text', label: 'Twilio numarası', placeholder: '+1…' },
+        { key: 'arama.to', type: 'text', label: 'Seni arayacağı numara', placeholder: '+90…' },
+        { key: 'ulasma.aramaDk', type: 'number', min: 0, max: 240, int: true, strict: true, label: 'Görmezsem kaç dakika sonra arasın', desc: '0: arama adımı yok.' },
+        { key: 'arama.icerik', type: 'toggle', label: 'Aramada mesajın içeriğini de söylesin', desc: 'Kapalıyken yalnız "acil bir mesajım var, Telegram\'a bak" der: telefonu başkası açabilir.' },
+        { key: 'arama.gunluk', type: 'number', min: 0, max: 10, int: true, strict: true, seviye: GEL, label: 'Günde en fazla arama', desc: 'Ücret ve yanlış alarm için üst sınır.' },
+        { type: 'custom', id: 'arama-dene', label: 'Dene', desc: 'Seni şimdi bir kez arar (günlük sınıra sayılır).', show: (c) => Boolean(c.arama.sid && c.arama.token?.set && c.arama.from && c.arama.to), render: () => '<button class="btn" data-act="aramaDene">Beni ara</button>' },
+      ],
+    },
+    {
       id: 'mcp', ust: 'kanallar', label: 'MCP',
       lead: () => 'Model Context Protocol sunucuları: hazır entegrasyonları (Notion, GitHub, dosya sistemi, tarayıcı…) ona bağla.',
       head: () => {
@@ -1019,6 +1035,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     },
     calSync: async (b) => { b.disabled = true; await flushNow(); const r = await api('/api/calendar/sync', {}).catch((e) => ({ ok: false, error: e.message })); toast(r.ok ? `${r.count ?? 0} etkinlik` : String(r.error || 'Eşitlenemedi'), !r.ok); await reopen(); },
     speak: () => { setSpeak(!speak); renderBody(); },
+    aramaDene: async (b) => { b.disabled = true; await flushNow(); try { const r = await api('/api/arama/dene', {}); toast(r.ok ? 'Arıyorum…' : `Olmadı: ${r.hata}`, !r.ok); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } b.disabled = false; },
     elevenTest: async (b) => { b.disabled = true; await flushNow(); try { await playEleven('Merhaba, artık bu sesle konuşacağım.'); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } b.disabled = false; },
     autostart: async (b) => { const on = !b.classList.contains('on'); const r = await api('/api/autostart', { on }); ST.CFG.autostart.on = r.on; toast(r.on ? 'Windows açılınca başlayacak' : 'Otomatik başlatma kapandı'); renderBody(); },
     doReset: async () => {

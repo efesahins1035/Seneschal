@@ -118,6 +118,7 @@ Sunucuyu yalnız sahibi ekler (her satır `ad: komut argümanlar`, en fazla 10).
 
 1. `ulasma.telegramDk` (varsayılan 5 dk): Telegram'a yeniden yazar ("hâlâ görmedin", **Gördüm** düğmesiyle).
 2. `ulasma.sesDk` (15 dk): bilgisayardan sesli olarak yalnız "sana acil bir şey yazdım, telefonuna bak" der. İçerik yüksek sesle söylenmez, çünkü odada başkası olabilir.
+2b. `ulasma.aramaDk` (10 dk; yalnız Twilio kuruluysa, `src/channels/arama.js`): sahibinin **kendi** telefonu aranır. Varsayılan olarak içerik söylenmez ("acil bir mesajım var, Telegram'a bak"), çünkü telefonu başkası açabilir. Arama para tuttuğu için günde en fazla `arama.gunluk` (3) kez yapılır. Muhakeme doğrudan arayamaz, başkasını arayan bir yol da yoktur.
 3. `ulasma.kisi` (yalnız sahibi bir kişi yazdıysa, `kisiDk` sonra): o kişiye "ona ulaşamıyorum, bakar mısın" yazılır, mesajın içeriği gitmez. Bu adım `baskasina_mesaj` olarak **yetki kapısından** geçer: gölgedeyse yalnız raporlanır, `sor`daysa sorulur, sıklık sınırına uyar. Acil servis ya da polis bu kişi olamaz (`asla` kademesi).
 
 Sahibinden gelen herhangi bir işaret zinciri kapatır: her kanaldan bir mesaj, Telegram'da ya da panelde **Gördüm**. Sahibi son 2 dakikada yazdıysa zincir hiç başlamaz, çünkü zaten konuşmanın içindedir. "sus" zinciri bekletir (tehlike alarmı hariç); sus kalkınca kaldığı yerden devam eder. Aynı anda en fazla 3 zincir açık olur, aynı metin ikinci bir zincir açmaz. Durum `state` içinde `ulasma` anahtarında tutulur, yeniden başlatmada kaybolmaz; 30 saniyede bir denetlenir (`GET /api/ulasma`).
