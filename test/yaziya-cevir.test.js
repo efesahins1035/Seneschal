@@ -47,3 +47,55 @@ test('yazıya çevirme: sahibin sesli mesajı yazılmış gibi gelir; olmazsa es
   await d.t.handle({ chat: { type: 'private', id: 7 }, voice: { file_id: 'v' } });
   assert.equal(cagrildi, 0);
 });
+
+import { createSay } from '../src/channels/index.js';
+import { openDb } from '../src/core/db.js';
+
+function sesliKur({ sesliMi = true, uret = async () => Buffer.from('mp3'), sesliHata = false } = {}) {
+  const store = openDb(':memory:');
+  const giden = [];
+  const telegram = {
+    send: async (t) => { giden.push({ tur: 'metin', t }); },
+    sendVoice: async (buf, o = {}) => { if (sesliHata) throw new Error('x'); giden.push({ tur: 'ses', boy: buf.length, caption: o.caption }); },
+    sesliCevapMi: () => sesliMi,
+  };
+  const say = createSay({ store, bus: { ui() {} }, telegram, notify: async () => {}, sesliCevap: () => uret });
+  return { say, giden };
+}
+
+test('sesli cevap: sahibi sesli yazdıysa cevap ses balonu + altında metin', async () => {
+  const { say, giden } = sesliKur();
+  await say('Tamam, markete uğrarsın.', { urgency: 'cevap', channel: 'telegram' });
+  assert.deepEqual(giden, [{ tur: 'ses', boy: 3, caption: 'Tamam, markete uğrarsın.' }]);
+});
+
+test('sesli cevap: sesli yazmadıysa, ses kurulu değilse ya da ses üretilemezse düz metin', async () => {
+  const a = sesliKur({ sesliMi: false });
+  await a.say('x', { urgency: 'cevap', channel: 'telegram' });
+  assert.deepEqual(a.giden, [{ tur: 'metin', t: 'x' }]);
+  const b = sesliKur({ uret: null });
+  await b.say('y', { urgency: 'cevap', channel: 'telegram' });
+  assert.deepEqual(b.giden, [{ tur: 'metin', t: 'y' }]);
+  const c = sesliKur({ uret: async () => { throw new Error('kredi bitti'); } });
+  await c.say('z', { urgency: 'cevap', channel: 'telegram' });
+  assert.deepEqual(c.giden, [{ tur: 'metin', t: 'z' }]);
+  const d = sesliKur({ sesliHata: true });
+  await d.say('w', { urgency: 'cevap', channel: 'telegram' });
+  assert.deepEqual(d.giden, [{ tur: 'metin', t: 'w' }]);
+});
+
+test('sesli cevap: uzun metin önce ses, sonra ayrı metin', async () => {
+  const { say, giden } = sesliKur();
+  await say('a'.repeat(1100), { urgency: 'cevap', channel: 'telegram' });
+  assert.deepEqual(giden.map((g) => g.tur), ['ses', 'metin']);
+  assert.equal(giden[0].caption, undefined);
+});
+
+test('sesli cevap: sesli mesaj sonrası bayrak bir kez kullanılır', () => {
+  const t = new Telegram({ token: 'x', store: { get: () => null, set() {} }, bus: { ui() {} }, onMessage() {} });
+  t.sonSesli = Date.now();
+  assert.equal(t.sesliCevapMi(), true);
+  assert.equal(t.sesliCevapMi(), false);
+  t.sonSesli = Date.now() - 6 * 60e3;
+  assert.equal(t.sesliCevapMi(), false);
+});

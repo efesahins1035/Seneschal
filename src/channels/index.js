@@ -16,7 +16,7 @@ function tgHtml(t) {
   return t.split(/```\n?([\s\S]*?)\n?```/).map((p, i) => (i % 2 ? `<pre>${esc(p)}</pre>` : esc(p))).join('');
 }
 
-export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal' }) {
+export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal', sesliCevap = null }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
   return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null } = {}) {
     const store = ref?.store || initial;
@@ -51,7 +51,14 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
     };
     const tasks = [];
     if (urgency === 'cevap') {
-      if (channel === 'telegram' && telegram) tasks.push(tgSend(text));
+      // Sahibi Telegram'a sesli yazdiysa cevap da sesli: ses balonu + altinda metin. Olmazsa duz metin.
+      if (channel === 'telegram' && telegram) {
+        const uret = sesliCevap?.() || null; // ayar her seferinde okunur
+        const sesli = uret && telegram.sesliCevapMi?.() ? uret : null;
+        tasks.push(sesli
+          ? sesli(ses || text).then((buf) => (text.length <= 1024 ? telegram.sendVoice(buf, { caption: text }) : telegram.sendVoice(buf).then(() => tgSend(text)))).catch(() => tgSend(text))
+          : tgSend(text));
+      }
     } else if (urgency !== 'sessiz') {
       // Gorunmezlik: ekrani baskalari gorebilirken (sunum, paylasim, yayin, tam ekran) bildirimde icerik olmaz,
       // yuksek sesle konusulmaz; tam icerik Telegram'a (sahibin telefonu) gider. Tehlike alarmi (zorunlu) haric.

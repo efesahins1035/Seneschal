@@ -57,6 +57,26 @@ export class Telegram {
     }
   }
 
+  // Sesli mesaj (MP3 kabul edilir; Bot API sendVoice). Basarisizsa cagiran duz metne duser.
+  async sendVoice(buf, { caption = '' } = {}) {
+    if (!this.owner) return;
+    const form = new FormData();
+    form.append('chat_id', String(this.owner));
+    form.append('voice', new Blob([buf], { type: 'audio/mpeg' }), 'ses.mp3');
+    if (caption) form.append('caption', caption.slice(0, 1024));
+    const r = await fetch(`${this.api}/sendVoice`, { method: 'POST', body: form, signal: AbortSignal.any([AbortSignal.timeout(60000), this.ac.signal]) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(`Telegram sendVoice: ${j.description}`);
+    return j.result;
+  }
+
+  // Sahibi az once sesli yazdiysa (5 dk) bir sonraki cevap sesli gider; bir kez kullanilir
+  sesliCevapMi() {
+    const ok = this.sonSesli && Date.now() - this.sonSesli < 5 * 60e3;
+    this.sonSesli = 0;
+    return Boolean(ok);
+  }
+
   // Izin dugmesi: yalniz sahip sohbetinden. Karar verilir, dugmeler kalkar, mesajin sonuna sonuc eklenir.
   async handleCallback(q) {
     const m = q?.message;
@@ -206,7 +226,7 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
       if (m.voice && this.transcribe && !where.startsWith('(')) {
         let yazi = null;
         try { yazi = await this.transcribe(where); } catch { yazi = null; }
-        if (yazi) return this.onMessage(`🎤 ${yazi}`);
+        if (yazi) { this.sonSesli = Date.now(); return this.onMessage(`🎤 ${yazi}`); }
       }
       const note = m.voice ? ' Sesli mesajı yazıya çeviremiyorsun; içeriğini bilmediğini söyle.' : '';
       return this.onMessage(`[Telegram'dan ${kind} gönderdi${m.document ? `: ${m.document.file_name}` : ''}${m.caption ? `. Notu: "${m.caption}"` : ''}. Kaydedildi: ${where}.${note}]`);

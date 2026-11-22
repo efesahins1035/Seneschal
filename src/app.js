@@ -77,7 +77,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     return speakAloud(text);
   };
   let ulasma = null; // gate'ten sonra kurulur (son adim yetki kapisindan gecer)
-  const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()) }, ulasma: () => ulasma, ortam: () => rhythm?.ortam || 'normal' });
+  const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()), sendVoice: (b, o) => telegram?.sendVoice(b, o), sesliCevapMi: () => Boolean(telegram?.sesliCevapMi?.()) }, ulasma: () => ulasma, ortam: () => rhythm?.ortam || 'normal',
+    // Sesli cevap (Telegram): ElevenLabs sesi kuruluysa ve sahibi kapatmadiysa; MP3
+    sesliCevap: () => { const v = settings.get(); return elevenReady(v.voice) && v.ses.sesliCevap ? (t) => elevenSpeech({ key: v.voice.elevenKey, voiceId: v.voice.elevenVoice, model: v.voice.elevenModel, text: t, format: 'mp3_44100_64', onUsage: (n) => countEleven(app.store, n) }) : null; } });
   const gate = new Gate({ store, say, permsFile: path.join(dataDir, 'yetkiler.json') });
   const arama = new Arama({ ref: app });
   ulasma = new Ulasma({ ref: app, gate, speak, telegram: () => (telegram?.owner ? telegram : null), ortam: () => rhythm?.ortam || 'normal', arama });
