@@ -81,3 +81,18 @@ test('bağlam: sahibinin hali (başında mı, ortam) ve sesli yol ipucu', () => 
   assert.equal(yerMetni({ idle: () => null }), '');
   assert.equal(yerMetni(null), '');
 });
+
+test('doğal tepki: sesli söyledikten hemen sonra "sus" o sözü gereksiz sayar; yazılıda ya da geç "sus"ta sayılmaz', async () => {
+  const a = kur();
+  const r = await a.say('Hava yağmurlu.', { urgency: 'normal', yol: 'sesli' });
+  assert.equal(karne.susTepkisi(a.store), r.id);
+  assert.equal(a.store.recentMessagesAll(1)[0].meta.tepki, 'gereksiz');
+  assert.equal(a.store.recentMessagesAll(1)[0].meta.tepkiKaynak, 'sus');
+  assert.equal(karne.susTepkisi(a.store), null, 'ikinci kez sayılmaz');
+  const b = kur();
+  await b.say('yazılı', { urgency: 'normal' });
+  assert.equal(karne.susTepkisi(b.store), null);
+  const c = kur();
+  await c.say('eski', { urgency: 'normal', yol: 'sesli' });
+  assert.equal(karne.susTepkisi(c.store, c.store.now() + 60e3), null, '20 sn sonra sayılmaz');
+});

@@ -115,7 +115,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   gate.perms();
   // "sus" (sohbetten, arayuzden, TUI'den; hepsi gate.setMuted'tan gecer) calan sesi de keser
   const setMuted = gate.setMuted.bind(gate);
-  gate.setMuted = (v) => { setMuted(v); if (v) stopSpeaking(); };
+  // Sesli soyledigi seyin hemen ardindan "sus": o soz gereksiz sayilir (dogal tepkiden ogrenme)
+  gate.setMuted = (v) => { setMuted(v); if (v) { stopSpeaking(); try { bildirimKarnesi.susTepkisi(app.store); } catch { /* */ } } };
   const mind = new Mind({ store, bus, llm, gate, say });
   const email = new Email({ settings, bus, store, kapi, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
   const calendar = new Calendar({ settings, bus, store, onStatus: (s) => { status.calendar = s; bus.ui({ type: 'status', status }); } });

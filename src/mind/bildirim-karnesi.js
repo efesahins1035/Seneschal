@@ -58,3 +58,15 @@ export function karneMetni(store) {
     k.iyiler.length ? `İşine yarayan son bildirimler (benzerinde söylemekten çekinme):\n${k.iyiler.map(satir).join('\n')}` : '',
   ].filter(Boolean).join('\n');
 }
+
+// Dogal tepki: kendiliginden SESLI soyledigi bir seyden hemen sonra (20 sn) sahibi "sus" derse o soz gereksiz
+// sayilir (dugmeye basmasina gerek yok). Yalniz tepki verilmemis, en son sesli kendiliginden mesaj.
+export const SUS_PENCERE_MS = 20e3;
+export function susTepkisi(store, now = store.now()) {
+  const m = store.db.prepare("SELECT * FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 1").get(now - SUS_PENCERE_MS);
+  if (!m || !kendiliginden(m)) return null;
+  const meta = P(m.meta) || {};
+  if (meta.yol !== 'sesli' || meta.tepki) return null;
+  store.setMessageMeta(m.id, { tepki: 'gereksiz', tepkiTs: now, tepkiKaynak: 'sus' });
+  return m.id;
+}
