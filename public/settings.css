@@ -178,3 +178,9 @@ kbd { font: var(--fs-xs) var(--mono); color: var(--ink-2); background: var(--rai
   .keyrow .keychev { display: inline; color: var(--faint); }
   .lookgrid { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); }
 }
+
+/* Kayitli saglayicilar: duz liste, her satir tek satir; dar ekranda sarilir ama ust uste binmez */
+.sag-list { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.sag-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.sag-ad { font-weight: 600; min-width: 64px; }
+.sag-durum { color: var(--muted, #999); font-size: 12.5px; flex: 1 1 auto; min-width: 0; }

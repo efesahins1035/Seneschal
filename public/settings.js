@@ -269,6 +269,16 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     if (cur && !out.some(([z]) => z === cur)) out.push([cur, cur]);
     return out;
   }
+  // Saglayicilar: acilir liste (yan yana dugmeler dar ekranda sarilip ust uste biniyordu) ve kayitli olanlarin duz listesi
+  const SAG_AD = { ollama: 'Ollama', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
+  const sagKayitli = (p) => { const cs = ST.CFG?.settings?.llm || {}; return p === 'ollama' || Boolean(cs[`${p}Key`]?.set); };
+  const sagDurum = (p) => { const cs = ST.CFG?.settings?.llm || {}; return p === 'ollama' ? (/:cloud$/i.test(String(cs.ollamaModel || '')) ? 'bulut modeli' : 'bu bilgisayarda') : sagKayitli(p) ? 'anahtar kayıtlı' : 'anahtar gerekli'; };
+  const providerOptions = () => Object.keys(SAG_AD).map((p) => [p, `${SAG_AD[p]} · ${sagDurum(p)}`]);
+  function kayitliSaglayicilar(c) {
+    const cur = getv(c, 'llm.provider');
+    const list = Object.keys(SAG_AD).filter(sagKayitli);
+    return `<div class="sag-list">${list.map((p) => `<div class="sag-row"><span class="sag-ad">${esc(SAG_AD[p])}</span><span class="sag-durum">${esc(sagDurum(p))}</span>${p === cur ? '<span class="chip gold">kullanılıyor</span>' : `<button class="btn" type="button" data-act="saglayiciSec" data-p="${esc(p)}">Bunu kullan</button>`}</div>`).join('')}</div>`;
+  }
   function backupOptions(c) {
     const cs = ST.CFG?.settings?.llm || {};
     const main = getv(c, 'llm.provider');
@@ -338,7 +348,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       head: () => { const m = S?.status?.model || {}; return `${statusbar(m.ok, `Bağlı · ${m.name || ''}`, m.error || 'Bağlantı yok', '<button class="btn" data-act="testModel">Modeli dene</button>')}${modelDatalist()}`; },
       foot: () => 'Anahtarlar bu bilgisayarda Windows şifrelemesiyle saklanır ve hiçbir yere gösterilmez.',
       fields: [
-        { key: 'llm.provider', type: 'select', seg: true, label: 'Sağlayıcı', desc: 'Nerede düşüneceği.', options: [['ollama', 'Ollama'], ['anthropic', 'Claude'], ['openai', 'OpenAI'], ['gemini', 'Gemini']] },
+        { key: 'llm.provider', type: 'select', label: 'Sağlayıcı', desc: 'Nerede düşüneceği. Anahtarı olmayanı seçince anahtar alanı açılır.', options: providerOptions },
+        { type: 'custom', id: 'kayitli-saglayicilar', label: 'Kayıtlı sağlayıcılar', desc: 'Kullanıma hazır olanlar; tek tıkla geç.', render: () => kayitliSaglayicilar(ST.CUR) },
         { key: 'llm.ollamaUrl', type: 'text', label: 'Ollama adresi', desc: 'Genelde değiştirmen gerekmez.', show: (c) => c.llm.provider === 'ollama' },
         { key: 'llm.anthropicKey', type: 'secret', label: 'Claude anahtarı', desc: 'console.anthropic.com → “API Keys”.', placeholder: 'sk-ant-…', show: (c) => c.llm.provider === 'anthropic' },
         ...ML.filter((f) => f.type === 'secret'),
@@ -1048,6 +1059,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   const lbl = (key) => FIELDS.get(key)?.label || key;
 
   const ACT = {
+    saglayiciSec: async (b) => { setv(ST.CUR, 'llm.provider', b.dataset.p); touch('llm.provider'); await flushNow(); await reopen(); },
     testModel: async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; await flushNow(); const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : String(r.error || 'Model yanıt vermedi'), !r.ok); await reopen(); },
     restartCh: async (b) => { b.disabled = true; await window.restartChannels(); await reopen(); },
     waStart: async () => { await api('/api/settings', { whatsapp: { enabled: true } }); await reopen(); },
