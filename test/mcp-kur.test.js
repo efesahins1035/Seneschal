@@ -108,3 +108,7 @@ test('MCP anahtarları: yalnız o sunucunun sürecine gider; bağlamda yalnız d
   assert.match(metin, /anahtar: GITHUB_TOKEN/);
   assert.doesNotMatch(metin, /ghp_gizli/);
 });
+
+test('MCP anahtarı: değerde \\; ile noktalı virgül', () => {
+  assert.deepEqual(anahtarlariCoz('db.URL=Server=x\\;Pwd=y;gh.BEARER=z'), { db: { URL: 'Server=x;Pwd=y' }, gh: { BEARER: 'z' } });
+});

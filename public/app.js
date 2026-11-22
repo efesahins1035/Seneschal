@@ -1203,9 +1203,13 @@ if (!Rec && !Kayit.destek()) $('#micBtn').style.display = 'none';
 // degilse tarayicinin kendi ses tanimasi. Susunca kendiliginden durur, metin mesaj kutusuna yazilip gonderilir.
 let kayitDinle = null;
 const micDurum = (on) => { $('#micBtn').classList.toggle('listening', on); $('#micBtn').setAttribute('aria-pressed', String(on)); };
+let kayitAciliyor = false; // mikrofon izni beklenirken ikinci tik ikinci kayit acmasin
 async function sunucuyaKonus() {
   if (kayitDinle) { kayitDinle.durdur(); return; }
-  try { kayitDinle = await Kayit.dinle(); } catch (e) { kayitDinle = null; toast(e?.name === 'NotAllowedError' ? 'Mikrofon izni yok' : e?.name === 'NotFoundError' ? 'Mikrofon bulunamadı' : 'Mikrofon açılamadı', true); return; }
+  if (kayitAciliyor) return;
+  kayitAciliyor = true;
+  try { kayitDinle = await Kayit.dinle(); } catch (e) { kayitDinle = null; kayitAciliyor = false; toast(e?.name === 'NotAllowedError' ? 'Mikrofon izni yok' : e?.name === 'NotFoundError' ? 'Mikrofon bulunamadı' : 'Mikrofon açılamadı', true); return; }
+  kayitAciliyor = false;
   micDurum(true);
   window.speechSynthesis?.cancel(); stopEleven(); // soz kesme: konusmaya baslayinca okuma susar
   api('/api/ses/dur', {}).catch(() => {});
@@ -1220,7 +1224,7 @@ async function sunucuyaKonus() {
   } catch (e) { toastErr(e); } finally { kayitDinle = null; micDurum(false); $('#micBtn').classList.remove('busy'); }
 }
 $('#micBtn').onclick = () => {
-  if (kayitDinle || (S?.sesYazi && Kayit.destek())) { sunucuyaKonus(); return; }
+  if (kayitDinle || kayitAciliyor || (S?.sesYazi && Kayit.destek())) { sunucuyaKonus(); return; }
   if (!Rec) { toast('Konuşarak yazmak için Ayarlar → Ses → ElevenLabs anahtarı gerekli', true); return; }
   if (rec) { rec.stop(); return; }
   try { rec = new Rec(); } catch { rec = null; toast('Ses tanıma başlatılamadı', true); return; }

@@ -72,3 +72,16 @@ test('uzak MCP: adres kuralı (https ya da yerel http) ve başlık çevirisi', (
   assert.equal(kurulumSatiri({ ad: 'github', komut: 'https://api.githubcopilot.com/mcp/' }).satir, 'github: https://api.githubcopilot.com/mcp/');
   assert.throws(() => kurulumSatiri({ ad: 'x', komut: 'http://kotu.com/mcp' }), /https/);
 });
+
+test('MCP yöneticisi: yeni sunucu eklenince değişmeyen çalışan sunucu yeniden başlamaz', async () => {
+  const mcp = new Mcp({ surum: 't' });
+  await mcp.kur([{ ad: 'a', komut: URL_, argumanlar: [], env: {} }]);
+  const ilk = mcp.sunucu('a');
+  await mcp.kur([{ ad: 'a', komut: URL_, argumanlar: [], env: {} }, { ad: 'b', komut: URL_, argumanlar: [], env: {} }]);
+  assert.equal(mcp.sunucu('a'), ilk, 'aynı nesne');
+  assert.equal(mcp.sunucu('b').durum.ok, true);
+  await mcp.kur([{ ad: 'a', komut: URL_, argumanlar: [], env: { BEARER: 'yeni' } }]);
+  assert.notEqual(mcp.sunucu('a'), ilk, 'anahtar değişince yeniden bağlanır');
+  assert.equal(mcp.sunucu('b'), null, 'silinen durur');
+  mcp.durdur();
+});

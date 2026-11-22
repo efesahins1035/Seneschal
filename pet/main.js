@@ -344,7 +344,18 @@ ipcMain.on('ses-basladi', () => {
   if (alive() && !win.isVisible() && !otoGizli) { gecici = true; win.showInactive(); }
 });
 ipcMain.on('ses-bitti', () => { if (gecici && alive()) { gecici = false; if (gizlendi) win.hide(); } });
-const konus = () => send({ type: 'dinle' });
+// Kisayol: once yaziya cevirmenin kurulu oldugu sorulur (yoksa konusma bosa gitmesin); dinlerken ikinci basis durdurur
+let dinliyor = false;
+ipcMain.on('ses-basladi', () => { dinliyor = true; });
+ipcMain.on('ses-bitti', () => { dinliyor = false; });
+async function konus() {
+  if (dinliyor) return send({ type: 'dinle' });
+  try {
+    const st = await (await fetch(`${BASE}/api/state`, { signal: AbortSignal.timeout(3000) })).json();
+    if (!st.sesYazi) return send({ type: 'peek', text: 'Konuşmak için Ayarlar → Ses → ElevenLabs’te anahtar ve “Konuştuklarımı yazıya çevirsin” gerekli.', force: true });
+  } catch { return send({ type: 'peek', text: "Seneschal'a ulaşamıyorum.", force: true }); }
+  send({ type: 'dinle' });
+}
 
 function buildTray() {
   if (!tray) {

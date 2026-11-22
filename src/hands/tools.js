@@ -707,15 +707,15 @@ export const tools = [
       // Kim kurdu: arayuzde "Seneschal kurdu" isareti ve neden (sahibi kaldirabilir)
       const kendi = store?.get('mcp_kendi', {}) || {};
       store?.set('mcp_kendi', { ...kendi, [tanim.ad]: { komut: satir.slice(tanim.ad.length + 2), aciklama: String(args.aciklama || '').slice(0, 200), neden: String(args.neden || '').slice(0, 300), ts: Date.now() } });
-      // Baglanmayi bekle (npx ilk seferde paketi indirir): en fazla ~45 sn
+      // Kisa bekle (onay dugmesi takilmasin); npx ilk seferde paketi indirir, gerisi arka planda baglanir
       const mcp = gate.services.mcp;
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 16; i++) {
         const s = mcp?.sunucu(tanim.ad);
         if (s?.durum?.ok) return `Kuruldu ve bağlandı: ${tanim.ad}, ${s.araclar.length} araç (${s.araclar.slice(0, 8).map((t) => t.name).join(', ')}${s.araclar.length > 8 ? ', …' : ''}). mcp_araclari ile parametrelerine bak.`;
         if (s?.durum?.ok === false) return `Listeye eklendi ama bağlanamadı: ${s.durum.hata}. Kendiliğinden yeniden denenecek; paket adı yanlışsa sahibine söyle, Ayarlar → Kanallar → MCP'den kaldırabilir.`;
         await new Promise((r) => setTimeout(r, 500));
       }
-      return `Listeye eklendi: ${tanim.ad}. Henüz bağlanmadı (paket iniyor olabilir); biraz sonra mcp_araclari ile bak.`;
+      return `Listeye eklendi: ${tanim.ad}. Bağlanıyor (paket iniyor olabilir); durumu Ayarlar → Kanallar → MCP'de görünür, biraz sonra mcp_araclari ile bak.`;
     },
   },
   {

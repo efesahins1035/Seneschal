@@ -10,8 +10,15 @@
     return t - sonSes >= sessizMs ? 'bitir' : 'devam';
   }
 
-  // Ortam gurultusunun ustunde mi: ilk olcumlerden taban cikarilir, esik tabanin birkac kati (en az 0.015)
+  // Ortam gurultusunun ustunde mi: esik tabanin birkac kati (en az 0.015)
   function esikOf(taban) { return Math.max(0.015, (taban || 0) * 3); }
+  // Taban: ilk olcumlerin en sessiz beste biri, ustu 0.02. Tusa basip hemen konusulursa ortalama konusmayi
+  // taban sanar ve esik konusmanin ustune cikardi (kayit "duymadim" diye iptal oluyordu).
+  function tabanOf(olcumler) {
+    if (!olcumler.length) return 0;
+    const s = [...olcumler].sort((a, b) => a - b);
+    return Math.min(0.02, s[Math.floor((s.length - 1) * 0.2)]);
+  }
 
   function rms(buf) {
     let s = 0;
@@ -25,6 +32,8 @@
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || '';
     const kayit = new MediaRecorder(akis, mime ? { mimeType: mime } : undefined);
     const ctx = new AudioContext();
+    // Kullanici hareketi olmadan (pet: genel kisayol) baglam askida baslayabilir; askidaysa olcum hep sifir olur
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
     const analiz = ctx.createAnalyser();
     analiz.fftSize = 1024;
     ctx.createMediaStreamSource(akis).connect(analiz);
@@ -66,7 +75,11 @@
       const t = Date.now() - t0;
       if (taban == null) {
         tabanlar.push(r);
-        if (t >= 300) taban = tabanlar.reduce((a, b) => a + b, 0) / tabanlar.length;
+        if (t >= 300) {
+          taban = tabanOf(tabanlar);
+          // Olcum sirasinda zaten konusuyorduysa o da sayilir
+          if (tabanlar.some((x) => x > esikOf(taban))) sonSes = t;
+        }
       } else if (r > esikOf(taban)) sonSes = t;
       onSeviye?.(r);
       const k = karar(t, sonSes, secenek);
@@ -86,5 +99,5 @@
   }
 
   const destek = () => Boolean(root.navigator?.mediaDevices?.getUserMedia && root.MediaRecorder && (root.AudioContext));
-  root.Kayit = { karar, esikOf, rms, dinle, base64, destek };
+  root.Kayit = { karar, esikOf, tabanOf, rms, dinle, base64, destek };
 })(typeof window !== 'undefined' ? window : globalThis);

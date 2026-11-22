@@ -331,7 +331,9 @@ export class Mcp {
 
   #yeni(t) {
     const o = { ...t, surum: this.surum, onDustu: (s) => this.#planla(t, s) };
-    return uzakMi(t.komut) ? new McpHttpSunucu({ ...o, fetchFn: (...a) => this.fetchFn(...a) }) : new McpSunucu({ ...o, spawnFn: this.spawnFn });
+    const s = uzakMi(t.komut) ? new McpHttpSunucu({ ...o, fetchFn: (...a) => this.fetchFn(...a) }) : new McpSunucu({ ...o, spawnFn: this.spawnFn });
+    s.imza = JSON.stringify([t.komut, t.argumanlar || [], t.env || {}]);
+    return s;
   }
 
   async #bagla(t) {
@@ -359,10 +361,23 @@ export class Mcp {
     this.zamanlayici.set(t.ad, z);
   }
 
+  // Tanimi (komut, argumanlar, anahtarlar) degismeyen calisan sunucuya dokunulmaz: biri eklenince digerleri
+  // yeniden baslamaz, suren cagrilari kesilmez. Degisen ve silinen durdurulur, yeni ve degisen baglanir.
   async kur(tanimlar) {
-    this.durdur();
-    this.deneme.clear();
-    await Promise.allSettled(tanimlar.map((t) => this.#bagla(t)));
+    const imza = (t) => JSON.stringify([t.komut, t.argumanlar || [], t.env || {}]);
+    const yeni = new Map(tanimlar.map((t) => [t.ad, t]));
+    for (const [ad, s] of [...this.sunucular]) {
+      const t = yeni.get(ad);
+      if (t && s.durum.ok && s.imza === imza(t)) continue;
+      clearTimeout(this.zamanlayici.get(ad));
+      this.zamanlayici.delete(ad);
+      this.deneme.delete(ad);
+      s.durdur();
+      this.sunucular.delete(ad);
+    }
+    await Promise.allSettled(tanimlar.filter((t) => !this.sunucular.has(t.ad)).map((t) => this.#bagla(t)));
+    // Sira ayarlardaki gibi
+    this.sunucular = new Map(tanimlar.filter((t) => this.sunucular.has(t.ad)).map((t) => [t.ad, this.sunucular.get(t.ad)]));
     return this.durumu();
   }
 

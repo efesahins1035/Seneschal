@@ -245,7 +245,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     // sesli soyledigi mesaj olur, cevabi hoparlorden gelir. Kayit diske yazilmaz; cevirmeden sonra atilir.
     'POST /api/ses': async ({ data, mime, gonder } = {}) => {
       const v = settings.get();
-      if (!v.voice.elevenKey || !v.ses.yaziyaCevir) throw Object.assign(new Error('Sesi yazıya çevirmek için ElevenLabs anahtarı gerekli (Ayarlar → Ses → ElevenLabs)'), { code: 409 });
+      if (!v.voice.elevenKey) throw Object.assign(new Error('Sesi yazıya çevirmek için ElevenLabs anahtarı gerekli (Ayarlar → Ses → ElevenLabs)'), { code: 409 });
+      if (!v.ses.yaziyaCevir) throw Object.assign(new Error('Yazıya çevirme kapalı (Ayarlar → Ses → ElevenLabs → Konuştuklarımı yazıya çevirsin)'), { code: 409 });
       const buf = Buffer.from(String(data || ''), 'base64');
       if (buf.length < 200) return { ok: true, text: '' };
       const ext = /ogg/.test(mime) ? 'ogg' : /mp4|m4a/.test(mime) ? 'm4a' : /wav/.test(mime) ? 'wav' : 'webm';

@@ -30,7 +30,7 @@ function kur({ ortam = 'normal' } = {}) {
   const store = openDb(':memory:');
   const konusulan = [];
   const ui = [];
-  const say = createSay({ store, bus: { ui: (p) => ui.push(p) }, notify: async () => {}, speak: async (t) => { konusulan.push(t); }, ortam: () => ortam });
+  const say = createSay({ store, bus: { ui: (p) => ui.push(p) }, notify: async () => {}, speak: async (t) => { konusulan.push(t); return true; }, ortam: () => ortam });
   return { store, say, konusulan, ui };
 }
 const bekle = () => new Promise((r) => setTimeout(r, 10));
@@ -121,4 +121,20 @@ test('sesli soru okununca pet cevabı dinler; düz cevapta ve yazılı soruda di
   await c.say('Olur mu?', { urgency: 'cevap', channel: 'web', sesli: true });
   await bekle();
   assert.equal(c.ui.filter((p) => p.type === 'dinle-devam').length, 0, 'sunumda okunmadı, dinlemez');
+});
+
+test('kayıt tabanı: hemen konuşulsa da taban sessiz kısımdan çıkar, en çok 0.02', () => {
+  const { tabanOf } = globalThis.Kayit;
+  assert.equal(tabanOf([0.005, 0.006, 0.08, 0.09, 0.1, 0.07]), 0.006);
+  assert.equal(tabanOf([0.09, 0.1, 0.08, 0.1, 0.09, 0.1]), 0.02, 'baştan konuşuyorsa tavan');
+  assert.equal(tabanOf([]), 0);
+});
+
+test('sesli soru okunamadıysa (susturuldu) pet kendiliğinden dinlemez', async () => {
+  const store = openDb(':memory:');
+  const ui = [];
+  const say = createSay({ store, bus: { ui: (p) => ui.push(p) }, notify: async () => {}, speak: async () => false });
+  await say('Olur mu?', { urgency: 'cevap', channel: 'web', sesli: true });
+  await bekle();
+  assert.equal(ui.filter((p) => p.type === 'dinle-devam').length, 0);
 });

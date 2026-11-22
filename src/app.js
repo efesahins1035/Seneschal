@@ -80,7 +80,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     konusma(1);
     try {
       // çalma hatasında aynı metin Windows sesiyle tekrar okunmaz
-      if (wav) { try { return await speakAloud(text, { wav }); } catch (e) { log.warn('Ses çalınamadı:', e.message); return; } }
+      if (wav) { try { return await speakAloud(text, { wav }); } catch (e) { log.warn('Ses çalınamadı:', e.message); return false; } }
       return await speakAloud(text);
     } finally { konusma(-1); }
   };

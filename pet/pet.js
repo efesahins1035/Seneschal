@@ -215,7 +215,7 @@ api.onEvent((p) => {
       if (p.sus) say('Susuyorum.', { ms: 3000 });
       break;
     case 'peek':
-      say(p.text, { ms: 5000 });
+      say(p.text, { ms: p.force ? 7000 : 5000, force: Boolean(p.force) });
       break;
   }
   render();

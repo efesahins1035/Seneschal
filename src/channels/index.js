@@ -74,7 +74,7 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
         // beklenmez: konusma surerken siradaki mesaj cevaplanabilsin. Soruyla bittiyse okuma bitince pet cevabi dinler
         // (sohbet surer, tusa yeniden basmak gerekmez); ses.sohbetDevam kapatir.
         const soru = sesliSoru(text) && ayar('ses.sohbetDevam') !== false;
-        if (!sesYok) Promise.resolve().then(() => speak(ses || text)).then(() => { if (soru) bus.ui({ type: 'dinle-devam', id: msg.id }); }).catch(() => {});
+        if (!sesYok) Promise.resolve().then(() => speak(ses || text)).then((caldi) => { if (soru && caldi === true) bus.ui({ type: 'dinle-devam', id: msg.id }); }).catch(() => {});
       }
     } else if (urgency !== 'sessiz') {
       // Gorunmezlik: ekrani baskalari gorebilirken (sunum, paylasim, yayin, tam ekran) bildirimde icerik olmaz,

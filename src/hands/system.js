@@ -97,9 +97,10 @@ function playPs(command, env, timeoutMs, epoch) {
   });
 }
 export function speakAloud(text, { wav = null } = {}) {
-  if (process.platform !== 'win32') return Promise.resolve();
+  if (process.platform !== 'win32') return Promise.resolve(false);
   const epoch = speakEpoch;
-  const job = speakQueue.then(() => speakNow(text, wav, epoch));
+  // Doner: gercekten sonuna kadar calindiysa true (arada susturulduysa false)
+  const job = speakQueue.then(() => speakNow(text, wav, epoch)).then(() => epoch === speakEpoch);
   speakQueue = job.catch(() => {});
   return job;
 }

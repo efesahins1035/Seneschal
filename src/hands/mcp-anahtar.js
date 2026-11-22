@@ -1,13 +1,13 @@
 // MCP sunucularina verilen anahtarlar (Ayarlar -> Kanallar -> MCP -> Anahtarlar, sifreli saklanir).
-// Bicim: "ad.DEGISKEN=deger" ; ile ayrilir. Her anahtar yalniz adi gecen sunucunun ortamina girer; modele hic gitmez
+// Bicim: "ad.DEGISKEN=deger" ; ile ayrilir (degerde ; gerekirse \; yazilir). Her anahtar yalniz adi gecen sunucunun ortamina girer; modele hic gitmez
 // (zihin yalniz hangi degisken adlarinin tanimli oldugunu bilir).
 const ADIM = /^([\p{L}\p{N}_-]{1,32})\.([A-Za-z_][A-Za-z0-9_]{0,63})=(.+)$/u;
 
 // kati: bozuk parca varsa hata (kaydederken); degilse bozuk parca atlanir (calisirken)
 export function anahtarlariCoz(metin, { kati = false } = {}) {
   const out = {};
-  for (const ham of String(metin || '').split(/[;\n]/)) {
-    const p = ham.trim();
+  for (const ham of String(metin || '').split(/(?<!\\)[;\n]/)) {
+    const p = ham.trim().replace(/\\;/g, ';');
     if (!p) continue;
     const m = ADIM.exec(p);
     if (!m) {
