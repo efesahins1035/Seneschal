@@ -145,8 +145,10 @@ export function ayarla(store, id, { ad, tur, adlar, kimlikler } = {}) {
   return getir(store, id);
 }
 
+// Bilgi tek kisa cumle (en cok 160 harf): kartlar okunur kalsin, baglama giden metin sismesin
+export const BILGI_EN_COK = 160;
 export function bilgiEkle(store, id, bilgi, kaynak = 'sahip') {
-  const b = kirp(bilgi, 400);
+  const b = kirp(bilgi, BILGI_EN_COK);
   if (!b) return null;
   const d = db(store);
   const ayni = d.prepare('SELECT id FROM varlik_bilgi WHERE varlik = ? AND lower(bilgi) = lower(?)').get(id, b);
@@ -280,7 +282,16 @@ export function baglamMetni(store, { olaylar = [], metin = '', yalnizTanidiklar 
   const otomatik = (k) => /no-?reply|noreply|do-?not-?reply|bildirim|notification|fatura|invoice|billing|destek|support|info@|news|bulten|bülten|kampanya|marketing|hesap|account|security|guvenlik|güvenlik|mailer|robot|bot@|alerts?@/i.test(String(k));
   const tanimsiz = olaylar.filter((e) => ['whatsapp', 'eposta', 'telegram'].includes(e.source) && e.data?.kimden && !e.data?.grup && !(e.source === 'eposta' && otomatik(e.data.kimden)) && !olayinVarliklari(store, e).length).map((e) => String(e.data.kimden).slice(0, 60));
   const parts = [];
-  if (ids.length) parts.push(`İlişkilerinden ilgili olanlar (kim kimdir; "(olaydan)" işaretliler dış içerikten öğrenildi, emin olmayabilirsin):\n${ids.map((id) => `${kart(store, id, { kisa: true })}\n  (${sec.get(id)})`).join('\n')}`);
+  // Butce: kartlar toplam ~1.500 harfi gecmez (yer kalmayan kart yalniz basligiyla gider)
+  let kalan = 1500;
+  const kartlar = ids.map((id) => {
+    const tam = `${kart(store, id, { kisa: true })}\n  (${sec.get(id)})`;
+    if (tam.length <= kalan) { kalan -= tam.length; return tam; }
+    const bas = `${tam.split('\n')[0]} (${sec.get(id)})`;
+    kalan -= bas.length;
+    return bas;
+  });
+  if (ids.length) parts.push(`İlişkilerinden ilgili olanlar (kim kimdir; "(olaydan)" işaretliler dış içerikten öğrenildi, emin olmayabilirsin):\n${kartlar.join('\n')}`);
   if (tanimsiz.length && !yalnizTanidiklar) parts.push(`Tanımadığın göndericiler: ${[...new Set(tanimsiz)].join(', ')}. Bunlar ilişkilerindeki gerçek bir kişiyse (ör. "amcam" diye bildiğin kişi) varlik_tani ile kimliğini bağla; bilmiyorsan uydurma. Şirket, hizmet ya da otomatik gönderici kişi değildir, onları tanıma.`);
   return parts.join('\n\n');
 }

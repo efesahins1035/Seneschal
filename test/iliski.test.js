@@ -143,3 +143,17 @@ test('ilişki: kişi türleri (kişi, ajan) ayrı sayılır; otomatik e-posta g�
   assert.doesNotMatch(t, /noreply|bildirim@/);
   assert.match(t, /Şirket, hizmet ya da otomatik gönderici kişi değildir/);
 });
+
+import { BILGI_EN_COK } from '../src/memory/iliski.js';
+
+test('ilişki kısa kalır: bilgi en çok 160 harf; bağlama giden kartlar ~1.500 harf bütçesinde', async () => {
+  const { openDb } = await import('../src/core/db.js');
+  const il = await import('../src/memory/iliski.js');
+  const s = openDb(':memory:');
+  const v = il.tani(s, { ad: 'Ayşe', tur: 'kisi', bilgi: 'x'.repeat(500) });
+  assert.ok(il.liste(s).find((x) => x.id === v.id).bilgiler[0].bilgi.length <= BILGI_EN_COK);
+  const adlar = ['Ali', 'Veli', 'Can', 'Ece', 'Nur', 'Ada'];
+  for (const ad of adlar) for (let i = 0; i < 6; i++) il.tani(s, { ad, tur: 'kisi', bilgi: `${ad} hakkında uzunca bir bilgi cümlesi numara ${i} ${'y'.repeat(120)}` });
+  const m = il.baglamMetni(s, { metin: adlar.join(' ') });
+  assert.ok(m.length < 2000, `bağlam metni ${m.length} harf`);
+});

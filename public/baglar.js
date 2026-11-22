@@ -57,7 +57,7 @@
       ${ac ? `
         ${v.kimlikler.length ? `<div class="list-sub">Kimlikleri</div><ul class="il-list">${v.kimlikler.map((k) => `<li>${esc(KANAL[k.kanal] || k.kanal)}: ${esc(k.deger)}<button class="x" title="Bu kimlik bu kişi değil" data-ilsil="kimlik" data-id="${v.id}" data-deger="${esc(k.deger)}">✕</button></li>`).join('')}</ul>` : ''}
         ${v.baglar.length ? `<div class="list-sub">Bağları</div><ul class="il-list">${v.baglar.map((g) => bagSatiri(g, v.id)).join('')}</ul>` : ''}
-        ${v.bilgiler.length ? `<div class="list-sub">Bildikleri</div><ul class="il-list">${v.bilgiler.map((b) => `<li>${esc(b.bilgi)} ${kaynakIsareti(b.kaynak)}<button class="x" title="Bu bilgiyi sil" data-ilsil="bilgi" data-id="${b.id}">✕</button></li>`).join('')}</ul>` : ''}
+        ${v.bilgiler.length ? (() => { const li = (b) => `<li>${esc(b.bilgi)} ${kaynakIsareti(b.kaynak)}<button class="x" title="Bu bilgiyi sil" data-ilsil="bilgi" data-id="${b.id}">✕</button></li>`; const son = v.bilgiler.slice(-5); const eski = v.bilgiler.slice(0, -5); return `<div class="list-sub">Bildikleri</div><ul class="il-list">${son.map(li).join('')}</ul>${eski.length ? `<details class="il-eski"><summary>+${eski.length} eski bilgi</summary><ul class="il-list">${eski.map(li).join('')}</ul></details>` : ''}`; })() : ''}
         <div class="acts"><button class="btn mini" data-ilbilgi="${v.id}">Bilgi ekle</button><button class="btn mini" data-ilbirles="${v.id}">${KISI_T.has(v.tur) ? 'Başka biriyle aynı kişi…' : 'Başka bir kayıtla aynı…'}</button>${v.tur === 'sahip' ? '' : `<button class="btn mini danger" data-ilsil="varlik" data-id="${v.id}">Sil</button>`}</div>`
       : ozet ? `<div class="why">${esc(ozet)}</div>` : ''}
     </div>`;
