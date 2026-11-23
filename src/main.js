@@ -9,6 +9,7 @@ import { createApp } from './app.js';
 import { initLog, log } from './core/log.js';
 import { otherStarting, takeLock } from './core/lock.js';
 import { loadEnv } from './core/ortam.js';
+import { bannerYaz } from './core/banner.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 loadEnv(path.join(ROOT, '.env'));
@@ -17,6 +18,7 @@ const PORT = Number(process.env.PORT || 7900);
 const URL_ = `http://127.0.0.1:${PORT}`;
 const OPEN = process.argv.includes('--ac');
 initLog(path.join(DATA, 'logs'));
+if (process.stdout.isTTY) bannerYaz();
 
 process.on('unhandledRejection', (e) => log.error('Yakalanmamış hata:', e));
 process.on('uncaughtException', (e) => log.error('Beklenmeyen hata:', e));

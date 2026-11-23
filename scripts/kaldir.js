@@ -9,6 +9,7 @@ import readline from 'node:readline/promises';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from '../src/core/ortam.js';
+import { bannerYaz } from '../src/core/banner.js';
 
 const BETIK_KOKU = fileURLToPath(new URL('..', import.meta.url));
 const ROOT = path.resolve(process.env.SENESCHAL_KOK || BETIK_KOKU);
@@ -26,6 +27,7 @@ async function sor(rl, soru) { return rl ? (await rl.question(soru)).trim() : ''
 let gecikmeliSil = false;
 const rl = arg.has('--evet') ? null : readline.createInterface({ input: process.stdin, output: process.stdout });
 try {
+  if (rl) bannerYaz();
   console.log(`Seneschal kaldırılacak: ${ROOT}`);
   if (rl && (await sor(rl, 'Devam etmek için KALDIR yaz: ')).toLocaleUpperCase('tr-TR') !== 'KALDIR') {
     console.log('Vazgeçildi, hiçbir şey değişmedi.');

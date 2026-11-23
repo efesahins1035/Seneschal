@@ -32,7 +32,12 @@ function PortBos([int]$p) {
 }
 function YoluYenile { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
 
-Write-Host 'Seneschal kurulumu' -ForegroundColor White
+Write-Host ''
+Write-Host '╔═╗┌─┐┌┐┌┌─┐┌─┐┌─┐┬ ┬┌─┐┬  ' -ForegroundColor Magenta
+Write-Host '╚═╗├┤ │││├┤ └─┐│  ├─┤├─┤│  ' -ForegroundColor Magenta
+Write-Host '╚═╝└─┘┘└┘└─┘└─┘└─┘┴ ┴┴ ┴┴─┘' -ForegroundColor Magenta
+Write-Host ''
+Write-Host 'Kurulum' -ForegroundColor White
 if (-not $Hizli -and -not $Klasor) {
   Write-Host '1) Hızlı: varsayılanlarla kur'
   Write-Host '2) Özel: her şeyi seç'

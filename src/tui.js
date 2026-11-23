@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from './core/ortam.js';
+import { bannerYaz } from './core/banner.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 loadEnv();
@@ -165,6 +166,7 @@ async function main() {
   await ensureRunning();
   S = await api('/api/state');
   name = S.kimlik.ad || 'Seneschal';
+  bannerYaz();
   console.log(header());
   for (const m of S.messages.slice(-12)) { seen.add(m.id); console.log(line(m)); }
   if (!S.kimlik.ad) console.log(`\n  ${gold('Yeni doğdu, henüz bir adı yok.')} Başlamak için ${bold('Enter')}'a bas ya da ${bold('Adın ne olmalı?')} yaz.`);
