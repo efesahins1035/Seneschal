@@ -129,6 +129,13 @@ nav .w { display: flex; align-items: center; justify-content: space-between; hei
 .balon .zaman { float: right; margin: 6px 0 0 10px; font-size: 10px; color: var(--ui-muted); }
 .ulas { align-self: center; font-size: 11px; color: var(--ui-muted); background: rgba(255, 255, 255, .05); border-radius: 999px; padding: 4px 11px; letter-spacing: .02em; }
 .ulas b { color: var(--ui-ink-2); font-weight: 500; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.sesli { display: flex; align-items: center; gap: 10px; }
+.sesli .oynat { width: 28px; height: 28px; border-radius: 50%; background: var(--ui-accent); position: relative; flex: none; }
+.sesli .oynat::before { content: ""; position: absolute; left: 11px; top: 8px; border-left: 9px solid #2a0a3b; border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+.sesli .cubuk { display: flex; align-items: center; gap: 2px; height: 22px; }
+.sesli .cubuk i { width: 2.5px; border-radius: 2px; background: var(--ui-ink-2); opacity: .7; }
+.sesli .sure { font-size: 11px; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.sesli-yazi { margin-top: 8px; font-size: 13px; color: var(--ui-ink-2); line-height: 1.5; }
 .balon.ben { align-self: flex-end; background: var(--tg-out); border-radius: 14px 14px 4px 14px; }
 .yaziyor { display: inline-flex; gap: 4px; padding: 12px 15px; background: var(--tg-in); border-radius: 14px 14px 14px 4px; width: max-content; }
 .yaziyor i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-muted); animation: nokta 1.2s infinite; }
@@ -321,7 +328,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
     <div class="hero-yazi">
       <div class="etiket belir">Erken erişim · Kapalı geliştirme</div>
       <h1 class="belir g1">Siz uyurken de<br><em>fark eden</em><br>bir akıl.</h1>
-      <p class="giris belir g2">Önemli olanı fark eder, gerekince kısaca söyler.</p>
+      <p class="giris belir g2">Önemli olanı fark eder, gerekirse söyler.</p>
       <div class="dugmeler belir g3">
         <a class="btn btn-ana" href="#gun">Bir günü görün</a>
         <a class="btn btn-ikinci" href="#sinirlar">Sınırlar</a>
@@ -414,34 +421,19 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
       <div class="an">
         <div class="an-yazi belir">
           <div class="saat">18:10</div>
-          <h3>Konuşur</h3>
-          <p>Kendi sesi var. Masaüstünüzün köşesinde duran küçük bir varlık olarak, gerektiğinde ve kısaca konuşur.</p>
-          <div class="kanal">Ses · masaüstü</div>
+          <h3>Danışır</h3>
+          <p>Uzaktaysanız sesli mesaj bırakır, kararı size sorar.</p>
+          <div class="kanal">Telegram · sesli mesaj</div>
         </div>
-        <div class="sahne ui" data-oynat data-konus>
-          <div class="pet-sahne">
-            <svg class="pet-svg" viewBox="0 0 64 84" aria-hidden="true">
-              <defs>
-                <radialGradient id="kor" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd9a8"/><stop offset=".45" stop-color="#f0a35e"/><stop offset="1" stop-color="#f0a35e" stop-opacity="0"/></radialGradient>
-                <linearGradient id="pelerin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c8e8"/><stop offset="1" stop-color="#6f7fa3"/></linearGradient>
-              </defs>
-              <ellipse class="shadow" cx="32" cy="81" rx="17" ry="2.6"/>
-              <g class="body">
-                <path class="robe" d="M14 80 L18 50 Q20 40 32 38 Q44 40 46 50 L50 80 Z"/>
-                <path class="cape" d="M9 56 Q10 40 20 34 L32 31 L44 34 Q54 40 55 56 Q48 52 44 54 L41 44 L32 46 L23 44 L20 54 Q16 52 9 56 Z"/>
-                <path class="hood" fill-rule="evenodd" d="M32 4 C19 4 14 15 15 25 Q16 33 22 36 L42 36 Q48 33 49 25 C50 15 45 4 32 4 Z M32 13 C26.5 13 23.5 18 23.6 23.5 C23.7 29 27 32.5 32 32.5 C37 32.5 40.3 29 40.4 23.5 C40.5 18 37.5 13 32 13 Z"/>
-                <ellipse class="face" cx="32" cy="23" rx="8.3" ry="9.6"/>
-                <g class="eyes"><circle cx="28.6" cy="23.5" r="1.25"/><circle cx="35.4" cy="23.5" r="1.25"/></g>
-                <circle class="glow" cx="32" cy="45" r="9" fill="url(#kor)"/>
-                <circle class="ember" cx="32" cy="45" r="2.4"/>
-              </g>
-            </svg>
-            <div class="pet-balon adim" data-t="200">
-              <div class="altyazi">Toplantı bitti. Akşam için tek bir iş kaldı: sunum notlarına son bir kez bakmak.</div>
-              <div class="dalga" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="sahne ui" data-oynat>
+          <div class="cihaz">
+            <div class="tg-ust"><img src="img/ikon-512.png" alt=""><div><b>Seneschal</b><small>çevrimiçi</small></div></div>
+            <div class="tg-govde">
+              <div class="balon adim" data-t="200"><div class="sesli"><span class="oynat"></span><span class="cubuk"><i style="height:6px"></i><i style="height:10px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:20px"></i><i style="height:13px"></i><i style="height:7px"></i><i style="height:15px"></i><i style="height:22px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:17px"></i><i style="height:12px"></i><i style="height:6px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:9px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:8px"></i></span><span class="sure">0:12</span></div><div class="sesli-yazi">Üç yeni müşteri yazdı. İkisine fiyat listesini gönderdim, olumlu döndüler. Üçüncüsü büyük bir alım için size özel fiyat istiyor. Ne diyeyim?</div><span class="zaman">18:10</span></div>
+              <div class="balon ben adim" data-t="1600">%10 indirim teklif et.<span class="zaman">18:12</span></div>
+              <div class="balon adim" data-t="2600">Tamam, gönderiyorum.<span class="zaman">18:12</span></div>
             </div>
           </div>
-          <button class="dinle" type="button" data-ses="ses/seneschal-tr.mp3"><span class="ikon" aria-hidden="true"></span><span class="dinle-yazi">Sesini dinleyin</span></button>
           <button class="tekrar" type="button">↻ Tekrar</button>
         </div>
       </div>
