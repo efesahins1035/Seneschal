@@ -55,18 +55,30 @@
   const ceviri = (s) => (dil === 'tr' ? null : SOZLUK[dil]?.[s] ?? null);
   const korunan = (el) => Boolean(el?.closest?.(DOKUNMA));
 
+  // Cevrilenlerin asli: Turkceye donunce geri yazilir (yoksa sayfa yenilenene kadar yarim Ingilizce kaliyordu)
+  let asil = [];
+  // Yer tutucu ve ipucu yazi alaninda da cevrilir; icerik alanlari haric
+  const ICERIK = '.content, pre, code, .il-list, [data-dil-yok]';
   function dugum(n) {
     if (n.nodeType === 3) {
       const ham = n.nodeValue;
       const t = ham.trim();
       if (!t || korunan(n.parentElement)) return;
       const c = ceviri(t);
-      if (c) n.nodeValue = ham.replace(t, c);
+      if (c) { const y = ham.replace(t, c); asil.push([n, null, ham, y]); n.nodeValue = y; }
       return;
     }
-    if (n.nodeType !== 1 || korunan(n)) return;
-    for (const a of ATTR) { const v = n.getAttribute?.(a); const c = v && ceviri(v.trim()); if (c) n.setAttribute(a, c); }
+    if (n.nodeType !== 1 || n.closest?.(ICERIK)) return;
+    for (const a of ATTR) { const v = n.getAttribute?.(a); const c = v && ceviri(v.trim()); if (c) { asil.push([n, a, v, c]); n.setAttribute(a, c); } }
+    if (korunan(n)) return;
     for (const c of n.childNodes) dugum(c);
+  }
+  function geriAl() {
+    // Yalniz hala bizim cevirimizi tasiyanlar (sonradan baska metin yazildiysa dokunma)
+    for (const [n, a, v, y] of asil) {
+      if (a) { if (n.getAttribute(a) === y) n.setAttribute(a, v); } else if (n.nodeValue === y) n.nodeValue = v;
+    }
+    asil = [];
   }
 
   let gozcu = null;
@@ -74,7 +86,7 @@
     dil = SOZLUK[yeni] || yeni === 'tr' ? yeni : 'tr';
     if (typeof document === 'undefined') return;
     document.documentElement.lang = dil;
-    if (dil === 'tr') { gozcu?.disconnect(); gozcu = null; return; } // Turkceye donus: sayfa yenilenince tam doner
+    if (dil === 'tr') { gozcu?.disconnect(); gozcu = null; geriAl(); return; }
     dugum(document.body);
     if (!gozcu) {
       gozcu = new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') dugum(m.target); else m.addedNodes.forEach(dugum); } });
