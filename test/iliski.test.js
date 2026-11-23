@@ -157,3 +157,14 @@ test('ilişki kısa kalır: bilgi en çok 160 harf; bağlama giden kartlar ~1.50
   const m = il.baglamMetni(s, { metin: adlar.join(' ') });
   assert.ok(m.length < 2000, `bağlam metni ${m.length} harf`);
 });
+
+test('ilişki bilgisi sınırda yarım kelimede ya da virgülde kesilmez', async () => {
+  const { cumleKirp } = await import('../src/memory/iliski.js');
+  const uzun = "Efe'nin samimi arkadaşlarından; WhatsApp'ta birebir yazışıyorlar, tonu rahat ve şakacı. 22.11.2026 gecesi Efe'nin Jarvis benzeri kişisel asistan projesini anlattığı, uzun bir konuşma oldu ve Emre çok beğendi.";
+  const k = cumleKirp(uzun);
+  assert.ok(k.length <= BILGI_EN_COK);
+  assert.equal(k, "Efe'nin samimi arkadaşlarından; WhatsApp'ta birebir yazışıyorlar, tonu rahat ve şakacı.");
+  const tek = cumleKirp(`${'kelime '.repeat(40)}son`);
+  assert.ok(tek.endsWith('kelime…') && tek.length <= BILGI_EN_COK);
+  assert.equal(cumleKirp('kısa bilgi'), 'kısa bilgi');
+});

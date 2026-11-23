@@ -147,8 +147,20 @@ export function ayarla(store, id, { ad, tur, adlar, kimlikler } = {}) {
 
 // Bilgi tek kisa cumle (en cok 160 harf): kartlar okunur kalsin, baglama giden metin sismesin
 export const BILGI_EN_COK = 160;
+// Sinira sigmayan bilgi yarim kelimede ya da virgulde kesilmez: son tam cumle, yoksa son kelime + "…"
+export function cumleKirp(s, n = BILGI_EN_COK) {
+  const t = String(s || '').trim().replace(/\s+/g, ' ');
+  if (t.length <= n) return t;
+  const parca = t.slice(0, n);
+  const son = Math.max(parca.lastIndexOf('. '), parca.lastIndexOf('! '), parca.lastIndexOf('? '));
+  if (son >= n * 0.5) return parca.slice(0, son + 1);
+  const kelime = parca.slice(0, n - 1).replace(/\s+\S*$/, '');
+  return `${kelime.replace(/[\s,;:–-]+$/, '')}…`;
+}
+// Eski kayitlar (duz kesilmis): sondaki virgul/iki nokta temizlenir
+const bilgiGoster = (b) => (String(b).length >= BILGI_EN_COK && !/[.!?…]$/.test(String(b)) ? cumleKirp(b, String(b).length - 1) : b);
 export function bilgiEkle(store, id, bilgi, kaynak = 'sahip') {
-  const b = kirp(bilgi, BILGI_EN_COK);
+  const b = cumleKirp(bilgi, BILGI_EN_COK);
   if (!b) return null;
   const d = db(store);
   const ayni = d.prepare('SELECT id FROM varlik_bilgi WHERE varlik = ? AND lower(bilgi) = lower(?)').get(id, b);
@@ -220,7 +232,7 @@ export function sil(store, { tur, id, deger = null }) {
   throw new Error('Silinecek: varlik | bilgi | bag | kimlik');
 }
 
-const bilgiler = (store, id) => db(store).prepare('SELECT * FROM varlik_bilgi WHERE varlik = ? ORDER BY id').all(id);
+const bilgiler = (store, id) => db(store).prepare('SELECT * FROM varlik_bilgi WHERE varlik = ? ORDER BY id').all(id).map((r) => ({ ...r, bilgi: bilgiGoster(r.bilgi) }));
 function baglari(store, id) {
   return db(store).prepare(`SELECT g.*, va.ad AS a_ad, va.tur AS a_tur, vb.ad AS b_ad, vb.tur AS b_tur FROM baglar g
     JOIN varliklar va ON va.id = g.a JOIN varliklar vb ON vb.id = g.b WHERE g.a = ? OR g.b = ? ORDER BY g.id`).all(id, id);
