@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seneschal · Personal assistant</title>
 <meta name="description" content="Seneschal: a personal assistant that notices, remembers and thinks before you ask. It sets aside what matters, leaves the rest alone, and asks your permission before anything that reaches the outside world.">
-<link rel="alternate" hreflang="tr" href="../">
 <meta name="theme-color" content="#0f0614">
 <meta property="og:title" content="Seneschal">
 <meta property="og:description" content="A mind that notices, even while you sleep.">
@@ -128,6 +127,8 @@ nav .w { display: flex; align-items: center; justify-content: space-between; hei
 .tg-govde { display: flex; flex-direction: column; gap: 8px; padding: 16px 14px 18px; min-height: 190px; justify-content: flex-end; }
 .balon { max-width: 86%; background: var(--tg-in); border-radius: 14px 14px 14px 4px; padding: 9px 13px; font-size: 14px; }
 .balon .zaman { float: right; margin: 6px 0 0 10px; font-size: 10px; color: var(--ui-muted); }
+.ulas { align-self: center; font-size: 11px; color: var(--ui-muted); background: rgba(255, 255, 255, .05); border-radius: 999px; padding: 4px 11px; letter-spacing: .02em; }
+.ulas b { color: var(--ui-ink-2); font-weight: 500; margin-right: 6px; font-variant-numeric: tabular-nums; }
 .balon.ben { align-self: flex-end; background: var(--tg-out); border-radius: 14px 14px 4px 14px; }
 .yaziyor { display: inline-flex; gap: 4px; padding: 12px 15px; background: var(--tg-in); border-radius: 14px 14px 14px 4px; width: max-content; }
 .yaziyor i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-muted); animation: nokta 1.2s infinite; }
@@ -227,6 +228,16 @@ nav .w { display: flex; align-items: center; justify-content: space-between; hei
 .akis .kapi { padding: 7px 13px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 999px; color: #fff; }
 
 /* Davet */
+/* Baglandigi yerler */
+.baglar { padding: 0 0 clamp(96px, 12vw, 160px); }
+.baglar h2 { margin-top: 18px; }
+.bag-satir { margin-top: 36px; display: grid; grid-template-columns: 130px 1fr; gap: 18px; align-items: start; }
+.bag-satir + .bag-satir { margin-top: 18px; }
+.bag-satir b { font: 500 11px/30px var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.ciplar { display: flex; flex-wrap: wrap; gap: 10px; }
+.ciplar span { padding: 7px 14px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 14px; color: var(--ink-2); }
+@media (max-width: 520px) { .bag-satir { grid-template-columns: 1fr; gap: 10px; } }
+.davet .dugmeler { margin-top: 32px; }
 .davet { position: relative; isolation: isolate; padding: clamp(110px, 14vw, 200px) 0; margin-top: -1px; }
 .davet .arka { position: absolute; inset: 0; z-index: -1; }
 .davet .arka img { width: 100%; height: 100%; object-fit: cover; object-position: 62% center; }
@@ -292,6 +303,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
       <a class="kalir" href="#gun">A day</a>
       <a href="#hafiza">Memory</a>
       <a href="#sinirlar">Boundaries</a>
+      <a class="kalir" href="../belgeler.html" hreflang="tr">Docs</a>
       <a class="kalir dil" href="../" hreflang="tr" lang="tr">TR</a>
     </div>
   </div>
@@ -330,7 +342,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
     <div class="bas">
       <div class="etiket belir">A day</div>
       <h2 class="belir g1">With you all day,<br><em>quiet for most of it.</em></h2>
-      <p class="giris belir g2">The same Seneschal on your desktop, in Telegram and in voice. Four moments from the day before a presentation.</p>
+      <p class="giris belir g2">The same Seneschal on your desktop, in Telegram and in voice. Five moments from the day before a presentation.</p>
     </div>
 
     <div class="anlar">
@@ -372,6 +384,27 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
                 <div class="neden">Why I'm asking: I'll be writing a new file to disk.</div>
                 <div class="dug"><span class="evet">Yes</span><span>No</span><span class="sonuc">✓ Saved</span></div>
               </div>
+            </div>
+          </div>
+          <button class="tekrar" type="button">↻ Replay</button>
+        </div>
+      </div>
+
+      <div class="an">
+        <div class="an-yazi belir">
+          <div class="saat">16:05</div>
+          <h3>Reaches you</h3>
+          <p>If you miss something important, it tries again in turn: it writes, says it out loud on your computer, and calls if it must. It stops once you have seen it.</p>
+          <div class="kanal">Telegram · voice · phone</div>
+        </div>
+        <div class="sahne ui" data-oynat>
+          <div class="cihaz">
+            <div class="tg-ust"><img src="../img/ikon-512.png" alt=""><div><b>Seneschal</b><small>online</small></div></div>
+            <div class="tg-govde">
+              <div class="balon adim" data-t="200">Tomorrow's presentation moved to room B-204; same time, 10:00.<span class="zaman">16:05</span></div>
+              <div class="ulas adim" data-t="1300"><b>16:15</b>Not seen · said it on your computer</div>
+              <div class="ulas adim" data-t="2300"><b>16:25</b>Not seen · called your phone</div>
+              <div class="balon ben adim" data-t="3300">Seen it, thanks.<span class="zaman">16:26</span></div>
             </div>
           </div>
           <button class="tekrar" type="button">↻ Replay</button>
@@ -426,7 +459,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
         </div>
       </div>
     </div>
-    <p class="not">Visuals taken from the app's interface.</p>
+    <p class="not">Visuals adapted from the app's interface.</p>
   </div>
 </section>
 
@@ -463,6 +496,16 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
   </div>
 </section>
 
+<section id="baglar" class="baglar">
+  <div class="w">
+    <div class="etiket belir">Connections</div>
+    <h2 class="belir g1">Works with what<br><em>you already use.</em></h2>
+    <div class="bag-satir belir g2"><b>Sees</b><div class="ciplar"><span>Telegram</span><span>WhatsApp</span><span>Email</span><span>Google Calendar</span><span>Windows notifications</span><span>Files</span><span>Screen</span></div></div>
+    <div class="bag-satir belir g2"><b>Extends</b><div class="ciplar"><span>MCP servers</span><span>Skills it writes itself</span></div></div>
+    <div class="bag-satir belir g3"><b>Thinks with</b><div class="ciplar"><span>Ollama</span><span>Claude</span><span>OpenAI</span><span>Gemini</span></div></div>
+  </div>
+</section>
+
 <section id="sinirlar" class="sinir">
   <div class="w sinir-grid">
     <div class="yapiskan belir">
@@ -480,6 +523,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
         <li class="belir g2"><span class="no">02</span><div><strong>Vital decisions always stay with you.</strong><span class="ac">If it sees danger it warns you at once; it never calls anyone on its own.</span></div></li>
         <li class="belir g3"><span class="no">03</span><div><strong>Your secrets stay on your device.</strong><span class="ac">Keys and passwords are stored on your computer, protected by the operating system.</span></div></li>
         <li class="belir g3"><span class="no">04</span><div><strong>New abilities start in shadow mode.</strong><span class="ac">At first it only says what it would do; it touches nothing until you have seen it.</span></div></li>
+        <li class="belir g3"><span class="no">05</span><div><strong>Your data is yours.</strong><span class="ac">Everything stays on your computer. Export it encrypted or delete it for good, whenever you like.</span></div></li>
       </ul>
       <div class="akis belir"><span>Perception</span><span class="ok">→</span><span>Mind</span><span class="ok">→</span><span class="kapi">Permission gate</span><span class="ok">→</span><span>Action</span></div>
     </div>
@@ -492,8 +536,8 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
     <div class="icerik">
       <div class="etiket belir">Invitation</div>
       <h2 class="belir g1">For now, the door<br><em>opens by invitation.</em></h2>
-      <p class="giris belir g2">Seneschal is in private development. Invitations will appear here when they open.</p>
-      <a class="geri belir g3" href="#gun">↑ See the day again</a>
+      <p class="giris belir g2">Seneschal is in private development. It runs on Windows 10 and 11, with a free local model or your own API key.</p>
+      <div class="dugmeler belir g3"><a class="btn btn-ana" href="../belgeler.html" hreflang="tr">Read the docs (TR)</a><a class="btn btn-ikinci" href="../belgeler.html#kurulum" hreflang="tr">Installation</a></div>
     </div>
   </div>
 </section>

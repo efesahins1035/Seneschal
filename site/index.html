@@ -127,6 +127,8 @@ nav .w { display: flex; align-items: center; justify-content: space-between; hei
 .tg-govde { display: flex; flex-direction: column; gap: 8px; padding: 16px 14px 18px; min-height: 190px; justify-content: flex-end; }
 .balon { max-width: 86%; background: var(--tg-in); border-radius: 14px 14px 14px 4px; padding: 9px 13px; font-size: 14px; }
 .balon .zaman { float: right; margin: 6px 0 0 10px; font-size: 10px; color: var(--ui-muted); }
+.ulas { align-self: center; font-size: 11px; color: var(--ui-muted); background: rgba(255, 255, 255, .05); border-radius: 999px; padding: 4px 11px; letter-spacing: .02em; }
+.ulas b { color: var(--ui-ink-2); font-weight: 500; margin-right: 6px; font-variant-numeric: tabular-nums; }
 .balon.ben { align-self: flex-end; background: var(--tg-out); border-radius: 14px 14px 4px 14px; }
 .yaziyor { display: inline-flex; gap: 4px; padding: 12px 15px; background: var(--tg-in); border-radius: 14px 14px 14px 4px; width: max-content; }
 .yaziyor i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-muted); animation: nokta 1.2s infinite; }
@@ -226,6 +228,16 @@ nav .w { display: flex; align-items: center; justify-content: space-between; hei
 .akis .kapi { padding: 7px 13px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 999px; color: #fff; }
 
 /* Davet */
+/* Baglandigi yerler */
+.baglar { padding: 0 0 clamp(96px, 12vw, 160px); }
+.baglar h2 { margin-top: 18px; }
+.bag-satir { margin-top: 36px; display: grid; grid-template-columns: 130px 1fr; gap: 18px; align-items: start; }
+.bag-satir + .bag-satir { margin-top: 18px; }
+.bag-satir b { font: 500 11px/30px var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.ciplar { display: flex; flex-wrap: wrap; gap: 10px; }
+.ciplar span { padding: 7px 14px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 14px; color: var(--ink-2); }
+@media (max-width: 520px) { .bag-satir { grid-template-columns: 1fr; gap: 10px; } }
+.davet .dugmeler { margin-top: 32px; }
 .davet { position: relative; isolation: isolate; padding: clamp(110px, 14vw, 200px) 0; margin-top: -1px; }
 .davet .arka { position: absolute; inset: 0; z-index: -1; }
 .davet .arka img { width: 100%; height: 100%; object-fit: cover; object-position: 62% center; }
@@ -330,7 +342,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
     <div class="bas">
       <div class="etiket belir">Bir gün</div>
       <h2 class="belir g1">Gün boyu yanınızda,<br><em>çoğu zaman sessiz.</em></h2>
-      <p class="giris belir g2">Masaüstünde, Telegram'da ve seste aynı Seneschal. Bir sunum gününden dört an.</p>
+      <p class="giris belir g2">Masaüstünde, Telegram'da ve seste aynı Seneschal. Bir sunumdan önceki günden beş an.</p>
     </div>
 
     <div class="anlar">
@@ -372,6 +384,27 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
                 <div class="neden">Neden soruyorum: diske yeni bir dosya yazacağım.</div>
                 <div class="dug"><span class="evet">Evet</span><span>Hayır</span><span class="sonuc">✓ Kaydedildi</span></div>
               </div>
+            </div>
+          </div>
+          <button class="tekrar" type="button">↻ Tekrar</button>
+        </div>
+      </div>
+
+      <div class="an">
+        <div class="an-yazi belir">
+          <div class="saat">16:05</div>
+          <h3>Ulaşır</h3>
+          <p>Önemli bir şeyi görmezseniz sırayla ulaşır: yeniden yazar, bilgisayardan söyler, gerekirse arar. Gördüğünüzde durur.</p>
+          <div class="kanal">Telegram · ses · telefon</div>
+        </div>
+        <div class="sahne ui" data-oynat>
+          <div class="cihaz">
+            <div class="tg-ust"><img src="img/ikon-512.png" alt=""><div><b>Seneschal</b><small>çevrimiçi</small></div></div>
+            <div class="tg-govde">
+              <div class="balon adim" data-t="200">Yarınki sunum B-204'e taşındı; saat aynı, 10:00.<span class="zaman">16:05</span></div>
+              <div class="ulas adim" data-t="1300"><b>16:15</b>Görülmedi · bilgisayardan söyledi</div>
+              <div class="ulas adim" data-t="2300"><b>16:25</b>Görülmedi · telefonla aradı</div>
+              <div class="balon ben adim" data-t="3300">Gördüm, teşekkürler.<span class="zaman">16:26</span></div>
             </div>
           </div>
           <button class="tekrar" type="button">↻ Tekrar</button>
@@ -426,7 +459,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
         </div>
       </div>
     </div>
-    <p class="not">Görseller uygulamanın arayüzünden.</p>
+    <p class="not">Görünümler uygulamanın arayüzünden uyarlandı.</p>
   </div>
 </section>
 
@@ -463,6 +496,16 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
   </div>
 </section>
 
+<section id="baglar" class="baglar">
+  <div class="w">
+    <div class="etiket belir">Bağlantılar</div>
+    <h2 class="belir g1">Zaten kullandıklarınızla<br><em>çalışır.</em></h2>
+    <div class="bag-satir belir g2"><b>Görür</b><div class="ciplar"><span>Telegram</span><span>WhatsApp</span><span>E-posta</span><span>Google Takvim</span><span>Windows bildirimleri</span><span>Dosyalar</span><span>Ekran</span></div></div>
+    <div class="bag-satir belir g2"><b>Genişler</b><div class="ciplar"><span>MCP sunucuları</span><span>Kendi yazdığı beceriler</span></div></div>
+    <div class="bag-satir belir g3"><b>Düşünür</b><div class="ciplar"><span>Ollama</span><span>Claude</span><span>OpenAI</span><span>Gemini</span></div></div>
+  </div>
+</section>
+
 <section id="sinirlar" class="sinir">
   <div class="w sinir-grid">
     <div class="yapiskan belir">
@@ -480,6 +523,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
         <li class="belir g2"><span class="no">02</span><div><strong>Hayati kararlar her zaman sizde.</strong><span class="ac">Bir tehlike görürse sizi hemen uyarır; kimseyi kendi kararıyla aramaz.</span></div></li>
         <li class="belir g3"><span class="no">03</span><div><strong>Gizli bilgileriniz cihazınızda kalır.</strong><span class="ac">Anahtarlar ve şifreler bilgisayarınızda, işletim sisteminin korumasıyla saklanır.</span></div></li>
         <li class="belir g3"><span class="no">04</span><div><strong>Yeni bir yetenek önce gölgede çalışır.</strong><span class="ac">Önce yalnızca ne yapacağını söyler; siz görmeden dokunmaz.</span></div></li>
+        <li class="belir g3"><span class="no">05</span><div><strong>Verileriniz sizindir.</strong><span class="ac">Her şey bilgisayarınızda durur. İstediğiniz an şifreli dışa aktarır ya da kalıcı olarak silersiniz.</span></div></li>
       </ul>
       <div class="akis belir"><span>Algı</span><span class="ok">→</span><span>Zihin</span><span class="ok">→</span><span class="kapi">Yetki kapısı</span><span class="ok">→</span><span>Eylem</span></div>
     </div>
@@ -492,8 +536,8 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
     <div class="icerik">
       <div class="etiket belir">Davet</div>
       <h2 class="belir g1">Kapı şimdilik<br><em>davetle açılıyor.</em></h2>
-      <p class="giris belir g2">Seneschal kapalı geliştirmede. Davetler açıldığında burada olacak.</p>
-      <a class="geri belir g3" href="#gun">↑ Bir günü yeniden görün</a>
+      <p class="giris belir g2">Seneschal kapalı geliştirmede. Windows 10 ve 11'de, ücretsiz bir yerel modelle ya da kendi anahtarınızla çalışır.</p>
+      <div class="dugmeler belir g3"><a class="btn btn-ana" href="belgeler.html">Belgeleri okuyun</a><a class="btn btn-ikinci" href="belgeler.html#kurulum">Kurulum</a></div>
     </div>
   </div>
 </section>
