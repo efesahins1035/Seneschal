@@ -1243,7 +1243,11 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     const el = e.target;
     if (el.matches('[data-custom]')) { lookPick(el.value.toLowerCase()); return; }
     const key = el.dataset?.k; const f = key && FIELDS.get(key);
-    if (f?.type === 'select' && !f.seg) { setv(ST.CUR, key, el.value); touch(key); }
+    if (f?.type === 'select' && !f.seg) {
+      setv(ST.CUR, key, el.value); touch(key);
+      // Saglayici degisince o saglayicinin alanlari (anahtar ya da giris dugmesi) hemen gorunsun
+      if (key === 'llm.provider') reopen().catch(errToast);
+    }
     else if (f?.type === 'time' || f?.type === 'timepair') { setv(ST.CUR, key, el.value); touch(key); }
     else if (commitOnBlur(f)) { setv(ST.CUR, key, el.value.trim()); touch(key); flushNow(); }
   });
