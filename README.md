@@ -17,6 +17,15 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 
 ## Kurulum
 
+**Kurucu (önerilen):** `Kur.cmd`'ye çift tıkla.
+- **Hızlı:** soru sormaz. `%LOCALAPPDATA%\Seneschal` altına kurar; pet, masaüstü ve Başlat menüsü kısayolu gelir.
+- **Özel:** kurulum ve veri klasörü, port, pet, WhatsApp tarayıcısı, Ollama, masaüstü kısayolu ve Windows açılışı tek tek sorulur.
+- Node.js yoksa winget ile kurar. Model, anahtar ve hesaplar doğum ekranında bağlanır.
+- Seneschal yalnız bu bilgisayarda dinler (`127.0.0.1`); dışarıya açma seçeneği yoktur.
+- **Kaldırmak:** Başlat menüsü → "Seneschal'ı kaldır" (ya da `Kaldır.cmd`). Verileri silmek ya da ev klasörüne taşıyıp saklamak sorulur.
+
+**Elle kurulum:**
+
 1. [Node.js 24.11+](https://nodejs.org) kur (`.nvmrc` ile aynı). Elle kurulumda bağımlılıklar için `npm ci` çalıştır (`Seneschal.cmd` gerekirse kendisi kurar).
 2. Model için birini seç:
    - **Ollama** (ücretsiz): [ollama.com](https://ollama.com) kur. Varsayılan model `glm-5.3:cloud`. Ollama kapalıysa Seneschal onu kendisi arka planda başlatır.
@@ -27,6 +36,8 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 5. İstersen **`Seneschal-Pet.cmd`**: masaüstünde, ekranın altında dolaşan küçük bir Seneschal. Düşünürken "…" balonu çıkarır, bir şey yapınca ne yaptığını söyler, gece ve "sus" modunda uyur. Sürükleyerek istediğin yere koyarsın; sağ tık menüsünden dolaşmayı ya da ayrıntılı balonu açıp kapatırsın. **Ctrl+Alt+S** anında gizler (sunum, ekran paylaşımı). Balonlar varsayılan olarak genel ifadeler kullanır ("bir e-posta geldi"); kimden geldiği gibi ayrıntılar ancak "ayrıntılı" açıkken görünür. İlk açılışta Electron'u kurar (yaklaşık 100 MB).
 
 **WhatsApp** (isteğe bağlı, Ayarlar → WhatsApp): gelen mesajları ve dosyaları görür; mesaj göndermek her zaman yetki kapısından geçer (varsayılan gölge, günde en fazla 3). Telefonunla QR okutarak bağlanırsın. **Resmi değildir** (WhatsApp Web üzerinden); WhatsApp numarayı engelleyebilir. İlk açılışta otomasyon için ayrı bir tarayıcı indirilir (`.tarayici/`, yaklaşık 265 MB): `npx puppeteer browsers install chrome-headless-shell` (`PUPPETEER_CACHE_DIR=.tarayici`).
+
+**Ayar kilidi** (Ayarlar → Veri ve gizlilik): isteğe bağlı şifre. Kuruluysa ayar, yetki, dışa aktarma, sıfırlama ve hesap bağlama şifre ister; açılan kilit 15 dakika sonra kendiliğinden kapanır. Dışa aktarırken şifre verirsen dosya şifreli iner (`node scripts/coz.js <dosya>` ile açılır).
 
 Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model ve anahtar, Telegram, e-posta (Gmail/Outlook/Yandex/iCloud, uygulama şifresiyle), izlenen klasörler, nabız, ses, yetkiler, veri ve Windows açılışında başlatma. `.env` dosyası isteğe bağlıdır; orada tanımlanan değerler arayüzde kilitli görünür (bkz. `.env.example`).
 
@@ -59,7 +70,7 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 - Takvim (Ayarlar → Takvim): Google Takvim'in gizli iCal adresiyle yalnızca okur; takvime yazamaz. Adres şifreli saklanır, kayıtlarda ve hata metinlerinde gizlenir.
 - Windows bildirimleri (Ayarlar → Algı, varsayılan kapalı): Windows'un bildirim veritabanını salt okunur açar, hiçbir bildirime dokunmaz; açıldıktan sonra gelenleri görür. Kendi bildirimlerini ve seçilen uygulamaları duymaz; WhatsApp bağlıyken WhatsApp bildirimleri kendi yolundan gelir.
 - Dışa dönük eylemler (başkasına mesaj, e-posta gönderme) varsayılan olarak **gölge modda**dır: yapmaz, "şunu yapardım" diye raporlar. Polis ve acil servis hiçbir ayarla açılmaz.
-- **Ayarlar → Veri**: bütün veriyi JSON olarak indir ya da yedekleyerek sıfırla (veri silinmez, `data/yedekler/` altına taşınır).
+- **Ayarlar → Veri**: bütün veriyi JSON olarak (istersen şifreli) indir, yedekleyerek sıfırla (veri `data/yedekler/` altına taşınır) ya da kalıcı olarak sil (yedek alınmaz, eski yedekler, gelen ekler ve günlükler de silinir; ayarlar ve bağlantılar kalır).
 - **Odak**: Öndeki pencerenin sadece uygulama adını ve ne kadar süredir önde olduğunu bilir; pencere başlığını, içeriği, ekranı görmez.
 - **WhatsApp**: Bağlandıktan sonra gelen kişisel mesajlar olay olur (kanallar ve yayınlar sayılmaz). Eski sohbetleri sadece sen isteyince okur; okuduğu metin modele gider.
 - **Görünmezlik**: Sunum yaparken, Zoom/Teams öndeyken, OBS açıkken ya da tam ekrandayken bildirimde içerik göstermez ve yüksek sesle konuşmaz (içerik Telegram'a gider). Pet ve panel ekran paylaşımında ve kayıtta görünmez (pet menüsünden kapatılır).

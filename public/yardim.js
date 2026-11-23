@@ -31,8 +31,15 @@
     }
     return r;
   }
+  // Ayar kilidi anahtari: sekme kapaninca unutulur (sessionStorage); sunucu 15 dk sonra zaten gecersiz sayar
+  const kilit = {
+    get anahtar() { try { return sessionStorage.getItem('seneschal-kilit') || ''; } catch { return ''; } },
+    set anahtar(v) { try { if (v) sessionStorage.setItem('seneschal-kilit', v); else sessionStorage.removeItem('seneschal-kilit'); } catch { /* gizli pencere */ } },
+  };
   async function apiCagri(fetchFn, u, body) {
-    const init = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify(body) };
+    const k = kilit.anahtar;
+    const ek = k ? { 'X-Seneschal-Kilit': k } : {};
+    const init = body === undefined ? { headers: ek } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1', ...ek }, body: JSON.stringify(body) };
     const r = await istek(fetchFn, u, init);
     return r.json().catch(() => ({}));
   }
@@ -104,5 +111,5 @@
     return null;
   }
 
-  root.Yardim = { AG_HATASI, httpMesaji, istek, apiCagri, toastSuresi, onayUygun, sifirlaUygun, micHata, agHatasi, yuklemeDurumu, hataMetni, kisalt, gonderici, guard, odakDongusu };
+  root.Yardim = { AG_HATASI, httpMesaji, istek, apiCagri, kilit, toastSuresi, onayUygun, sifirlaUygun, micHata, agHatasi, yuklemeDurumu, hataMetni, kisalt, gonderici, guard, odakDongusu };
 })(typeof window !== 'undefined' ? window : globalThis);

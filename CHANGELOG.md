@@ -4,6 +4,19 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Eklendi (2026-11-23, kurulum)
+- Kurucu (`Kur.cmd` / `kur.ps1`): Hızlı ya da Özel. Özel'de klasör, veri klasörü, port, pet, WhatsApp tarayıcısı, Ollama, kısayol ve Windows açılışı seçilir. Git deposundan kurulurken yalnız depodaki dosyalar kopyalanır. Disk şifreli değilse uyarır.
+- Kaldırıcı (`Kaldır.cmd`): Seneschal'ı ve peti durdurur, kısayolları ve açılış kaydını kaldırır, verileri siler ya da ev klasörüne taşır. Program klasörünü yalnız kurucunun açtığı kurulumda siler.
+- Ayar kilidi: isteğe bağlı şifre; ayar, yetki, dışa aktarma, sıfırlama ve hesap bağlama için 15 dakikalık kilit açma.
+- Şifreli dışa aktarma (AES-256-GCM) ve `scripts/coz.js`.
+- Kalıcı silme: yedek almadan sıfırlar; eski yedekler, gelen ekler ve günlükler de silinir.
+- CI: istisna listeli bağımlılık kapısı (`npm run audit`) ve kapsam eşiği.
+
+### Düzeltildi (2026-11-23)
+- Sıfırlamadan sonra eski ilişki dosyaları (`data/iliskiler/*.md`) yeni Seneschal'ın hafızasına geri okunuyordu; artık yedeğe taşınıyor.
+- Pet, terminal ve sıfırlama `.env`'deki `PORT`'u okumuyordu.
+- Seneschal'ın başlattığı Ollama, Seneschal'ın klasörünü kilitliyordu; artık ev klasöründen başlıyor.
+
 ### Eklendi (2026-11-23)
 - Sağ altta bağlam ve kullanım göstergesi: son düşüncenin bağlamı (sağlayıcının saydığı token, pencereye oranı), tıklayınca en büyük bölümler ve bugünkü düşünme sayısı, girdi/çıktı token, ayın ses harfi. Pencere dolarsa kırmızı.
 - Arayüz dili: İngilizce seçilince kurulum sihirbazı, ana menü ve yer tutucular İngilizce (public/dil.js; Türkçe metin anahtar, çevirisi olmayan Türkçe kalır; sohbet içeriğine dokunmaz).

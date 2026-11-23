@@ -17,6 +17,7 @@ import { validateWard, permissions } from '../ward/schema.js';
 import { resolveWard, runWardAction } from '../ward/index.js';
 import * as autostart from '../core/autostart.js';
 import { publicDefaults } from '../core/settings.js';
+import { sifrele } from '../core/sifreli.js';
 import { vitality } from '../memory/index.js';
 import { ayar } from '../core/ayar.js';
 import { politika } from '../senses/gorunmezlik.js';
@@ -116,6 +117,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
   };
   const oncekiCalici = caliciAyarla(calici);
+  // Ayar kilidi kuruluysa bu uclar acik kilit anahtari (X-Seneschal-Kilit) ister
+  const KILITLI = new Set(['POST /api/settings', 'POST /api/perms', 'POST /api/export', 'POST /api/reset', 'POST /api/autostart',
+    'POST /api/oauth/basla', 'POST /api/oauth/cikis', 'POST /api/whatsapp/logout', 'POST /api/telegram/claim']);
+  const kilitAnahtari = (req) => String(req.headers['x-seneschal-kilit'] || '');
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
 
   const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
@@ -240,7 +245,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'GET /api/state': () => state(),
     'GET /api/pet': () => petDurum(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
-    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, oauth: Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])), defaults: publicDefaults() }),
+    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, kilit: { var: app.kilit.var() }, oauth: Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])), defaults: publicDefaults() }),
     // Seneschal'in kendine yazdigi beceriyi sahibi siler (gorunurluk: Ayarlar > Guvenlik)
     'POST /api/beceri/sil': ({ ad } = {}) => ({ ok: beceri.sil(app.store, String(ad || '')) }),
     'POST /api/autostart': async ({ on }) => ({ ok: true, on: await autostart.setEnabled(Boolean(on)) }),
@@ -539,9 +544,16 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       // Kapida atildiysa (sahibinin okunmasini istemedigi biri) olay yok; gonderen bunu ayirt edemez
       return { ok: true, id: ev?.id ?? null };
     },
-    'POST /api/reset': async ({ onay }) => {
-      if (onay !== 'SIFIRLA') throw Object.assign(new Error('Onay metni eksik'), { code: 400 });
-      return { ok: true, yedek: app.reset() };
+    'GET /api/kilit': async (_q, req) => app.kilit.durum(kilitAnahtari(req)),
+    'POST /api/kilit/ac': async ({ sifre }) => app.kilit.ac(sifre),
+    // Ilk kurulumda serbest; kilit varken degistirmek eski sifreyi ister (kur icinde denetlenir)
+    'POST /api/kilit/kur': async ({ sifre, eski }) => app.kilit.kur(sifre, eski),
+    'POST /api/kilit/kaldir': async ({ sifre }) => { app.kilit.kaldir(sifre); return { ok: true }; },
+    'POST /api/kilit/kilitle': async (_b, req) => { app.kilit.kilitle(kilitAnahtari(req)); return { ok: true }; },
+    // kalici: yedek alinmaz, eski yedekler de silinir; ayri onay metni ister (SIL)
+    'POST /api/reset': async ({ onay, kalici = false }) => {
+      if (onay !== (kalici ? 'SIL' : 'SIFIRLA')) throw Object.assign(new Error('Onay metni eksik'), { code: 400 });
+      return { ok: true, yedek: app.reset({ kalici: Boolean(kalici) }) };
     },
   };
 
@@ -551,6 +563,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     try {
       if (!allowedHosts.has(String(req.headers.host || '').toLowerCase())) return json(res, 403, { error: 'yerel olmayan adres' });
       if (req.method === 'POST' && req.headers['x-seneschal'] !== '1') return json(res, 403, { error: 'başlık eksik' });
+      if (KILITLI.has(`${req.method} ${p}`) && !app.kilit.gecerli(kilitAnahtari(req))) return json(res, 423, { error: 'Ayar kilidi kapalı', kilit: true });
 
       if (req.method === 'GET' && p === '/api/stream') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -563,8 +576,9 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       }
       // Butun veri disari: POST + ozel baslik + sahibinin yazdigi onay metni (GET baglantisi yok: tek tikla ya da baska sayfadan inmez)
       if (req.method === 'POST' && p === '/api/export') {
-        const { onay } = await body(req, p);
-        const veri = app.exportData({ onay });
+        const { onay, sifre } = await body(req, p);
+        // Sifre verilirse dosya sifreli paket olarak iner (scripts/coz.js ile acilir)
+        const veri = sifre ? sifrele(app.exportData({ onay }), sifre) : app.exportData({ onay });
         const ad = identity(app.store).ad || 'seneschal';
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="${encodeURIComponent(ad)}-${new Date().toISOString().slice(0, 10)}.json"`, 'Cache-Control': 'no-store' });
         return res.end(JSON.stringify(veri, null, 2));
@@ -586,7 +600,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
         return res.end(audio);
       }
       const route = routes[`${req.method} ${p}`];
-      if (route) return json(res, 200, await route(req.method === 'POST' ? await body(req, p) : Object.fromEntries(url.searchParams)));
+      if (route) return json(res, 200, await route(req.method === 'POST' ? await body(req, p) : Object.fromEntries(url.searchParams), req));
 
       let m;
       if (req.method === 'POST' && (m = p.match(/^\/api\/action\/(\d+)$/))) {

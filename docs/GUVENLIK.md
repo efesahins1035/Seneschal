@@ -1,3 +1,11 @@
+# Güvenlik
+
+## Veri şifreleme
+- API anahtarları, şifreler ve token'lar diskte Windows DPAPI ile şifreli durur (yalnız bu Windows hesabı çözer).
+- Ayar kilidi şifresi saklanmaz; `data/kilit.json`'da yalnız scrypt özeti durur. 5 yanlış denemeden sonra bekletir.
+- Dışa aktarma şifreyle istenirse AES-256-GCM ile şifrelenir; anahtar şifreden scrypt ile türetilir.
+- Veritabanı (`seneschal.db`) ve hafıza dosyaları uygulama içinde şifrelenmez. Node'un yerleşik SQLite'ı şifreleme desteklemez, sütun şifreleme de aramayı (FTS) bozar. Tam koruma için Windows'un cihaz şifrelemesi (BitLocker) açılmalı; kurucu disk şifreli değilse uyarır.
+
 # Bağımlılık güvenliği
 
 ## Kapı

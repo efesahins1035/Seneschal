@@ -651,9 +651,11 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => 'Her şey bu bilgisayarda; modele yalnız gereken metin gider.',
       fields: [
         { key: 'gizlilik.paylasimGizli', type: 'toggle', label: 'Ekran görüntüsü, kayıt ve paylaşımda görünmesin', desc: 'Pet ve pencere ekran görüntüsüne, kayda ve paylaşıma çıkmaz.' },
-        { type: 'custom', id: 'export', label: 'Verileri dışa aktar', desc: 'Hafıza, konuşmalar, olaylar, eylemler ve notlar (JSON).', render: () => '<input id="fExport" placeholder="AKTAR yaz" style="width:140px"><button class="btn" type="button" data-act="doExport">İndir</button>' },
+        { type: 'custom', id: 'kilit', label: 'Ayar kilidi', desc: () => (ST.CFG?.kilit?.var ? 'Ayar, yetki, dışa aktarma ve silme şifre ister.' : 'Ayar, yetki, dışa aktarma ve silme için şifre koy.'), render: () => (ST.CFG?.kilit?.var ? '<button class="btn" type="button" data-act="kilitKur">Şifreyi değiştir</button><button class="btn danger" type="button" data-act="kilitKaldir">Kaldır</button>' : '<button class="btn" type="button" data-act="kilitKur">Şifre koy</button>') },
+        { type: 'custom', id: 'export', label: 'Verileri dışa aktar', desc: 'Şifre verirsen dosya şifreli iner.', render: () => '<input id="fExport" placeholder="AKTAR yaz" style="width:120px"><input id="fExportSifre" type="password" placeholder="Şifre (isteğe bağlı)" autocomplete="new-password" style="width:160px"><button class="btn" type="button" data-act="doExport">İndir</button>' },
         { type: 'custom', id: 'settings-io', label: 'Ayarları yönet', desc: 'Dosyaya aktar, dosyadan yükle ya da varsayılana dön. Anahtarlar, bağlantılar ve yetkiler değişmez.', render: () => '<button class="btn" type="button" data-act="exportSettings">Dışa aktar</button><button class="btn" type="button" data-act="importSettings">İçe aktar</button><button class="btn danger" type="button" data-act="defaults">Varsayılana dön</button>' },
         { type: 'custom', id: 'reset', label: 'Yedekle ve sıfırla', desc: 'Veri yedeklenir; yeni bir Seneschal doğar.', render: () => '<input id="fReset" placeholder="SIFIRLA yaz" style="width:140px"><button class="btn danger" type="button" data-act="doReset">Sıfırla</button>' },
+        { type: 'custom', id: 'sil', label: 'Kalıcı olarak sil', desc: 'Yedek alınmaz, eski yedekler de silinir; geri alınamaz.', render: () => '<input id="fSil" placeholder="SIL yaz" style="width:140px"><button class="btn danger" type="button" data-act="doSil">Sil</button>' },
       ],
     },
     {
@@ -1110,21 +1112,52 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     // Butun veri disari: sahibi AKTAR yazar (sifirlamadaki desen); sunucu POST + onay metni ister
     doExport: async () => {
       if (!Yardim.onayUygun($('#fExport').value, 'AKTAR')) return toast('İndirmek için AKTAR yaz', true);
+      const sifre = $('#fExportSifre')?.value || '';
+      if (sifre && sifre.length < 8) return toast('Şifre en az 8 karakter olmalı', true);
       try {
-        const veri = await api('/api/export', { onay: 'AKTAR' });
+        const veri = await api('/api/export', { onay: 'AKTAR', ...(sifre ? { sifre } : {}) });
         const blob = new Blob([JSON.stringify(veri, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = `${S?.kimlik?.ad || 'seneschal'}-${new Date().toISOString().slice(0, 10)}.json`;
+        a.href = URL.createObjectURL(blob); a.download = `${S?.kimlik?.ad || 'seneschal'}-${new Date().toISOString().slice(0, 10)}${sifre ? '-sifreli' : ''}.json`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-        $('#fExport').value = '';
-        toast('Veriler indirildi');
+        $('#fExport').value = ''; if ($('#fExportSifre')) $('#fExportSifre').value = '';
+        toast(sifre ? 'Şifreli olarak indirildi' : 'Veriler indirildi');
       } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); }
     },
     doReset: async () => {
       if (!Yardim.sifirlaUygun($('#fReset').value)) return toast('Devam etmek için SIFIRLA yaz', true);
       await api('/api/reset', { onay: 'SIFIRLA' });
       toast('Sıfırlandı; eski veri yedekte'); dlg.close(); store.set('setupHidden', ''); load();
+    },
+    doSil: async () => {
+      if (!Yardim.onayUygun($('#fSil').value, 'SIL')) return toast('Silmek için SIL yaz', true);
+      if (!await confirmDialog({ baslik: 'Her şey silinsin mi?', govde: 'Hafıza, konuşmalar ve bütün yedekler silinir.\nAyarlar ve bağlantılar kalır.', onay: 'Kalıcı sil', tehlikeli: true })) return;
+      await api('/api/reset', { onay: 'SIL', kalici: true });
+      toast('Silindi'); dlg.close(); store.set('setupHidden', ''); load();
+    },
+    kilitKur: async () => {
+      const varMi = Boolean(ST.CFG?.kilit?.var);
+      const sor = (baslik, govde) => onayDlgAc({ baslik, govde, onay: 'Devam', girdi: { etiket: baslik, sifre: true } }).then((r) => (r.ok ? r.deger : null));
+      const eski = varMi ? await sor('Şu anki şifre', '') : '';
+      if (varMi && !eski) return;
+      const yeni = await sor('Yeni şifre', 'En az 6 karakter.');
+      if (!yeni) return;
+      if (await sor('Yeni şifre (tekrar)', '') !== yeni) return toast('Şifreler aynı değil', true);
+      try {
+        const { token } = await Yardim.apiCagri((u, i) => fetch(u, i), '/api/kilit/kur', { sifre: yeni, ...(varMi ? { eski } : {}) });
+        Yardim.kilit.anahtar = token || '';
+        ST.CFG.kilit = { var: true }; renderBody(); toast(varMi ? 'Şifre değişti' : 'Ayar kilidi kuruldu');
+      } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); }
+    },
+    kilitKaldir: async () => {
+      const sifre = await onayDlgAc({ baslik: 'Ayar kilidi kaldırılsın mı?', govde: 'Onaylamak için şifreni gir.', onay: 'Kaldır', tehlikeli: true, girdi: { etiket: 'Şifre', sifre: true } }).then((r) => (r.ok ? r.deger : null));
+      if (!sifre) return;
+      try {
+        await Yardim.apiCagri((u, i) => fetch(u, i), '/api/kilit/kaldir', { sifre });
+        Yardim.kilit.anahtar = '';
+        ST.CFG.kilit = { var: false }; renderBody(); toast('Ayar kilidi kaldırıldı');
+      } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); }
     },
     exportSettings, importSettings: () => $('#setImportFile').click(), defaults: resetDefaults,
     secretEdit: (b) => { ST.editing = b.dataset.key; refreshRow(b.dataset.key); },

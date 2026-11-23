@@ -1,6 +1,7 @@
 // Bilesim koku: depo, ayarlar, model, zihin, yetki kapisi, duyular ve kanallar burada birlesir.
 // Ayarlar degisince ilgili parca yeniden kurulur; uygulamayi yeniden baslatmak gerekmez.
 import fs from 'node:fs';
+import { kilitKur } from './core/kilit.js';
 import path from 'node:path';
 import { openDb } from './core/db.js';
 import { Bus } from './core/bus.js';
@@ -191,7 +192,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     });
     notes.start();
   }
-  Object.assign(app, { settings, store, bus, kapi, llm, gate, mind, email, calendar, status, dataDir, ulasma, version: VERSION });
+  Object.assign(app, { settings, store, bus, kapi, llm, gate, mind, email, calendar, status, dataDir, ulasma, version: VERSION, kilit: kilitKur(dataDir) });
   Object.defineProperty(app, 'telegram', { get: () => telegram });
 
   // Yerel Ollama kapaliysa baslatmayi dene (en fazla 10 dakikada bir)
@@ -391,18 +392,27 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     oturumlar: store.db.prepare('SELECT * FROM oturumlar ORDER BY id').all(),
   });
 
-  // Sifirlama: veri silinmez, yedege tasinir; yeni ve adsiz bir Seneschal dogar
-  app.reset = () => {
+  // Sifirlama: varsayilan olarak veri silinmez, yedege tasinir; yeni ve adsiz bir Seneschal dogar.
+  // kalici: kisilik verisi, ayna dosyalari, gelen ekler ve eski yedekler geri donussuz silinir (ayarlar ve kanal baglantilari kalir).
+  app.reset = ({ kalici = false } = {}) => {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const backup = path.join(dataDir, 'yedekler', stamp);
-    fs.mkdirSync(backup, { recursive: true });
+    const backup = kalici ? null : path.join(dataDir, 'yedekler', stamp);
+    if (backup) fs.mkdirSync(backup, { recursive: true });
     // Yeniden dogan kisiliktir, sahip degil: sahibin kanal baglantilari ve okunmus e-posta isareti korunur
     const korunan = store.db.prepare("SELECT key, value FROM state WHERE key = 'telegram_owner' OR key LIKE 'email_last_uid:%'").all();
     store.db.close();
-    for (const f of ['seneschal.db', 'seneschal.db-wal', 'seneschal.db-shm', 'yetkiler.json']) {
+    app.ayna?.stop?.();
+    // Ayna dosyalari da gider: kalsalar yeni veritabanina "sahibinin duzenlemesi" diye geri okunurlardi
+    const ogeler = ['seneschal.db', 'seneschal.db-wal', 'seneschal.db-shm', 'yetkiler.json', 'iliskiler', 'beklentiler.md', ...(kalici ? ['gelen', 'yedekler'] : [])];
+    for (const f of ogeler) {
       const src = path.join(dataDir, f);
-      if (fs.existsSync(src)) fs.renameSync(src, path.join(backup, f));
+      if (!fs.existsSync(src)) continue;
+      if (kalici) fs.rmSync(src, { recursive: true, force: true, maxRetries: 3 });
+      else fs.renameSync(src, path.join(backup, f));
     }
+    // Gunlukler de kisisel metin tasir: kalici silmede dosyalar bosaltilir (klasor kalir, kayit yazmaya devam eder)
+    const logs = path.join(dataDir, 'logs');
+    if (kalici && fs.existsSync(logs)) for (const f of fs.readdirSync(logs).filter((x) => x.includes('.log'))) fs.rmSync(path.join(logs, f), { force: true });
     store = openDb(path.join(dataDir, 'seneschal.db'));
     for (const { key, value } of korunan) store.db.prepare('INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)').run(key, value);
     seedMemory(store);
@@ -411,7 +421,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     startSenses();
     startTelegram();
     startNotifications();
-    log.info('Sıfırlandı; yedek:', backup);
+    if (app.ayna && env.SENESCHAL_AYNA !== '0') app.ayna = ayna.baslat({ app, dataDir, bus });
+    log.info(kalici ? 'Kalıcı olarak sıfırlandı.' : `Sıfırlandı; yedek: ${backup}`);
     bus.ui({ type: 'refresh' });
     return backup;
   };

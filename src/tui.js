@@ -5,8 +5,10 @@ import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadEnv } from './core/ortam.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+loadEnv();
 const PORT = Number(process.env.PORT || 7900);
 const BASE = `http://127.0.0.1:${PORT}`;
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;

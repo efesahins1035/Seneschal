@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { initLog, log } from './core/log.js';
 import { otherStarting, takeLock } from './core/lock.js';
+import { loadEnv } from './core/ortam.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 loadEnv(path.join(ROOT, '.env'));
@@ -87,10 +88,3 @@ function openInBrowser(u) {
   exec(cmd);
 }
 
-function loadEnv(file) {
-  if (!fs.existsSync(file)) return;
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-    if (m && process.env[m[1]] == null) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
-  }
-}
