@@ -74,6 +74,20 @@ async function captureScreen(id) {
 // Seneschal disindaki baglantilar normal tarayicida acilir.
 let panel = null;
 let panelOdakta = false;
+// Imlec Seneschal penceresinin ustundeyken petin sistem geneli fare kancasi (forward) kapali. Aciksa panelde metin
+// secip birakinca odak kayiyor, acilir listeler (dil secimi gibi) fare birakilinca kapaniyordu. Odak olayi yetmedi:
+// acilir listenin secenekleri ayri bir pencerede acilip paneli "odak disi" yapiyor. Imlec panelden cikinca geri acilir.
+setInterval(() => {
+  let ustunde = false;
+  try {
+    if (panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized()) {
+      const c = screen.getCursorScreenPoint();
+      const b = panel.getBounds();
+      ustunde = c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height;
+    }
+  } catch { /* ekran olculemedi */ }
+  if (ustunde !== panelOdakta) { panelOdakta = ustunde; petFare(); }
+}, 150).unref?.();
 // Petin fare durumu: gizliyken ya da panel ondeyken iletim (forward) kapali
 function petFare(etkilesim = false) {
   if (!alive()) return;
@@ -122,10 +136,7 @@ function openPanel() {
     saveCfg();
   });
   panel.on('closed', () => { panel = null; panelOdakta = false; petFare(); });
-  // Panel ondeyken petin sistem geneli fare kancasi (forward) kapali: aciksa panelde metin secip birakinca odak
-  // kayiyordu (Ctrl+C icin fareyi basili tutmak gerekiyordu). Panelden cikinca geri acilir.
-  panel.on('focus', () => { panelOdakta = true; petFare(); });
-  panel.on('blur', () => { panelOdakta = false; petFare(); });
+
   panel.loadURL(BASE).catch(() => {});
 }
 
