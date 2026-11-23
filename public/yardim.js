@@ -44,9 +44,10 @@
   }
 
   // "SIFIRLA": buyuk/kucuk harf ve Turkce i/ı ayrimi onemsiz (sifirla, sıfırla, SIFIRLA)
-  function sifirlaUygun(v) {
-    return String(v ?? '').trim().toLocaleUpperCase('en-US').replace(/İ/g, 'I') === 'SIFIRLA';
+  function onayUygun(v, kelime) {
+    return String(v ?? '').trim().toLocaleUpperCase('en-US').replace(/İ/g, 'I') === kelime;
   }
+  function sifirlaUygun(v) { return onayUygun(v, 'SIFIRLA'); }
 
   // Tarayici konusma tanima hata kodu -> kullaniciya metin (null: sessiz gec)
   function micHata(kod) {
@@ -103,5 +104,5 @@
     return null;
   }
 
-  root.Yardim = { AG_HATASI, httpMesaji, istek, apiCagri, toastSuresi, sifirlaUygun, micHata, agHatasi, yuklemeDurumu, hataMetni, kisalt, gonderici, guard, odakDongusu };
+  root.Yardim = { AG_HATASI, httpMesaji, istek, apiCagri, toastSuresi, onayUygun, sifirlaUygun, micHata, agHatasi, yuklemeDurumu, hataMetni, kisalt, gonderici, guard, odakDongusu };
 })(typeof window !== 'undefined' ? window : globalThis);

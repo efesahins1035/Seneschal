@@ -111,7 +111,11 @@ test('veri: dışa aktar ve yedekleyerek sıfırla', async () => {
     app.store.remember({ kind: 'kisi', subject: 'Can', text: 'arkadaşı' });
     app.store.set('telegram_owner', 4242);
     app.store.set('email_last_uid:a@b.c', 77);
-    const ex = await fetch(`${base}/api/export`);
+    assert.throws(() => app.exportData(), /Onay/, 'onaysız dışa aktarım yok');
+    assert.equal((await fetch(`${base}/api/export`)).status, 404, 'GET bağlantısı yok');
+    assert.equal((await post('/api/export', {})).status, 400, 'onay metni olmadan inmez');
+    assert.equal((await post('/api/export', { onay: 'AKTAR' }, {})).status, 403, 'özel başlık olmadan inmez');
+    const ex = await post('/api/export', { onay: 'AKTAR' });
     assert.match(ex.headers.get('content-disposition'), /Mira-/);
     const data = await ex.json();
     assert.equal(data.kimlik.ad, 'Mira');

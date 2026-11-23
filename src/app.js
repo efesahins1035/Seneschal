@@ -30,6 +30,9 @@ import { Calendar } from './senses/calendar.js';
 import { lookView } from './look/index.js';
 import { tidyIfDue } from './core/maintenance.js';
 import { ScreenBridge } from './hands/screen.js';
+
+// Disa aktarim onay metni: arayuzde sahibi yazar (sifirlamadaki "SIFIRLA" deseni)
+export const EXPORT_ONAY = 'AKTAR';
 import { hepsi as tumBeklentiler } from './mind/beklenti.js';
 import { liste as iliskiListesi } from './memory/iliski.js';
 import * as ayna from './memory/ayna.js';
@@ -228,10 +231,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     return r;
   };
 
-  // Telegram izin dugmesi: eylem hala bekliyorsa karar uygulanir
+  // Telegram izin dugmesi: sure, "sus" ve yetki kapida (gate.karar -> onayDenetle) denetlenir
   async function telegramKarar({ karar, id }) {
-    const a = app.store.action(id);
-    if (!a || !['onay_bekliyor', 'golge'].includes(a.status)) return { kapandi: true };
     const r = await gate.karar(id, karar);
     bus.ui({ type: 'refresh' });
     return { ok: r.ok, durum: r.durum, text: r.metin };
@@ -368,8 +369,12 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     chatgpt: chatgptGiris({ onDegisti: () => { llm.set(createProvider(settings.get().llm)); checkModel(); bus.ui({ type: 'refresh' }); } }),
   };
 
-  // Disa aktarma: sahibinin butun verisi, okunabilir JSON
-  app.exportData = () => ({
+  // Disa aktarma: sahibinin butun verisi, okunabilir JSON. Yalniz sahibinin acik onayiyla ("AKTAR"; sifirlamadaki desen)
+  app.exportData = ({ onay } = {}) => {
+    if (onay !== EXPORT_ONAY) throw Object.assign(new Error('Onay metni eksik'), { code: 400 });
+    return exportAll();
+  };
+  const exportAll = () => ({
     seneschal: VERSION,
     alindi: new Date().toISOString(),
     kimlik: identity(store),

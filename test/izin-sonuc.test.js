@@ -34,6 +34,7 @@ test('karar: onaylandi / reddedildi / bulunamadi / zaten_karar', async () => {
 test('karar: arac hata verirse durum hata, ok false', async () => {
   const k = kur();
   const id = k.store.addAction({ tool: 'olmayan_arac', args: {}, tier: 'sorarak', status: 'onay_bekliyor' });
+  k.gate.memPerms = { olmayan_arac: 'sor' }; // izin gecerli: kapidan gecer, calisirken hata verir
   const r = await k.gate.karar(id, 'evet');
   assert.equal(r.durum, 'hata');
   assert.equal(r.ok, false);

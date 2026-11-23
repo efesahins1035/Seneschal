@@ -195,11 +195,12 @@ test('Telegram: 24 saatten eski izne düğmeyle karar uygulanmaz', async () => {
   const store = openDb(':memory:'); store.set('telegram_owner', 42);
   const id = store.addAction({ tool: 'web_ara', args: { sorgu: 'a' }, tier: 'sorarak', status: 'onay_bekliyor' });
   store.db.prepare('UPDATE actions SET ts = ? WHERE id = ?').run(Date.now() - 25 * 3600e3, id);
-  let cagri = 0;
-  const t = new Telegram({ token: 'T', store, bus: { ui() {} }, onMessage() {}, onCallback: async () => { cagri++; return { ok: true }; } });
+  // Sure kontrolu kapida (onayDenetle): dugme kapidan gecer, kapı reddeder
+  const gate = new Gate({ store, say: async () => {} });
+  const t = new Telegram({ token: 'T', store, bus: { ui() {} }, onMessage() {}, onCallback: ({ karar, id: i }) => gate.karar(i, karar) });
   await withFetch(async (calls) => {
     await t.handleCallback(cq(42, `k:evet:${id}`));
-    assert.equal(cagri, 0);
+    assert.equal(store.action(id).status, 'onay_bekliyor', 'uygulanmadı');
     assert.match(calls.find((c) => c.method === 'answerCallbackQuery').body.text, /eskidi/);
   });
 });

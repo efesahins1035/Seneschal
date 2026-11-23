@@ -46,6 +46,9 @@ function limitOf(name) {
   return null;
 }
 
+// Bekleyen bir onayin omru: bundan eski onay hicbir kanaldan uygulanmaz
+export const ONAY_OMRU_MS = 24 * 3600e3;
+
 export class Gate {
   constructor({ store, say, permsFile = null }) {
     this.store = store;
@@ -198,20 +201,44 @@ export class Gate {
     }
   }
 
+  // Calistirmadan hemen once TEK kontrol noktasi. Web, Telegram ve sohbetten gelen her onay buradan gecer (karar() cagirir).
+  // Kurallar: eylem hala bekliyor; onay suresi dolmamis; "sus" kapali; eylemin izni hala gecerli.
+  // Donus: null (calistirilabilir) ya da { ok, durum, metin }.
+  //   zaman_asimi -> onay eskidi, yapilmaz (eylem bekleyen sayilmaz; gerekirse yeniden sorulur)
+  //   sus         -> "sus" acik, onay bekletilir (eylem acik kalir; "devam" deyince yeniden onaylanabilir)
+  //   izin_yok    -> yetkisi sorulduktan sonra golgeye cekilmis, yapilmaz (eylem kapanir)
+  onayDenetle(a, karar, { maxYasMs = ONAY_OMRU_MS } = {}) {
+    const son = (ok, durum, metin) => ({ ok, durum, metin });
+    if (!a) return son(false, 'bulunamadi', 'Böyle bir eylem yok.');
+    if (!['onay_bekliyor', 'golge'].includes(a.status)) return son(false, 'zaten_karar', `#${a.id} zaten "${a.status}".`);
+    const calistir = karar === 'yap' || (karar === 'evet' && a.status === 'onay_bekliyor');
+    if (!calistir) return null; // reddetmek ya da "dogru" demek hicbir seyi calistirmaz: her zaman serbest
+    if (maxYasMs && this.store.now() - a.ts > maxYasMs) return son(false, 'zaman_asimi', `#${a.id} eskidi; gerekirse yeniden sorarım.`);
+    if (this.muted) return son(false, 'sus', `#${a.id} bekliyor: "sus" açıkken hiçbir şey yapmam. "devam" deyince yeniden onaylayabilirsin.`);
+    // Golge raporu sahibinin acik "yap"i calistirir (golge tasarimi); bekleyen izin sorusu ise yetki golgeye cekildiyse dusmus sayilir
+    const yetki = this.perms()[a.tool] || 'golge';
+    if ((a.status === 'onay_bekliyor' && yetki === 'golge' && karar !== 'yap')) {
+      this.store.updateAction(a.id, { status: 'reddedildi', reason: 'izin artık geçerli değil' });
+      return son(false, 'izin_yok', `#${a.id} yapılmadı: bu eylemin izni artık geçerli değil.`);
+    }
+    return null;
+  }
+
   // Sahibinin karari: arayuzden ya da mesajindan.
   //   hayir -> yapilmaz
   //   dogru -> "dogru dusunmussun": sadece ogrenir, hicbir sey yapmaz
   //   evet  -> izin sorusunda (onay_bekliyor) yap; golge raporda "dogru" ile ayni (golge mod disa dokunmaz)
   //   yap   -> acikca "yap": golge rapor da olsa yapilir
-  // Yapisal sonuc: { ok, durum, metin }. durum: onaylandi | reddedildi | not_edildi | zaman_asimi | bulunamadi | zaten_karar | hata
-  // maxYasMs verilirse bu kadar eski eylem uygulanmaz (zaman_asimi).
-  async karar(id, karar, { maxYasMs = 0 } = {}) {
+  // Yapisal sonuc: { ok, durum, metin }. durum: onaylandi | reddedildi | not_edildi | zaman_asimi | sus | izin_yok | bulunamadi | zaten_karar | hata
+  // maxYasMs: bu kadar eski onay uygulanmaz (varsayilan ONAY_OMRU_MS; 0 = sinirsiz).
+  async karar(id, karar, { maxYasMs = ONAY_OMRU_MS } = {}) {
     const son = (ok, durum, metin) => ({ ok, durum, metin });
     const a = this.store.action(id);
     if (!a) return son(false, 'bulunamadi', `#${id} diye bir eylem yok.`);
     if (!['onay_bekliyor', 'golge'].includes(a.status)) return son(false, 'zaten_karar', `#${id} zaten "${a.status}".`);
-    if (maxYasMs && this.store.now() - a.ts > maxYasMs) return son(false, 'zaman_asimi', `#${id} eskidi; gerekirse yeniden sorarım.`);
     if (a.feedback === 'olumlu' && karar !== 'yap') return son(false, 'zaten_karar', `#${id} için zaten "doğru" dedin; yapmamı istersen "yap #${id}".`);
+    const engel = this.onayDenetle(a, karar, { maxYasMs });
+    if (engel) return engel;
     const tool = toolMap.get(a.tool);
     if (karar !== 'evet' && karar !== 'yap' && karar !== 'dogru') {
       this.store.updateAction(id, { status: 'reddedildi', feedback: 'olumsuz' });

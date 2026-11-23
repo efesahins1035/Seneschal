@@ -230,7 +230,7 @@ async function kararVer(id, k) {
     const a = S?.actions?.find((x) => String(x.id) === String(id));
     const karar = k === 'evet' && a?.status === 'golge' ? 'yap' : k;
     const r = await api(`/api/action/${id}`, { karar });
-    toast(String(r.text || 'Tamam').slice(0, 140));
+    toast(String(r.text || 'Tamam').slice(0, 140), r.ok === false);
     await load();
   } catch (e) { toastErr(e); }
 }
@@ -991,7 +991,7 @@ document.addEventListener('click', async (e) => {
     else if (b.id === 'hideSetup') { store.set('setupHidden', '1'); renderMessages(); }
     else if (b.dataset.tepki) await guard(b, async () => { await api('/api/mesaj/tepki', { id: Number(b.dataset.mid), tepki: b.dataset.tepki }); toast('Tamam'); await load(); });
     else if (b.dataset.gordum) await guard(b, async () => { await api('/api/ulasma/gordum', { id: Number(b.dataset.gordum) }); await load(); });
-    else if (b.dataset.decide) await guard(b, async () => { const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(String(r.text || 'Tamam').slice(0, 140)); await load(); });
+    else if (b.dataset.decide) await guard(b, async () => { const r = await api(`/api/action/${b.dataset.decide}`, { karar: b.dataset.k }); toast(String(r.text || 'Tamam').slice(0, 140), r.ok === false); await load(); });
     else if (b.id === 'museBtn') await guard(b, async () => { const r = await api('/api/muse', {}); if (!r.text) toast('Bir şey çıkmadı'); await load(); }, { metin: 'Düşünüyor…' });
     else if (b.id === 'reflectBtn') await guard(b, async () => { const r = await api('/api/reflect', {}); toast(r.used.length ? `Hafızasını düzenledi (${r.used.length} işlem)` : 'Düşündü'); await load(); }, { metin: 'Düşünüyor…' });
     else if (b.dataset.forget) await forgetMemory(b);

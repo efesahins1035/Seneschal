@@ -651,7 +651,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => 'Her şey bu bilgisayarda; modele yalnız gereken metin gider.',
       fields: [
         { key: 'gizlilik.paylasimGizli', type: 'toggle', label: 'Ekran görüntüsü, kayıt ve paylaşımda görünmesin', desc: 'Pet ve pencere ekran görüntüsüne, kayda ve paylaşıma çıkmaz.' },
-        { type: 'custom', id: 'export', label: 'Verileri dışa aktar', desc: 'Hafıza, konuşmalar, olaylar, eylemler ve notlar (JSON).', render: () => '<a href="/api/export" download><button class="btn" type="button">İndir</button></a>' },
+        { type: 'custom', id: 'export', label: 'Verileri dışa aktar', desc: 'Hafıza, konuşmalar, olaylar, eylemler ve notlar (JSON).', render: () => '<input id="fExport" placeholder="AKTAR yaz" style="width:140px"><button class="btn" type="button" data-act="doExport">İndir</button>' },
         { type: 'custom', id: 'settings-io', label: 'Ayarları yönet', desc: 'Dosyaya aktar, dosyadan yükle ya da varsayılana dön. Anahtarlar, bağlantılar ve yetkiler değişmez.', render: () => '<button class="btn" type="button" data-act="exportSettings">Dışa aktar</button><button class="btn" type="button" data-act="importSettings">İçe aktar</button><button class="btn danger" type="button" data-act="defaults">Varsayılana dön</button>' },
         { type: 'custom', id: 'reset', label: 'Yedekle ve sıfırla', desc: 'Veri yedeklenir; yeni bir Seneschal doğar.', render: () => '<input id="fReset" placeholder="SIFIRLA yaz" style="width:140px"><button class="btn danger" type="button" data-act="doReset">Sıfırla</button>' },
       ],
@@ -1107,6 +1107,20 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     uyanmaIndir: async (b) => { b.disabled = true; try { await api('/api/uyanma/indir', {}); toast('Ses modeli iniyor'); } catch (e) { b.disabled = false; toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } },
     elevenTest: async (b) => { b.disabled = true; await flushNow(); try { await playEleven('Merhaba, artık bu sesle konuşacağım.'); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } b.disabled = false; },
     autostart: async (b) => { const on = !b.classList.contains('on'); const r = await api('/api/autostart', { on }); ST.CFG.autostart.on = r.on; toast(r.on ? 'Windows açılınca başlayacak' : 'Otomatik başlatma kapandı'); renderBody(); },
+    // Butun veri disari: sahibi AKTAR yazar (sifirlamadaki desen); sunucu POST + onay metni ister
+    doExport: async () => {
+      if (!Yardim.onayUygun($('#fExport').value, 'AKTAR')) return toast('İndirmek için AKTAR yaz', true);
+      try {
+        const veri = await api('/api/export', { onay: 'AKTAR' });
+        const blob = new Blob([JSON.stringify(veri, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = `${S?.kimlik?.ad || 'seneschal'}-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        $('#fExport').value = '';
+        toast('Veriler indirildi');
+      } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); }
+    },
     doReset: async () => {
       if (!Yardim.sifirlaUygun($('#fReset').value)) return toast('Devam etmek için SIFIRLA yaz', true);
       await api('/api/reset', { onay: 'SIFIRLA' });

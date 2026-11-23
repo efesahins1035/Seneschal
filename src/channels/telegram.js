@@ -103,17 +103,18 @@ export class Telegram {
     const k = /^k:(evet|hayir|yap):(\d+)$/.exec(q.data || '');
     if (!k) return cevapla(); // eslesmeyen veri: dugme donup durmasin
     const [, karar, id] = k;
-    // 24 saatten eski izin: bekleyen sayilmaz, dugmeyle uygulanmaz
-    const a = this.store.action?.(Number(id));
-    if (a && (this.store.now?.() ?? Date.now()) - a.ts > 24 * 3600e3) {
-      await cevapla('Bu izin eskidi, gerekirse yeniden sorarım');
-      return kapat();
-    }
+    // Sure, "sus" ve yetki kontrolu tek yerde: kapi (gate.onayDenetle). Burada ayrica kontrol yok.
     let r = {};
     try { r = (await this.onCallback?.({ karar, id: Number(id), messageId: m.message_id })) || {}; } catch (e) { r = { hata: e.message }; }
     const durum = izinDurumu(r, this.store.action?.(Number(id)));
     if (['zaten_karar', 'bulunamadi', 'zaman_asimi'].includes(durum)) {
       await cevapla(durum === 'zaman_asimi' ? 'Bu izin eskidi, gerekirse yeniden sorarım' : 'Bu izin zaten kapandı');
+      return kapat();
+    }
+    // "sus" acik: izin bekler, dugmeler kalir ("devam" deyince yeniden basilabilir)
+    if (durum === 'sus') return cevapla('Sus açık; izin bekliyor');
+    if (durum === 'izin_yok') {
+      await cevapla('Bu eylemin izni artık yok');
       return kapat();
     }
     if (r.hata) return cevapla('Olmadı, tekrar dene');

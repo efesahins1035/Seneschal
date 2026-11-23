@@ -52,7 +52,7 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 
 ## Güvenlik ve gizlilik
 
-- Her şey bu bilgisayarda durur (`data/`). Sadece seçilen model sağlayıcısına düşünmesi için gereken metin gider.
+- Her şey bu bilgisayarda durur (`data/`). Dışarı yalnız işi görmek için gereken gider: seçilen model sağlayıcısına düşünmesi için gereken metin, görsel isteklerde (ekran, fotoğraf, ek) görüntü de; ses özellikleri açıksa ElevenLabs'e seslendirilecek metin ya da yazıya çevrilecek ses.
 - Anahtarlar Windows şifrelemesiyle (DPAPI) saklanır; arayüze asla tam halleri gönderilmez.
 - Arayüz sadece `127.0.0.1`'den erişilebilir; yerel olmayan `Host` ve özel başlığı olmayan `POST` istekleri reddedilir.
 - E-postalara dokunmaz: okundu işaretlemez, silmez, taşımaz. İlk bağlantıda eski postaları değil, o andan sonra gelenleri görür.

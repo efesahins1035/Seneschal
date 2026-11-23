@@ -561,10 +561,13 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
         req.on('close', () => { clearInterval(ping); clients.delete(res); });
         return;
       }
-      if (req.method === 'GET' && p === '/api/export') {
+      // Butun veri disari: POST + ozel baslik + sahibinin yazdigi onay metni (GET baglantisi yok: tek tikla ya da baska sayfadan inmez)
+      if (req.method === 'POST' && p === '/api/export') {
+        const { onay } = await body(req, p);
+        const veri = app.exportData({ onay });
         const ad = identity(app.store).ad || 'seneschal';
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="${encodeURIComponent(ad)}-${new Date().toISOString().slice(0, 10)}.json"`, 'Cache-Control': 'no-store' });
-        return res.end(JSON.stringify(app.exportData(), null, 2));
+        return res.end(JSON.stringify(veri, null, 2));
       }
       if (req.method === 'GET' && p === '/api/oturum/disa') {
         const id = Number(url.searchParams.get('id'));
@@ -588,9 +591,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       let m;
       if (req.method === 'POST' && (m = p.match(/^\/api\/action\/(\d+)$/))) {
         const { karar } = await body(req, p);
-        const out = await gate.decide(Number(m[1]), ['evet', 'yap'].includes(karar) ? karar : 'hayir');
+        // Sure, "sus" ve yetki kapida (gate.karar -> onayDenetle) denetlenir
+        const r = await gate.karar(Number(m[1]), ['evet', 'yap'].includes(karar) ? karar : 'hayir');
         bus.ui({ type: 'refresh' });
-        return json(res, 200, { ok: true, text: out });
+        return json(res, 200, { ok: r.ok, durum: r.durum, text: r.metin });
       }
       if (req.method === 'POST' && (m = p.match(/^\/api\/memory\/(\d+)\/duzelt$/))) {
         const { metin } = await body(req, p);
