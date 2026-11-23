@@ -270,7 +270,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     return out;
   }
   // Saglayicilar: acilir liste (yan yana dugmeler dar ekranda sarilip ust uste biniyordu) ve kayitli olanlarin duz listesi
-  const SAG_AD = { ollama: 'Ollama', chatgpt: 'ChatGPT', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
+  const SAG_AD = { ollama: 'Ollama', chatgpt: 'ChatGPT aboneliği', openai: 'OpenAI API', anthropic: 'Claude API', gemini: 'Gemini API' };
   // Abonelikle giris yapilanlar (anahtar yok; izin sunucuda sifreli)
   const OAUTH = { chatgpt: { ad: 'ChatGPT', yer: 'ChatGPT aboneliğin' } };
   const oaDurum = (p) => ST.CFG?.oauth?.[p] || { durum: 'yok' };
