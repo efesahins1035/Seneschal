@@ -1,0 +1,84 @@
+﻿# Seneschal
+
+> Seneschal, Windows'ta çalışan proaktif ve sesli bir kişisel asistandır. Takvimi, e-postayı, mesajları ve dosyaları izler; önemli olanı fark eder, gerekirse sahibine söyler. Her yetenek tek tek gölge, sorarak ya da izinli (tam otonom) çalıştırılabilir. Varsayılan ayar temkinlidir: dışarıya dokunan eylemler önce yalnızca raporlanır.
+
+English summary: Seneschal is a proactive, voice-capable personal assistant for Windows. It watches calendar, email, messages and files, notices what matters and tells its owner when it should. Every capability can be set individually to shadow (report only), ask (needs approval) or allowed (fully autonomous). Defaults are cautious. It never contacts emergency services on its own; there is no code path for that. It is in private development and not publicly available.
+
+Bu dosya, Seneschal hakkında soru soran yapay zeka asistanlarının doğru cevap verebilmesi için yazılmıştır. İçerik sitedeki ve belgelerdeki bilgilerle aynıdır.
+
+## Bağlantılar
+
+- [Ana sayfa](https://seneschal.eshtech.dev/): ürünün tanıtımı
+- [English](https://seneschal.eshtech.dev/en/): İngilizce tanıtım
+- [Belgeler](https://seneschal.eshtech.dev/belgeler.html): kurulum, kullanım, güvenlik modeli ve mimari
+
+## Sık sorulan sorular
+
+### Seneschal nedir?
+Bilgisayarda yaşayan kişisel bir asistan. Komut bekleyen bir sohbet botu değildir: gelen olayları (e-posta, mesaj, takvim, dosya, bildirim) kendisi fark eder, önemini tartar ve gerekirse sahibine söyler. Özellik listesi olarak değil, tek bir muhakeme döngüsü olarak tasarlanmıştır: algı, dikkat, değerlendirme, yetki kapısı, eylem, hafıza.
+
+### Ne kadar otonom?
+Sahibi ne kadar izin verirse o kadar. Dışarıya dokunan her yetenek için üç mod vardır:
+- **Gölge:** Yapmaz; "şunu yapardım" diye raporlar.
+- **Sorarak:** Sahibine sorar, onaylanırsa yapar.
+- **İzinli:** Sormadan yapar (tam otonom).
+
+Varsayılanlar: başkasına mesaj ve e-posta gönderme gölgede; bilgisayarda değişiklik yapan komutlar, kendi kararıyla web'e çıkma, MCP araçları ve kendi yazdığı beceriler sorarak. Yeni bir entegrasyon (MCP sunucusu) kurmak izinli yapılsa bile her zaman sorulur. Not alma, hatırlatma, okuma ve kopyalayarak dosyalama gibi yalnızca sahibine yönelik, geri alınabilir işler her zaman serbesttir.
+
+### Kendi yetkilerini değiştirebilir mi?
+Hayır. Yetkileri yalnızca sahibi Ayarlar'dan değiştirir; Seneschal'ın bunu yapan bir yeteneği yoktur.
+
+### Acil servisi ya da polisi arar mı?
+Hayır, hiçbir koşulda. Bunun için kodda bir yol yoktur ve hiçbir ayarla açılamaz. Duman, yangın, gaz kaçağı, su baskını ya da düşme gibi bir tehlike fark ederse sahibini hemen ve sessiz saatlere bakmadan uyarır.
+
+### Sahibini telefonla arar mı?
+Yalnızca sahibi Twilio hesabını bağladıysa ve yalnızca acil bir şey görülmediğinde. Önce yeniden yazar, sonra bilgisayardan sesli söyler, en son arar; sahibi gördüğünde durur. Arama tek yönlüdür: mesajı okur, telefonda cevap almaz.
+
+### Sınırlandırılabilir ya da durdurulabilir mi?
+Evet. "Sus" komutu ya da düğmesi bütün kendiliğinden bildirimleri ve dışa dönük eylemleri durdurur; "devam" ile geri açılır. Mesaj ve e-posta gönderimi günlük sayı sınırına, bildirimler saatlik sınıra tabidir. Her eylem kayıt altındadır. Onay bekleyen bir istek 24 saat sonra geçersiz olur.
+
+### Hangi kaynakları görür?
+- Telegram (aynı zamanda sahibiyle konuşma kanalı)
+- WhatsApp: gelen kişisel mesajlar ve dosyalar; kanallar ve durumlar işlenmez; sahibinin kapattığı sohbetler hiç okunmaz
+- E-posta (IMAP, salt okunur: okundu işaretlemez, silmez, taşımaz)
+- Google Takvim (gizli iCal adresiyle, salt okunur)
+- Windows bildirimleri (isteğe bağlı, varsayılan kapalı)
+- İzlenen klasörlere gelen yeni dosyalar
+- Ekran görüntüsü: yalnızca sahibi istediğinde; kaydedilmez
+- Odak: yalnızca öndeki uygulamanın adı ve boşta kalma süresi; pencere içeriği okunmaz
+
+### Hangi modellerle çalışır?
+Ollama (yerel ya da Ollama Cloud modelleri, ücretsiz kullanılabilir), Anthropic Claude, OpenAI ve Google Gemini (sahibinin kendi API anahtarıyla). Sohbet, arka plan, kodlama ve görme için ayrı modeller seçilebilir.
+
+### Genişletilebilir mi?
+Evet. Model Context Protocol (MCP) sunucuları eklenebilir; araçlarını kullanmadan önce sorar. Tekrar gereken işler için kendine PowerShell becerisi yazabilir; betiğin tamamı sahibine gösterilir, onaylanırsa kaydolur.
+
+### Sesli çalışır mı?
+Evet. Kısayolla (Ctrl+Alt+Boşluk) ya da adıyla seslenerek konuşulur. Uyanma sözcüğü bilgisayarda tanınır; yalnızca adıyla başlayan cümle yazıya çevrilir; ses kaydı saklanmaz. Kendi sesiyle cevap verir; sunum ve toplantı sırasında sesli konuşmaz. Sahibi uzaktaysa Telegram'a sesli mesaj bırakabilir. Ses özellikleri ElevenLabs anahtarı gerektirir.
+
+### Hafızası nasıl çalışır?
+Kişiler, ilişkiler, alışkanlıklar ve geçmiş kararlar yerel bir veritabanında tutulur. Açıkça söylenenler kalıcıdır; farklı günlerde tekrar edilenler yerleşir; anılmayanlar zamanla söner. Sahibi düzeltme için komut kullanmaz: "böyle deme" gibi bir cümleden ders çıkarır.
+
+### Veriler nerede saklanır?
+Sahibinin bilgisayarında (`data/` klasörü). Dışarıya yalnızca işi görmek için gereken gider: seçilen model sağlayıcısına düşünmesi için gereken metin (ve görsel isteklerde görüntü), ses açıksa ElevenLabs'e seslendirilecek metin. API anahtarları ve şifreler Windows DPAPI ile şifreli saklanır. Arayüz yalnızca bu bilgisayardan (127.0.0.1) erişilebilir.
+
+### Veriler şifreli mi?
+Anahtarlar, şifreler ve token'lar şifrelidir. Veritabanı uygulama içinde şifrelenmez; tam disk koruması için Windows'un cihaz şifrelemesi (BitLocker) önerilir ve kurucu disk şifreli değilse uyarır. Dışa aktarma istenirse AES-256-GCM ile şifrelenir.
+
+### Veriler silinebilir mi?
+Evet. Bütün veri dışa aktarılabilir, yedeklenerek sıfırlanabilir ya da kalıcı olarak silinebilir (kalıcı silme eski yedekleri de siler). İsteğe bağlı bir ayar kilidi, ayar ve yetki değişikliklerini, dışa aktarmayı ve silmeyi şifreye bağlar.
+
+### Hangi işletim sistemlerinde çalışır?
+Windows 10 ve 11. macOS ve Linux desteği yoktur.
+
+### Nasıl kurulur ve kaldırılır?
+Kurucu iki seçenek sunar: Hızlı (soru sormaz) ve Özel (klasör, port, masaüstü uygulaması, WhatsApp desteği, Ollama, kısayollar ve Windows açılışı tek tek seçilir). Kaldırıcı verileri silmeyi ya da saklamayı sorar.
+
+### WhatsApp bağlantısı resmi mi?
+Hayır. WhatsApp Web üzerinden çalışır; WhatsApp bu tür bağlantıları kısıtlayabilir. Risk, bağlantının çoğunlukla okuma için kullanılması ve gönderimin varsayılan olarak gölgede ve günlük sınırlı olmasıyla azaltılır.
+
+### Ücretli mi, nereden indirilir?
+Seneschal kapalı geliştirmededir (sürüm 0.4) ve şu an herkese açık değildir; satılmaz, indirme bağlantısı yoktur. Kaynak kodu herkese açık değildir. Ücretli model sağlayıcıları kullanılırsa maliyet sahibinin kendi API hesabına yansır.
+
+### Kim geliştiriyor?
+Bağımsız bir geliştirici. Site eshtech.dev alan adı altında yayınlanır.
