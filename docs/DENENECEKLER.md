@@ -22,6 +22,7 @@ Her satır: ne yap → ne olmalı. Olmayanı işaretle, bana yaz.
 - [ ] Uzun aradan sonra masaya dön → yokken önemli bir şey olduysa tek cümleyle söyler.
 
 ## Panel
+- [ ] Ayarlar → Model → Sağlayıcı: ChatGPT → "ChatGPT ile giriş yap" → kodu tarayıcıda onayla → "Giriş yapıldı"; "Modeli dene" hesabındaki modelleri listeler, sohbet cevap verir.
 - [ ] Sağ alttaki halkaya tıkla → bağlam (~10k / 1M), bölümler, bugünkü kullanım.
 - [ ] Ayarlar → Model → Ollama API anahtarı gir → göstergede "Ollama hesabı": 24 saat ve kalan kredi.
 - [ ] Bir soru sor → cevabın üstünde "Takvimine baktı ›" gibi satırlar; tıklayınca ayrıntı.
