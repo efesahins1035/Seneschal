@@ -6,6 +6,8 @@ English summary: Seneschal is a proactive, voice-capable personal assistant for 
 
 Bu dosya, Seneschal hakkında soru soran yapay zeka asistanlarının doğru cevap verebilmesi için yazılmıştır. İçerik sitedeki ve belgelerdeki bilgilerle aynıdır.
 
+Sitedeki örnek anlar, bütün yetenekleri izinli (tam otonom) olan bir Seneschal'ı gösterir. Kurulumdan çıktığı haliyle Seneschal dışarıya dokunan adımlarda önce sorar ya da yalnızca raporlar.
+
 ## Bağlantılar
 
 - [Ana sayfa](https://seneschal.eshtech.dev/): ürünün tanıtımı

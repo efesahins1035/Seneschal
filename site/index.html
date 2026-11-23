@@ -136,6 +136,19 @@ nav .w { display: flex; align-items: center; justify-content: space-between; hei
 .sesli .cubuk i { width: 2.5px; border-radius: 2px; background: var(--ui-ink-2); opacity: .7; }
 .sesli .sure { font-size: 11px; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
 .sesli-yazi { margin-top: 8px; font-size: 13px; color: var(--ui-ink-2); line-height: 1.5; }
+/* Giris bilgi karti: ilk ziyarette bir kez, 5 sn sonra kendiliginden kapanir */
+.kart-arka { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(10, 4, 14, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; transition: opacity .4s var(--ease); }
+.kart-arka.acik { opacity: 1; }
+.kart-arka[hidden] { display: none; }
+.kart { position: relative; max-width: 440px; width: 100%; border: 1px solid var(--line-2); border-radius: 20px; background: #170b1f; padding: 30px 30px 26px; box-shadow: 0 40px 100px rgba(0, 0, 0, .5); overflow: hidden; }
+.kart h2 { font-size: clamp(26px, 3vw, 32px); padding-right: 28px; }
+.kart p { margin-top: 12px; color: var(--ink-2); font-size: 16px; }
+.kart .kapat { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-2); color: var(--ink); font-size: 16px; line-height: 1; background: transparent; cursor: pointer; }
+.kart .kapat:hover { border-color: #fff; }
+.kart .sure { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--ui-accent); transform-origin: left; }
+.kart-arka.acik .sure { animation: sureBit 5s linear forwards; }
+@keyframes sureBit { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .kart-arka.acik .sure { animation: none; } }
 .balon.ben { align-self: flex-end; background: var(--tg-out); border-radius: 14px 14px 4px 14px; }
 .yaziyor { display: inline-flex; gap: 4px; padding: 12px 15px; background: var(--tg-in); border-radius: 14px 14px 14px 4px; width: max-content; }
 .yaziyor i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-muted); animation: nokta 1.2s infinite; }
@@ -302,6 +315,15 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
 </style>
 </head>
 <body>
+<div class="kart-arka" id="kart" hidden role="dialog" aria-modal="false" aria-labelledby="kartBaslik">
+  <div class="kart">
+    <button class="kapat" type="button" aria-label="Kapat">✕</button>
+    <h2 id="kartBaslik">Tam yetkide Seneschal</h2>
+    <p>Burada Seneschal'ı tam yetkiyle görüyorsunuz. Her özelliğini kapatabilir ya da kısıtlayabilirsiniz.</p>
+    <div class="sure" aria-hidden="true"></div>
+  </div>
+</div>
+
 
 <nav id="nav">
   <div class="w">
@@ -376,21 +398,17 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
       <div class="an">
         <div class="an-yazi belir">
           <div class="saat">13:20</div>
-          <h3>Sorar</h3>
-          <p>Dışarıya dokunan her adımda önce sorar.</p>
+          <h3>Halleder</h3>
+          <p>Gerekeni sormadan yapar.</p>
           <div class="kanal">Masaüstü paneli</div>
         </div>
         <div class="sahne ui" data-oynat>
           <div class="pencere">
             <div class="pencere-ust"><i></i><i></i><i></i><span>Seneschal · Sohbet</span></div>
-            <div class="pencere-govde">
-              <div class="izin adim" data-t="150" data-sonra="1900:basiyor,2300:bitti">
-                <div class="ust"><span class="cip">İzin istiyor</span><span>13:20</span></div>
-                <div>E-postayla gelen güncel notları <b>Proje / Sunum</b> klasörüne kaydedeyim mi?</div>
-                <div class="dosya"><i>PDF</i> Sunum_Notlari_v3.pdf</div>
-                <div class="neden">Neden soruyorum: diske yeni bir dosya yazacağım.</div>
-                <div class="dug"><span class="evet">Evet</span><span>Hayır</span><span class="sonuc">✓ Kaydedildi</span></div>
-              </div>
+            <div class="pencere-govde tg-govde">
+              <div class="balon ben adim" data-t="150">Of, sunum notları neredeydi?<span class="zaman">13:20</span></div>
+              <div class="balon adim" data-t="1300">Dün e-postayla geldi, Proje / Sunum klasörüne kaydetmiştim. Açıyorum.<div class="dosya"><i>PDF</i> Sunum_Notlari_v3.pdf</div><span class="zaman">13:20</span></div>
+              <div class="ulas adim" data-t="2400">✓ Açıldı</div>
             </div>
           </div>
           <button class="tekrar" type="button">↻ Tekrar</button>
@@ -431,7 +449,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
             <div class="tg-govde">
               <div class="balon adim" data-t="200"><div class="sesli"><span class="oynat"></span><span class="cubuk"><i style="height:6px"></i><i style="height:10px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:20px"></i><i style="height:13px"></i><i style="height:7px"></i><i style="height:15px"></i><i style="height:22px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:17px"></i><i style="height:12px"></i><i style="height:6px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:9px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:8px"></i></span><span class="sure">0:12</span></div><div class="sesli-yazi">Üç yeni müşteri yazdı. İkisine fiyat listesini gönderdim, olumlu döndüler. Üçüncüsü büyük bir alım için size özel fiyat istiyor. Ne diyeyim?</div><span class="zaman">18:10</span></div>
               <div class="balon ben adim" data-t="1600">%10 indirim teklif et.<span class="zaman">18:12</span></div>
-              <div class="balon adim" data-t="2600">Böyle diyeceğinizi biliyordum. %5'le başlayıp %10'a çıkacağım.<span class="zaman">18:12</span></div>
+              <div class="balon adim" data-t="2600">Böyle diyeceğinizi bildiğim için %5'le başlayıp %10'a çıktım.<span class="zaman">18:12</span></div>
             </div>
           </div>
           <button class="tekrar" type="button">↻ Tekrar</button>
@@ -548,6 +566,30 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
   const kaydir = () => nav.classList.toggle('dolu', window.scrollY > 40);
   kaydir(); window.addEventListener('scroll', kaydir, { passive: true });
   const az = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Giris bilgi karti: ziyaretci basina bir kez; 5 sn, kapat dugmesi, Esc ya da bosluga tiklama ile kapanir
+  const kart = document.getElementById('kart');
+  if (kart) {
+    let gordu = false;
+    try { gordu = localStorage.getItem('seneschal-kart') === '1'; } catch { /* gizli pencere */ }
+    if (!gordu) {
+      let t = null;
+      const kapat = () => {
+        clearTimeout(t); kart.classList.remove('acik');
+        setTimeout(() => { kart.hidden = true; }, 400);
+        document.removeEventListener('keydown', esc);
+        try { localStorage.setItem('seneschal-kart', '1'); } catch { /* gizli pencere */ }
+      };
+      const esc = (e) => { if (e.key === 'Escape') kapat(); };
+      kart.hidden = false;
+      void kart.offsetWidth; // yeniden akis: gecis rAF beklemeden baslasin
+      kart.classList.add('acik');
+      kart.querySelector('.kapat').addEventListener('click', kapat);
+      kart.addEventListener('click', (e) => { if (e.target === kart) kapat(); });
+      document.addEventListener('keydown', esc);
+      t = setTimeout(kapat, 5000);
+    }
+  }
 
   // Ses ani: altyaziyi kelimelere bol (kelime kelime belirir)
   document.querySelectorAll('.altyazi').forEach((el) => { el.innerHTML = el.textContent.split(' ').map((k) => `<span class="k">${k}</span>`).join(' '); });
