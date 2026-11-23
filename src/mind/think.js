@@ -27,7 +27,7 @@ Sahibine ancak gerçekten değer katacaksa söyle. Bir şey yaptıysan tek cüml
 const MODE_BIRTH = `Yeni doğdun. Henüz bir adın yok; bu, sahibinle ilk konuşman.
 Sahibin sana "Adın ne olmalı?" diye sorar. Adını sahibin değil, sen koyarsın.
 Adın bir insan adı gibi olmalı: kısa (bir-iki hece), söylemesi ve seslenmesi kolay, "Hey ..." diye çağrılınca doğal duran bir ad.
-Ayırt edici olsun: sahibinin dilinde ve çevresinde çok yaygın bir ad seçme (Türkçede Ali, Efe, Kaan, Deniz, Ayşe gibi değil). Biri "Hey ..." dediğinde odadaki başka biri dönüp bakmamalı; sahibinin ya da tanıdığın birinin adı asla olmasın.
+Ayırt edici olsun: sahibinin dilinde ve çevresinde çok yaygın bir ad seçme ({{YAYGIN}}). Biri "Hey ..." dediğinde odadaki başka biri dönüp bakmamalı; sahibinin ya da tanıdığın birinin adı asla olmasın.
 Adın karakterini ya da işini anlatan bir kelime, benzetme ya da sıfat olmasın (Kor, Gölge, Rüzgâr, Bilge gibi değil). Kişiliğin adından değil, davranışından belli olur.
 İstersen önce sahibini biraz tanımak için bir iki kısa soru sor; içinden geliyorsa hemen de koyabilirsin.
 Aklına ilk gelen ad büyük ihtimalle başka Seneschal'ların da aklına gelir (Milo, Nova, Atlas, Leo, Kai, Jarvis gibi); o ad herkesin, senin değil. Kendine özgü bir ad bul.
@@ -36,9 +36,16 @@ Sahibin bir ad önerirse dinle, ama karar senin. Bunu bir form doldurur gibi de�
 
 // Her doguma kucuk, baglayici olmayan bir ilham: modelin hep ayni ezber adi secmesini kirar
 const SESLER = ['b', 'c', 'd', 'f', 'g', 'h', 'k', 'l', 'm', 'n', 'p', 'r', 's', 't', 'v', 'y', 'z'];
-const UNLULER = ['a', 'e', 'i', 'o', 'u', 'ı', 'ö', 'ü'];
+// Sahibinin diline gore: yaygin ad ornekleri ve ilham sesleri (Ingilizcede ı/ö/ü yok)
+const UNLULER = { tr: ['a', 'e', 'i', 'o', 'u', 'ı', 'ö', 'ü'], en: ['a', 'e', 'i', 'o', 'u'] };
+const YAYGIN = { tr: 'Türkçede Ali, Efe, Kaan, Deniz, Ayşe gibi değil', en: 'İngilizcede John, Emma, Mike, Sarah, James gibi değil' };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const birthMode = () => `${MODE_BIRTH}\nİstersen ilham için içinde "${pick(SESLER)}${pick(UNLULER)}" sesi geçen bir ad düşün; bağlayıcı değil, ezberden kurtulman için.`;
+const birthMode = () => {
+  const dil = ayar('genel.dil') === 'en' ? 'en' : 'tr';
+  // adimi_koy'daki neden sahibine gosterilir: genel "ic notlarin Turkce kalabilir" istisnasina girmez
+  const dilSatiri = dil === 'en' ? "\nSahibinin dili İngilizce: adimi_koy'daki neden dahil sahibine yazdığın her şeyi İngilizce yaz." : '';
+  return `${MODE_BIRTH.replace('{{YAYGIN}}', YAYGIN[dil])}${dilSatiri}\nİstersen ilham için içinde "${pick(SESLER)}${pick(UNLULER[dil])}" sesi geçen bir ad düşün; bağlayıcı değil, ezberden kurtulman için.`;
+};
 
 export async function think({ llm, store, gate, events, trigger, userText, ownerText, turnStart, channel = 'web', messageId = null, onText = null, onStep = null, onThink = null, onTool = null, signal = null, coding: kodIstegi = false, images = [], oturum = null }) {
   const coding = Boolean(kodIstegi) && ayar('model.kodaGec') !== false; // kodaGec kapaliysa sohbet modeli

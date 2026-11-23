@@ -1006,7 +1006,7 @@ document.addEventListener('click', async (e) => {
   try {
     if (b.dataset.view) setView(b.dataset.view);
     else if (b.dataset.open) openSettings(b.dataset.open);
-    else if (b.id === 'bornBtn') await guard(b, () => send('Adın ne olmalı?'));
+    else if (b.id === 'bornBtn') await guard(b, () => send(window.Dil?.dil === 'en' ? 'What should your name be?' : 'Adın ne olmalı?'));
     else if (b.id === 'hideSetup') { store.set('setupHidden', '1'); renderMessages(); }
     else if (b.dataset.tepki) await guard(b, async () => { await api('/api/mesaj/tepki', { id: Number(b.dataset.mid), tepki: b.dataset.tepki }); toast('Tamam'); await load(); });
     else if (b.dataset.gordum) await guard(b, async () => { await api('/api/ulasma/gordum', { id: Number(b.dataset.gordum) }); await load(); });

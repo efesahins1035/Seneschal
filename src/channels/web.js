@@ -212,7 +212,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
 
   // Dogum: karsilama ekrani Seneschal'in ilk konusmasini bu uc ile baslatir. Dogma mantigi aynidir
   // (MODE_BIRTH: ad = adimi_koy); ayri bir yol yok. Surerken ikinci cagri yeni tur acmaz.
-  const DOGUM_METNI = 'Adın ne olmalı? Adını koyup kendini kısaca tanıttıktan sonra bana ilk sorunu sor.';
+  // Dogumu baslatan sahip mesaji sahibinin dilinde gider (yoksa model o dile cekilir); yarida kalani her iki dilde de tanir
+  const DOGUM_METINLERI = { tr: 'Adın ne olmalı? Adını koyup kendini kısaca tanıttıktan sonra bana ilk sorunu sor.', en: 'What should your name be? Pick your name, introduce yourself briefly, then ask me your first question.' };
+  const dogumMetni = () => DOGUM_METINLERI[settings.get().genel?.dil] || DOGUM_METINLERI.tr;
+  const dogumMu = (t) => Object.values(DOGUM_METINLERI).includes(t);
   let dogumTuru = null; // { store, p }
   // ad: sahibi adi kendisi koymak isterse (Efe'nin karari, 2026-11-23); verilmezse Seneschal kendi koyar
   const dogum = async ({ ad = null } = {}) => {
@@ -228,8 +231,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     }
     if (dogumTuru && dogumTuru.store === store) return { ok: true, dogdu: false, surer: true };
     // Model kesintisinde cevapsiz kalan dogum mesaji varsa yenisini yazma; modeli yoklayip eskisini surdur
-    if (store.get('cevapsiz', []).some((m) => m.text === DOGUM_METNI)) { await app.checkModel(); return { ok: true, dogdu: false, surer: true }; }
-    const p = mind.hear(DOGUM_METNI, 'web').catch((e) => log.warn('Doğum:', e.message)).finally(() => { if (dogumTuru?.p === p) dogumTuru = null; });
+    if (store.get('cevapsiz', []).some((m) => dogumMu(m.text))) { await app.checkModel(); return { ok: true, dogdu: false, surer: true }; }
+    const p = mind.hear(dogumMetni(), 'web').catch((e) => log.warn('Doğum:', e.message)).finally(() => { if (dogumTuru?.p === p) dogumTuru = null; });
     dogumTuru = { store, p };
     return { ok: true, dogdu: false, surer: true };
   };
@@ -240,7 +243,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'GET /api/dogum': () => {
       const store = app.store;
       const k = identity(store);
-      return { ok: true, dogdu: isBorn(store), ad: k.ad, neden: k.neden || '', surer: Boolean(dogumTuru && dogumTuru.store === store), hata: store.get('cevapsiz', []).some((m) => m.text === DOGUM_METNI) };
+      return { ok: true, dogdu: isBorn(store), ad: k.ad, neden: k.neden || '', surer: Boolean(dogumTuru && dogumTuru.store === store), hata: store.get('cevapsiz', []).some((m) => dogumMu(m.text)) };
     },
     'GET /api/state': () => state(),
     'GET /api/pet': () => petDurum(),

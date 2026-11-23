@@ -104,7 +104,7 @@ export const tools = [
   // ---------------- kimlik ----------------
   {
     name: 'adimi_koy',
-    description: "Kendi adını koy: bir kez ve kalıcı. Bir insan adı gibi olmalı (kısa, tek kelime, seslenmesi kolay; Jarvis, Mark, Friday gibi), karakterini anlatan bir kelime değil. 'Seneschal' türünün adıdır, senin adın olamaz. neden: neden bu adı seçtiğin, tek cümle.",
+    description: "Kendi adını koy: bir kez ve kalıcı. Bir insan adı gibi olmalı (kısa, tek kelime, seslenmesi kolay; Jarvis, Mark, Friday gibi), karakterini anlatan bir kelime değil. 'Seneschal' türünün adıdır, senin adın olamaz. neden: neden bu adı seçtiğin, tek cümle; sahibine gösterilir, sahibinin dilinde yaz.",
     parameters: { type: 'object', properties: { ad: { type: 'string' }, neden: { type: 'string' } }, required: ['ad', 'neden'] },
     tier: 'serbest', birthOnly: true,
     run({ ad, neden }, { store }) { return `Adın artık ${nameSelf(store, ad, neden)}.`; },
