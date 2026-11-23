@@ -435,6 +435,7 @@ export class SwitchableLLM {
     try {
       const model = p?.modelFor?.(req?.role, req?.deep ?? true) || p?.name || '';
       const k = baglamKaydet({ req, kullanim: r?.kullanim || null, model, rol: req?.role || '' });
+      if (r?.yarim) log.warn(`Model cevabı yarım kesildi (${r.yarim}; çıktı ${r?.kullanim?.cikti ?? '?'} token)`);
       if (k.kirpildi) log.warn(`Bağlam penceresi doldu (${k.girdi}/${k.pencere} token): model girdinin bir kısmını görmemiş olabilir. En büyük bölüm: ${[...k.bolumler].sort((a, b) => b.token - a.token)[0]?.ad}`);
     } catch { /* olcum cevabi bozmasin */ }
     return r;

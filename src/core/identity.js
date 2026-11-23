@@ -40,7 +40,7 @@ export function setOwnerName(store, ad) {
 // Modele verilen kimlik bloku
 export function identityText(store) {
   const k = identity(store);
-  const owner = k.sahip?.ad ? `Sahibinin adı ${k.sahip.ad}; ona adıyla hitap et.` : 'Sahibinin adını henüz bilmiyorsun; uygun bir anda sor.';
+  const owner = k.sahip?.ad ? `Sahibinin adı ${k.sahip.ad}.` : 'Sahibinin adını henüz bilmiyorsun; uygun bir anda sor.';
   if (!k.ad) return `Henüz adın yok. ${owner}`;
   return `Senin adın ${k.ad}. Kendinden bahsederken "ben ${k.ad}" dersin. "Seneschal" senin adın değil, türünün adıdır: "bir Seneschal'ım" diyebilirsin ama "ben Seneschal'im" demezsin.${k.koyan === 'sahibi' ? ' Bu adı sana sahibin koydu.' : k.neden ? ` Bu adı kendin seçtin: ${k.neden}` : ''}\n${owner}`;
 }

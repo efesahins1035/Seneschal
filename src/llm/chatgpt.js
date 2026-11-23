@@ -232,6 +232,7 @@ export class ChatGPTProvider {
     let thinking = '';
     const calls = [];
     let usage = null;
+    let yarim = null; // response.incomplete: cikti siniri ya da icerik filtresi metni kesti
     const olay = (j) => {
       switch (j.type) {
         case 'response.output_text.delta': content += j.delta || ''; onText?.(j.delta || ''); break;
@@ -239,7 +240,8 @@ export class ChatGPTProvider {
         case 'response.output_item.done':
           if (j.item?.type === 'function_call') calls.push(j.item);
           break;
-        case 'response.completed': case 'response.done': case 'response.incomplete': usage = j.response?.usage || usage; break;
+        case 'response.incomplete': yarim = j.response?.incomplete_details?.reason || 'bilinmiyor'; usage = j.response?.usage || usage; break;
+        case 'response.completed': case 'response.done': usage = j.response?.usage || usage; break;
         case 'response.failed': throw new Error(`ChatGPT: ${j.response?.error?.message || 'cevap başarısız'}`);
         case 'error': throw new Error(`ChatGPT: ${j.message || j.error?.message || j.code || 'hata'}`);
         default: break;
@@ -272,7 +274,7 @@ export class ChatGPTProvider {
       if (typeof args === 'string') { try { args = JSON.parse(args || '{}'); } catch { args = { _raw: args }; } }
       return { id: c.call_id || c.id || `c${Date.now()}_${n}`, name: c.name, args };
     });
-    return { content: content.trim(), toolCalls, thinking: thinking.trim(), kullanim: kullanimResponses(usage) };
+    return { content: content.trim(), toolCalls, thinking: thinking.trim(), kullanim: kullanimResponses(usage), ...(yarim ? { yarim } : {}) };
   }
 }
 

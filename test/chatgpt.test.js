@@ -188,3 +188,20 @@ test('ChatGPT: giriş yoksa sağlayıcı açıkça söyler; ayarlar sağlayıcı
   assert.equal(typeof st.view().oauth.chatgpt.hint, 'string');
   assert.equal(kullanimResponses(null), null);
 });
+
+test('ChatGPT: yarım kalan cevap (response.incomplete) işaretlenir, tamamlanan işaretlenmez', async () => {
+  const s = await sahteSunucu({
+    '/responses': (r, n) => ({ sse: n === 1
+      ? [{ type: 'response.output_text.delta', delta: 'Yarım kal' }, { type: 'response.incomplete', response: { incomplete_details: { reason: 'max_output_tokens' }, usage: { input_tokens: 10, output_tokens: 3 } } }]
+      : [{ type: 'response.output_text.delta', delta: 'Tamam.' }, { type: 'response.completed', response: { usage: { input_tokens: 10, output_tokens: 2 } } }] }),
+  });
+  bellekDepo({ access: erisim(), refresh: 'rt', expires: Date.now() + 3600e3, accountId: 'acc-1' });
+  try {
+    const p = new ChatGPTProvider({ api: s.base, auth: s.base });
+    const a = await p.chat({ system: 's', messages: [{ role: 'user', content: 'x' }] });
+    assert.equal(a.yarim, 'max_output_tokens');
+    assert.equal(a.kullanim.cikti, 3);
+    const b = await p.chat({ system: 's', messages: [{ role: 'user', content: 'x' }] });
+    assert.equal(b.yarim, undefined);
+  } finally { await s.kapat(); chatgptDeposu(null); }
+});
