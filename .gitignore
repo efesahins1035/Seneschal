@@ -15,3 +15,12 @@ pet/out/
 Thumbs.db
 desktop.ini
 .ses/
+
+# Yerel calisma dosyalari (makineye ozel, depoya girmez)
+.claude/
+*.zip
+# Tanitim atolyesi: ham gorseller, uretim promptlari, taslak site (~70 MB). Yayindaki site: site/
+tanitim/
+# Kapsam raporu (npm run kapsam)
+lcov.info
+coverage/

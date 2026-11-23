@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { classifyCommand } from '../src/hands/safety.js';
 
 const level = (cmd) => classifyCommand(cmd).level;
@@ -264,7 +265,8 @@ test('findstr ve more ile yazma, hassas okuma, tehlikeli boru sorulur', () => {
 
 // Son kapi (2026-11-14): git okuma kuralinin dosya okuma ve depo yapilandirmasi atlatmalari
 test('git: depo disi dosya okuma ve guvenilmeyen depo sorulur', () => {
-  const K = R`C:\Users\Efe\Desktop\Seneschal`;
+  // Proje koku sabit yazilmaz: worktree'de ve CI'da kok baska yerde
+  const K = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
   ask([
     R`git diff C:\Users\Efe\.claude.json C:\Windows\win.ini`,
     'git diff a.json b.txt',

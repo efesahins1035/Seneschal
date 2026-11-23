@@ -15,14 +15,15 @@
     "start": "node --disable-warning=ExperimentalWarning src/main.js",
     "tui": "node --disable-warning=ExperimentalWarning src/tui.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "kapsam": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-exclude=test/** --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info test/*.test.js",
     "check": "node scripts/check.js",
     "pretest": "node scripts/check.js",
     "degerlendir": "node --disable-warning=ExperimentalWarning scripts/degerlendir.js"
   },
   "dependencies": {
     "imapflow": "^1.7.8",
-    "mailparser": "^3.9.39",
-    "nodemailer": "^7.0.13",
+    "mailparser": "^3.15.0",
+    "nodemailer": "^10.6.1",
     "qrcode": "1.5.4",
     "three": "0.169.0",
     "whatsapp-web.js": "1.34.7"
