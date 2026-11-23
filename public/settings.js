@@ -270,9 +270,25 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     return out;
   }
   // Saglayicilar: acilir liste (yan yana dugmeler dar ekranda sarilip ust uste biniyordu) ve kayitli olanlarin duz listesi
-  const SAG_AD = { ollama: 'Ollama', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
-  const sagKayitli = (p) => { const cs = ST.CFG?.settings?.llm || {}; return p === 'ollama' || Boolean(cs[`${p}Key`]?.set); };
-  const sagDurum = (p) => { const cs = ST.CFG?.settings?.llm || {}; return p === 'ollama' ? (/:cloud$/i.test(String(cs.ollamaModel || '')) ? 'bulut modeli' : 'bu bilgisayarda') : sagKayitli(p) ? 'anahtar kayıtlı' : 'anahtar gerekli'; };
+  const SAG_AD = { ollama: 'Ollama', chatgpt: 'ChatGPT', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
+  // Abonelikle giris yapilanlar (anahtar yok; izin sunucuda sifreli)
+  const OAUTH = { chatgpt: { ad: 'ChatGPT', yer: 'ChatGPT aboneliğin' } };
+  const oaDurum = (p) => ST.CFG?.oauth?.[p] || { durum: 'yok' };
+  const sagKayitli = (p) => { const cs = ST.CFG?.settings?.llm || {}; return p === 'ollama' || (OAUTH[p] ? oaDurum(p).durum === 'bagli' : Boolean(cs[`${p}Key`]?.set)); };
+  const sagDurum = (p) => { const cs = ST.CFG?.settings?.llm || {}; if (OAUTH[p]) return sagKayitli(p) ? 'giriş yapıldı' : 'giriş gerekli'; return p === 'ollama' ? (/:cloud$/i.test(String(cs.ollamaModel || '')) ? 'bulut modeli' : 'bu bilgisayarda') : sagKayitli(p) ? 'anahtar kayıtlı' : 'anahtar gerekli'; };
+  // Giris kutusu: cihaz kodu gosterilir, sahibi tarayicida onaylar; Seneschal sifreyi gormez
+  let oaIzle = null;
+  function oauthHtml(p) {
+    const d = oaDurum(p);
+    const a = OAUTH[p].ad;
+    clearTimeout(oaIzle);
+    if (d.durum === 'bekliyor') {
+      oaIzle = setTimeout(async () => { if (!dlg.open) return; try { const s = await api('/api/oauth'); if (s?.[p]?.durum !== 'bekliyor') await reopen(); else oauthHtml(p); } catch { /* */ } }, 3000);
+      return `<div class="qr"><p>Bu adresi aç ve kodu gir:<br><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url)}</a></p><p><code class="sf-mask" style="font-size:1.4em;letter-spacing:.12em;white-space:nowrap">${esc(d.kod)}</code></p></div><div class="actions"><button class="btn" type="button" data-act="oaKopya" data-kod="${esc(d.kod)}">Kodu kopyala</button><button class="btn" type="button" data-act="oaVazgec" data-p="${esc(p)}">Vazgeç</button></div>`;
+    }
+    if (d.durum === 'bagli') return `${statusbar(true, `Giriş yapıldı${d.email ? ` · ${d.email}` : ''}`, '')}<div class="actions"><button class="btn danger" type="button" data-act="oaCikis" data-p="${esc(p)}">Çıkış yap</button></div>`;
+    return `${d.durum === 'hata' ? statusbar(false, '', d.hata || 'Giriş olmadı') : ''}<div class="actions"><button class="btn primary" type="button" data-act="oaBasla" data-p="${esc(p)}">${esc(a)} ile giriş yap</button></div>`;
+  }
   const providerOptions = () => Object.keys(SAG_AD).map((p) => [p, `${SAG_AD[p]} · ${sagDurum(p)}`]);
   function kayitliSaglayicilar(c) {
     const cur = getv(c, 'llm.provider');
@@ -282,14 +298,14 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   function backupOptions(c) {
     const cs = ST.CFG?.settings?.llm || {};
     const main = getv(c, 'llm.provider');
-    const names = { ollama: 'Ollama', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
+    const names = SAG_AD;
     const cur = getv(c, 'model.yedek');
     const out = [['', 'Yok']];
-    for (const p of ['ollama', 'anthropic', 'openai', 'gemini']) {
+    for (const p of Object.keys(SAG_AD)) {
       if (p === main) continue;
-      if (p === 'ollama' || cs[`${p}Key`]?.set) out.push([p, p === 'ollama' && /:cloud$/i.test(String(cs.ollamaModel || '')) ? `${names[p]} (bulut)` : names[p]]);
+      if (p === 'ollama' || (OAUTH[p] ? sagKayitli(p) : cs[`${p}Key`]?.set)) out.push([p, p === 'ollama' && /:cloud$/i.test(String(cs.ollamaModel || '')) ? `${names[p]} (bulut)` : names[p]]);
     }
-    if (cur && !out.some(([v]) => v === cur)) out.push([cur, `${names[cur] || cur} (anahtarı yok)`]);
+    if (cur && !out.some(([v]) => v === cur)) out.push([cur, `${names[cur] || cur} (${OAUTH[cur] ? 'giriş yok' : 'anahtarı yok'})`]);
     return out;
   }
 
@@ -345,7 +361,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     },
     {
       id: 'model-saglayici', ust: 'model', label: 'Sağlayıcı ve anahtar',
-      lead: () => 'Ollama ücretsiz; diğerleri kendi anahtarınla.',
+      lead: () => 'Ollama ücretsiz; ChatGPT aboneliğinle, diğerleri kendi anahtarınla.',
       head: () => { const m = S?.status?.model || {}; return `${statusbar(m.ok, `Bağlı · ${m.name || ''}`, m.error || 'Bağlantı yok', '<button class="btn" data-act="testModel">Modeli dene</button>')}${modelDatalist()}`; },
       foot: () => 'Anahtarlar şifreli saklanır, gösterilmez.',
       fields: [
@@ -353,6 +369,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { type: 'custom', id: 'kayitli-saglayicilar', label: 'Kayıtlı sağlayıcılar', desc: 'Kullanıma hazır olanlar; tek tıkla geç.', render: () => kayitliSaglayicilar(ST.CUR) },
         { key: 'llm.ollamaKey', type: 'secret', label: 'Ollama API anahtarı', desc: 'İsteğe bağlı: hesap kullanımı ve kalan kredi için (ollama.com → Settings → Keys).', show: (c) => c.llm.provider === 'ollama' },
         { key: 'llm.ollamaUrl', type: 'text', label: 'Ollama adresi', desc: 'Genelde değiştirmen gerekmez.', show: (c) => c.llm.provider === 'ollama' },
+        { type: 'custom', id: 'oauth-chatgpt', label: 'ChatGPT hesabı', desc: 'Aboneliğinle bağlanır; kota aboneliğinle ortak.', show: (c) => c.llm.provider === 'chatgpt', render: () => oauthHtml('chatgpt') },
         { key: 'llm.anthropicKey', type: 'secret', label: 'Claude anahtarı', desc: 'console.anthropic.com → “API Keys”.', placeholder: 'sk-ant-…', show: (c) => c.llm.provider === 'anthropic' },
         ...ML.filter((f) => f.type === 'secret'),
       ],
@@ -369,6 +386,9 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'llm.deepModel', type: 'text', label: 'Derin düşünme modeli', desc: 'Kararlar ve konuşma için.', show: (c) => c.llm.provider === 'anthropic' },
         { key: 'llm.fastModel', type: 'text', label: 'Hızlı bakış modeli', desc: 'Gelen her şeye ilk bakış için.', show: (c) => c.llm.provider === 'anthropic' },
         ...ML.filter((f) => f.type !== 'secret'),
+        { key: 'llm.chatgptModel', type: 'text', suggest: true, label: 'ChatGPT sohbet modeli', desc: 'Boş: gpt-6.2-sol.', placeholder: 'gpt-6.2-sol', show: (c) => c.llm.provider === 'chatgpt' },
+        { key: 'llm.chatgptCodeModel', type: 'text', suggest: true, label: 'ChatGPT kodlama modeli', desc: 'Boş: sohbet modeli.', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'chatgpt' },
+        { key: 'llm.chatgptFastModel', type: 'text', suggest: true, label: 'ChatGPT arka plan modeli', desc: 'Boş: sohbet modeli.', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'chatgpt' },
       ],
     },
     {
@@ -1065,6 +1085,10 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     saglayiciSec: async (b) => { setv(ST.CUR, 'llm.provider', b.dataset.p); touch('llm.provider'); await flushNow(); await reopen(); },
     testModel: async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; await flushNow(); const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : String(r.error || 'Model yanıt vermedi'), !r.ok); await reopen(); },
     restartCh: async (b) => { b.disabled = true; await window.restartChannels(); await reopen(); },
+    oaBasla: async (b) => { b.disabled = true; try { await api('/api/oauth/basla', { p: b.dataset.p }); } catch (e) { toastErr(e); } await reopen(); },
+    oaVazgec: async (b) => { await api('/api/oauth/vazgec', { p: b.dataset.p }); await reopen(); },
+    oaCikis: async (b) => { const a = OAUTH[b.dataset.p]?.ad || b.dataset.p; if (!await confirmDialog({ baslik: `${a} çıkışı yapılsın mı?`, govde: 'İzin bu bilgisayardan silinir.', onay: 'Çıkış yap', tehlikeli: true })) return; await api('/api/oauth/cikis', { p: b.dataset.p }); await reopen(); },
+    oaKopya: async (b) => { try { await navigator.clipboard.writeText(b.dataset.kod); toast('Kopyalandı'); } catch { /* */ } },
     waStart: async () => { await api('/api/settings', { whatsapp: { enabled: true } }); await reopen(); },
     waCancel: async () => { await api('/api/settings', { whatsapp: { enabled: false } }); await reopen(); },
     waLogout: async () => { if (!await confirmDialog({ baslik: 'WhatsApp bağlantısı kaldırılsın mı?', govde: 'Bu bilgisayarın WhatsApp cihaz bağlantısı kapanır. Tekrar bağlamak için QR kodu yeniden okutman gerekir.', onay: 'Kaldır', tehlikeli: true })) return; await api('/api/whatsapp/logout', {}); await reopen(); },

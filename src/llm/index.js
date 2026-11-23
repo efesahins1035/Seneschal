@@ -7,6 +7,9 @@
 import { ayar } from '../core/ayar.js';
 import { baglamKaydet } from '../core/olcum.js';
 import { log } from '../core/log.js';
+import { ChatGPTProvider, chatgptKimlik } from './chatgpt.js';
+
+export { ChatGPTProvider } from './chatgpt.js';
 
 // Ayarlar > Model: zaman asimi (sn, 180 = eski varsayilanlar) ve dusunme derinligi; cagri aninda okunur
 const zamanOrani = () => (Number(ayar('model.zamanAsimiSn')) || 180) / 180;
@@ -375,6 +378,10 @@ export function createProvider(cfg = {}) {
   if (cfg.provider === 'anthropic') {
     if (!cfg.anthropicKey) return new MissingProvider('Claude API anahtarı girilmemiş (Ayarlar → Model).');
     return new AnthropicProvider({ apiKey: cfg.anthropicKey, fastModel: cfg.fastModel || undefined, deepModel: cfg.deepModel || undefined });
+  }
+  if (cfg.provider === 'chatgpt') {
+    if (!chatgptKimlik()?.access) return new MissingProvider('ChatGPT ile giriş yapılmamış (Ayarlar → Model).');
+    return new ChatGPTProvider({ model: cfg.chatgptModel || undefined, fastModel: cfg.chatgptFastModel || undefined, codeModel: cfg.chatgptCodeModel || undefined });
   }
   if (cfg.provider === 'openai' || cfg.provider === 'gemini') {
     const p = cfg.provider;

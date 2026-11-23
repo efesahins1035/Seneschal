@@ -6,7 +6,9 @@ import { protect, unprotectMany, mask } from './secret.js';
 import { anahtarlariCoz } from '../hands/mcp-anahtar.js';
 
 export const DEFAULTS = {
-  llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', ollamaFastModel: '', ollamaCodeModel: '', ollamaVisionModel: 'glm-5.3-flash:cloud', ollamaKey: '', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5', openaiKey: '', openaiModel: '', openaiFastModel: '', openaiCodeModel: '', geminiKey: '', geminiModel: '', geminiFastModel: '', geminiCodeModel: '' },
+  llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', ollamaFastModel: '', ollamaCodeModel: '', ollamaVisionModel: 'glm-5.3-flash:cloud', ollamaKey: '', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5', openaiKey: '', openaiModel: '', openaiFastModel: '', openaiCodeModel: '', geminiKey: '', geminiModel: '', geminiFastModel: '', geminiCodeModel: '', chatgptModel: '', chatgptFastModel: '', chatgptCodeModel: '' },
+  // Abonelik girisleri (OAuth izinleri, JSON; sifreli). Ayarlar > Model'deki giris dugmesi yazar, sahibi elle girmez.
+  oauth: { chatgpt: '' },
   telegram: { token: '' },
   whatsapp: { enabled: false, blocked: [] },
   notifications: { enabled: false, skipApps: [] },
@@ -58,7 +60,7 @@ export const RULES = {
   'hafiza.yansitmaSaat': { int: [0, 72] }, 'hafiza.olaySaklamaGun': { int: [7, 365] },
   'hafiza.yariOmurGun': { int: [1, 365] }, 'hafiza.esikCanlilik': { num: [0, 1] }, 'hafiza.odakGun': { int: [1, 30] },
   'model.dusunme': { enum: ['hizli', 'normal', 'derin'] }, 'model.kodaGec': { bool: true },
-  'model.yedek': { enum: ['', 'ollama', 'anthropic', 'openai', 'gemini'] },
+  'model.yedek': { enum: ['', 'ollama', 'anthropic', 'openai', 'gemini', 'chatgpt'] },
   'model.zamanAsimiSn': { int: [30, 600] }, 'model.adimSiniri': { int: [2, 24] },
   'algi.basindaSn': { int: [60, 3600] }, 'algi.dosyaBeklemeSn': { int: [1, 30] }, 'algi.yokSay': { list: 30 }, 'odak.modlar': { list: 10 },
   'takvim.hatirlatDakika': { int: [5, 1440] },
@@ -97,7 +99,7 @@ export function checkRule(k, v) {
   return v;
 }
 
-const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey', 'arama.token', 'mcp.anahtarlar', 'llm.ollamaKey'];
+const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey', 'arama.token', 'mcp.anahtarlar', 'llm.ollamaKey', 'oauth.chatgpt'];
 const ENV = {
   'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
   'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.openaiKey': 'OPENAI_API_KEY', 'llm.geminiKey': 'GEMINI_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
@@ -224,7 +226,7 @@ export class Settings extends EventEmitter {
         val = n;
       }
       if (RULES[k]) val = checkRule(k, v);
-      if (k === 'llm.provider' && !['ollama', 'anthropic', 'openai', 'gemini'].includes(val)) throw new Error('Bilinmeyen model sağlayıcısı');
+      if (k === 'llm.provider' && !['ollama', 'anthropic', 'openai', 'gemini', 'chatgpt'].includes(val)) throw new Error('Bilinmeyen model sağlayıcısı');
       if (k === 'voice.elevenVoice') { val = String(v || '').trim(); if (val && !/^[A-Za-z0-9]{10,40}$/.test(val)) throw new Error('Ses kodu harf ve rakamlardan oluşmalı'); }
       if (k === 'voice.elevenModel' && !['eleven_flash_v2_5', 'eleven_v4_turbo', 'eleven_v4', 'eleven_multilingual_v2', 'eleven_v3', 'eleven_v3_conversational'].includes(val)) throw new Error('Bilinmeyen ses modeli');
       if (SECRETS.includes(k)) {

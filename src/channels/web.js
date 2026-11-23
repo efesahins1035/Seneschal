@@ -240,12 +240,17 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'GET /api/state': () => state(),
     'GET /api/pet': () => petDurum(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
-    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, defaults: publicDefaults() }),
+    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, oauth: Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])), defaults: publicDefaults() }),
     // Seneschal'in kendine yazdigi beceriyi sahibi siler (gorunurluk: Ayarlar > Guvenlik)
     'POST /api/beceri/sil': ({ ad } = {}) => ({ ok: beceri.sil(app.store, String(ad || '')) }),
     'POST /api/autostart': async ({ on }) => ({ ok: true, on: await autostart.setEnabled(Boolean(on)) }),
     'POST /api/settings': async (b) => { settings.update(b || {}); return { ok: true, settings: settings.view() }; },
     'POST /api/settings/test-model': async () => app.checkModel(),
+    // Abonelikle giris: cihaz kodu; sahibi tarayicida kendisi onaylar, sifre buraya hic gelmez
+    'GET /api/oauth': () => Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])),
+    'POST /api/oauth/basla': async ({ p } = {}) => { const g = app.oauth?.[p]; if (!g) throw new Error('Bilinmeyen sağlayıcı'); return g.basla(); },
+    'POST /api/oauth/vazgec': ({ p } = {}) => { const g = app.oauth?.[p]; if (!g) throw new Error('Bilinmeyen sağlayıcı'); return g.vazgec(); },
+    'POST /api/oauth/cikis': ({ p } = {}) => { const g = app.oauth?.[p]; if (!g) throw new Error('Bilinmeyen sağlayıcı'); return g.cikis(); },
     'POST /api/channels/restart': async () => app.restartChannels(),
     // Liste filtreleri: eski kayitlari da bulmak icin sunucu aramasi (beyaz listeli, parametreli)
     'GET /api/ara': ({ tur, q, durum, kaynak, gun, limit } = {}) => ({ sonuc: app.store.search({ tur, q, durum, kaynak, gun, limit }) }),

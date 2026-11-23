@@ -9,6 +9,7 @@ import { Settings } from './core/settings.js';
 import { setAyarKaynagi } from './core/ayar.js';
 import { log } from './core/log.js';
 import { createProvider, SwitchableLLM } from './llm/index.js';
+import { chatgptDeposu, chatgptGiris } from './llm/chatgpt.js';
 import { findOllama, startOllama, isLocalUrl } from './llm/ollama-start.js';
 import { seedMemory } from './memory/index.js';
 import { identity } from './core/identity.js';
@@ -63,6 +64,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     konular: () => { const m = settings.get().mahremiyet || {}; return [...(m.yetiskin !== false ? YETISKIN : []), ...(m.konular || [])]; },
     store: { get: (k, d) => store.get(k, d), set: (k, v) => store.set(k, v) } });
   const bus = new Bus(store, { kapi });
+  // ChatGPT aboneligi: izinler ayarlarda sifreli (yenilenince yenisi yazilir)
+  chatgptDeposu({ oku: () => settings.get().oauth?.chatgpt || '', yaz: (v) => settings.update({ 'oauth.chatgpt': v }) });
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
   const status = { mcp: [], model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
@@ -360,6 +363,10 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   app.ortam = () => rhythm?.ortam || 'normal';
   app.pulse = () => clock?.beat?.();
   app.checkModel = checkModel;
+  // Abonelikle giris (Ayarlar > Model): giris ya da cikis olunca saglayici yeniden kurulur
+  app.oauth = {
+    chatgpt: chatgptGiris({ onDegisti: () => { llm.set(createProvider(settings.get().llm)); checkModel(); bus.ui({ type: 'refresh' }); } }),
+  };
 
   // Disa aktarma: sahibinin butun verisi, okunabilir JSON
   app.exportData = () => ({
