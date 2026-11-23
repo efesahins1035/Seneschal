@@ -15,9 +15,10 @@
     "start": "node --disable-warning=ExperimentalWarning src/main.js",
     "tui": "node --disable-warning=ExperimentalWarning src/tui.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
-    "kapsam": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-exclude=test/** --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info test/*.test.js",
+    "kapsam": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-exclude=test/** --test-coverage-lines=92 --test-coverage-branches=80 --test-coverage-functions=85 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info test/*.test.js",
     "check": "node scripts/check.js",
     "pretest": "node scripts/check.js",
+    "audit": "node scripts/audit.js",
     "degerlendir": "node --disable-warning=ExperimentalWarning scripts/degerlendir.js"
   },
   "dependencies": {

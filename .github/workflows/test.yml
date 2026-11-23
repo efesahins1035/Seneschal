@@ -29,7 +29,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Kapsam (Node yerlesik)
+      - name: 'Kapsam (Node yerlesik, esik satir 92 / dal 80 / fonksiyon 85)'
         if: matrix.os == 'windows-latest'
         run: npm run kapsam
       - uses: actions/upload-artifact@v4
@@ -38,3 +38,14 @@ jobs:
           name: kapsam-lcov
           path: lcov.info
           if-no-files-found: ignore
+
+  bagimlilik:
+    name: Bagimlilik kapisi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # Yalniz kilit dosyalari okunur; kurulum gerekmez
+      - run: npm run audit
