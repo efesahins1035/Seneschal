@@ -1,0 +1,40 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Node 24
+    runs-on: ${{ matrix.os }}
+    # Seneschal Windows'ta calisir; guvenlik kurallarinin testleri Windows yollarina gore yazili.
+    # Ubuntu isi bilgi icindir, dusmesi dali kirmizi yapmaz.
+    continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    env:
+      # whatsapp-web.js -> puppeteer kurulumda Chrome indirmesin; uygulama sistemdeki tarayiciyi kullanir
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Kapsam (Node yerlesik)
+        if: matrix.os == 'windows-latest'
+        run: npm run kapsam
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'windows-latest' && always()
+        with:
+          name: kapsam-lcov
+          path: lcov.info
+          if-no-files-found: ignore

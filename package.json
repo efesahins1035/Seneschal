@@ -15,6 +15,7 @@
     "start": "node --disable-warning=ExperimentalWarning src/main.js",
     "tui": "node --disable-warning=ExperimentalWarning src/tui.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "kapsam": "node --disable-warning=ExperimentalWarning --test --experimental-test-coverage --test-coverage-exclude=test/** --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info test/*.test.js",
     "check": "node scripts/check.js",
     "pretest": "node scripts/check.js",
     "degerlendir": "node --disable-warning=ExperimentalWarning scripts/degerlendir.js"
