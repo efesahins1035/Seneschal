@@ -1,13 +1,15 @@
 ﻿# Seneschal kurucusu (Windows). Hizli: soru sormadan varsayilanlarla kurar. Ozel: her secimi sorar.
 # Diske ne kurulacagini secer; model, anahtar ve hesaplar dogum ekraninda baglanir.
-# Kullanim: Kur.cmd  |  powershell -ExecutionPolicy Bypass -File kur.ps1 [-Hizli] [-Klasor <yol>] [-Port <n>] [-Deneme]
+# Kullanim: Kur.cmd  |  powershell -ExecutionPolicy Bypass -File kur.ps1 [-Hizli] [-Klasor <yol>] [-Port <n>] [-Deneme] [-Prova]
 param(
   [switch]$Hizli,
   [string]$Klasor,
   [int]$Port = 0,
   [string]$Kaynak = 'https://github.com/efesahins1035/Seneschal/archive/refs/heads/cekirdek-v0.zip',
   # Deneme: kisayol, acilis kaydi ve baslatma yok (test icin)
-  [switch]$Deneme
+  [switch]$Deneme,
+  # Prova: butun sorular sorulur, adimlar gosterilir; hicbir sey indirilmez, kopyalanmaz, kurulmaz
+  [switch]$Prova
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -37,7 +39,7 @@ Write-Host '╔═╗┌─┐┌┐┌┌─┐┌─┐┌─┐┬ ┬┌─�
 Write-Host '╚═╗├┤ │││├┤ └─┐│  ├─┤├─┤│  ' -ForegroundColor Magenta
 Write-Host '╚═╝└─┘┘└┘└─┘└─┘└─┘┴ ┴┴ ┴┴─┘' -ForegroundColor Magenta
 Write-Host ''
-Write-Host 'Kurulum' -ForegroundColor White
+Write-Host $(if ($Prova) { 'Kurulum (prova: hiçbir şey değişmeyecek)' } else { 'Kurulum' }) -ForegroundColor White
 if (-not $Hizli -and -not $Klasor) {
   Write-Host '1) Hızlı: varsayılanlarla kur'
   Write-Host '2) Özel: her şeyi seç'
@@ -74,6 +76,35 @@ $yerinde = $kaynakKlasor -and ([IO.Path]::GetFullPath($kaynakKlasor).TrimEnd('\'
 # Ayni portta baska bir sey calisiyorsa (eski bir Seneschal da olabilir) uyar
 if (-not (PortBos $o.port)) { Write-Warning "Port $($o.port) kullanımda. Eski bir Seneschal açıksa kurulumdan sonra kapatıp yeniden aç." }
 
+if ($Prova) {
+  function Bekle([string]$m, [int]$ms = 700) { Write-Host "  $m" -NoNewline; for ($i = 0; $i -lt 3; $i++) { Start-Sleep -Milliseconds ([int]($ms / 3)); Write-Host '.' -NoNewline }; Write-Host ' tamam' -ForegroundColor DarkGray }
+  Adim 'Node.js'
+  $nodeSurum = $null
+  if (Get-Command node -ErrorAction SilentlyContinue) { $nodeSurum = & node -p 'process.versions.node' }
+  if ($nodeSurum) { Write-Host "Node.js $nodeSurum" } else { Bekle 'Node.js winget ile kuruluyor' 1500 }
+  Adim 'Dosyalar'
+  Bekle "Kopyalanıyor: $($o.klasor)" 1200
+  Adim 'Paketler'
+  Bekle 'npm ci' 1500
+  if ($o.port -ne 7900 -or $o.veri) { Bekle ".env yazılıyor (PORT=$($o.port)$(if ($o.veri) { ", SENESCHAL_DATA=$($o.veri)" }))" 300 }
+  if ($o.pet) { Adim 'Pet'; Bekle 'Pet paketleri' 900; Bekle 'Electron (yaklaşık 100 MB)' 1200 }
+  if ($o.whatsapp) { Adim 'WhatsApp tarayıcısı'; Bekle 'chrome-headless-shell (yaklaşık 265 MB)' 1500 }
+  if ($o.ollama) { Adim 'Ollama'; Bekle 'Ollama winget ile kuruluyor' 1200 }
+  Adim 'Kısayollar'
+  Bekle 'Başlat menüsü: Seneschal, Seneschal''ı kaldır' 400
+  if ($o.masaustu) { Bekle 'Masaüstü: Seneschal' 300 }
+  if ($o.acilis) { Bekle 'Windows açılışında başlatma' 300 }
+  try {
+    $surucu = [IO.Path]::GetPathRoot($(if ($o.veri) { $o.veri } else { $o.klasor })).TrimEnd('\')
+    $bl = (New-Object -ComObject Shell.Application).NameSpace("$surucu\").Self.ExtendedProperty('System.Volume.BitLockerProtection')
+    if ($bl -ne 1 -and $bl -ne 3 -and $bl -ne 5) { Write-Warning "$surucu sürücüsü şifreli değil. Tam koruma için: Ayarlar > Gizlilik ve güvenlik > Cihaz şifreleme." }
+  } catch { }
+  Write-Host "`nKuruldu: $($o.klasor)" -ForegroundColor Green
+  Write-Host 'Kaldırmak için: Başlat menüsü > Seneschal''ı kaldır'
+  Write-Host "`nProva bitti; hiçbir şey kurulmadı." -ForegroundColor DarkGray
+  exit 0
+}
+
 Adim 'Node.js'
 $gerekli = [version]'24.11.0'
 $nodeSurum = $null
@@ -104,7 +135,7 @@ if ($yerinde) {
   # Guncellemede veri, ayarlar ve indirilmis paketler korunur.
   # Kaynak bir git deposuysa yalniz depodaki (ve yeni eklenmis, yok sayilmayan) dosyalar gelir:
   # WhatsApp onbellegi, ses kayitlari gibi kisisel ve gecici dosyalar kopyalanmaz.
-  $disari = '^(site|test|tanitim|\.github|\.claude)/'
+  $disari = '^(site|test|tanitim|\.github|\.claude)/|^Prova\.cmd$|^scripts/prova\.ps1$'
   if ((Test-Path (Join-Path $kaynakKlasor '.git')) -and (Get-Command git -ErrorAction SilentlyContinue)) {
     $liste = & git -c core.quotepath=false -C $kaynakKlasor ls-files --cached --others --exclude-standard
     if ($LASTEXITCODE) { throw 'Depo dosyaları listelenemedi.' }
@@ -117,7 +148,7 @@ if ($yerinde) {
       Copy-Item -LiteralPath $k -Destination $h -Force
     }
   } else {
-    robocopy $kaynakKlasor $o.klasor /E /NFL /NDL /NJH /NJS /NP /XD node_modules data .git .claude tanitim site test .github coverage .tarayici .ses .wwebjs_cache .wwebjs_auth /XF *.zip lcov.info .env .kurulum | Out-Null
+    robocopy $kaynakKlasor $o.klasor /E /NFL /NDL /NJH /NJS /NP /XD node_modules data .git .claude tanitim site test .github coverage .tarayici .ses .wwebjs_cache .wwebjs_auth /XF *.zip lcov.info .env .kurulum Prova.cmd prova.ps1 | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Dosyalar kopyalanamadı (robocopy $LASTEXITCODE)." }
     $global:LASTEXITCODE = 0
   }

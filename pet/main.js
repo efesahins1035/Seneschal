@@ -24,6 +24,8 @@ const HOTKEY = 'Control+Alt+S';
 const KONUS = 'Control+Alt+Space'; // bas-konus: pet dinler, susunca durur
 
 // Tek kopya: ikinci kez acilirsa (or. Seneschal.cmd --panel ile) mevcut kopya paneli one getirir
+// Ayri profil (prova/deneme): tek kopya kilidi ve pet.json bu klasore gecer; gercek pet ile karismaz
+if (process.env.SENESCHAL_PET_PROFIL) app.setPath('userData', process.env.SENESCHAL_PET_PROFIL);
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', (_e, argv) => { if (argv.includes('--panel')) openPanel(); else if (alive() && !win.isVisible()) toggle(); });
 

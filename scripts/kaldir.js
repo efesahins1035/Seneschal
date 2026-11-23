@@ -1,7 +1,8 @@
 // Kaldirici: Seneschal'i durdurur, kisayollarini ve Windows acilis kaydini kaldirir; istenirse butun veriyi siler.
 // Veri korunursa ve program klasorunun icindeyse once kullanici klasorune tasinir (program silinince kaybolmasin).
 // Program klasoru yalniz kurucunun actigi kurulumda (.kurulum dosyasi varsa) silinir; gelistirme klasorune dokunulmaz.
-// Kullanim: node scripts/kaldir.js [--evet] [--veri-sil | --veri-koru]
+// Kullanim: node scripts/kaldir.js [--evet] [--veri-sil | --veri-koru] [--prova]
+// --prova: sorular sorulur, adimlar gosterilir; hicbir surec durdurulmaz, hicbir dosya silinmez
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,13 +23,18 @@ let kurulum = null;
 try { kurulum = JSON.parse(fs.readFileSync(path.join(ROOT, '.kurulum'), 'utf8')); } catch { kurulum = null; }
 const icinde = (alt, ust) => { const r = path.relative(ust, alt); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 
+const prova = arg.has('--prova');
+const uyu = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function sor(rl, soru) { return rl ? (await rl.question(soru)).trim() : ''; }
 
 let gecikmeliSil = false;
 const rl = arg.has('--evet') ? null : readline.createInterface({ input: process.stdin, output: process.stdout });
 try {
   if (rl) bannerYaz();
-  console.log(`Seneschal kaldırılacak: ${ROOT}`);
+  const gorunenKok = prova ? path.join(process.env.LOCALAPPDATA || os.homedir(), 'Seneschal') : ROOT;
+  if (prova) console.log('(prova: hiçbir şey değişmeyecek)');
+  console.log(`Seneschal kaldırılacak: ${gorunenKok}`);
   if (rl && (await sor(rl, 'Devam etmek için KALDIR yaz: ')).toLocaleUpperCase('tr-TR') !== 'KALDIR') {
     console.log('Vazgeçildi, hiçbir şey değişmedi.');
     await rl.question('Kapatmak için Enter… ');
@@ -38,6 +44,25 @@ try {
   if (!veriSil && !arg.has('--veri-koru') && rl) {
     console.log('Veri: hafıza, konuşmalar, ayarlar, anahtarlar ve WhatsApp oturumu.');
     veriSil = /^e/i.test(await sor(rl, 'Veriler de silinsin mi? Geri alınamaz. (e/H): '));
+  }
+
+  if (prova) {
+    const menu = path.join(process.env.APPDATA || os.homedir(), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+    const adimlar = [
+      'Seneschal durduruldu.',
+      'Pet kapatıldı.',
+      'Windows açılış kaydı kaldırıldı.',
+      `Kısayol kaldırıldı: ${path.join(menu, 'Seneschal.lnk')}`,
+      `Kısayol kaldırıldı: ${path.join(menu, "Seneschal'ı kaldır.lnk")}`,
+      `Kısayol kaldırıldı: ${path.join(os.homedir(), 'Desktop', 'Seneschal.lnk')}`,
+      veriSil ? 'Veriler silindi.' : `Veriler korundu: ${path.join(os.homedir(), `Seneschal-veri-${new Date().toISOString().slice(0, 10)}`)}`,
+      'Program dosyaları pencere kapanınca silinecek.',
+      'Seneschal kaldırıldı.',
+    ];
+    for (const a of adimlar) { await uyu(450); console.log(a); }
+    console.log('\nProva bitti; hiçbir şey değişmedi.');
+    if (rl) await rl.question('Kapatmak için Enter… ');
+    process.exit(0);
   }
 
   // 1. Calisiyorsa durdur: once yerel uctan (kilit acik olsa da kapanis ucu yok; tek kopya kilidindeki surec sonlandirilir)
