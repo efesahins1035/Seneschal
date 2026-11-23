@@ -351,6 +351,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       fields: [
         { key: 'llm.provider', type: 'select', label: 'Sağlayıcı', desc: 'Nerede düşüneceği. Anahtarı olmayanı seçince anahtar alanı açılır.', options: providerOptions },
         { type: 'custom', id: 'kayitli-saglayicilar', label: 'Kayıtlı sağlayıcılar', desc: 'Kullanıma hazır olanlar; tek tıkla geç.', render: () => kayitliSaglayicilar(ST.CUR) },
+        { key: 'llm.ollamaKey', type: 'secret', label: 'Ollama API anahtarı', desc: 'İsteğe bağlı: hesap kullanımı ve kalan kredi için (ollama.com → Settings → Keys).', show: (c) => c.llm.provider === 'ollama' },
         { key: 'llm.ollamaUrl', type: 'text', label: 'Ollama adresi', desc: 'Genelde değiştirmen gerekmez.', show: (c) => c.llm.provider === 'ollama' },
         { key: 'llm.anthropicKey', type: 'secret', label: 'Claude anahtarı', desc: 'console.anthropic.com → “API Keys”.', placeholder: 'sk-ant-…', show: (c) => c.llm.provider === 'anthropic' },
         ...ML.filter((f) => f.type === 'secret'),

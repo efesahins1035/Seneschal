@@ -32,6 +32,7 @@ import { modelIndir } from './uyanma-model.js';
 import * as mola from '../mind/mola.js';
 import * as odak from '../mind/odak.js';
 import { olc, ozet as olcumOzet, baglamOzet, gosterge } from '../core/olcum.js';
+import { hesapBilgisi } from './ollama-hesap.js';
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
@@ -341,10 +342,13 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'GET /api/olcum': () => ({ ...olcumOzet(), baglam: baglamOzet() }),
     // Sag alt gosterge: baglam ve bugunku kullanim (ses karakteri ayda)
     // Son olcum saklanir: yeniden baslayinca ilk dusunceye kadar gosterge bos kalmasin
-    'GET /api/gosterge': () => {
+    'GET /api/gosterge': async () => {
       const g = gosterge();
       if (g.son) app.store.set('son_baglam', g.son); else g.son = app.store.get('son_baglam', null);
-      return { ...g, ses: app.store.get('eleven_kullanim', null) };
+      // Ollama hesabi (anahtar varsa; 5 dk onbellek): son 24 saat ve kalan kredi
+      const llm = app.settings.get().llm || {};
+      const hesap = llm.provider === 'ollama' && llm.ollamaKey ? await hesapBilgisi(llm.ollamaKey).catch((e) => ({ hata: e.message })) : null;
+      return { ...g, ses: app.store.get('eleven_kullanim', null), hesap };
     },
     'POST /api/ses/calici': async ({ id, durum } = {}) => {
       const b = calBekleyen.get(Number(id));

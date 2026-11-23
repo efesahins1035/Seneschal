@@ -9,6 +9,23 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let veri = null;
 
+  // Ollama hesabi (resmi rakamlar): son 24 saat ve kalan kredi / oturum-hafta yuzdesi
+  const usd = (x) => (x == null ? '—' : `$${Number(x).toFixed(x < 1 ? 3 : 2)}`);
+  function hesapHtml(h) {
+    if (!h) return '';
+    if (h.hata) return `<div class="g-bas">Ollama hesabı</div><div class="g-not">${esc(h.hata)}</div>`;
+    const g = h.gun || {};
+    const b = h.bakiye || {};
+    return `<div class="g-bas">Ollama hesabı</div>
+      <div class="g-sat"><span>Son 24 saat</span><b>${g.istek ?? '—'} istek</b></div>
+      <div class="g-sat"><span>Girdi / çıktı</span><b>${k(g.girdi)} / ${k(g.cikti)}</b></div>
+      ${g.usd != null ? `<div class="g-sat"><span>Maliyet</span><b>${usd(g.usd)}</b></div>` : ''}
+      ${b.dahil ? `<div class="g-sat"><span>Kalan</span><b>${usd(b.dahil.usd)} / ${usd(b.dahil.hak)}</b></div>` : ''}
+      ${b.alinan ? `<div class="g-sat"><span>Satın alınan</span><b>${usd(b.alinan)}</b></div>` : ''}
+      ${b.oturum ? `<div class="g-sat"><span>Oturum</span><b>%${b.oturum.kalanYuzde} kaldı</b></div>` : ''}
+      ${b.hafta ? `<div class="g-sat"><span>Hafta</span><b>%${b.hafta.kalanYuzde} kaldı</b></div>` : ''}`;
+  }
+
   function ciz() {
     const s = veri?.son;
     const oran = s?.oran ?? null;
@@ -27,6 +44,7 @@
         <div class="g-bas">Bugün</div>
         <div class="g-sat"><span>Düşünme</span><b>${b.cagri || 0}</b></div>
         <div class="g-sat"><span>Girdi / çıktı</span><b>${k(b.girdi)} / ${k(b.cikti)}</b></div>
+        ${hesapHtml(veri.hesap)}
         ${veri.ses?.karakter ? `<div class="g-sat"><span>Ses (bu ay)</span><b>${k(veri.ses.karakter)} harf</b></div>` : ''}
         <div class="g-not">${esc(s.model)}${s.kaynak === 'tahmin' ? ' · tahmin' : ''}</div>`
       : '<div class="g-not">Ölçüm yok.</div>';
