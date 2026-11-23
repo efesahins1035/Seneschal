@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seneschal Belgeler</title>
 <meta name="description" content="Seneschal kurulumu, kullanımı, güvenlik modeli ve mimarisi.">
+<link rel="canonical" href="https://seneschal.eshtech.dev/belgeler.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://seneschal.eshtech.dev/belgeler.html">
+<meta property="og:title" content="Seneschal Belgeler">
+<meta property="og:description" content="Seneschal kurulumu, kullanımı, güvenlik modeli ve mimarisi.">
+<meta property="og:image" content="https://seneschal.eshtech.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -23,10 +30,10 @@
 
 <main id="icerik" class="docs">
   <nav class="toc" aria-label="İçindekiler">
-    <div><p>Başlarken</p><a href="#kurulum">Kurulum</a><a href="#dogum">İlk açılış</a></div>
-    <div><p>Kullanım</p><a href="#konusmak">Etkileşim</a><a href="#sus">Durdurma ve devam</a><a href="#tepki">Onay ve düzeltme</a><a href="#gundem">Gündem</a><a href="#ic-dunya">Etkinlik kaydı</a></div>
-    <div><p>Bağlantılar</p><a href="#duyular">Veri kaynakları</a><a href="#whatsapp">WhatsApp</a><a href="#eposta">E-posta</a><a href="#takvim">Google Takvim</a><a href="#bildirimler">Windows bildirimleri</a><a href="#gorme">Görsel ve ekran</a><a href="#olay">Harici olay</a></div>
-    <div><p>Güvenlik</p><a href="#kademeler">Eylem kademeleri</a><a href="#golge">Gölge mod</a><a href="#gizlilik">Gizlilik</a></div>
+    <div><p>Başlarken</p><a href="#kurulum">Kurulum</a><a href="#kaldirma">Kaldırma</a><a href="#dogum">İlk açılış</a></div>
+    <div><p>Kullanım</p><a href="#konusmak">Etkileşim</a><a href="#sus">Durdurma ve devam</a><a href="#tepki">Onay ve düzeltme</a><a href="#gundem">Gündem</a><a href="#ses">Ses</a><a href="#ic-dunya">Etkinlik kaydı</a></div>
+    <div><p>Bağlantılar</p><a href="#duyular">Veri kaynakları</a><a href="#whatsapp">WhatsApp</a><a href="#eposta">E-posta</a><a href="#takvim">Google Takvim</a><a href="#bildirimler">Windows bildirimleri</a><a href="#gorme">Görsel ve ekran</a><a href="#mcp">MCP</a><a href="#olay">Harici olay</a></div>
+    <div><p>Güvenlik</p><a href="#kademeler">Eylem kademeleri</a><a href="#golge">Gölge mod</a><a href="#kilit">Ayar kilidi</a><a href="#gizlilik">Gizlilik</a></div>
     <div><p>Teknik</p><a href="#mimari">Mimari</a><a href="#modeller">Modeller</a><a href="#degerlendirme">Davranış değerlendirmesi</a><a href="#gelistirme">Geliştirme</a></div>
   </nav>
 
@@ -35,19 +42,26 @@
     <p class="lede">Seneschal'ın kurulumu, kullanımı, güvenlik modeli ve mimarisi hakkında ihtiyaç duyacağınız bilgiler.</p>
 
     <h2 id="kurulum">Kurulum</h2>
-    <ol>
-      <li><a href="https://nodejs.org">Node.js 24</a> veya daha yeni bir sürümü kurun.</li>
-      <li>Bir model sağlayıcısı seçin:
-        <ul>
-          <li><strong>Ollama</strong> (ücretsiz): <a href="https://ollama.com">ollama.com</a> adresinden kurun ve çalışır durumda bırakın.</li>
-          <li><strong>Claude, OpenAI veya Gemini</strong> (ücretli): ilgili sağlayıcının konsolundan bir API anahtarı oluşturun ve Ayarlar → Model bölümüne girin.</li>
-        </ul>
-      </li>
-      <li><code>Seneschal.cmd</code> dosyasını çalıştırın. İlk açılışta gerekli paketler otomatik olarak kurulur ve tarayıcıda <code>http://127.0.0.1:7900</code> adresi açılır.</li>
-    </ol>
+    <p>Seneschal Windows 10 ve 11'de çalışır. <code>Kur.cmd</code> dosyasını çalıştırın ve bir kurulum türü seçin:</p>
+    <table>
+      <thead><tr><th>Tür</th><th>Kapsam</th></tr></thead>
+      <tbody>
+        <tr><td>Hızlı</td><td>Soru sormadan kurar: masaüstü uygulaması, masaüstü ve Başlat menüsü kısayolu.</td></tr>
+        <tr><td>Özel</td><td>Kurulum ve veri klasörü, port, masaüstü uygulaması, WhatsApp desteği, Ollama, kısayol ve Windows açılışında başlatma tek tek seçilir.</td></tr>
+      </tbody>
+    </table>
+    <p>Node.js kurulu değilse kurucu onu da kurar. Kurulum bitince Seneschal açılır; model ve hesaplar ilk açılışta bağlanır.</p>
+    <p>Model için iki yol vardır:</p>
+    <ul>
+      <li><strong>Ollama</strong> (ücretsiz): <a href="https://ollama.com">ollama.com</a> üzerinden yerel ya da Ollama Cloud modelleri.</li>
+      <li><strong>Claude, OpenAI veya Gemini</strong> (ücretli): sağlayıcının konsolundan alınan API anahtarı.</li>
+    </ul>
     <p>Masaüstü uygulaması için <code>Seneschal-Pet.cmd</code> dosyasını çalıştırın. Ekranın köşesinde duran küçük bir figür açılır; sağ tıklama menüsünden Seneschal'ı kendi penceresinde açabilir veya ekranınıza baktırabilirsiniz. Seneschal çalışmıyorsa uygulama onu başlatır.</p>
     <p>Terminal arayüzü için <code>Seneschal-Terminal.cmd</code> dosyasını ya da <code>npm run tui</code> komutunu kullanabilirsiniz. Terminal arayüzü çalışan Seneschal örneğine bağlanır; çalışan bir örnek yoksa arka planda başlatır.</p>
     <div class="callout"><p>Tüm ayarlar arayüzden yapılandırılır: sol alttaki <strong>Ayarlar</strong> menüsü veya <code>Ctrl+,</code>. Model, bağlantılar (Telegram, WhatsApp, e-posta, takvim), algı, görünüm, ses, yetkiler ve Windows ile otomatik başlatma bu menüdedir.</p></div>
+
+    <h2 id="kaldirma">Kaldırma</h2>
+    <p>Başlat menüsündeki <strong>Seneschal'ı kaldır</strong> kısayolunu çalıştırın. Seneschal durdurulur, kısayolları ve açılış kaydı kaldırılır. Verilerinizi silmeyi ya da ev klasörünüze taşıyıp saklamayı seçersiniz.</p>
 
     <h2 id="dogum">İlk açılış</h2>
     <p>Her kurulum isimsiz başlar. İlk açılışta arayüzdeki <strong>"Adın ne olmalı?"</strong> düğmesiyle Seneschal kendine kalıcı bir ad seçer. Bu ad, sesli komutlarda ve bildirimlerde kullanılır.</p>
@@ -69,6 +83,9 @@ yap #12         gölge raporu gerçekten uygular</code></pre>
 
     <h3 id="gundem">Gündem</h3>
     <p>Sınav, teslim tarihi, randevu ya da beklediğiniz bir cevaptan bahsettiğinizde Seneschal bunu gündemine alır. Kendi kendine düşünmesinin konusu bu gündemdir: güne başladığınızda, uzun bir aradan döndüğünüzde ve akşam gündemine bakar; yaklaşan ve hazırlıksız görünen bir şey varsa size söyler. Bunun için yalnızca bilgisayarın ne kadar süredir boşta olduğuna bakar; ne yaptığınızı görmez.</p>
+
+    <h3 id="ses">Ses</h3>
+    <p><code>Ctrl+Alt+Boşluk</code> ile ya da adıyla seslenerek ("Hey …") konuşabilirsiniz. Uyanma sözcüğü bilgisayarınızda tanınır; yalnızca adıyla başlayan cümle yazıya çevrilir ve ses kaydı saklanmaz. Yanıtı kendi sesiyle verir; sunum ve toplantı sırasında sesli konuşmaz. Ses özellikleri bir ElevenLabs anahtarı gerektirir.</p>
 
     <h3 id="ic-dunya">Etkinlik kaydı</h3>
     <p>Kenar çubuğunda Seneschal'ın algıladığı olayları, aldığı kararları, hafızasındaki bilgileri ve kendine bıraktığı notları inceleyebilirsiniz. <strong>Zihin</strong> görünümü hafızayı, bilgiler arasındaki bağlantılarla birlikte üç boyutlu bir küre olarak gösterir. Her yanıtın altındaki düşünce kutusu, Seneschal'ın hangi adımları attığını ve hangi modeli kullandığını gösterir. Tüm kararlar görünür ve denetlenebilir durumdadır.</p>
@@ -116,6 +133,9 @@ yap #12         gölge raporu gerçekten uygular</code></pre>
     <h3 id="gorme">Görsel ve ekran</h3>
     <p>Sohbete eklediğiniz görseller görme yeteneği olan bir modelle değerlendirilir. "Ekranıma bak" dediğinizde veya masaüstü uygulamasının menüsünden <strong>Ekranıma bak</strong>'ı seçtiğinizde, imlecin bulunduğu ekranın o anki görüntüsü alınır. Seneschal ekranınıza kendiliğinden bakmaz; ekran görüntüleri diske kaydedilmez ve kayıtlarda tutulmaz. Bu özellik için masaüstü uygulamasının açık olması gerekir.</p>
 
+    <h3 id="mcp">MCP</h3>
+    <p>Ayarlar → Kanallar → MCP bölümünden Model Context Protocol sunucuları eklenebilir. Seneschal sunucunun araçlarını görür ve her kullanımda size sorar. Sunucu anahtarları şifreli saklanır.</p>
+
     <h3 id="olay">Harici olay gönderme</h3>
     <p>Aynı bilgisayardaki herhangi bir uygulama Seneschal'a olay gönderebilir. Örneğin telefondan iletilen bildirimler:</p>
 <pre><code>POST http://127.0.0.1:7900/api/event
@@ -138,6 +158,9 @@ X-Seneschal: 1
     <h3 id="golge">Gölge mod</h3>
     <p>Varsayılan olarak etkindir. "Sorarak" kademesindeki işlemler uygulanmaz, yalnızca raporlanır. Gölge rapora verilen "evet" yalnızca geri bildirim sayılır; bir işlemin gerçekten yapılması için açıkça <code>yap #12</code> yazmanız gerekir. Seneschal bir e-posta veya dosya gibi bir olay nedeniyle internete erişmek isterse de önce size sorar. Yetkileri Ayarlar menüsünden tek tek siz açarsınız; Seneschal kendi yetkilerini değiştiremez. Dışa giden iletiler sıklık sınırına tabidir ve tüm eylemler kayıt altına alınır.</p>
 
+    <h2 id="kilit">Ayar kilidi</h2>
+    <p>Ayarlar → Veri ve gizlilik bölümünden isteğe bağlı bir şifre belirleyebilirsiniz. Şifre belirlendiğinde ayar ve yetki değişiklikleri, dışa aktarma, sıfırlama ve hesap bağlama işlemleri şifre ister. Açılan kilit 15 dakika sonra kendiliğinden kapanır. Şifrenin kendisi saklanmaz.</p>
+
     <h2 id="gizlilik">Gizlilik</h2>
     <ul>
       <li>Tüm veriler bilgisayarınızdaki <code>data/</code> klasöründe saklanır. Seçtiğiniz model sağlayıcısına yalnızca değerlendirme için gereken metin gönderilir.</li>
@@ -148,7 +171,9 @@ X-Seneschal: 1
       <li>WhatsApp'ta kapattığınız sohbetler ve Windows bildirimlerinde hariç tuttuğunuz uygulamalar hiçbir aşamada işlenmez.</li>
       <li>Ekran görüntüleri yalnızca siz istediğinizde alınır ve kaydedilmez.</li>
       <li>Belirli dosya ve klasörler (ör. anahtar dosyaları, oturum verileri) hassas olarak işaretlidir; Seneschal bunları okumaz.</li>
-      <li>Ayarlar → Veri bölümünden tüm verileri JSON olarak dışa aktarabilir veya yedekleyerek sıfırlayabilirsiniz. Sıfırlama verileri silmez, <code>data/yedekler/</code> klasörüne taşır.</li>
+      <li>Ayarlar → Veri bölümünden tüm verileri dışa aktarabilirsiniz; şifre verirseniz dosya şifreli (AES-256) iner.</li>
+      <li>Sıfırlama iki türlüdür: yedekleyerek sıfırlama verileri <code>data/yedekler/</code> klasörüne taşır; kalıcı silme yedek almaz ve eski yedekleri de siler.</li>
+      <li>Veritabanı diskte şifrelenmez. Tam koruma için Windows'un cihaz şifrelemesini (BitLocker) açın; kurucu disk şifreli değilse uyarır.</li>
     </ul>
 
     <h2 id="mimari">Mimari</h2>
@@ -217,7 +242,7 @@ npm run degerlendir   # gerçek modelle davranış değerlendirmesi</code></pre>
 </main>
 
 <footer class="foot">
-  <span>© 2026 Seneschal · Geliştirme aşamasında (v0.3)</span>
+  <span>© 2026 Seneschal · Geliştirme aşamasında (v0.4)</span>
   <nav aria-label="Alt bilgi"><a href="belgeler.html">Belgeler</a><a href="belgeler.html#gizlilik">Gizlilik</a><a href="belgeler.html#kademeler">Güvenlik</a><a href="fiyat.html">Fiyat</a></nav>
 </footer>
 <script src="assets/site.js" type="module"></script>
