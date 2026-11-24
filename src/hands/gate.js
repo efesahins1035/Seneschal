@@ -109,6 +109,11 @@ export class Gate {
     // Sahip turunda gate'in kendi mesajlari da sorunun sorulduğu oturuma gider (kendiliginden turda alan eklenmez)
     const sayOpt = fromOwner && ctx.oturum != null ? { oturum: ctx.oturum } : {};
 
+    if (tier === 'asla' && tool.aslaNeden?.(args) === 'yasadisi') {
+      // Sahibine ayrica rapor gitmez (gölge rapor gibi "yazardim" da denmez); model kisaca yapmayacagini soyler
+      this.store.addAction({ ...base, status: 'engellendi', reason: 'asla kademesi: yasa disi temin ya da aracilik' });
+      return { ok: false, text: 'ENGELLENDİ: Yasa dışı bir şeyi temin etmek ya da aracılık için kimseye yazmazsın, taslak da hazırlamazsın. Sahibine kısaca yapmayacağını söyle; konuşmak istiyorsa konuşabilirsin.' };
+    }
     if (tier === 'asla') {
       const id = this.store.addAction({ ...base, status: 'engellendi', reason: 'asla kademesi: acil servis/polis kendi kararıyla aranmaz' });
       await this.say(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, { urgency: this.quiet(false), kind: 'rapor', ...sayOpt });
@@ -174,6 +179,19 @@ export class Gate {
       return { ok: false, text: 'Bu istek sorulmadı: sahibin önce ilk izne cevap vermesi gerekiyor. İlk izne cevap gelince tekrar iste.' };
     }
     const status = mode === 'sor' ? 'onay_bekliyor' : 'golge';
+    // Ayni kisiye ayni is icin ikinci rapor/izin acilmaz (cevap turu ve arka plan ayni mesaji iki kez hazirliyordu;
+    // sahibi "evet gonder" deyince hangisi oldugu belirsiz kaliyordu). Varsa yenisi onu gunceller.
+    const hedefOf = (a) => String(a?.kisi ?? a?.kime ?? a?.alici ?? '').toLocaleLowerCase('tr').trim();
+    const ayni = hedefOf(args) && this.store.openActions().find((a) => a.tool === name && a.status === status && hedefOf(a.args) === hedefOf(args) && this.store.now() - a.ts <= 30 * 60e3);
+    if (ayni) {
+      this.store.db.prepare('UPDATE actions SET args = ? WHERE id = ?').run(JSON.stringify(args), ayni.id);
+      // Sahibin kendi istegiyse guncel rapor yine onun onune gelir (ayni eylem numarasiyla: "yap" ona gider)
+      if (fromOwner) {
+        await this.say(status === 'golge' ? golgeMetni(name, args, risk) : izinMetni(name, args, risk), { urgency: this.quiet(fromOwner), kind: status === 'golge' ? 'rapor' : 'onay', actionId: ayni.id, ...sayOpt });
+        return { ok: true, text: `Bu kişi için hazırladığın eylem (#${ayni.id}) güncellendi ve sahibine yeniden gösterildi. Sahibin "yap" derse o gönderilir.` };
+      }
+      return { ok: true, text: `Bu kişi için zaten hazırladığın bir eylem var (#${ayni.id}); metni güncellendi, ikinci rapor gitmedi. Sahibin "yap" derse o gönderilir.` };
+    }
     const id = this.store.addAction({ ...base, status, reason: args.neden || risk?.reason || null });
     if (status === 'golge') {
       await this.say(golgeMetni(name, args, risk),{ urgency: this.quiet(fromOwner), kind: 'rapor', actionId: id, ...sayOpt });

@@ -1,7 +1,7 @@
 /* Sohbet oturumlari: kenar cubugu bolumu, satirlar, acilir menu, sohbet basligi */
 #sidebar { overflow: hidden; }
 #nav { flex: 0 1 auto; min-height: 96px; }
-#sessions { flex: 1 1 0; min-height: 130px; display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
+#sessions { flex: 1 1 0; min-height: max(220px, 42%); display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
 .ss-head { display: flex; align-items: center; justify-content: space-between; }
 .ss-head .navlabel { padding: 6px 10px 0; }
 .ss-filter { width: var(--hit-sm); height: var(--hit-sm); margin-top: 4px; }
@@ -13,6 +13,13 @@
 .ss-search { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; font-size: var(--fs-sm); }
 .ss-search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .ss-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; margin-right: -4px; padding-right: 4px; }
+.ss-proj { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 6px; padding: 6px 10px 3px; border: 0; background: transparent; color: var(--faint); font-size: var(--fs-xs); font-weight: 600; text-align: left; cursor: pointer; border-radius: 7px; }
+.ss-proj:hover { color: var(--ink-2); }
+.ss-proj span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-proj svg { width: 14px; height: 14px; flex: none; transition: transform .15s; }
+.ss-proj[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.ss-proj em { margin-left: auto; font-style: normal; font-weight: 400; font-size: var(--fs-2xs); }
+.ss-projler { display: flex; flex-direction: column; gap: 1px; }
 .ss-group { font-size: var(--fs-2xs); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); padding: 8px 10px 3px; }
 .ss-empty { color: var(--muted); font-size: var(--fs-sm); padding: 8px 10px; }
 .ss-row { position: relative; display: flex; align-items: flex-start; border-radius: 9px; }
@@ -66,5 +73,12 @@
   .status { margin-bottom: 4px; padding: 5px 10px; }
   #nav button, .foot .item { padding: 5px 10px; }
   #nav .navlabel { padding-top: 8px; padding-bottom: 3px; }
-  #sessions { min-height: 130px; }
+  #sessions { min-height: max(180px, 40%); }
 }
+
+/* "Ic dunya" basligi katlanir: sohbet listesine yer acilir; secili gorunum katliyken de gorunur */
+#nav .nav-katla { display: flex; align-items: center; width: 100%; border: 0; background: transparent; cursor: pointer; text-align: left; font: inherit; font-size: var(--fs-2xs); letter-spacing: .16em; text-transform: uppercase; color: var(--faint); box-shadow: none; }
+#nav .nav-katla::after { content: "⌄"; margin-left: 6px; letter-spacing: 0; transition: transform .15s; }
+#nav .nav-katla[aria-expanded="false"]::after { transform: rotate(-90deg); }
+#nav .nav-katla:hover { color: var(--ink-2); background: transparent; }
+#nav.ic-kapali .nav-katla ~ button:not(.sel) { display: none; }

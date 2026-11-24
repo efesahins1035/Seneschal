@@ -43,6 +43,7 @@ export function varlikMd(v, dosya) {
   const ln = (id) => `[[${dosya.get(id) || id}]]`;
   const sat = [
     '---', `id: ${v.id}`, `tur: ${TUR_ADI[v.tur] || v.tur}`, '---', '', `# ${v.ad}`, '',
+    `Anahtar kelimeler: ${(v.etiketler || []).join(', ')}`,
     `Diğer adları: ${v.adlar.join(', ')}`,
     `Kimlikleri: ${v.kimlikler.map((k) => `${KANAL_ADI[k.kanal] || k.kanal}: ${k.deger}`).join(' · ')}`,
     '', '## Bağları',
@@ -51,7 +52,7 @@ export function varlikMd(v, dosya) {
     '', '## Bildikleri',
     ...v.bilgiler.map((b) => `- ${b.bilgi}${b.kaynak.startsWith('olay') ? OLAYDAN : ''}`),
     '',
-    '<!-- Düzenleyebilirsin: adlar, kimlikler (Kanal: değer, · ile ayır), giden bağlar (- tür → [[Ad]]), bildikleri. "→ bu" ile biten satırları o kişinin dosyasında düzenle. Silmek için en üste "sil: evet" yaz. -->',
+    '<!-- Düzenleyebilirsin: anahtar kelimeler, adlar, kimlikler (Kanal: değer, · ile ayır), giden bağlar (- tür → [[Ad]]), bildikleri. "→ bu" ile biten satırları o kişinin dosyasında düzenle. Silmek için en üste "sil: evet" yaz. -->',
     '',
   ];
   return sat.join('\n');
@@ -59,7 +60,7 @@ export function varlikMd(v, dosya) {
 
 // MD metnini oku: { id, sil, tur, ad, adlar, kimlikler, baglar:[{tur, hedef}], bilgiler:[metin] }
 export function varlikOku(md) {
-  const r = { id: null, sil: false, tur: null, ad: null, adlar: [], kimlikler: [], baglar: [], bilgiler: [] };
+  const r = { id: null, sil: false, tur: null, ad: null, adlar: [], kimlikler: [], baglar: [], bilgiler: [], etiketler: null };
   let bolum = null;
   for (const satir of String(md).replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
     const l = satir.trim();
@@ -69,6 +70,7 @@ export function varlikOku(md) {
     else if ((m = l.match(/^tur:\s*(.+)$/i))) r.tur = TUR_GERI[I.norm(m[1])] || null;
     else if ((m = l.match(/^#\s+(.+)$/))) r.ad = m[1].trim();
     else if ((m = l.match(/^##\s+(.+)$/))) bolum = I.norm(m[1]).startsWith('bag') ? 'bag' : I.norm(m[1]).startsWith('bild') ? 'bilgi' : null;
+    else if ((m = l.match(/^Anahtar kelimeler:\s*(.*)$/i))) r.etiketler = I.etiketAyir(m[1]);
     else if ((m = l.match(/^diger adlari:\s*(.*)$/i)) || (m = l.match(/^Diğer adları:\s*(.*)$/))) r.adlar = m[1].split(',').map((x) => x.trim()).filter(Boolean);
     else if ((m = l.match(/^Kimlikleri:\s*(.*)$/i))) {
       for (const p of m[1].split(/[·;]/)) {
@@ -97,7 +99,7 @@ function uygula(store, md, stemToId) {
     if (!r.ad) return;
     v = I.tani(store, { ad: r.ad, tur: r.tur || 'kisi' }); // yeni dosya: yeni varlik
   }
-  I.ayarla(store, v.id, { ad: r.ad, tur: r.tur, adlar: r.adlar, kimlikler: r.kimlikler });
+  I.ayarla(store, v.id, { ad: r.ad, tur: r.tur, adlar: r.adlar, kimlikler: r.kimlikler, ...(r.etiketler ? { etiketler: r.etiketler } : {}) });
   const cur = I.liste(store).find((x) => x.id === v.id);
   // Bildikleri: dosyada olmayan silinir, yeni olan sahip kaynakli eklenir
   const istenen = new Set(r.bilgiler.map(I.norm));

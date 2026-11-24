@@ -9,7 +9,7 @@ export function yokkenOzeti(store, since, now = store.now()) {
   if (!since || now - since < 30 * 60e3) return '';
   const msj = store.db.prepare("SELECT id, text, urgency, meta FROM messages WHERE role = 'seneschal' AND ts >= ? AND urgency IN ('normal', 'acil') AND channel NOT IN ('onay', 'rapor', 'sessiz') ORDER BY id").all(since);
   const olay = store.db.prepare("SELECT source, text, salience FROM events WHERE ts >= ? AND salience >= 6 AND source NOT IN ('ritim', 'saat', 'web', 'telegram', 'kendim') ORDER BY salience DESC, id DESC LIMIT 6").all(since);
-  const karar = store.db.prepare("SELECT COUNT(*) n FROM actions WHERE status = 'onay_bekliyor'").get()?.n || 0;
+  const karar = store.openActions().filter((a) => a.status === 'onay_bekliyor').length; // 24 saatten eskisi dusmus sayilir
   const parcalar = [];
   if (msj.length) {
     const gorulmemis = msj.filter((m) => { const meta = P(m.meta) || {}; return !meta.tepki; });

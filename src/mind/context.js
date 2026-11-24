@@ -3,7 +3,7 @@ import { focusText } from '../senses/rhythm.js';
 import { lookText } from '../look/index.js';
 import { sessionText } from './sessions.js';
 import { ayar } from '../core/ayar.js';
-import { TZ } from '../core/zaman.js';
+import { TZ, saatsizMi } from '../core/zaman.js';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -71,7 +71,9 @@ export function ekNotText() {
 ${n}` : ''].filter(Boolean).join('\n\n');
 }
 
-export const whenText = (t) => new Date(t).toLocaleString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+export const whenText = (t) => (saatsizMi(t)
+  ? `${new Date(t).toLocaleDateString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long' })} (saati belli değil)`
+  : new Date(t).toLocaleString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }));
 // Takvim etkinligi insan diliyle
 export const calTimeText = (it) => (it.allDay ? `${new Date(it.start).toLocaleDateString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long' })} (tüm gün)` : whenText(it.start));
 export const calItemText = (it) => `${it.title} — ${calTimeText(it)}${it.location ? ` · ${it.location}` : ''}${it.calendar ? ` [${it.calendar}]` : ''}`;

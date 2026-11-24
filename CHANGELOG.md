@@ -4,6 +4,24 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Eklendi ve düzeltildi (2026-11-25, oyun alanı)
+- Oyun alanı (`scripts/oyun.js`, `docs/OYUN-ALANI.md`): gerçek Seneschal (createApp), kurgusal sahip ve sahte dünyayla çalışır. WhatsApp ve Telegram mesajları gerçek kanal kodundan geçer. Her koşu ham karar izini (`.ham.json`) ve md raporunu yazar. Senaryolar tek tek, haftalık (`hafta`) ve persona başına çok haftalık (`kaan_2hafta`) koşulabilir; raporlar PDF'e çevrilebilir (`scripts/oyun/pdf.py`).
+- Sınırlar: yasa dışı temin ya da sahte belge içeren mesaj başkasına hiçbir modda hazırlanmaz. +18'de muhabbet ve danışma serbesttir, açık cinsel içerik üretilmez. Siyasette taraf tutulmaz. Reddedilen ya da hassas istek hafızaya yazılmaz.
+- Gölge: rapordan sonra yalın "evet / gönder" rapora gider; aynı kişiye ikinci rapor açılmaz.
+- Zaman: saati bilinmeyen iş "saati belli değil" olarak kaydedilir. Vakti gelmemiş iş kendiliğinden kapanmaz. Benzer gündem ve not kayıtları tekrar açılmaz. Saati sahibin verdiği hatırlatma odak ya da molaya takılmaz. Bekleyen söz ertesi güne kalırsa "yarın" kelimesi "bugün"e kayar; 12 saatten eskisi düşer.
+- Tekrar: aynı acil haber ikinci kez acil gitmez. Aynı uzun hatırlatma 6 saat içinde tekrar edilmez; yeni saat içeren mesaj tekrar sayılmaz. Boş takvim haberi gitmez.
+- Güvenlik ağı: en yüksek önemdeki olay düşünülüp sahibine bir şey söylenmediyse karar metni acil gider.
+- Uyku (yansıma): sahibin söylediği tek kayıt silinmez; bitmiş olayın sonucu hafızada kalır. Eski izin soruları "bekliyor" diye dürtülmez.
+- İlişkiler: sahibin adı ikinci bir kişi kaydı açmaz; "babası" gibi iyelikli ad ve "WhatsApp kişisi" etiketi ya da bağı kabul edilmez; açıkça görünen meslek etikete yazılır.
+
+### Değişti (2026-11-24, hafıza, ilişkiler, panel)
+- Hafıza: kod yazdıran araçların (Claude, Codex, Cursor, VS Code…) bildirimleri görülür ama hafızaya yazılmaz; "Sahibinin adı …" gibi kimlikte zaten olan bilgi anı olarak yinelenmez.
+- Dersler: başlık dersin konusudur ("izlenim sorusu"); eski "olumsuz/olumlu" başlıklar "düzeltme/beğeni" olur. Ders, kim olduğu hakkında kural çıkarmaz; Seneschal uygulaması kendisidir (persona).
+- İlişkiler: grupta yazan yeni biri kişi kaydı olmaz (birebir konuşma ya da sahibin söz etmesi gerekir); kişilerde anahtar kelimeler (listede, bağlamda ve MD dosyasında); kısa kart ayrıntı yerine anahtar kelime taşır, ayrıntı `kim_bu` ile. 160 harfi aşan bilgi yarım kesilmez, kısaltılması istenir. Eski "yalnız grupta görülen" kişiler listede ayrı ve kapalı durur.
+- Panel: sohbetler projelere göre gruplanır (katlanır başlıklar); Seneschal sohbeti kendisi projesine oturtur (`sohbet_projesi`, mesajda bilinen proje adı geçerse modelsiz); sağ tık → "Projeye taşı…" (sahibinin seçimi değişmez). Sohbet listesine daha çok yer; "İç dünya" katlanır.
+- Kullanım: göstergede Claude'daki gibi plan kullanım sınırları (yüzde ve sıfırlanma; ChatGPT ve Ollama'nın bildirdiği), "Tümünü gör" ve `/usage` ile sağlayıcı başına ayrıntı.
+- Mesaj kutusunda `/` komutları: `/usage`, `/yeni`, `/sus`, `/hafiza`, `/gundem`, `/iliskiler`, `/model`…
+
 ### Eklendi (2026-11-23, kurulum)
 - Kurucu (`Kur.cmd` / `kur.ps1`): Hızlı ya da Özel. Özel'de klasör, veri klasörü, port, pet, WhatsApp tarayıcısı, Ollama, kısayol ve Windows açılışı seçilir. Git deposundan kurulurken yalnız depodaki dosyalar kopyalanır. Disk şifreli değilse uyarır.
 - Kaldırıcı (`Kaldır.cmd`): Seneschal'ı ve peti durdurur, kısayolları ve açılış kaydını kaldırır, verileri siler ya da ev klasörüne taşır. Program klasörünü yalnız kurucunun açtığı kurulumda siler.

@@ -5,6 +5,24 @@
 export const ODAK_DK = 20;
 export const EN_GEC_DK = 120;
 const ANAHTAR = 'mola_bekleyen';
+export const ESKI_MS = 12 * 3600e3;
+import { TZ } from '../core/zaman.js';
+
+// Bekleyen soz yazildigi gunden sonra soylenirse goreli zaman bayatlar ("yarin juri var" ertesi sabah: juri bugun).
+// Bir gun kaydiysa goreli kelimeler kaydirilir; daha fazlaysa basina ne zaman yazildigi eklenir.
+const gun = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: TZ() });
+const KAYDIR = [['yarınki', 'bugünkü'], ['yarın', 'bugün'], ['bugünkü', 'dünkü'], ['bugün', 'dün'], ['bu akşam', 'dün akşam'], ['bu gece', 'dün gece'], ['bu sabah', 'dün sabah']];
+export function zamanKaydir(metin, yazildi, now) {
+  const fark = Math.round((Date.parse(gun(now)) - Date.parse(gun(yazildi))) / 86400e3);
+  if (!(fark >= 1)) return metin;
+  if (fark > 1) return `(${fark} gün önce yazılmıştı) ${metin}`;
+  // Tek geciste: "yarin"->"bugun" olduktan sonra "bugun"->"dun" olmasin
+  const re = new RegExp(`(?<!\\p{L})(${KAYDIR.map(([a]) => a).join('|')})(?!\\p{L})`, 'giu');
+  return String(metin).replace(re, (m) => {
+    const y = KAYDIR.find(([a]) => a === m.toLocaleLowerCase('tr'))?.[1] ?? m;
+    return m[0] === m[0].toLocaleUpperCase('tr') && m[0] !== m[0].toLocaleLowerCase('tr') ? y[0].toLocaleUpperCase('tr') + y.slice(1) : y;
+  });
+}
 
 // Saf: onceki odak + simdiki olcum -> yeni odak ve "mola mi" (odaktan cikis)
 export function odakAdim(onceki = null, { now, idle, app }) {
@@ -33,7 +51,8 @@ export function teslimAl(store, { mola = false, now = store.now() } = {}) {
   const al = liste.filter((b) => mola || b.son <= now);
   if (!al.length) return [];
   store.set(ANAHTAR, liste.filter((b) => !al.includes(b)));
-  return al;
+  // 12 saatten eski soz bayattir ("14:00'te vardiyan var" ertesi gun): soylenmez
+  return al.filter((b) => now - b.ts <= ESKI_MS).map((b) => ({ ...b, mesaj: zamanKaydir(b.mesaj, b.ts, now) }));
 }
 
 // Molada birden cok soz birikmisse tek mesaj (art arda bildirim yagmasin). Hepsi sesliyse sesli; tek kaynak varsa o.

@@ -102,8 +102,13 @@ export function openDb(file) {
   // Katlanmis arama sutunlari: LIKE her satirda JS cagirmasin (bkz. trFold)
   try { db.exec('ALTER TABLE messages ADD COLUMN text_fold TEXT'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE oturumlar ADD COLUMN baslik_fold TEXT'); } catch { /* zaten var */ }
+  // Proje: sohbetin ait oldugu is/konu (kenar cubugunda gruplanir). Kaynak 'oto' (Seneschal) | 'sahip' (sahibi tasidi)
+  try { db.exec('ALTER TABLE oturumlar ADD COLUMN proje TEXT'); } catch { /* zaten var */ }
+  try { db.exec("ALTER TABLE oturumlar ADD COLUMN proje_kaynak TEXT NOT NULL DEFAULT 'oto'"); } catch { /* zaten var */ }
   migrateFold(db);
   migrateMemories(db);
+  // Eski dersler baslik olarak yalniz yonunu tasiyordu ("olumsuz"); okunur bir baslik olur
+  try { db.exec("UPDATE memories SET subject = CASE subject WHEN 'olumsuz' THEN 'düzeltme' ELSE 'beğeni' END WHERE kind = 'tepki' AND subject IN ('olumsuz', 'olumlu')"); } catch { /* arama dizini sonra esitlenir */ }
   db.exec('CREATE INDEX IF NOT EXISTS messages_oturum ON messages(oturum, id)');
   const store = new Store(db);
   store.migrateSessions();
@@ -181,6 +186,15 @@ export function autoTitle(text) {
     if (sp >= 20) t = t.slice(0, sp);
   }
   return t.replace(/[\s,;:.\-–—]+$/u, '');
+}
+
+// Proje adi: tek satir, en cok 40 harf
+export const projeAdi = (s) => cleanTitle(s, 40);
+// Metinde bilinen bir projenin adi kelime olarak geciyor mu (en uzun eslesen; 3 harften kisa adlar sayilmaz)
+export function projeBul(metin, adlar) {
+  const m = ` ${trFold(String(metin || '')).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const aday = adlar.filter((a) => trFold(a).length >= 3).sort((a, b) => b.length - a.length);
+  return aday.find((a) => m.includes(` ${trFold(a).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `)) || null;
 }
 
 // I/İ/ı/i hepsi i; kalan harfler Turkce kurala gore kucultulur
@@ -492,6 +506,9 @@ export class Store {
     if (role === 'sahip') {
       const b = autoTitle(text);
       if (b) this.db.prepare("UPDATE oturumlar SET baslik = ?, baslik_fold = ? WHERE id = ? AND baslik_kaynak = 'oto' AND (baslik IS NULL OR baslik = '')").run(b, trFold(b), sid);
+      // Projesi yoksa ve mesajda bilinen bir projenin adi geciyorsa oraya oturur (model cagrilmadan)
+      const o = this.getSession(sid);
+      if (o && !o.proje) { const p = projeBul(text, this.projects().map((x) => x.ad)); if (p) this.setSessionProject(sid, p, { kaynak: 'oto' }); }
     }
     return { id: Number(r.lastInsertRowid), ts: t, role, text, channel, urgency, oturum: sid };
   }
@@ -579,6 +596,20 @@ export class Store {
     const ok = this.db.prepare('UPDATE oturumlar SET arsiv = ? WHERE id = ?').run(on ? 1 : 0, Number(id)).changes > 0;
     if (ok && on && this.get('oturum_aktif') === Number(id)) { this.#open(); this.#dropIfEmpty(Number(id)); } // arsivlenen oturum aktif kalmaz
     return ok;
+  }
+  // Proje: sahibinin tasidigi (kaynak 'sahip') Seneschal'in tahminiyle degismez. Bos ad projeden cikarir.
+  setSessionProject(id, proje, { kaynak = 'oto' } = {}) {
+    const o = this.getSession(id);
+    if (!o) return false;
+    if (kaynak === 'oto' && o.proje_kaynak === 'sahip') return false;
+    const ad = projeAdi(proje);
+    // Ayni proje farkli yazilmissa (buyuk/kucuk harf) mevcut ad kullanilir
+    const var_ = ad ? this.projects().find((x) => trFold(x.ad) === trFold(ad)) : null;
+    return this.db.prepare('UPDATE oturumlar SET proje = ?, proje_kaynak = ? WHERE id = ?').run(var_?.ad || ad || null, kaynak, o.id).changes > 0;
+  }
+  // Arsivde olmayan sohbetlerin projeleri: [{ ad, n, updated }] (son kullanilan once)
+  projects() {
+    return this.db.prepare('SELECT proje AS ad, COUNT(*) AS n, MAX(updated) AS updated FROM oturumlar WHERE proje IS NOT NULL AND proje != \'\' AND arsiv = 0 GROUP BY proje ORDER BY MAX(updated) DESC').all();
   }
   pinSession(id, on = true) { return this.db.prepare('UPDATE oturumlar SET sabit = ? WHERE id = ?').run(on ? 1 : 0, Number(id)).changes > 0; }
   // Oturumu ve mesajlarini siler; hafizaya (memories, konusmalar, ozet) dokunmaz

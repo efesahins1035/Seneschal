@@ -355,7 +355,11 @@ test('gündem: ekle, tekrar açma, güncelle; bağlamda kalan süreyle görünü
   assert.ok(ctx.indexOf('Teknofest') < ctx.indexOf('Diferansiyel'), 'yakın olan önce');
   assert.ok(ctx.indexOf('Diferansiyel') < ctx.indexOf('Ayşe'), 'tarihsiz sonda');
   const id = store.openAgenda()[0].id;
-  await gate.execute('gundem_guncelle', { id, durum: 'bitti' }, { trigger: 'olay' });
+  // Vakti gelmemis is kendiliginden kapanmaz (hatirlatmak bitirmek degildir); sahibi bitti derse kapanir
+  const red = await gate.execute('gundem_guncelle', { id, durum: 'bitti' }, { trigger: 'olay' });
+  assert.match(red.text, /Kapatmadın/);
+  assert.equal(store.openAgenda().length, 3);
+  await gate.execute('gundem_guncelle', { id, durum: 'bitti' }, { trigger: 'sahip' });
   assert.equal(store.openAgenda().length, 2);
   assert.ok(store.recentAgenda().some((a) => a.id === id && a.status === 'bitti'), 'kapanan son 7 günde görünür');
   const { relText } = await import('../src/mind/context.js');

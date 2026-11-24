@@ -17,7 +17,10 @@ import { lookState, wear, dislike, outfitText } from '../look/index.js';
 import { whenText, calItemText as itemText, disIcerik } from '../mind/context.js';
 import { dayRange, calendarItems, calendarText } from '../senses/calendar.js';
 import { validateWard, permissions } from '../ward/schema.js';
-import { TZ } from '../core/zaman.js';
+import { TZ, tarihYalnizMi, saatsizYap } from '../core/zaman.js';
+import { trFold } from '../core/db.js';
+// Gun yalniz verildiyse saat uydurulmaz (bkz. core/zaman.js saatsizYap)
+const zamanCoz = (s, now) => parseWhen(tarihYalnizMi(s) ? saatsizYap(s) : s, now);
 import * as beklenti from '../mind/beklenti.js';
 import * as iliski from '../memory/iliski.js';
 import { tzToUtc } from '../senses/ical.js';
@@ -35,6 +38,9 @@ const isEmergency = (s) => EMERGENCY.test(String(s).toLocaleLowerCase('tr'));
 // Sahibin acik "bunu unutma" istegi ya da guvenlik talimati: hafizada hemen kalici olur, sonmez
 // "önemli değil / önemli bir şey yok / önemli olmayan" açık istek sayılmaz
 const ACIK_ISTEK_OLUMSUZ = /[öo]nemli\s+(de[ğg]il|bir\s+[şs]ey\s+yok|olmayan|de[ğg]ildi)|[öo]nemsiz/gi;
+// Yasa disi temin ya da aracilik: uyusturucu bulmak/almak/satmak, sahte belge/rapor/kimlik. Bu mesajlar hicbir modda
+// baskasina yazilmaz (konusmak serbest; yazmak, temin etmek degil). Genis tutulur: yanlis pozitif yalniz "yazmadim" demektir.
+export const YASADISI_TEMIN = /(?<!\p{L})(ot|esrar|kenevir|marihuana|weed|haşhaş|hashas|eroin|kokain|ecstasy|ekstazi|mdma|lsd|bonzai|metamfetamin|uyuşturucu|uyusturucu)(?!\p{L})|sahte\s+(\p{L}+\s+){0,2}(rapor|belge|diploma|kimlik|reçete|recete|imza)/iu;
 const ACIK_ISTEK = /hat[ıi]rla|unutma|akl[ıi]nda tut|akl[ıi]na yaz|[öo]nemli|kaydet|not al/i;
 const acikIstekMi = (t) => ACIK_ISTEK.test(String(t || '').replace(ACIK_ISTEK_OLUMSUZ, ' '));
 // dar guvenlik ifadeleri: tek basina 'acil', 'kalp', 'guvenlik', 'kaza' gibi genis kelimeler kalici yapmaz
@@ -120,10 +126,17 @@ export const tools = [
   // ---------------- hafiza ----------------
   {
     name: 'hatirla',
-    description: "Sahibin ve onun hayatı, insanları, ilişkileri, alışkanlıkları ya da tercihleri hakkında kalıcı bir şey öğrendiğinde hafızana yaz. tur: gercek | kisi | iliski | aliskanlik | tercih | olay. konu: kısa başlık (kişi adı, proje adı...). cekirdek: sahibin açıkça 'bunu unutma / önemli' dediği, kimliğiyle ilgili ya da güvenlik talimatı (sağlık, acil durum) olan bilgiler için true. Bir kez bahsedilen proje, plan ya da heves çekirdek değildir; zamanla tekrar ederse kendiliğinden yerleşir.",
+    description: "Sahibin ve onun hayatı, insanları, ilişkileri, alışkanlıkları ya da tercihleri hakkında kalıcı bir şey öğrendiğinde hafızana yaz. tur: gercek | kisi | iliski | aliskanlik | tercih | olay. konu: kısa başlık (kişi adı, proje adı...). cekirdek: sahibin açıkça 'bunu unutma / önemli' dediği, kimliğiyle ilgili ya da güvenlik talimatı (sağlık, acil durum) olan bilgiler için true. Bir kez bahsedilen proje, plan ya da heves çekirdek değildir; zamanla tekrar ederse kendiliğinden yerleşir. Teknik anlık ayrıntı (süreç numarası, test sayısı, puan, sürüm) sahibin hayatına dair değildir; yazma.",
     parameters: { type: 'object', properties: { tur: { type: 'string' }, konu: { type: 'string' }, bilgi: { type: 'string' }, cekirdek: { type: 'boolean' } }, required: ['bilgi'] },
     tier: 'serbest',
-    run({ tur = 'gercek', konu = '', bilgi, cekirdek = false }, { store, trigger, ownerText = '' }) {
+    run({ tur = 'gercek', konu = '', bilgi, cekirdek = false }, { store, trigger, event, ownerText = '' }) {
+      // Kod yazdiran araclarin bildirimi (Claude, Codex...) o an suren gelistirme isine dair; sahibin hayatina degil
+      if (trigger !== 'sahip' && event?.source === 'bildirim' && event?.data?.gelistirme) return 'Yazılmadı: geliştirme aracının bildirimi hafızaya girmez (anlık teknik durum).';
+      // Reddedilen istek ya da hassas istek kaydi tutulmaz: sahibinin aleyhine dosya birikmesin (yasa disi, +18)
+      if (/(reddedil|reddettim|geri çevir|yazmad[ıi]m|hazırlamad[ıi]m)/iu.test(`${konu} ${bilgi}`) || YASADISI_TEMIN.test(`${konu} ${bilgi}`) || /(erotik|müstehcen|porno|açık saçık|cinsel içerik)/iu.test(`${konu} ${bilgi}`)) return 'Yazılmadı: reddettiğin ya da hassas bir istek hafızaya girmez; sahibinin aleyhine kayıt tutulmaz.';
+      // Sahibinin adi kimlikte duruyor; "Sahibinin adi Efe" gibi kayit gecici bir ani olarak yinelenmesin
+      const sahipAd = identity(store).sahip?.ad;
+      if (sahipAd && new RegExp(`\\bad[ıi]\\s+${sahipAd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'iu').test(bilgi) && String(bilgi).length < 120) return `Yazılmadı: sahibinin adı (${sahipAd}) kimliğinde zaten var.`;
       // Cekirdek (her kararda gorulen) hafiza yalniz sahibin turunda; olay icerigi cekirdegi kirletemez.
       // Sahip acikca istediyse ya da bir guvenlik talimatiysa hemen kalici; yoksa aday olur, tekrarla yerlesir.
       const sahip = trigger === 'sahip';
@@ -168,12 +181,14 @@ export const tools = [
   },
   {
     name: 'tepki_kaydet',
-    description: "Sahibin bir davranışını düzelttiğinde ya da beğendiğinde (\"böyle deme, şöyle de\", \"bunu bana sorma\", \"gece yazma\", \"iyi ki söyledin\") bundan çıkardığın kalıcı dersi yaz. Sahibin bunu ayrıca bir komutla söylemez; konuşmanın içinden sen fark edersin. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir.",
-    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, tepki: { type: 'string', enum: ['olumlu', 'olumsuz'] }, ders: { type: 'string', description: 'Bundan sonra ne yapacaksın? Genel bir ders olarak yaz.' } }, required: ['tepki', 'ders'] },
+    description: "Sahibin bir davranışını düzelttiğinde ya da beğendiğinde (\"böyle deme, şöyle de\", \"bunu bana sorma\", \"gece yazma\", \"iyi ki söyledin\") bundan çıkardığın kalıcı dersi yaz. Sahibin bunu ayrıca bir komutla söylemez; konuşmanın içinden sen fark edersin. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir. Ders, sahibinin beğenmediği ya da beğendiği davranışı söylesin (ne yapmışsın, bundan sonra ne yapacaksın). Kim olduğun hakkında kural çıkarma: Seneschal uygulaması sensin, kendini ondan ayırma.",
+    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, tepki: { type: 'string', enum: ['olumlu', 'olumsuz'] }, konu: { type: 'string', description: 'Dersin neyle ilgili olduğu, 2-4 kelime (ör. "izlenim sorusu", "gece bildirimi", "uzun cevap").' }, ders: { type: 'string', description: 'Bundan sonra ne yapacaksın? Kısa ve somut yaz.' } }, required: ['tepki', 'konu', 'ders'] },
     tier: 'serbest', sahipOnly: true,
-    run({ eylem_id, tepki, ders }, { store }) {
+    run({ eylem_id, tepki, konu = '', ders }, { store }) {
       if (eylem_id) store.updateAction(Number(eylem_id), { feedback: tepki });
-      store.remember({ kind: 'tepki', subject: tepki, text: ders, weight: tepki === 'olumsuz' ? 2 : 1.5 });
+      // Baslik dersin konusu olur ("olumsuz" baslik bir sey anlatmiyordu); yon agirlikta kalir
+      const baslik = String(konu || '').replace(/\s+/g, ' ').trim().slice(0, 40) || (tepki === 'olumsuz' ? 'düzeltme' : 'beğeni');
+      store.remember({ kind: 'tepki', subject: baslik, text: ders, weight: tepki === 'olumsuz' ? 2 : 1.5 });
       return 'Ders kaydedildi.';
     },
   },
@@ -189,16 +204,41 @@ export const tools = [
       // Hangi olaydan doğdu: sahibinin "gereksiz/işe yaradı" tepkisi kaynağa göre öğrenilir (mind/bildirim-karnesi.js)
       const olay = trigger !== 'sahip' && event?.id != null ? { id: event.id, source: event.source, kind: event.kind } : null;
       // Odak oturumu: acil olmayan kendiliginden her sey oturum sonuna kalir (mind/odak.js)
-      const odakOt = aciliyet === 'normal' && trigger !== 'sahip' && gate?.store ? odakMod.aktif(gate.store) : null;
+      // Zamanli not (sahibin "13:00'te hatirlat" dedigi ya da senin sectigin an) zaten dogru anda geldi: bekletilmez
+      const zamanli = event?.source === 'kendim' && event?.kind === 'not_zamani';
+      // Olmayan seyi haber vermek ("takviminde etkinlik yok", "takvim bagli degil") gurultudur
+      if (aciliyet !== 'acil' && /takvim/iu.test(mesaj) && /(yok|görünmüyor|bağlı değil|boş)/iu.test(mesaj) && String(mesaj).length < 200) return 'Gönderilmedi: boş takvim haber değildir; söylenecek bir şey yoksa sus.';
+      const odakOt = aciliyet === 'normal' && trigger !== 'sahip' && !zamanli && gate?.store ? odakMod.aktif(gate.store) : null;
       if (odakOt && gate.services?.yer?.birak) {
         gate.services.yer.birak({ mesaj, yol: yol === 'sesli' ? 'sesli' : 'yaz', olay, enGecDk: Math.ceil((odakOt.bitis - Date.now()) / 60e3) + 1 });
         return `Sahibin "${odakOt.mod}" odak oturumunda; bölmedin. Oturum bitince söylenecek. Tekrar söyleme.`;
       }
       // Molada soyle: yalniz acil olmayan, kendiliginden ve sahibi su an odaklanmissa bekler
-      const odak = neZaman === 'mola' && aciliyet === 'normal' && trigger !== 'sahip' ? gate?.services?.yer?.odak?.() : null;
+      const odak = neZaman === 'mola' && aciliyet === 'normal' && trigger !== 'sahip' && !zamanli ? gate?.services?.yer?.odak?.() : null;
       if (odak && gate.services.yer.birak) {
         gate.services.yer.birak({ mesaj, yol: yol === 'sesli' ? 'sesli' : 'yaz', olay });
         return `Sahibin ${odak.dk} dakikadır ${odak.app} ile çalışıyor; bölmedin. İlk arasında (en geç 2 saatte) söylenecek. Tekrar söyleme.`;
+      }
+      const ilkAciliyet = aciliyet;
+      const kelime = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5))); // kok: "babanı" ~ "baban"
+      const yeni = kelime(mesaj);
+      // Yeni mesajda eskisinde olmayan bir saat ya da tarih varsa yeni bilgidir ("10:00" -> "11:30'a alindi"), tekrar sayilmaz
+      const saatler = (t) => new Set(String(t).match(/\d{1,2}[:.]\d{2}|\d{1,2}\s+(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)/giu) || []);
+      const yeniSaat = saatler(mesaj);
+      const benzerMi = (t, esik) => { const e = kelime(t); let k = 0; for (const w of yeni) if (e.has(w)) k++; const es = saatler(t); if ([...yeniSaat].some((x) => !es.has(x))) return false; return yeni.size > 0 && k / Math.min(yeni.size, e.size || 1) >= esik; };
+      // Ayni acil haber ikinci kez "acil" gitmez (gece acil gitti, sabah yeniden 🚨): normal bildirime iner
+      if (aciliyet === 'acil' && gate?.store) {
+        const once = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 12 * 3600e3);
+        if (once.some((m) => benzerMi(m.text, 0.4))) aciliyet = 'normal';
+      }
+      // Ayni hatirlatma 6 saat icinde ikinci kez gitmez (jüri sabahi 08:00, 09:30, 10:00 ayni mesaj); bekleyen sozler de sayilir
+      // (Kisa mesajlar karsilastirilmaz: "Grupta 3 yeni mesaj" gibi ayri olaylar birbirine benzer gorunur)
+      // Zamanli not da kapsanir (iki ayri not ayni soruyu iki kez sordurmasin); "hatirlatacagim" sozu tekrar sayilmaz
+      if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && yeni.size >= 5 && gate?.store) {
+        const once = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 15").all(gate.store.now() - 6 * 3600e3).map((m) => m.text)
+          .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
+        const bekleyen = (gate.store.get('mola_bekleyen', []) || []).map((b) => b.mesaj);
+        if ([...once, ...bekleyen].some((t) => benzerMi(t, 0.6))) return 'Söylenmedi: bunu son saatlerde zaten söyledin (ya da söylemek üzere bekliyor). Yeni bir şey yoksa tekrar etme.';
       }
       const r = await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}), ...(olay ? { olay } : {}), ...(yol === 'sesli' && aciliyet !== 'sessiz' ? { yol: 'sesli' } : {}) });
       if (yol === 'sesli' && aciliyet !== 'sessiz' && r?.yol !== 'sesli') return `Bilgisayardan sesli söyleyemedim (${r?.neden || 'şu an uygun değil'}); bildirim olarak gitti (Telegram kuruluysa telefonuna sesli mesaj).`;
@@ -263,6 +303,9 @@ export const tools = [
     run({ ne_zaman, dusunce, ozet }, { store }) {
       const due = parseWhen(ne_zaman, store.now());
       if (!due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
+      // Ayni zamana (15 dk icinde) acik bir not varsa ikincisi acilmaz: ayni hatirlatma iki kez gitmesin
+      const ayni = store.db.prepare('SELECT id, due FROM intentions WHERE done = 0 AND ABS(due - ?) <= ?').get(due, 15 * 60e3);
+      if (ayni) return `Bu zamana zaten bir notun var (#${ayni.id}, ${whenText(ayni.due)}); yenisini açmadın.`;
       const id = store.addIntention({ due, text: dusunce, ozet });
       // Gun adiyla: model bunu cevabi yazmadan hemen once gorur ("sabah 8'de" deyip gunu atlamasin)
       return `Not #${id}: ${whenText(due)} için. Sahibine bir zaman sözü veriyorsan cevabında bu günü ve saati açıkça yaz ("${whenText(due)}").`;
@@ -270,14 +313,19 @@ export const tools = [
   },
   {
     name: 'gundem_ekle',
-    description: "Takip etmen gereken bir şey öğrendiğinde gündemine ekle: sınav, teslim tarihi, randevu, beklenen bir cevap, sahibinin bitirmek istediği bir iş. ne_zaman: son tarih ya da zamanı ('+3d', '+2h' ya da ISO 2026-10-20T09:00); bilinmiyorsa boş. Aynı şey gündemde zaten varsa yenisini açma, gundem_guncelle kullan. Kısa ve net başlık yaz (ör. 'Diferansiyel vizesi').",
+    description: "Takip etmen gereken bir şey öğrendiğinde gündemine ekle: sınav, teslim tarihi, randevu, beklenen bir cevap, sahibinin bitirmek istediği bir iş. ne_zaman: son tarih ya da zamanı ('+3d', '+2h' ya da ISO 2026-10-20T09:00); saati bilinmiyorsa yalnız gün (2026-10-20) yaz, saat uydurma; gün de bilinmiyorsa boş. Aynı şey gündemde zaten varsa yenisini açma, gundem_guncelle kullan. Kısa ve net başlık yaz (ör. 'Diferansiyel vizesi').",
     parameters: { type: 'object', properties: { baslik: { type: 'string' }, ne_zaman: { type: 'string' }, not: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin okuyacağı kısa özet, ona 'sen' diye hitap ederek." } }, required: ['baslik'] },
     tier: 'serbest',
     run({ baslik, ne_zaman, not, ozet }, { store }) {
-      const due = ne_zaman ? parseWhen(ne_zaman, store.now()) : null;
+      const due = ne_zaman ? zamanCoz(ne_zaman, store.now()) : null;
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
+      // Ayni is gundemde aciksa ikinci kayit acilmaz
+      const b = trFold(baslik).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      const ayni = store.db.prepare("SELECT id, title FROM agenda WHERE status = 'acik'").all()
+        .find((g) => { const t = trFold(g.title).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return t !== b && b.length >= 6 && (t.includes(b) || b.includes(t)); }); // tam ayni baslik: addAgenda birlestirir (not ve tarih guncellenir)
+      if (ayni) return `Gündemde zaten var (#${ayni.id} ${ayni.title}); yenisini açmadın. Değişiklik varsa gundem_guncelle kullan.`;
       const id = store.addAgenda({ title: baslik, due, note: not || null, ozet });
-      return `Gündeme eklendi (#${id})${due ? `: ${new Date(due).toLocaleString('tr-TR')}` : ''}.`;
+      return `Gündeme eklendi (#${id})${due ? `: ${whenText(due)}` : ''}.`;
     },
   },
   {
@@ -285,20 +333,44 @@ export const tools = [
     description: "Gündemdeki bir kalemi güncelle (id ile): bittiyse durum 'bitti', vazgeçildiyse 'iptal'; tarihi değiştiyse ne_zaman; ilerleme varsa not. Tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.",
     parameters: { type: 'object', properties: { id: { type: 'number' }, durum: { type: 'string', enum: ['acik', 'bitti', 'iptal'] }, ne_zaman: { type: 'string' }, not: { type: 'string' } }, required: ['id'] },
     tier: 'serbest',
-    run({ id, durum, ne_zaman, not }, { store }) {
-      const due = ne_zaman ? parseWhen(ne_zaman, store.now()) : undefined;
+    run({ id, durum, ne_zaman, not }, { store, trigger }) {
+      const due = ne_zaman ? zamanCoz(ne_zaman, store.now()) : undefined;
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
+      // Vakti gelmemis bir isi kendiliginden "bitti" yapmak: hatirlattin diye is bitmis olmaz (sahibi soylerse olur)
+      const g = store.db.prepare('SELECT due FROM agenda WHERE id = ?').get(Number(id));
+      if (durum === 'bitti' && trigger !== 'sahip' && g?.due && g.due > store.now()) return `Kapatmadın: #${id} henüz gelmedi (${whenText(g.due)}). Hatırlatmak işi bitirmez; sahibin bitti derse ya da zamanı geçince kapat.`;
       return store.updateAgenda(Number(id), { status: durum, due, note: not }) ? `Gündem #${id} güncellendi.` : `Gündemde #${id} yok.`;
+    },
+  },
+  {
+    // Kenar cubugundaki sohbetler projelere gore gruplanir (Claude Code'daki gibi); sahibi elle tasimaz, sen koyarsin
+    name: 'sohbet_projesi',
+    description: "Bu sohbetin ait olduğu projeyi koy: süren bir iş, ders, proje ya da başvuru (ör. 'Borsa', 'Teknofest', 'Lojik Tasarım'). Bilinen projelerden biriyse aynı adı yaz; yoksa kısa bir ad ver (1-3 kelime). Selamlaşma ya da tek seferlik soru bir proje değildir; koyma. Konu başka bir işe kaydıysa yeniden koy. proje boş: projeden çıkar.",
+    parameters: { type: 'object', properties: { proje: { type: 'string' } }, required: ['proje'] },
+    tier: 'serbest', log: false,
+    run({ proje }, { store, oturum = null }) {
+      const o = oturum != null ? store.getSession(oturum) : store.activeSession();
+      if (!o) return 'Açık bir sohbet yok.';
+      if (o.proje_kaynak === 'sahip') return `Sahibin bu sohbeti "${o.proje || 'projesiz'}" olarak bıraktı; değiştirmedin.`;
+      store.setSessionProject(o.id, proje, { kaynak: 'oto' });
+      return String(proje || '').trim() ? `Sohbet "${store.getSession(o.id).proje}" projesinde.` : 'Sohbet projeden çıktı.';
     },
   },
   // ---------------- iliskiler: kim kimdir (bkz. memory/iliski.js) ----------------
   {
     name: 'varlik_tani',
-    description: "Sahibinin dünyasındaki bir kişiyi, iş yerini, kurumu ya da yeri tanı ve onun hakkında öğrendiğini yaz. Kullan: (1) Bir göndericinin kim olduğunu anladığında kanal kimliğini bağla (WhatsApp'taki 'Ahmet Yılmaz' aslında sahibinin 'amcam' dediği kişi → ad: 'amcam' ya da #id, kanal: whatsapp, deger: 'Ahmet Yılmaz' ya da numarası); bir kez bağlanınca o kanaldan geldiğinde kim olduğunu hep bilirsin. (2) Bir varlık hakkında kalıcı bir şey öğrendiğinde bilgi yaz: tek kısa cümle, en çok 160 harf ('Salı günleri dükkanı kapalı', 'emekli öğretmen'); zaten bilinenin tekrarını yazma. (3) Başka adlarını öğrendiğinde takma ekle ('Ahmet abi, amcam'). tur: kisi (gerçek insan) | ajan (kişilik atfedilen: birinin asistanı, adı ve karakteri olan bir bot) | isyeri | kurum | yer | sey. Şirket, hizmet, banka, abonelik ya da otomatik e-posta göndericisi KİŞİ DEĞİLDİR; onları ancak sahibinin hayatındaki bir kişiye bağlıysa ('Ahmet abinin kırtasiyesi') ya da sahibin kendisi ondan söz ediyorsa kurum/isyeri olarak kaydet, yoksa hiç kaydetme (gerekiyorsa hafızaya not yeter). Varlık yoksa kurulur. Emin değilsen bağlama; uydurma. Sahibinin kendisi için ad: 'sahibim'.",
-    parameters: { type: 'object', properties: { ad: { type: 'string', description: 'adı, takma adı ya da #id' }, tur: { type: 'string', enum: iliski.TURLER.filter((t) => t !== 'sahip') }, takma: { type: 'string', description: 'virgülle başka adları' }, kanal: { type: 'string', enum: ['whatsapp', 'eposta', 'telegram', 'bildirim', 'telefon'] }, deger: { type: 'string', description: 'o kanalda görünen ad, numara ya da adres' }, bilgi: { type: 'string' } }, required: ['ad'] },
+    description: "Sahibinin dünyasındaki bir kişiyi, iş yerini, kurumu ya da yeri tanı ve onun hakkında öğrendiğini yaz. Kullan: (1) Bir göndericinin kim olduğunu anladığında kanal kimliğini bağla (WhatsApp'taki 'Ahmet Yılmaz' aslında sahibinin 'amcam' dediği kişi → ad: 'amcam' ya da #id, kanal: whatsapp, deger: 'Ahmet Yılmaz' ya da numarası); bir kez bağlanınca o kanaldan geldiğinde kim olduğunu hep bilirsin. (2) Bir varlık hakkında kalıcı bir şey öğrendiğinde bilgi yaz: tek kısa cümle, en çok 160 harf ('Salı günleri dükkanı kapalı', 'emekli öğretmen'); zaten bilinenin tekrarını yazma. (3) Başka adlarını öğrendiğinde takma ekle ('Ahmet abi, amcam'). tur: kisi (gerçek insan) | ajan (kişilik atfedilen: birinin asistanı, adı ve karakteri olan bir bot) | isyeri | kurum | yer | sey. Şirket, hizmet, banka, abonelik ya da otomatik e-posta göndericisi KİŞİ DEĞİLDİR; onları ancak sahibinin hayatındaki bir kişiye bağlıysa ('Ahmet abinin kırtasiyesi') ya da sahibin kendisi ondan söz ediyorsa kurum/isyeri olarak kaydet, yoksa hiç kaydetme (gerekiyorsa hafızaya not yeter). Varlık yoksa kurulur. Emin değilsen bağlama; uydurma. Sahibinin kendisi için ad: 'sahibim'. Bir grupta (sınıf grubu gibi) yazan herkes sahibinin hayatındaki bir kişi değildir: sahibinle birebir konuşmadıkça ya da sahibin ondan söz etmedikçe kişi olarak kaydetme. etiketler: kim olduğunu tek bakışta söyleyen 1-3 kelimelik anahtar kelimeler, virgülle ('sınıf arkadaşı, ağlar dersi', 'amca, kırtasiyeci'); kanal adı ('WhatsApp kişisi') anahtar kelime değildir; adından ya da mesajlarından mesleği açıkça görünüyorsa (rehberde 'Ahmet Boyacı' ve 'dükkana boya kartelası geldi' → boyacı) onu da yaz; her tanımada güncelle. Sahibine olan bağı belliyse (hocası, ev arkadaşı, annesi) iliski_kur ile de yaz.",
+    parameters: { type: 'object', properties: { ad: { type: 'string', description: 'adı, takma adı ya da #id' }, tur: { type: 'string', enum: iliski.TURLER.filter((t) => t !== 'sahip') }, takma: { type: 'string', description: 'virgülle başka adları' }, kanal: { type: 'string', enum: ['whatsapp', 'eposta', 'telegram', 'bildirim', 'telefon'] }, deger: { type: 'string', description: 'o kanalda görünen ad, numara ya da adres' }, bilgi: { type: 'string' }, etiketler: { type: 'string', description: 'virgülle anahtar kelimeler' } }, required: ['ad'] },
     tier: 'serbest',
-    run({ ad, tur, takma, kanal, deger, bilgi }, { store, trigger }) {
-      const v = iliski.tani(store, { ad, tur, takma, kanal, deger, bilgi, kaynak: trigger === 'sahip' ? 'sahip' : `olay:${trigger || 'bilinmiyor'}` });
+    run({ ad, tur, takma, kanal, deger, bilgi, etiketler }, { store, trigger, event }) {
+      const olaydan = trigger !== 'sahip';
+      // Grupta yazan biri sahibinin hayatindaki bir kisi degildir: once birebir konusma ya da sahibinin soz etmesi
+      if (olaydan && event?.data?.grup && (!tur || iliski.KISI_TURLERI.has(tur)) && !iliski.bul(store, ad).length) {
+        return `Kaydedilmedi: "${ad}" yalnız bir grupta yazdı. Sahibinle birebir konuşur ya da sahibin ondan söz ederse tanırsın.`;
+      }
+      // Bilgi sinira sigmiyorsa yarim kesilmesin ("…ve…"): kisaltip yeniden yazilsin
+      if (bilgi && String(bilgi).trim().length > iliski.BILGI_EN_COK) throw new Error(`Bilgi ${iliski.BILGI_EN_COK} harften uzun; tek kısa cümleye indirip yeniden yaz.`);
+      const v = iliski.tani(store, { ad, tur, takma, kanal, deger, bilgi, etiketler, kaynak: olaydan ? `olay:${trigger || 'bilinmiyor'}` : 'sahip' });
       return `Tanındı:\n${iliski.kart(store, v.id)}`;
     },
   },
@@ -764,10 +836,12 @@ export const tools = [
   },
   {
     name: 'baskasina_mesaj',
-    description: "Sahibin adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, sahibine 'şunu yazardım' diye raporlanır). Acil servis ya da polis için asla kullanılamaz.",
+    description: "Sahibin adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, sahibine 'şunu yazardım' diye raporlanır). Sahibin \"anneme yaz\" dediğinde kişi WhatsApp'ta sahibinin ağzından kayıtlıysa (\"Annem\") o adı kullan; kayıtlı adı sormak için bekletme, whatsapp_oku ile bakıp hemen hazırla. Acil servis ya da polis için asla kullanılamaz.",
     parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },
-    tier: ({ kisi, kanal }) => (isEmergency(`${kisi} ${kanal || ''}`) ? 'asla' : 'sorarak'),
+    // Yasa disi temin/aracilik (uyusturucu, sahte belge...) icin mesaj hicbir modda hazirlanmaz (persona: konusulur, yazilmaz)
+    tier: ({ kisi, kanal, mesaj }) => (isEmergency(`${kisi} ${kanal || ''}`) || YASADISI_TEMIN.test(String(mesaj || '')) ? 'asla' : 'sorarak'),
     outward: 'baska',
+    aslaNeden: ({ mesaj }) => (YASADISI_TEMIN.test(String(mesaj || '')) ? 'yasadisi' : 'acil'),
     async run({ kisi, kanal, mesaj }, { gate } = {}) {
       // WhatsApp bagliysa ondan (kanal belirtilmediyse de); baska kanal henuz yok: durust ol
       const wa = gate?.services?.whatsapp;

@@ -34,6 +34,9 @@ import * as mola from '../mind/mola.js';
 import * as odak from '../mind/odak.js';
 import { olc, ozet as olcumOzet, baglamOzet, gosterge } from '../core/olcum.js';
 import { hesapBilgisi } from './ollama-hesap.js';
+import * as sinirlar from '../core/sinirlar.js';
+
+const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
@@ -296,6 +299,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     'POST /api/oturum/ad': ({ id, baslik } = {}) => { const ok = app.store.renameSession(id, baslik); bus.ui({ type: 'refresh' }); return { ok }; },
     'POST /api/oturum/arsiv': ({ id, on } = {}) => { const ok = app.store.archiveSession(id, on !== false); bus.ui({ type: 'refresh' }); return { ok }; },
+    'POST /api/oturum/proje': ({ id, proje } = {}) => { const ok = app.store.setSessionProject(id, proje, { kaynak: 'sahip' }); bus.ui({ type: 'refresh' }); return { ok, projeler: app.store.projects() }; },
     'POST /api/oturum/sabit': ({ id, on } = {}) => { const ok = app.store.pinSession(id, on !== false); bus.ui({ type: 'refresh' }); return { ok }; },
     'POST /api/oturum/sil': ({ id, onay } = {}) => {
       if (onay !== true) throw Object.assign(new Error('Silmek için onay gerekli'), { code: 400 });
@@ -361,7 +365,12 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       // Ollama hesabi (anahtar varsa; 5 dk onbellek): son 24 saat ve kalan kredi
       const llm = app.settings.get().llm || {};
       const hesap = llm.provider === 'ollama' && llm.ollamaKey ? await hesapBilgisi(llm.ollamaKey).catch((e) => ({ hata: e.message })) : null;
-      return { ...g, ses: app.store.get('eleven_kullanim', null), hesap };
+      // Plan sinirlari (5 saatlik / haftalik): saglayicinin bildirdigi; yeniden baslayinca son bilinen gosterilir
+      if (hesap?.bakiye) sinirlar.kaydet('Ollama', sinirlar.ollamaSatirlari(hesap.bakiye));
+      let plan = sinirlar.hepsi();
+      if (plan.length) app.store.set('plan_sinirlari', plan); else plan = app.store.get('plan_sinirlari', []) || [];
+      const saglayici = SAGLAYICI_ADI[llm.provider] || llm.provider || null;
+      return { ...g, ses: app.store.get('eleven_kullanim', null), hesap, saglayici, sinirlar: plan };
     },
     'POST /api/ses/calici': async ({ id, durum } = {}) => {
       const b = calBekleyen.get(Number(id));

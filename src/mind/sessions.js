@@ -76,6 +76,12 @@ export function sessionText(store, now = store.now(), { recent = 0, oturum = nul
   const past = store.db.prepare('SELECT * FROM konusmalar ORDER BY "end" DESC LIMIT ?').all(ayar('hafiza.oncekiOzet')).reverse();
   if (past.length) parts.push(`Önceki konuşmalarınız (kendi özetlerin, eskiden yeniye):\n${past.map((k) => `- ${whenText(k.start)}: ${k.ozet}`).join('\n')}`);
   const cur = currentSession(store, now, { oturum });
+  // Sohbetin projesi: Seneschal sohbetleri kendisi projelere oturtur (sohbet_projesi)
+  const o = oturum != null ? store.getSession?.(oturum) : store.activeSession?.();
+  if (o && recent) {
+    const projeler = (store.projects?.() || []).map((p) => p.ad).slice(0, 15);
+    parts.push(o.proje ? `Bu sohbetin projesi: ${o.proje}.` : `Bu sohbet henüz bir projeye oturmadı.${projeler.length ? ` Bilinen projeler: ${projeler.join(', ')}.` : ''} Sohbetin konusu süren bir işse (proje, ders, başvuru…) sohbet_projesi ile koy.`);
+  }
   if (cur.messages.length) {
     parts.push(`Şu anki konuşma ${whenText(cur.start)} başladı${cur.prevGap ? ` (öncekinden ${ago(cur.prevGap)} sonra)` : ''}.${recent ? ` Son mesajlar:\n${cur.messages.slice(-recent).map(line).join('\n')}` : ''}`);
   } else if (cur.prevGap != null) parts.push(`Sahibinle son konuşmanızın üzerinden ${ago(cur.prevGap)} geçti; şu an süren bir konuşma yok.`);

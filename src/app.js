@@ -137,7 +137,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const odakNe = () => (mola.odaktaMi(odakDurum, Date.now()) ? { app: odakDurum.app, dk: Math.round((Date.now() - odakDurum.since) / 60e3) } : null);
   gate.services.yer = { idle: () => rhythm?.idle ?? null, ortam: () => rhythm?.ortam || 'normal', odak: odakNe, birak: (b) => mola.birak(app.store, b), oturum: () => odak.oturumMetni(app.store) };
   // Yarim dakikada bir: odak izlenir; mola gelince (uygulama degisti, ara verdi, kalkti) ya da suresi dolunca bekleyen sozler soylenir
-  const molaZaman = setInterval(() => {
+  const molaTik = () => {
     const p = rhythm?.presence;
     if (!p) return;
     const now = Date.now();
@@ -163,8 +163,10 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     if (b) {
       say(b.mesaj, { urgency: 'normal', ...(b.yol === 'sesli' ? { yol: 'sesli' } : {}), ...(b.olay ? { olay: b.olay } : {}) }).catch(() => {});
     }
-  }, 30e3);
+  };
+  const molaZaman = setInterval(molaTik, 30e3);
   molaZaman.unref?.();
+  app.molaTik = molaTik; // oyun alani: bekleyen sozler sahte saatle elle teslim edilir
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
   mind.presence = () => rhythm?.presence ?? null;
   mind.museMinutes = () => settings.get().museMinutes;
@@ -363,6 +365,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
 
   app.watchedDirs = () => watcher?.dirs || [];
   app.ortam = () => rhythm?.ortam || 'normal';
+  app.ritim = () => rhythm; // oyun alani (scripts/oyun.js): ritmin tikini sahte saatle elle calistirir
   app.pulse = () => clock?.beat?.();
   app.checkModel = checkModel;
   // Abonelikle giris (Ayarlar > Model): giris ya da cikis olunca saglayici yeniden kurulur

@@ -111,7 +111,7 @@ export class Mind {
   // "whatsapp notepadde" icin uc ayri cevap yigmaz). Komutlar (sus, devam, "yap #12") tek tek islenir.
   async drain() {
     if (!this.inbox.length) return null; // onceki bir topluca cevapta cevaplandi
-    const bekliyor = this.pendingAsks().length > 0;
+    const bekliyor = this.pendingAsks().length > 0 || this.sonGolgeler().length > 0;
     const isCmd = (m) => CMD.sus.test(m.text) || CMD.devam.test(m.text) || CMD.karar.test(m.text) || (bekliyor && this.yalinKarar(m.text) && this.yalinHedef(m.id));
     if (isCmd(this.inbox[0])) {
       const m = this.inbox.shift();
@@ -162,7 +162,8 @@ export class Mind {
     if (k) {
       // Kelimenin tamami: "yapma" da "yap" ile baslar ama hayir demektir.
       // yap: gercekten yap | evet: izin sorusunda yap (golge raporda sadece "not ettim") | digerleri: yapma
-      const karar = kararOf(k[1]);
+      // Golge raporun hemen ardindan yalin "evet / gonder": sahibi gercekten yapilmasini istiyor ("yap #id" gibi)
+      const karar = hedef?.status === 'golge' && /^(evet|olur|onay|onayla|yap|gönder|gonder)$/i.test(String(yalin)) ? 'yap' : kararOf(k[1]);
       const out = await this.gate.decide(Number(k[3]), karar);
       note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
     }
@@ -179,10 +180,26 @@ export class Mind {
     if (!son) return null;
     let meta = null;
     try { meta = son.meta ? JSON.parse(son.meta) : null; } catch { /* bozuk meta: hedef yok */ }
-    if (meta?.actionId == null) return null;
-    if (this.store.now() - son.ts > 30 * 60e3) return null;
-    return this.pendingAsks().find((a) => a.id === Number(meta.actionId)) || null;
+    if (meta?.actionId != null) {
+      if (this.store.now() - son.ts > 30 * 60e3) return null;
+      return this.pendingAsks().find((a) => a.id === Number(meta.actionId)) || this.sonGolgeler().find((a) => a.id === Number(meta.actionId)) || null;
+    }
+    return this.golgeArdindan(messageId);
   }
+  // Golge rapor, sahibinin istegine verilen cevaptan ONCE gider ("👤 Golge: ... yazardim" + "Mesaj hazir, gonder dersen yollarim").
+  // Son mesaj cevap oldugu icin rapor gozden kacmasin: sahibinin bir onceki mesajindan bu yana gelen Seneschal
+  // mesajlarinda tek bir golge rapor varsa yalin "evet / gonder" ona gider.
+  golgeArdindan(messageId) {
+    const q = messageId != null ? 'AND id < ?' : '';
+    const a = messageId != null ? [messageId] : [];
+    const onceki = this.store.db.prepare(`SELECT id FROM messages WHERE role = 'sahip' ${q} ORDER BY id DESC LIMIT 1`).get(...a);
+    const arada = this.store.db.prepare(`SELECT meta FROM messages WHERE role = 'seneschal' AND id > ? ${q} ORDER BY id`).all(onceki?.id ?? 0, ...a);
+    const idler = arada.map((m) => { try { return JSON.parse(m.meta || 'null')?.actionId; } catch { return null; } }).filter((x) => x != null).map(Number);
+    const golgeler = this.sonGolgeler().filter((g) => idler.includes(g.id));
+    return golgeler.length === 1 ? golgeler[0] : null;
+  }
+  // Son 30 dk'daki golge raporlar: sahibi hemen ardindan "evet gonder" derse "yap" demektir
+  sonGolgeler() { return this.store.openActions().filter((a) => a.status === 'golge' && this.store.now() - a.ts <= 30 * 60e3); }
 
   // Mesajin tamami yalin bir karar kelimesiyse o kelime, degilse null
   yalinKarar(text) {
@@ -401,6 +418,7 @@ export class Mind {
     for (const j of judged) if (!j.think) this.store.markEvent(j.event.id, { status: 'not_edildi', salience: j.salience, why: j.why });
     const hot = [...own, ...judged.filter((j) => j.think).map((j) => j.event)];
     for (const j of judged.filter((x) => x.think)) this.store.markEvent(j.event.id, { status: 'yeni', salience: j.salience, why: j.why });
+    const onem = new Map(judged.map((j) => [j.event.id, Number(j.salience) || 0]));
     if (!hot.length) return;
     // Iliskili olaylar birlikte dusunulur (ayni anda inen bir grup dosya gibi); en fazla 8
     for (let i = 0; i < hot.length; i += 8) {
@@ -427,6 +445,14 @@ export class Mind {
       for (const e of group) this.store.markEvent(e.id, { status: 'dusunuldu', why: isPas(r.text) ? '' : (r.text || '').slice(0, 400) });
       const tries = this.store.get('olay_deneme', {});
       if (group.some((e) => e.id in tries)) { const t = { ...tries }; for (const e of group) delete t[e.id]; this.store.set('olay_deneme', t); }
+      // Kritik olay (dikkat 9-10) dusunuldu ama sahibine hicbir sey gitmediyse ("annenin mesaji acil; simdi onu ara"
+      // diye karar yazip sahibine_soyle'yi cagirmamak): karar metni sahibine acil olarak gider. Sessiz gece kurali ayni.
+      const kritik = group.filter((e) => (onem.get(e.id) ?? 0) >= 9);
+      const soyledi = (r.used || []).some((u) => ['sahibine_soyle', 'baskasina_mesaj'].includes(u.name) && u.ok !== false);
+      if (kritik.length && !soyledi && !isPas(r.text) && String(r.text || '').trim()) {
+        const ozet = kritik.map((e) => e.text).join(' · ').slice(0, 400);
+        await this.gate.execute('sahibine_soyle', { mesaj: `${String(r.text).trim().slice(0, 500)} (${ozet})`, aciliyet: 'acil' }, { trigger: 'olay', event: kritik[0] }).catch(() => {});
+      }
       // Model PAS dediyse ve bir sey yapmadiysa dusunce yayinlanmaz (kayda yine de yazildi)
       const bos = !r.used?.length && isPas(r.text);
       if (!bos) this.bus.ui({ type: 'thought', events: group.map((e) => e.id), text: r.text, used: r.used });

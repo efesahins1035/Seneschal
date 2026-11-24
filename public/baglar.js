@@ -41,7 +41,7 @@
   function eslesir(v, q) {
     if (!q) return true;
     const n = norm(q);
-    return [v.ad, ...v.adlar, ...v.kimlikler.map((k) => k.deger), ...v.bilgiler.map((b) => b.bilgi), ...v.baglar.map((g) => `${g.a_ad} ${g.tur} ${g.b_ad}`)].some((x) => norm(x).includes(n));
+    return [v.ad, ...v.adlar, ...(v.etiketler || []), ...v.kimlikler.map((k) => k.deger), ...v.bilgiler.map((b) => b.bilgi), ...v.baglar.map((g) => `${g.a_ad} ${g.tur} ${g.b_ad}`)].some((x) => norm(x).includes(n));
   }
   function bagSatiri(g, id) {
     const metin = g.a === id
@@ -51,9 +51,11 @@
   }
   function kart(v) {
     const ac = IL.acik.has(v.id);
-    const ozet = [...v.baglar.slice(0, 2).map((g) => (g.a === v.id ? `${g.tur} → ${g.b_ad}` : `${g.a_ad} → ${g.tur} → bu`)), ...v.bilgiler.slice(-1).map((b) => b.bilgi)].join(' · ');
+    // Kapaliyken: anahtar kelimeler ve baglar. Anahtar kelime yoksa son bilgi (tam haliyle; ayrinti acinca)
+    const et = v.etiketler || [];
+    const ozet = [...v.baglar.slice(0, 2).map((g) => (g.a === v.id ? `${g.tur} → ${g.b_ad}` : `${g.a_ad} → ${g.tur} → bu`)), ...(et.length ? [] : v.bilgiler.slice(-1).map((b) => b.bilgi))].join(' · ');
     return `<div class="row iliski${ac ? ' acik' : ''}" id="varlik-${v.id}">
-      <div class="h" data-iltoggle="${v.id}" style="cursor:pointer"><b>${esc(v.ad)}</b><span class="chip">${esc(TUR[v.tur] || v.tur)}</span>${v.adlar.map((a) => `<span class="chip">${esc(a)}</span>`).join('')}${v.kimlikler.map((k) => `<span class="chip gold" title="${esc(KANAL[k.kanal] || k.kanal)} kimliği">${esc(KANAL[k.kanal] || k.kanal)}: ${esc(k.deger)}</span>`).join('')}<span class="spacer"></span><span>${v.baglar.length} bağ · ${v.bilgiler.length} bilgi</span></div>
+      <div class="h" data-iltoggle="${v.id}" style="cursor:pointer"><b>${esc(v.ad)}</b><span class="chip">${esc(TUR[v.tur] || v.tur)}</span>${et.map((t) => `<span class="chip il-etiket">${esc(t)}</span>`).join('')}${v.adlar.map((a) => `<span class="chip">${esc(a)}</span>`).join('')}${v.kimlikler.map((k) => `<span class="chip gold" title="${esc(KANAL[k.kanal] || k.kanal)} kimliği">${esc(KANAL[k.kanal] || k.kanal)}: ${esc(k.deger)}</span>`).join('')}<span class="spacer"></span><span>${v.baglar.length} bağ · ${v.bilgiler.length} bilgi</span></div>
       ${ac ? `
         ${v.kimlikler.length ? `<div class="list-sub">Kimlikleri</div><ul class="il-list">${v.kimlikler.map((k) => `<li>${esc(KANAL[k.kanal] || k.kanal)}: ${esc(k.deger)}<button class="x" title="Bu kimlik bu kişi değil" data-ilsil="kimlik" data-id="${v.id}" data-deger="${esc(k.deger)}">✕</button></li>`).join('')}</ul>` : ''}
         ${v.baglar.length ? `<div class="list-sub">Bağları</div><ul class="il-list">${v.baglar.map((g) => bagSatiri(g, v.id)).join('')}</ul>` : ''}
@@ -71,14 +73,20 @@
     const list = IL.veri;
     // Kisiler (gercek insanlar ve kisilik atfedilenler) ayri; kurum, hizmet ve yerler altta, kapali
     const KISI = new Set(['kisi', 'ajan', 'sahip']);
-    $('#n-iliski').textContent = list.filter((v) => v.tur === 'kisi' || v.tur === 'ajan').length || '';
+    const zayifMi = (v) => v.tur === 'kisi' && !v.baglar.length && !v.kimlikler.length && v.bilgiler.length > 0 && v.bilgiler.every((b) => String(b.kaynak).startsWith('olay'));
+    $('#n-iliski').textContent = list.filter((v) => (v.tur === 'kisi' || v.tur === 'ajan') && !zayifMi(v)).length || '';
     const sirali = list.filter((v) => eslesir(v, IL.q)).sort((a, b) => (a.tur === 'sahip' ? -1 : b.tur === 'sahip' ? 1 : b.updated - a.updated));
-    const shown = sirali.filter((v) => KISI.has(v.tur));
+    // Yalniz disaridan (grup mesaji, e-posta) bir kez gorulen, sahibine hicbir bagi ve kanal kimligi olmayan kisiler
+    // tanidik sayilmaz: altta, kapali durur (eski kayitlar; yenileri artik boyle acilmaz)
+    const zayif = zayifMi;
+    const shown = sirali.filter((v) => KISI.has(v.tur) && !zayif(v));
+    const gorulen = sirali.filter((v) => KISI.has(v.tur) && zayif(v));
     const diger = sirali.filter((v) => !KISI.has(v.tur));
     const odak = document.activeElement?.id === 'ilq';
     page.innerHTML = `<div class="wards-head"><div><h2>İlişkiler</h2><p>Kim kimdir, kimin nesi, neyin sahibi. Konuştukça ve gördükçe öğrenir; bir kişinin WhatsApp'ını bir kez tanıyınca ondan gelen her mesajda kim olduğunu bilir. Yanlışı sil, eksiği ekle.</p></div></div>
       <input id="ilq" type="search" placeholder="Kişi, iş yeri, bilgi ara…" value="${esc(IL.q)}" style="width:100%;margin-bottom:12px;padding:9px 12px;border:1px solid var(--line-2);border-radius:9px;background:var(--panel);font-size:var(--fs-md)">
       ${shown.map(kart).join('') || `<div class="empty">${IL.q ? 'Eşleşen kişi yok.' : 'Henüz kimseyi tanımıyor. Ona insanlarından bahsettikçe ya da mesajlarından anladıkça burada bir ağ oluşur.'}</div>`}
+      ${gorulen.length ? `<details class="il-diger"${IL.q ? ' open' : ''}><summary>Yalnız gruplarda görülenler (${gorulen.length})</summary>${gorulen.map(kart).join('')}</details>` : ''}
       ${diger.length ? `<details class="il-diger"${IL.q ? ' open' : ''}><summary>Kurumlar, hizmetler ve yerler (${diger.length})</summary>${diger.map(kart).join('')}</details>` : ''}`;
     if (odak) { const i = $('#ilq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   }
