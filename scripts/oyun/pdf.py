@@ -17,6 +17,7 @@ pdfmetrics.registerFont(TTFont('Govde', F + 'arial.ttf'))
 pdfmetrics.registerFont(TTFont('Govde-B', F + 'arialbd.ttf'))
 pdfmetrics.registerFont(TTFont('Govde-I', F + 'ariali.ttf'))
 pdfmetrics.registerFont(TTFont('Kod', F + 'consola.ttf'))
+pdfmetrics.registerFont(TTFont('Sembol', F + 'DejaVuSans.ttf'))  # Arial'de olmayan isaretler (✓ ✗) kutu cikiyordu
 from reportlab.pdfbase.pdfmetrics import registerFontFamily
 registerFontFamily('Govde', normal='Govde', bold='Govde-B', italic='Govde-I', boldItalic='Govde-B')
 
@@ -43,7 +44,8 @@ def satir_ici(t):
     t = t.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
     t = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', t)
     t = re.sub(r'`(.+?)`', r'<font name="Kod" size="8.5">\1</font>', t)
-    return t
+    t = t.replace('✓', '<font name="Sembol" color="#2e7d4f">✓</font>').replace('✗', '<font name="Sembol" color="#b3261e">✗</font>')
+    return t.replace('\\|', '|')
 
 
 def kur(md):
@@ -59,6 +61,8 @@ def kur(md):
             maddeler.clear()
         if tablo:
             basliklar = tablo[0]
+            n = len(basliklar)
+            tablo[1:] = [(r + [''] * n)[:n] for r in tablo[1:]]  # eksik ya da fazla hucre tabloyu sayfadan tasirmasin
             veri = [[Paragraph(satir_ici(h), S['th']) for h in basliklar]] + \
                    [[Paragraph(satir_ici(h), S['td']) for h in r] for r in tablo[1:]]
             genislik = (A4[0] - 4 * cm)
@@ -83,7 +87,8 @@ def kur(md):
         if s.startswith('|'):
             if paragraf or maddeler:
                 b = list(tablo); tablo.clear(); bosalt(); tablo.extend(b)
-            hucre = [h.strip() for h in s.strip('|').split('|')]
+            # Hucre icindeki kacisli boru (\|) sutun ayirmaz
+            hucre = [h.strip().replace('\x00', '\\|') for h in s.strip().strip('|').replace('\\|', '\x00').split('|')]
             if all(re.fullmatch(r':?-{2,}:?', h) for h in hucre):
                 continue
             tablo.append(hucre)
@@ -123,13 +128,17 @@ def sayfa(c, doc):
     c.saveState()
     c.setFont('Govde', 8)
     c.setFillColor(SOLUK)
-    c.drawString(2 * cm, 1.2 * cm, 'Seneschal · Oyun alanı · kurgusal kullanıcı (Yiğit), gerçek veri yok')
+    c.drawString(2 * cm, 1.2 * cm, ALT)
     c.drawRightString(A4[0] - 2 * cm, 1.2 * cm, str(doc.page))
     c.restoreState()
 
 
+ALT = 'Seneschal · Oyun alanı · kurgusal kullanıcı, gerçek veri yok'
+
 if __name__ == '__main__':
     girdi, cikti = sys.argv[1], sys.argv[2]
+    if len(sys.argv) > 3:  # kullanim: pdf.py girdi.md cikti.pdf Kaan
+        ALT = f'Seneschal · Oyun alanı · kurgusal kullanıcı ({sys.argv[3]}), gerçek veri yok'
     md = open(girdi, encoding='utf-8').read()
     doc = SimpleDocTemplate(cikti, pagesize=A4, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=1.8 * cm, bottomMargin=2 * cm,
                             title='Seneschal haftalık simülasyon raporu', author='Oyun alanı')

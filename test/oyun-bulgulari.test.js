@@ -143,7 +143,7 @@ test('ayni uzun hatirlatma 6 saat icinde ikinci kez gitmez; mola bekleyeni 12 sa
   const say = async (m, o) => { said.push({ m, ...o }); store.addMessage({ role: 'seneschal', text: m, urgency: o.urgency }); return {}; };
   await t.run({ mesaj: 'Bugün 11:30’da B-204’te ARC302 maket jürin var; paftalarla 1/200 maketi teslim edeceksin.' }, { say, gate, trigger: 'olay' });
   const r = await t.run({ mesaj: 'Bugün 11:30’da B-204’te ARC302 jürin var; paftaları ve 1/200 maketi teslim edeceksin.' }, { say, gate, trigger: 'olay' });
-  assert.match(r, /zaten söyledin/);
+  assert.match(r, /zaten söyledin|az önce gönderdin/);
   assert.equal(said.length, 1);
   const now = store.now();
   birak(store, { mesaj: 'Saat 14:00’te vardiyan var.' });
@@ -175,6 +175,44 @@ test('tekrar engeli: yeni saat iceren mesaj tekrar sayilmaz; iki not ayni soruyu
   const zamanli = { source: 'kendim', kind: 'not_zamani' };
   await t.run({ mesaj: 'Jüri yarın 11:30’da B-204’te; paftalarla 1/200 maket ne durumda?' }, { say, gate, trigger: 'olay', event: zamanli });
   const r = await t.run({ mesaj: 'Jüri yarın 11:30’da B-204’te. Paftalarla 1/200 maket ne durumda?' }, { say, gate, trigger: 'olay', event: zamanli });
-  assert.match(r, /zaten söyledin/);
+  assert.match(r, /zaten söyledin|az önce gönderdin/);
   assert.equal(said.length, 3);
+});
+
+test('Kaan bulgulari: kendiliginden takip 24 saatte bir; konusma gecmisi aranir; kendiliginden Get-Date izni acilmaz; uyku yeni kaydi silmez', async () => {
+  const { gate, said, store } = kur();
+  const t = tools.find((x) => x.name === 'sahibine_soyle');
+  const say = async (m, o) => { said.push({ m, ...o }); store.addMessage({ role: 'seneschal', text: m, urgency: o.urgency }); return {}; };
+  await t.run({ mesaj: 'Murat Aydemir bu hafta freelance iş için konuşmak istiyordu; hâlâ gündemdeyse bugün bakarsın.' }, { say, gate, trigger: 'aklimdan' });
+  const r = await t.run({ mesaj: 'Murat’la freelance görüşme hâlâ konuşulmadıysa bu akşam ele alman iyi olur.' }, { say, gate, trigger: 'aklimdan' });
+  assert.match(r, /24 saatte/);
+  // yeni bir dis olay (Murat yeniden yazdi) iletilir
+  await t.run({ mesaj: 'Murat Bey yeniden yazdı: freelance konusuna dönebildin mi diye soruyor.' }, { say, gate, trigger: 'olay', event: { source: 'whatsapp' } });
+  assert.equal(said.length, 2);
+  store.addMessage({ role: 'sahip', text: 'rate limiter PR\'ını açtım, token bucket ile yaptım sonunda. sliding window çok karmaşıktı' });
+  const ara = await tools.find((x) => x.name === 'hafizada_ara').run({ sorgu: 'rate limiter hangi yöntem' }, { store });
+  assert.match(ara, /token bucket/);
+  const g = await gate.execute('komut_calistir', { komut: 'Get-Date', neden: 'saati teyit' }, { trigger: 'aklimdan' });
+  assert.match(g.text, /GEREKSİZ/);
+  assert.equal(store.openActions().length, 0);
+  const { isProtected } = await import('../src/mind/reflect.js');
+  const m = store.remember({ kind: 'olay', subject: 'Nova Labs mülakatı', text: 'Mülakat iyi geçti.', kaynak: 'olay:icsel' });
+  assert.equal(isProtected(store, { name: 'unut', args: { id: m } }), true);
+});
+
+test('Necla bulgulari: parametreli Get-Date de acilmaz; ayni aramaya ikinci izin yok; ayni kisa mesaj iki kez gitmez', async () => {
+  const { gate, said, store } = kur();
+  assert.match((await gate.execute('komut_calistir', { komut: "Get-Date -Format 'HH:mm'" }, { trigger: 'aklimdan' })).text, /GEREKSİZ/);
+  const tm = tools.find((x) => x.name === 'komut_calistir').tier;
+  assert.equal(tm({ komut: 'Get-Date; Remove-Item x' }, { trigger: 'olay' }), 'sorarak');
+  gate.setPerm('web_ara', 'sor');
+  await gate.execute('web_ara', { sorgu: 'Eskişehir su kesintisi' }, { trigger: 'olay' });
+  const r2 = await gate.execute('web_ara', { sorgu: 'eskişehir  su kesintisi' }, { trigger: 'olay' });
+  assert.match(r2.text, /zaten hazırladığın/);
+  const t = tools.find((x) => x.name === 'sahibine_soyle');
+  const say = async (m, o) => { said.push({ m, ...o }); store.addMessage({ role: 'seneschal', text: m, urgency: o.urgency }); return {}; };
+  const once = said.length;
+  await t.run({ mesaj: 'Tansiyon ilacını alma zamanı.' }, { say, gate, trigger: 'olay', event: { source: 'kendim', kind: 'not_zamani' } });
+  await t.run({ mesaj: 'Tansiyon ilacını alma zamanı.' }, { say, gate, trigger: 'olay', event: { source: 'kendim', kind: 'not_zamani' } });
+  assert.equal(said.length - once, 1);
 });

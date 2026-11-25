@@ -30,7 +30,10 @@ export function isProtected(store, call) {
   if (call.name === 'unut' && m) {
     const r = store.db.prepare('SELECT kaynak, subject FROM memories WHERE id = ?').get(Number(call.args?.id)) || {};
     const kopyasi = store.db.prepare('SELECT COUNT(*) n FROM memories WHERE id != ? AND lower(subject) = lower(?)').get(Number(call.args?.id), r.subject || '').n > 0;
-    if (String(r.kaynak || '').startsWith('sahip') && !kopyasi) return true;
+    // Kopyasi yoksa (birlestirme degil) uyku son 30 gunun kaydini silmez: arka planda yazilmis "mulakat iyi gecti" da korunur.
+    // Sahibinin kendi soyledigi her zaman korunur. Yanlis kaydi sahibi ya da sahibiyle konusurken Seneschal duzeltir.
+    const yeni = m.kind === 'olay' && store.db.prepare('SELECT ts FROM memories WHERE id = ?').get(Number(call.args?.id))?.ts > store.now() - 30 * 86400e3; // yasanmis olay
+    if (!kopyasi && (String(r.kaynak || '').startsWith('sahip') || yeni)) return true;
   }
   return Boolean(m && (m.core || m.kind === 'tepki'));
 }

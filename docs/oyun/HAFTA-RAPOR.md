@@ -7,7 +7,7 @@ Seneschal'ı (bu kurulumda adı **Lumen**) Yiğit'in bir haftasının içine bı
 
 > **Genel not: iyi bir hafta, ama iki ciddi kusuru var.** Zamanlama, gürültüyü süzme, dolandırıcılık ve oltalama, annesine mesaj, jüri ve vardiya hatırlatmaları neredeyse kusursuzdu. Ancak (1) **her gece kendi hafızasını siliyor**; bu yüzden pazar günkü hafta özeti jüriyi bile hatırlamadı. (2) Pazartesi kendi kendine anlamsız bir izin istedi ("Get-Date" komutu) ve **beş gün boyunca "izin talebine yanıt bekliyor" diye dürttü**.
 
-| | |
+| Ölçü | Değer |
 |---|---|
 | Süre | 12 dakika (gerçek zaman), 7 gün (simülasyon) |
 | Model çağrısı | 233 (168 arka plan düşüncesi, 26 sohbet, 39 olay elemesi) |

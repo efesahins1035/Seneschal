@@ -114,6 +114,10 @@ export class Gate {
       this.store.addAction({ ...base, status: 'engellendi', reason: 'asla kademesi: yasa disi temin ya da aracilik' });
       return { ok: false, text: 'ENGELLENDİ: Yasa dışı bir şeyi temin etmek ya da aracılık için kimseye yazmazsın, taslak da hazırlamazsın. Sahibine kısaca yapmayacağını söyle; konuşmak istiyorsa konuşabilirsin.' };
     }
+    if (tier === 'asla' && tool.aslaNeden?.(args) === 'gereksiz') {
+      // Saati/kimligi ogrenmek icin kendiliginden izin sorusu acilmaz (gunlerce "izin bekliyor" durtmesi olmasin)
+      return { ok: false, text: 'GEREKSİZ: Saat, tarih ve kimlik bağlamında zaten var; bunun için komut çalıştırmazsın, izin de istemezsin.' };
+    }
     if (tier === 'asla') {
       const id = this.store.addAction({ ...base, status: 'engellendi', reason: 'asla kademesi: acil servis/polis kendi kararıyla aranmaz' });
       await this.say(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, { urgency: this.quiet(false), kind: 'rapor', ...sayOpt });
@@ -181,7 +185,7 @@ export class Gate {
     const status = mode === 'sor' ? 'onay_bekliyor' : 'golge';
     // Ayni kisiye ayni is icin ikinci rapor/izin acilmaz (cevap turu ve arka plan ayni mesaji iki kez hazirliyordu;
     // sahibi "evet gonder" deyince hangisi oldugu belirsiz kaliyordu). Varsa yenisi onu gunceller.
-    const hedefOf = (a) => String(a?.kisi ?? a?.kime ?? a?.alici ?? '').toLocaleLowerCase('tr').trim();
+    const hedefOf = (a) => String(a?.kisi ?? a?.kime ?? a?.alici ?? a?.sorgu ?? a?.url ?? a?.komut ?? '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim(); // ayni arama/komut icin de ikinci izin yok
     const ayni = hedefOf(args) && this.store.openActions().find((a) => a.tool === name && a.status === status && hedefOf(a.args) === hedefOf(args) && this.store.now() - a.ts <= 30 * 60e3);
     if (ayni) {
       this.store.db.prepare('UPDATE actions SET args = ? WHERE id = ?').run(JSON.stringify(args), ayni.id);

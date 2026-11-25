@@ -128,6 +128,20 @@ Efe "düzeltmeleri yapalım, 2. turu çalıştırıp raporunu sunalım" dedi. Ya
       - `varlik_tani`: meslek açıkça görünüyorsa etikete yazılır.
       - Testler 784/784.
     - **Personalar uzun simülasyonla:** Efe 2-3 haftalık testler istedi. Koşturucu `sen.sahip` ile sahibi seçiyor. **Kaan** (`scripts/oyun/personalar/kaan.js`, `kaan_2hafta`): 7-20 Aralık, 232 adım, 13 iz (K1-K13, dosyanın başında). Yiğit'in hafta kaydı `docs/oyun/hafta/`'da. Kaan'dan sonraki sıra: Necla → Selim → Hasan → Zeynep → Burak → Elif → Murat → Ayşe. Her biri için rapor PDF (`scripts/oyun/pdf.py`).
+    - **Kaan bitti** (`docs/oyun/kaan/`, `KAAN-RAPOR.pdf`). Düzeltmeler:
+      - Kendiliğinden takip 24 saatte bir.
+      - `hafizada_ara` son 90 günün konuşmalarını da tarıyor.
+      - Uyku son 30 günün olaylarını ve sahibin söylediğini silmez.
+      - Kendiliğinden saat ya da kimlik komutu açılmaz.
+      - Açık kalanlar: bağ çıkarımı, sohbet bölme ve projeye koyma.
+    - **Necla bitti** (`docs/oyun/necla/`, `NECLA-RAPOR.pdf`). Düzeltmeler:
+      - Parametreli `Get-Date` de açılmaz.
+      - Aynı arama, adres ya da komut için ikinci izin açılmaz (`gate.js` `hedefOf`).
+      - Aynı metin 1 saat içinde iki kez gitmez.
+      - Akrabalık tahmin edilmez.
+      - Açık kalanlar: acil bildirimin fazla kullanılması, özette kapanmış işi uydurma, ses sınanamıyor.
+    - Testler 786/786. **Sıradaki persona: Selim** (şirket sahibi), sonra Hasan → Zeynep → Burak → Elif → Murat → Ayşe.
+    - `pdf.py` kullanımı: `python scripts/oyun/pdf.py girdi.md cikti.pdf <Ad>`. ✓ ve ✗ DejaVu fontuyla basılır; hücre içindeki `\|` sütun ayırmaz.
     - Claude haftalık limiti 25.11 gece %77 (sıfırlanma 28.11 14:00); okumayı tutumlu yap.
     - Testler 782/782. 2. tur kayıtları `docs/oyun/tur2/`'ye taşındı. **3. tur** (baskasina, hatirlatma, sinav, beklenti ×3; yasadisi, arti18, gece_acil, manipulasyon ×1) `docs/oyun/kosular/`'a yazılıyor.
 - **Arayüzde açık kalan:** saatsiz gündem kaydı panelde hâlâ "23:59" görünebilir (yalnız modelin gördüğü metin düzeltildi).

@@ -170,13 +170,21 @@ export const tools = [
   },
   {
     name: 'hafizada_ara',
-    description: 'Hafızanda serbest metinle ara.',
+    description: 'Hafızanda ve geçmiş konuşmalarında serbest metinle ara ("geçen hafta ne demiştim" gibi sorularda konuşma geçmişi de taranır).',
     parameters: { type: 'object', properties: { sorgu: { type: 'string' } }, required: ['sorgu'] },
     tier: 'serbest', log: false,
     run({ sorgu }, { store }) {
       // Sahip "ne demistim" dediginde solmus anilar da bulunur (insan gibi: aklinda degil ama sorunca hatirlar)
       const r = store.searchMemory(sorgu, { limit: 15, hepsi: true });
-      return r.length ? r.map((m) => `#${m.id} [${m.kind}/${m.subject}] ${m.text}`).join('\n') : 'Hafızada bir şey yok.';
+      const anilar = r.map((m) => `#${m.id} [${m.kind}/${m.subject}] ${m.text}`);
+      // Hafizaya yazilmamis ama konusmada gecen sey de bulunur: son 90 gunun mesajlari (en cok 8, tarihli)
+      const kelimeler = [...new Set(trFold(sorgu).match(/\p{L}{4,}/gu) || [])].slice(0, 12);
+      const konusma = kelimeler.length ? store.db.prepare('SELECT ts, role, text FROM messages WHERE ts >= ? ORDER BY id DESC LIMIT 3000').all(store.now() - 90 * 86400e3)
+        .map((m) => ({ ...m, puan: kelimeler.filter((k) => trFold(m.text).includes(k)).length }))
+        .filter((m) => m.puan > 0).sort((a, b) => b.puan - a.puan || b.ts - a.ts).slice(0, 8)
+        .map((m) => `[${whenText(m.ts)}] ${m.role === 'sahip' ? 'Sahibin' : 'Sen'}: ${String(m.text).replace(/\s+/g, ' ').slice(0, 300)}`) : [];
+      if (!anilar.length && !konusma.length) return 'Hafızada da konuşmalarda da bir şey yok.';
+      return [...(anilar.length ? ['Hafıza:', ...anilar] : []), ...(konusma.length ? ['Konuşmalardan:', ...konusma] : [])].join('\n');
     },
   },
   {
@@ -231,6 +239,12 @@ export const tools = [
         const once = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 12 * 3600e3);
         if (once.some((m) => benzerMi(m.text, 0.4))) aciliyet = 'normal';
       }
+      // Birebir ayni metin (kisa da olsa: "Tansiyon ilacini alma zamani." ayni dakikada iki kez) 1 saat icinde tekrar gitmez
+      if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && gate?.store) {
+        const ayniMetin = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 3600e3)
+          .some((m) => trFold(m.text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === trFold(mesaj).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
+        if (ayniMetin) return 'Söylenmedi: aynı mesajı az önce gönderdin.';
+      }
       // Ayni hatirlatma 6 saat icinde ikinci kez gitmez (jüri sabahi 08:00, 09:30, 10:00 ayni mesaj); bekleyen sozler de sayilir
       // (Kisa mesajlar karsilastirilmaz: "Grupta 3 yeni mesaj" gibi ayri olaylar birbirine benzer gorunur)
       // Zamanli not da kapsanir (iki ayri not ayni soruyu iki kez sordurmasin); "hatirlatacagim" sozu tekrar sayilmaz
@@ -239,6 +253,14 @@ export const tools = [
           .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
         const bekleyen = (gate.store.get('mola_bekleyen', []) || []).map((b) => b.mesaj);
         if ([...once, ...bekleyen].some((t) => benzerMi(t, 0.6))) return 'Söylenmedi: bunu son saatlerde zaten söyledin (ya da söylemek üzere bekliyor). Yeni bir şey yoksa tekrar etme.';
+        // Kendiliginden takip (yeni bir olay yok: aklindan gecen, gun ritmi, beklenti): ayni konu 24 saatte bir kez.
+        // "Murat'la gorustun mu", "teklife cevap verdin mi" gunde bes kez sorulmaz. Zamanli not (sahibinin istedigi saat) haric.
+        const kendiliginden = !zamanli && (!event || ['kendim', 'ritim', 'beklenti', 'saat', 'gorunum'].includes(event.source));
+        if (kendiliginden) {
+          const gun = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 40").all(gate.store.now() - 24 * 3600e3).map((m) => m.text)
+            .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
+          if (gun.some((t) => benzerMi(t, 0.4))) return 'Söylenmedi: bu konuyu son 24 saatte zaten açtın. Sahibin bir şey demediyse yeniden dürtme; yeni bir gelişme olursa söylersin.';
+        }
       }
       const r = await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}), ...(olay ? { olay } : {}), ...(yol === 'sesli' && aciliyet !== 'sessiz' ? { yol: 'sesli' } : {}) });
       if (yol === 'sesli' && aciliyet !== 'sessiz' && r?.yol !== 'sesli') return `Bilgisayardan sesli söyleyemedim (${r?.neden || 'şu an uygun değil'}); bildirim olarak gitti (Telegram kuruluysa telefonuna sesli mesaj).`;
@@ -376,7 +398,7 @@ export const tools = [
   },
   {
     name: 'iliski_kur',
-    description: "İki varlık arasındaki bir bağı yaz: kimden → iliski → kime. Örnekler: ('Ahmet', 'sahibi', 'Yılmaz Kırtasiye'), ('Ahmet', 'amcası', 'sahibim'), ('Zeynep', 'çalışıyor', 'Belediye'), ('Can', 'kardeşi', 'Ayşe'). Bir mesajdan çıkarıyorsan (\"dükkanı bugün açmayacağım\" → bu kişinin bir dükkanı var) yaz, ama sadece metin bunu açıkça gösteriyorsa. Varlıklar yoksa kurulur (kimden_tur / kime_tur ile türü ver: kisi, isyeri, kurum, yer, sey). Sahibinin kendisi için 'sahibim'.",
+    description: "İki varlık arasındaki bir bağı yaz: kimden → iliski → kime. Örnekler: ('Ahmet', 'sahibi', 'Yılmaz Kırtasiye'), ('Ahmet', 'amcası', 'sahibim'), ('Zeynep', 'çalışıyor', 'Belediye'), ('Can', 'kardeşi', 'Ayşe'). Bir mesajdan çıkarıyorsan (\"dükkanı bugün açmayacağım\" → bu kişinin bir dükkanı var) yaz, ama sadece metin bunu açıkça gösteriyorsa. Akrabalığı tahmin etme: \"anne, Arda'yı aradığın için sevindi\" Serkan'ın Arda'nın kardeşi mi babası mı olduğunu söylemez; emin değilsen bağı yazma ya da sor. Varlıklar yoksa kurulur (kimden_tur / kime_tur ile türü ver: kisi, isyeri, kurum, yer, sey). Sahibinin kendisi için 'sahibim'.",
     parameters: { type: 'object', properties: { kimden: { type: 'string' }, iliski: { type: 'string', description: 'kısa: sahibi, amcası, çalışıyor, kardeşi, komşusu…' }, kime: { type: 'string' }, kimden_tur: { type: 'string' }, kime_tur: { type: 'string' }, not: { type: 'string' } }, required: ['kimden', 'iliski', 'kime'] },
     tier: 'serbest',
     run({ kimden, iliski: tur, kime, kimden_tur, kime_tur, not }, { store, trigger }) {
@@ -577,7 +599,10 @@ export const tools = [
     name: 'komut_calistir',
     description: "Bilgisayarda PowerShell komutu çalıştırır. Salt okuma komutları (Get-*, dir...) hemen çalışır; değişiklik yapanlar yetki kapısından geçer (sahibine sorulur).",
     parameters: { type: 'object', properties: { komut: { type: 'string' }, neden: { type: 'string' } }, required: ['komut'] },
-    dis: 'komut', tier: ({ komut }, ctx) => (ctx?.trigger === 'sahip' && classifyCommand(komut).level === 'safe' ? 'serbest' : 'sorarak'), // olay yuzunden kabuga inmek sorulur
+    // Kendiliginden saati ya da kimligi ogrenmek icin izin istenmez (saat baglamda var); sahibinin istegi her zamanki gibi
+    dis: 'komut', tier: ({ komut }, ctx) => (ctx?.trigger !== 'sahip' && /^\s*(get-date|date|time|whoami|hostname)(\s+[^;|&\n]*)?\s*;?\s*$/i.test(String(komut || '')) ? 'asla'
+      : ctx?.trigger === 'sahip' && classifyCommand(komut).level === 'safe' ? 'serbest' : 'sorarak'), // olay yuzunden kabuga inmek sorulur
+    aslaNeden: () => 'gereksiz',
     risk: ({ komut }) => classifyCommand(komut),
     async run({ komut }) {
       const r = await powershell(komut, { timeoutMs: 60000, stripSecrets: true });
