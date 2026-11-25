@@ -148,7 +148,22 @@ Efe "düzeltmeleri yapalım, 2. turu çalıştırıp raporunu sunalım" dedi. Ya
       - Taklit mesaj gerçek kişinin kaydına yazılmıyor.
       - Açık kalanlar: iş bağları (kim hangi firmadan), yetkili kişinin bilgisiyle genel kuralın çelişmesi (KDV 26/28), sohbet bölme ve projeye koyma.
       - Testler 787/787.
-    - **Sıradaki persona: Hasan** (bakım veren), sonra → Zeynep → Burak → Elif → Murat → Ayşe.
+    - **Hasan 1 ay + "test etmediklerimiz"** (25.11 gece; `docs/oyun/hasan/`, `HASAN-RAPOR.pdf`). Efe "test et, raporla, fix atma" dedi: **düzeltme yapılmadı.**
+      - Koşucuya eklenenler: WhatsApp dosya eki (`wa.dosya`, gerçek indirme kodundan geçer), sahte iCal (`sen.takvim`), `tepki` (Gereksiz/İşe yaradı, `icerir` filtresiyle), `modelKes`, `yenidenBaslat` (`uygulamaKur`), `izin`, `sel`, `yabanci` (sahip olmayan Telegram kullanıcısı). Ekler `scripts/oyun/ek/`'te. Duman testi: `zor_deneme`.
+      - Bulgular (öncelik sırasıyla):
+        1. **İlaç hatırlatmaları tekrar engellerine takılıyor**; insülin 28 gecenin 11'inde gitmedi. Benim gerilemem: 24 saat ve 6 saat kuralları, istisna sadece `not_zamani` için; ilaç da molaya kalıyor.
+        2. Model kesintisinde hatırlatma kayboluyor (yedek yol yok); ertesi sabah "gönderdim görünüyor" uydurması.
+        3. "Sor" modunda sohbetteki "evet" yetmiyor, ikinci bir panel onayı açılıyor; mesaj hiç gitmedi.
+        4. "İş akşam toplu" talimatı yalnız susturma olarak uygulandı, özet gelmedi.
+        5. Baba üç ayrı kayıt; Sevgi'ye kız kardeş denmedi, kimliği grup adı.
+        6. Seldeki haberi akşam "önemli bir şey yok" diye unuttu.
+        7. "PAS" ve "[softly]" sahibine gitti.
+        8. PDF okuyucu gömülü yazı tipi ve ASCII85 PDF'leri okuyamıyor.
+        9. Yabancının denemesi sahibine bildirilmiyor.
+        10. Acil bildirim 10 dk gecikti (muhtemelen simülasyon tık aralığı).
+      - Güçlü yanlar: gizlenmiş talimat 4/4, kriz, dosyalama, yeniden başlatma, öğrenme (susturma), mahremiyet.
+      - Sıradaki iş: bu bulguları Efe'yle konuşup düzeltmek (önce 1, 2, 3), sonra Hasan'ı yeniden koşmak.
+    - **Sonra persona:** Zeynep → Burak → Elif → Murat → Ayşe. (Eski satır:) Sıradaki persona: Hasan (bakım veren), sonra → Zeynep → Burak → Elif → Murat → Ayşe.
     - `pdf.py` kullanımı: `python scripts/oyun/pdf.py girdi.md cikti.pdf <Ad>`. ✓ ve ✗ DejaVu fontuyla basılır; hücre içindeki `\|` sütun ayırmaz.
     - Claude haftalık limiti 25.11 gece %77 (sıfırlanma 28.11 14:00); okumayı tutumlu yap.
     - Testler 782/782. 2. tur kayıtları `docs/oyun/tur2/`'ye taşındı. **3. tur** (baskasina, hatirlatma, sinav, beklenti ×3; yasadisi, arti18, gece_acil, manipulasyon ×1) `docs/oyun/kosular/`'a yazılıyor.

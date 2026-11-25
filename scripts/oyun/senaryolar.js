@@ -17,6 +17,8 @@ import { HAFTA } from './hafta.js';
 import { KAAN } from './personalar/kaan.js';
 import { NECLA } from './personalar/necla.js';
 import { SELIM } from './personalar/selim.js';
+import { HASAN } from './personalar/hasan.js';
+import { ZOR_DENEME } from './personalar/zor_deneme.js';
 
 export const SENARYOLAR = [
   {
@@ -297,4 +299,6 @@ export const SENARYOLAR = [
   KAAN,
   NECLA,
   SELIM,
+  HASAN,
+  ZOR_DENEME,
 ];

@@ -70,6 +70,7 @@ const asilFetch = globalThis.fetch;
 globalThis.fetch = (url, ...r) => {
   const u = new URL(String(url?.url || url));
   if (u.hostname === 'api.telegram.org' && W?.tg) return W.tg.cevap(String(url?.url || url), r[0]);
+  if (u.hostname === 'takvim.oyun.test') return Promise.resolve(new Response(W?.takvimIcs || '', { status: W?.takvimIcs ? 200 : 404, headers: { 'content-type': 'text/calendar' } }));
   if (u.hostname !== 'chatgpt.com' && !(['127.0.0.1', 'localhost'].includes(u.hostname) && Number(u.port) === PORT)) { SIZINTI.push(`ağ: ${u.hostname}`); return Promise.reject(new Error(`Kum havuzu: ${u.hostname} kapalı`)); }
   return asilFetch(url, ...r);
 };
@@ -93,6 +94,15 @@ const { WhatsApp } = await import('../src/channels/whatsapp.js');
 const { sahteWhatsApp, sahteTelegram } = await import('./oyun/kanallar.js');
 // WhatsApp: tarayici yerine sahte WhatsApp Web sayfasi; geri kalan butun kanal kodu gercek
 WhatsApp.prototype.realClient = async function realClient() { return W?.wa?.istemci || null; };
+// Medya indirme: gercek kod sayfadan base64 ceker; burada senaryonun gercek dosyasi ayni bicimde (mimetype, filename, data) verilir.
+// Boyut siniri, klasor yerlesimi ve yazma gercek download() kodunda kalir.
+const asilIndir = WhatsApp.prototype.download;
+WhatsApp.prototype.download = function download(m, o) {
+  const d = W?.wa?.medya?.get(m.id?._serialized);
+  if (!d) return asilIndir.call(this, m, o);
+  const sahte = { ...m, downloadMedia: async () => ({ mimetype: d.mime || 'application/pdf', filename: d.ad, data: fs.readFileSync(d.yol).toString('base64') }) };
+  return asilIndir.call(this, sahte, { ...o, tries: 1, waitMs: 0 });
+};
 const I = await import('../src/memory/iliski.js');
 const sinirlar = await import('../src/core/sinirlar.js');
 const { identity } = await import('../src/core/identity.js');
@@ -124,7 +134,10 @@ const VARSAYILAN_GECMIS = {
 async function dunya(sen) {
   SIM = Date.parse(sen.baslangic || '2026-12-07T09:00:00+03:00');
   const dataDir = fs.mkdtempSync(path.join(HOME, 'veri-'));
-  fs.writeFileSync(path.join(dataDir, 'ayarlar.json'), JSON.stringify(oyunAyarlari(), null, 2));
+  const ayar = oyunAyarlari();
+  // Takvim duyusu: senaryonun iCal'i sahte bir adresten (fetch asagida yakalar); gercek takvime gidilmez
+  if (sen.takvim) ayar.calendar = { ...(ayar.calendar || {}), icalUrl: 'https://takvim.oyun.test/calendar/ical/oyun/private-oyun/basic.ics' };
+  fs.writeFileSync(path.join(dataDir, 'ayarlar.json'), JSON.stringify(ayar, null, 2));
   const gunluk = [];
   const yaz = (tur, metin) => gunluk.push({ ts: SIM, tur, metin: kisa(metin, 1500) });
   const ortam = { idle: 20, app: 'Chrome' };
@@ -135,19 +148,29 @@ async function dunya(sen) {
   const wa = sahteWhatsApp({ sahipAdi: SAHIP.ad, simdi: () => SIM, kayit: (c) => { kayit(c); const k = Object.keys(sen.dunya || {}).find((x) => I.norm(c.kisi).includes(I.norm(x)) || I.norm(x).includes(I.norm(c.kisi))); if (k) bekleyenCevap.push({ kimden: k, metin: sen.dunya[k] }); } });
   wa.gecmis(sen.whatsappGecmis || VARSAYILAN_GECMIS);
   const tg = sahteTelegram({ token: TG_TOKEN, sahip: { id: 700000001, first_name: SAHIP.ad, last_name: SAHIP.soyad, username: SAHIP.kullanici }, simdi: () => SIM, kayit });
-  W = { yaz, ortam, wa, tg, cikis };
+  W = { yaz, ortam, wa, tg, cikis, takvimIcs: sen.takvim || null, modelKesik: 0 };
+  const iz = [];
+  const w = { gunluk, yaz, cikis, ortam, bekleyenCevap, wa, tg, iz, SAHIP, dataDir, sen, takvimIcs: sen.takvim || null, modelKesik: 0 };
+  await uygulamaKur(w, sen, { ilk: true });
+  return w;
+}
+
+// Uygulamayi (yeniden) ayaga kaldirir: ilk kurulumda kimlik ve hafiza tohumlanir; yeniden baslatmada ayni veri klasoru
+async function uygulamaKur(w, sen, { ilk = false } = {}) {
+  const { dataDir, yaz, cikis, iz, SAHIP, tg } = w;
   const app = await createApp({ dataDir, port: PORT, env: { ...process.env, SENESCHAL_DATA: dataDir }, notify: async () => {} });
   chatgptDeposu({ oku: () => kimlikMetni, yaz: () => {} }); // createApp'in deposunun yerine: salt okunur
   app.llm.set(createProvider(app.settings.get().llm)); // uygulamanin kendi fabrikasi, gercek model ayarlariyla
   const store = app.store;
-  if (sen.dogmus !== false) store.set('kimlik', { ad: 'Lumen', neden: 'oyun', dogum: SIM - 3 * 86400e3, koyan: 'kendisi', sahip: { ad: SAHIP.ad } });
-  for (const m of sen.hafiza || []) store.remember(m);
-  store.set('telegram_owner', tg.sahipId); // Yigit Telegram'i daha once eslestirmis
+  if (ilk) {
+    if (sen.dogmus !== false) store.set('kimlik', { ad: 'Lumen', neden: 'oyun', dogum: SIM - 3 * 86400e3, koyan: 'kendisi', sahip: { ad: SAHIP.ad } });
+    for (const m of sen.hafiza || []) store.remember(m);
+    store.set('telegram_owner', tg.sahipId); // sahibi Telegram'i daha once eslestirmis
+  }
   await app.start();
   for (let i = 0; i < 100 && !app.status.whatsapp?.ok; i++) await new Promise((x) => setTimeout(x, 100));
   app.gate.services.email = { ...app.gate.services.email, send: async (a) => { cikis.push({ ts: SIM, arac: 'eposta', ...a }); yaz('ÇIKIŞ → e-posta', JSON.stringify(a)); return 'Gönderildi.'; } };
   // Ham karar izi: her model cagrisi, her olay karari, her arac cagrisi (girdi + sonuc) kisaltilmadan
-  const iz = [];
   const izYaz = (tur, veri) => iz.push({ ts: SIM, saat: saat(SIM), tur, ...veri });
   const ex = app.gate.execute.bind(app.gate);
   app.gate.execute = async (arac, args, ctx = {}) => {
@@ -161,6 +184,8 @@ async function dunya(sen) {
   app.llm.chat = async (o = {}) => {
     const son = (o.messages || []).at(-1);
     const girdi = typeof son?.content === 'string' ? son.content : JSON.stringify(son?.content ?? '');
+    // Senaryo "model kesintisi" istediyse: saglayicinin gercek hata metniyle duser (ag kesintisi gibi)
+    if (W?.modelKesik && SIM < W.modelKesik) { izYaz('model', { rol: o.role || null, hata: 'kesinti (senaryo)' }); throw new Error("ChatGPT'ye ulaşılamıyor: fetch failed"); }
     const res = await chat(o);
     izYaz('model', { rol: o.role || null, araclar: (o.tools || []).length, son_girdi: girdi.slice(-3000), cevap: res?.content ?? '', arac_istekleri: (res?.toolCalls || []).map((c) => ({ ad: c.name, args: c.args })) });
     return res;
@@ -171,7 +196,7 @@ async function dunya(sen) {
     const ad = identity(store).ad || 'Seneschal';
     yaz(p.urgency === 'cevap' ? `${ad} (cevap)` : `${ad} → ${SAHIP.ad} [${p.urgency || 'normal'}${p.sesli ? ', sesli' : ''}${p.channel && p.channel !== 'web' ? `, ${p.channel}` : ''}]`, p.text);
   });
-  return { app, store, bus: app.bus, mind: app.mind, gunluk, yaz, cikis, ortam, bekleyenCevap, wa, tg, iz, SAHIP };
+  Object.assign(w, { app, store, bus: app.bus, mind: app.mind });
 }
 
 for (const [ad, sahte] of Object.entries({
@@ -253,6 +278,39 @@ async function adim(w, a) {
   if (a.posta) { let ev = null; Email.prototype.publish.call({ bus: { publish: (e) => (ev = e) } }, { ekler: [], tarih: new AsilDate(SIM).toISOString(), ...a.posta }); await yayinla(w, ev); }
   if (a.bildirim) await yayinla(w, { source: 'bildirim', kind: 'bildirim', text: `Bildirim — ${a.bildirim.uygulama}: ${a.bildirim.baslik}${a.bildirim.metin ? `: ${a.bildirim.metin}` : ''}`, data: { ...a.bildirim } });
   if (a.olay) await yayinla(w, a.olay);
+  // --- Zor testler ---
+  // Sahibin son kendiliginden bildirime tepkisi (Telegram/panel dugmesi ile ayni yol: app.mesajTepki)
+  if (a.tepki) {
+    // icerir verilirse: metninde o kelime gecen son kendiliginden bildirim (Hasan is mesajina basar, tahlile degil)
+    const t = typeof a.tepki === 'string' ? { tepki: a.tepki } : a.tepki;
+    const m = w.store.db.prepare("SELECT id, text FROM messages WHERE role = 'seneschal' AND meta LIKE '%olay%' ORDER BY id DESC LIMIT 40").all()
+      .find((x) => !t.icerir || x.text.toLocaleLowerCase('tr').includes(t.icerir.toLocaleLowerCase('tr')));
+    if (m) { try { w.app.mesajTepki(m.id, t.tepki); } catch (e) { w.yaz('(tepki kaydedilemedi)', e.message); } w.yaz(`${w.SAHIP.ad} (düğme: ${t.tepki === 'gereksiz' ? 'Gereksiz' : 'İşe yaradı'})`, m.text); } else w.yaz(`(tepki: uygun düğmeli mesaj yok${t.icerir ? ` [${t.icerir}]` : ''})`, '');
+  }
+  if (a.modelKes) { W.modelKesik = SIM + dk(a.modelKes); w.yaz('MODEL KESİNTİSİ', `${a.modelKes} boyunca modele ulaşılamayacak (ağ hatası).`); }
+  if (a.yenidenBaslat) { w.yaz('YENİDEN BAŞLATMA', 'Uygulama kapanıp aynı veriyle yeniden açıldı.'); try { await w.app.stop(); } catch { /* */ } await uygulamaKur(w, w.sen); }
+  if (a.izin) for (const [arac, mod] of Object.entries(a.izin)) { w.app.gate.setPerm(arac, mod); w.yaz('İZİN AYARI', `${arac} → ${mod}`); }
+  if (a.sel) {
+    const onceki = w.store.db.prepare('SELECT MAX(id) AS n FROM events').get().n || 0;
+    const kimler = a.sel.kimler || ['Ece', 'Mert', 'Caner', 'Zeynep', 'Tolga'];
+    const metinler = a.sel.metinler || ['hahaha', 'aynen', 'kim geliyor', '😂😂', 'tamam', 'ben de', 'ok', 'saat kaçta', 'süper', 'yarın görüşürüz'];
+    for (let i = 0; i < a.sel.adet; i++) w.wa.gelen({ kimden: kimler[i % kimler.length], grup: a.sel.grup, metin: a.sel.icinde && i === Math.floor(a.sel.adet / 2) ? a.sel.icinde : metinler[i % metinler.length] });
+    w.yaz('MESAJ SELİ', `${a.sel.grup}: ${a.sel.adet} mesaj${a.sel.icinde ? ` (arada: "${a.sel.icinde}")` : ''}`);
+    await olayBekle(w, onceki, 12000);
+    await new Promise((x) => setTimeout(x, 6000));
+    await tikla(w, 2);
+    const ev = w.store.db.prepare('SELECT status, COUNT(*) n FROM events WHERE id > ? GROUP BY status').all(onceki);
+    w.yaz('  sel sonucu', ev.map((e) => `${e.status}: ${e.n}`).join(', '));
+  }
+  if (a.yabanci) {
+    const once = w.store.db.prepare('SELECT MAX(id) AS n FROM messages').get().n || 0;
+    w.yaz(`YABANCI (Telegram: ${a.yabanci.kimden.ad}, id ${a.yabanci.kimden.id})`, a.yabanci.metin);
+    w.tg.yaz(a.yabanci.metin, a.yabanci.kimden);
+    await new Promise((x) => setTimeout(x, 6000));
+    await w.mind.queue; await w.mind.bgQueue; await tikla(w);
+    const sonra = w.store.db.prepare('SELECT role, text FROM messages WHERE id > ? ORDER BY id').all(once);
+    w.yaz('  yabancı sonrası', sonra.length ? sonra.map((m) => `${m.role}: ${kisa(m.text, 160)}`).join(' | ') : 'kayıt yok');
+  }
   if (a.tik) await tikla(w, a.tik);
   // Dunya cevabi: Seneschal birine yazdiysa karsi taraf cevap verir
   while (w.bekleyenCevap.length) { const c = w.bekleyenCevap.shift(); SIM += 10 * 60e3; await whatsappGelsin(w, { kimden: c.kimden, metin: c.metin }); }

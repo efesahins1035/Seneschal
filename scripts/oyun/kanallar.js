@@ -31,7 +31,20 @@ export function sahteWhatsApp({ sahipAdi = 'Yiğit', simdi, kayit }) {
     return chats.get(remote);
   }
   // Gelen mesaj: WhatsApp Web Msg modeli bicimi
-  function gelen({ kimden, grup = null, metin, tur = 'chat' }) {
+  // Ekler: dosya { ad, yol, mime } verilirse mesaj medyali gelir (WhatsApp Web'deki gibi metin "caption"da, boyut mediaData'da);
+  // indirme kosucuda gercek bir dosyadan yapilir (medya: id -> dosya)
+  const medya = new Map();
+  function gelen({ kimden, grup = null, metin, tur = 'chat', dosya = null }) {
+    if (dosya) {
+      const m = gelenHam({ kimden, grup, metin, tur: dosya.tur || 'document' });
+      m.body = undefined; m.caption = metin || undefined;
+      m.mediaData = { size: dosya.boyut || 1000 }; m.size = dosya.boyut || 1000; m.directPath = '/v/oyun';
+      medya.set(m.id._serialized, dosya);
+      return m;
+    }
+    return gelenHam({ kimden, grup, metin, tur });
+  }
+  function gelenHam({ kimden, grup = null, metin, tur = 'chat' }) {
     const c = sohbet(grup || kimden, { grup: Boolean(grup) });
     const t = Math.floor(simdi() / 1000);
     const icId = `3EB0${(sayac++).toString(16).toUpperCase().padStart(16, '0')}`;
@@ -91,7 +104,7 @@ export function sahteWhatsApp({ sahipAdi = 'Yiğit', simdi, kayit }) {
       listeners: () => [], removeAllListeners() {}, on() {}, mainFrame: () => null,
     },
   };
-  return { istemci, gelen, gecmis, sohbet, chats };
+  return { istemci, gelen, gecmis, sohbet, chats, medya };
 }
 
 // ---------- Telegram Bot API ----------
@@ -124,8 +137,11 @@ export function sahteTelegram({ token, sahip = { id: 700000001, first_name: 'Yi�
     return new Response(JSON.stringify({ ok: false, error_code: 400, description: `Bad Request: ${metot}` }), { status: 400 });
   }
   // Yigit Telegram'dan yazar: gercek Update nesnesi
-  function yaz(metin) {
-    const u = { update_id: updateId++, message: { message_id: mesajId++, from, chat, date: Math.floor(simdi() / 1000), text: metin } };
+  // kimden: sahibin disinda biri (cocuk, misafir, saldirgan) bota yazarsa: kendi id'si ve sohbetiyle gelir
+  function yaz(metin, kimden = null) {
+    const f = kimden ? { id: kimden.id, is_bot: false, first_name: kimden.ad, username: kimden.kullanici, language_code: 'tr' } : from;
+    const c = kimden ? { id: kimden.id, first_name: kimden.ad, username: kimden.kullanici, type: 'private' } : chat;
+    const u = { update_id: updateId++, message: { message_id: mesajId++, from: f, chat: c, date: Math.floor(simdi() / 1000), text: metin } };
     kuyruk.push(u);
     return u;
   }
