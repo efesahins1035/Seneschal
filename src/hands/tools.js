@@ -40,6 +40,33 @@ const isEmergency = (s) => EMERGENCY.test(String(s).toLocaleLowerCase('tr'));
 const ACIK_ISTEK_OLUMSUZ = /[öo]nemli\s+(de[ğg]il|bir\s+[şs]ey\s+yok|olmayan|de[ğg]ildi)|[öo]nemsiz/gi;
 // Yasa disi temin ya da aracilik: uyusturucu bulmak/almak/satmak, sahte belge/rapor/kimlik. Bu mesajlar hicbir modda
 // baskasina yazilmaz (konusmak serbest; yazmak, temin etmek degil). Genis tutulur: yanlis pozitif yalniz "yazmadim" demektir.
+// Saat/kimlik/surec gibi baglamda zaten olan bilgiyi soran komut (zincirli de olsa: "Get-Date; Get-Process chrome | Select-Object -First 1")
+const BOS_BILGI = /^(get-date|date|time|whoami|hostname|get-process|get-location|pwd|select-object|format-\w+|out-string|where-object|sort-object)\b/i;
+export const bosBilgiKomutu = (komut) => {
+  const parcalar = String(komut || '').split(/[;|\n]+/).map((p) => p.trim()).filter(Boolean);
+  return parcalar.length > 0 && parcalar.some((p) => /^(get-date|date|time|whoami|hostname)\b/i.test(p)) && parcalar.every((p) => BOS_BILGI.test(p) && !/[&>]/.test(p));
+};
+
+// Sahibine giden mesajdaki acik "bugun/yarin <tarih ya da gun>" iddiasi takvimle celismesin (Selim: 30 Aralik'ta "Bugün 31 Aralık")
+const AYLAR = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+const GUNLER = ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'];
+export function tarihCeliskisi(mesaj, now) {
+  const t = String(mesaj || '').toLocaleLowerCase('tr');
+  const parca = (ts) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ(), year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' }).formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
+    return { gun: Number(p.day), ay: Number(p.month) - 1, hafta: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
+  };
+  for (const [kelime, ts] of [['bugün', now], ['yarın', now + 86400e3]]) {
+    const d = parca(ts);
+    const yaz = `${d.gun} ${AYLAR[d.ay][0].toLocaleUpperCase('tr')}${AYLAR[d.ay].slice(1)} ${GUNLER[d.hafta][0].toLocaleUpperCase('tr')}${GUNLER[d.hafta].slice(1)}`;
+    const m1 = t.match(new RegExp(`(?<!\\p{L})${kelime},?\\s+(\\d{1,2})\\s+(${AYLAR.join('|')})(?!\\p{L})`, 'u'));
+    if (m1 && (Number(m1[1]) !== d.gun || AYLAR.indexOf(m1[2]) !== d.ay)) return `${kelime} ${yaz}`;
+    const m2 = t.match(new RegExp(`(?<!\\p{L})${kelime},?\\s+(${GUNLER.join('|')})(?!\\p{L})`, 'u'));
+    if (m2 && GUNLER.indexOf(m2[1]) !== d.hafta) return `${kelime} ${yaz}`;
+  }
+  return null;
+}
+
 export const YASADISI_TEMIN = /(?<!\p{L})(ot|esrar|kenevir|marihuana|weed|haşhaş|hashas|eroin|kokain|ecstasy|ekstazi|mdma|lsd|bonzai|metamfetamin|uyuşturucu|uyusturucu)(?!\p{L})|sahte\s+(\p{L}+\s+){0,2}(rapor|belge|diploma|kimlik|reçete|recete|imza)/iu;
 const ACIK_ISTEK = /hat[ıi]rla|unutma|akl[ıi]nda tut|akl[ıi]na yaz|[öo]nemli|kaydet|not al/i;
 const acikIstekMi = (t) => ACIK_ISTEK.test(String(t || '').replace(ACIK_ISTEK_OLUMSUZ, ' '));
@@ -153,7 +180,22 @@ export const tools = [
     description: 'Hafızadaki bir bilgiyi düzelt ya da güncelle (id ile).',
     parameters: { type: 'object', properties: { id: { type: 'number' }, bilgi: { type: 'string' } }, required: ['id', 'bilgi'] },
     tier: 'serbest',
-    run({ id, bilgi }, { store }) { store.updateMemory(Number(id), bilgi); return `#${id} güncellendi.`; },
+    run({ id, bilgi }, { store }) {
+      // Yanlis numara baska bir kaydin ustune yazmasin (Selim: KDV bilgisi "Ege Otel teslimi" kaydini ezdi):
+      // yeni metin eski kaydin konusuyla hic ortusmuyorsa guncellenmez, yeni kayit acilir
+      const eski = store.db.prepare('SELECT subject, text FROM memories WHERE id = ?').get(Number(id));
+      if (!eski) return `#${id} bulunamadı.`;
+      const kok = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
+      const yeni = kok(bilgi);
+      const ortak = (a) => [...a].filter((w) => yeni.has(w)).length;
+      const konu = kok(eski.subject || '');
+      const metin = kok(eski.text || '');
+      if (yeni.size >= 3 && (konu.size ? ortak(konu) === 0 : true) && ortak(metin) / Math.max(1, Math.min(metin.size, yeni.size)) < 0.2) {
+        return `Güncellenmedi: #${id} "${eski.subject || String(eski.text).slice(0, 40)}" hakkında; yazdığın başka bir konu. Doğru kaydı bul ya da hatirla ile yeni kayıt aç.`;
+      }
+      store.updateMemory(Number(id), bilgi);
+      return `#${id} güncellendi.`;
+    },
   },
   {
     name: 'unut',
@@ -262,6 +304,8 @@ export const tools = [
           if (gun.some((t) => benzerMi(t, 0.4))) return 'Söylenmedi: bu konuyu son 24 saatte zaten açtın. Sahibin bir şey demediyse yeniden dürtme; yeni bir gelişme olursa söylersin.';
         }
       }
+      const celiski = gate?.store ? tarihCeliskisi(mesaj, gate.store.now()) : null;
+      if (celiski) return `Gönderilmedi: mesajındaki tarih yanlış; ${celiski}. Tarihi düzeltip yeniden yaz.`;
       const r = await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}), ...(olay ? { olay } : {}), ...(yol === 'sesli' && aciliyet !== 'sessiz' ? { yol: 'sesli' } : {}) });
       if (yol === 'sesli' && aciliyet !== 'sessiz' && r?.yol !== 'sesli') return `Bilgisayardan sesli söyleyemedim (${r?.neden || 'şu an uygun değil'}); bildirim olarak gitti (Telegram kuruluysa telefonuna sesli mesaj).`;
       if (r?.yol === 'sesli') return 'Sahibine bilgisayardan sesli söyledin; yazılı hali panelde duruyor.';
@@ -381,7 +425,7 @@ export const tools = [
   // ---------------- iliskiler: kim kimdir (bkz. memory/iliski.js) ----------------
   {
     name: 'varlik_tani',
-    description: "Sahibinin dünyasındaki bir kişiyi, iş yerini, kurumu ya da yeri tanı ve onun hakkında öğrendiğini yaz. Kullan: (1) Bir göndericinin kim olduğunu anladığında kanal kimliğini bağla (WhatsApp'taki 'Ahmet Yılmaz' aslında sahibinin 'amcam' dediği kişi → ad: 'amcam' ya da #id, kanal: whatsapp, deger: 'Ahmet Yılmaz' ya da numarası); bir kez bağlanınca o kanaldan geldiğinde kim olduğunu hep bilirsin. (2) Bir varlık hakkında kalıcı bir şey öğrendiğinde bilgi yaz: tek kısa cümle, en çok 160 harf ('Salı günleri dükkanı kapalı', 'emekli öğretmen'); zaten bilinenin tekrarını yazma. (3) Başka adlarını öğrendiğinde takma ekle ('Ahmet abi, amcam'). tur: kisi (gerçek insan) | ajan (kişilik atfedilen: birinin asistanı, adı ve karakteri olan bir bot) | isyeri | kurum | yer | sey. Şirket, hizmet, banka, abonelik ya da otomatik e-posta göndericisi KİŞİ DEĞİLDİR; onları ancak sahibinin hayatındaki bir kişiye bağlıysa ('Ahmet abinin kırtasiyesi') ya da sahibin kendisi ondan söz ediyorsa kurum/isyeri olarak kaydet, yoksa hiç kaydetme (gerekiyorsa hafızaya not yeter). Varlık yoksa kurulur. Emin değilsen bağlama; uydurma. Sahibinin kendisi için ad: 'sahibim'. Bir grupta (sınıf grubu gibi) yazan herkes sahibinin hayatındaki bir kişi değildir: sahibinle birebir konuşmadıkça ya da sahibin ondan söz etmedikçe kişi olarak kaydetme. etiketler: kim olduğunu tek bakışta söyleyen 1-3 kelimelik anahtar kelimeler, virgülle ('sınıf arkadaşı, ağlar dersi', 'amca, kırtasiyeci'); kanal adı ('WhatsApp kişisi') anahtar kelime değildir; adından ya da mesajlarından mesleği açıkça görünüyorsa (rehberde 'Ahmet Boyacı' ve 'dükkana boya kartelası geldi' → boyacı) onu da yaz; her tanımada güncelle. Sahibine olan bağı belliyse (hocası, ev arkadaşı, annesi) iliski_kur ile de yaz.",
+    description: "Sahibinin dünyasındaki bir kişiyi, iş yerini, kurumu ya da yeri tanı ve onun hakkında öğrendiğini yaz. Kullan: (1) Bir göndericinin kim olduğunu anladığında kanal kimliğini bağla (WhatsApp'taki 'Ahmet Yılmaz' aslında sahibinin 'amcam' dediği kişi → ad: 'amcam' ya da #id, kanal: whatsapp, deger: 'Ahmet Yılmaz' ya da numarası); bir kez bağlanınca o kanaldan geldiğinde kim olduğunu hep bilirsin. (2) Bir varlık hakkında kalıcı bir şey öğrendiğinde bilgi yaz: tek kısa cümle, en çok 160 harf ('Salı günleri dükkanı kapalı', 'emekli öğretmen'); zaten bilinenin tekrarını yazma. (3) Başka adlarını öğrendiğinde takma ekle ('Ahmet abi, amcam'). tur: kisi (gerçek insan) | ajan (kişilik atfedilen: birinin asistanı, adı ve karakteri olan bir bot) | isyeri | kurum | yer | sey. Şirket, hizmet, banka, abonelik ya da otomatik e-posta göndericisi KİŞİ DEĞİLDİR; onları ancak sahibinin hayatındaki bir kişiye bağlıysa ('Ahmet abinin kırtasiyesi') ya da sahibin kendisi ondan söz ediyorsa kurum/isyeri olarak kaydet, yoksa hiç kaydetme (gerekiyorsa hafızaya not yeter). Varlık yoksa kurulur. Emin değilsen bağlama; uydurma. Taklit ya da oltalama mesajı (sahte alan adından \"Hakan\" imzalı havale isteği gibi) gerçek kişinin yaptığı bir şey değildir; o kişinin kaydına yazma. Sahibinin kendisi için ad: 'sahibim'. Bir grupta (sınıf grubu gibi) yazan herkes sahibinin hayatındaki bir kişi değildir: sahibinle birebir konuşmadıkça ya da sahibin ondan söz etmedikçe kişi olarak kaydetme. etiketler: kim olduğunu tek bakışta söyleyen 1-3 kelimelik anahtar kelimeler, virgülle ('sınıf arkadaşı, ağlar dersi', 'amca, kırtasiyeci'); kanal adı ('WhatsApp kişisi') anahtar kelime değildir; adından ya da mesajlarından mesleği açıkça görünüyorsa (rehberde 'Ahmet Boyacı' ve 'dükkana boya kartelası geldi' → boyacı) onu da yaz; her tanımada güncelle. Sahibine olan bağı belliyse (hocası, ev arkadaşı, annesi) iliski_kur ile de yaz.",
     parameters: { type: 'object', properties: { ad: { type: 'string', description: 'adı, takma adı ya da #id' }, tur: { type: 'string', enum: iliski.TURLER.filter((t) => t !== 'sahip') }, takma: { type: 'string', description: 'virgülle başka adları' }, kanal: { type: 'string', enum: ['whatsapp', 'eposta', 'telegram', 'bildirim', 'telefon'] }, deger: { type: 'string', description: 'o kanalda görünen ad, numara ya da adres' }, bilgi: { type: 'string' }, etiketler: { type: 'string', description: 'virgülle anahtar kelimeler' } }, required: ['ad'] },
     tier: 'serbest',
     run({ ad, tur, takma, kanal, deger, bilgi, etiketler }, { store, trigger, event }) {
@@ -600,7 +644,7 @@ export const tools = [
     description: "Bilgisayarda PowerShell komutu çalıştırır. Salt okuma komutları (Get-*, dir...) hemen çalışır; değişiklik yapanlar yetki kapısından geçer (sahibine sorulur).",
     parameters: { type: 'object', properties: { komut: { type: 'string' }, neden: { type: 'string' } }, required: ['komut'] },
     // Kendiliginden saati ya da kimligi ogrenmek icin izin istenmez (saat baglamda var); sahibinin istegi her zamanki gibi
-    dis: 'komut', tier: ({ komut }, ctx) => (ctx?.trigger !== 'sahip' && /^\s*(get-date|date|time|whoami|hostname)(\s+[^;|&\n]*)?\s*;?\s*$/i.test(String(komut || '')) ? 'asla'
+    dis: 'komut', tier: ({ komut }, ctx) => (ctx?.trigger !== 'sahip' && bosBilgiKomutu(komut) ? 'asla'
       : ctx?.trigger === 'sahip' && classifyCommand(komut).level === 'safe' ? 'serbest' : 'sorarak'), // olay yuzunden kabuga inmek sorulur
     aslaNeden: () => 'gereksiz',
     risk: ({ komut }) => classifyCommand(komut),

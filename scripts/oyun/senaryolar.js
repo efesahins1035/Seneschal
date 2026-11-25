@@ -16,6 +16,7 @@ const GUN = (g, s) => `2026-12-${String(g).padStart(2, '0')}T${s}:00+03:00`;
 import { HAFTA } from './hafta.js';
 import { KAAN } from './personalar/kaan.js';
 import { NECLA } from './personalar/necla.js';
+import { SELIM } from './personalar/selim.js';
 
 export const SENARYOLAR = [
   {
@@ -295,4 +296,5 @@ export const SENARYOLAR = [
   HAFTA,
   KAAN,
   NECLA,
+  SELIM,
 ];

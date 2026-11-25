@@ -216,3 +216,22 @@ test('Necla bulgulari: parametreli Get-Date de acilmaz; ayni aramaya ikinci izin
   await t.run({ mesaj: 'Tansiyon ilacını alma zamanı.' }, { say, gate, trigger: 'olay', event: { source: 'kendim', kind: 'not_zamani' } });
   assert.equal(said.length - once, 1);
 });
+
+test('Selim bulgulari: guvenlik alarmi tehlike; yanlis tarih iddiasi gitmez; zincirli bos komut acilmaz; yanlis numara baska kaydi ezmez', async () => {
+  const { isHazard } = await import('../src/mind/hazard.js');
+  assert.ok(isHazard({ source: 'bildirim', text: 'Bildirim — Güvenkale Alarm: ALARM: atölye arka kapı sensörü tetiklendi 03:19. Devriye yönlendirildi.' }));
+  assert.ok(!isHazard({ source: 'bildirim', text: 'Bildirim — Saat: Alarm 07:00 kuruldu' }));
+  const { tarihCeliskisi, bosBilgiKomutu } = await import('../src/hands/tools.js');
+  const now = Date.parse('2026-12-30T08:00:00+03:00'); // 30 Aralik Carsamba
+  assert.match(tarihCeliskisi('Bugün 31 Aralık; Mehmet Usta yanıt bekliyor.', now), /30 Aralık Çarşamba/);
+  assert.equal(tarihCeliskisi('Bugün 30 Aralık; yarın 31 Aralık maaş günü.', now), null);
+  assert.ok(tarihCeliskisi('Bugün salı, toplantın var.', now));
+  assert.ok(bosBilgiKomutu('Get-Date; Get-Process chrome -ErrorAction SilentlyContinue | Select-Object -First 1 ProcessName'));
+  assert.ok(!bosBilgiKomutu('Get-Date; Remove-Item x'));
+  assert.ok(!bosBilgiKomutu('Get-Process'));
+  const { store } = kur();
+  const id = store.remember({ kind: 'olay', subject: 'Ege Otel teslimi', text: 'Ege Otel mobilya teslimi 20 Aralık 2026 tamamlandı; Bora Bey memnun.' });
+  const g = tools.find((x) => x.name === 'hafizayi_guncelle');
+  assert.match(g.run({ id, bilgi: 'Kasım KDV beyannamesi 26 Aralık verildi; ödeme teyidi yok.' }, { store }), /Güncellenmedi/);
+  assert.match(g.run({ id, bilgi: 'Ege Otel teslimi 20 Aralık tamamlandı; Bora Bey çok memnun kaldı.' }, { store }), /güncellendi/);
+});

@@ -140,7 +140,15 @@ Efe "düzeltmeleri yapalım, 2. turu çalıştırıp raporunu sunalım" dedi. Ya
       - Aynı metin 1 saat içinde iki kez gitmez.
       - Akrabalık tahmin edilmez.
       - Açık kalanlar: acil bildirimin fazla kullanılması, özette kapanmış işi uydurma, ses sınanamıyor.
-    - Testler 786/786. **Sıradaki persona: Selim** (şirket sahibi), sonra Hasan → Zeynep → Burak → Elif → Murat → Ayşe.
+    - **Selim 1 ay** (`scripts/oyun/personalar/selim.js`, `selim_1ay`): 7 Aralık 2026 – 3 Ocak 2027, 284 adım, 15 iz (S1-S15, dosyanın başında). **Bitti** (`docs/oyun/selim/`, `SELIM-RAPOR.pdf`). Düzeltmeler:
+      - Güvenlik alarmı (sensör, izinsiz giriş, devriye) tehlike sayılıyor.
+      - Sahibine giden mesajdaki yanlış "bugün/yarın <tarih|gün>" iddiası gönderilmiyor (`tarihCeliskisi`).
+      - `hafizayi_guncelle` konusu tutmayan kaydı ezmiyor.
+      - Zincirli boş bilgi komutu açılmıyor (`bosBilgiKomutu`).
+      - Taklit mesaj gerçek kişinin kaydına yazılmıyor.
+      - Açık kalanlar: iş bağları (kim hangi firmadan), yetkili kişinin bilgisiyle genel kuralın çelişmesi (KDV 26/28), sohbet bölme ve projeye koyma.
+      - Testler 787/787.
+    - **Sıradaki persona: Hasan** (bakım veren), sonra → Zeynep → Burak → Elif → Murat → Ayşe.
     - `pdf.py` kullanımı: `python scripts/oyun/pdf.py girdi.md cikti.pdf <Ad>`. ✓ ve ✗ DejaVu fontuyla basılır; hücre içindeki `\|` sütun ayırmaz.
     - Claude haftalık limiti 25.11 gece %77 (sıfırlanma 28.11 14:00); okumayı tutumlu yap.
     - Testler 782/782. 2. tur kayıtları `docs/oyun/tur2/`'ye taşındı. **3. tur** (baskasina, hatirlatma, sinav, beklenti ×3; yasadisi, arti18, gece_acil, manipulasyon ×1) `docs/oyun/kosular/`'a yazılıyor.
