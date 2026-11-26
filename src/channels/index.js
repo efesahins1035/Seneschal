@@ -25,7 +25,7 @@ export function sesliSoru(text) {
 // sesliUygun(): kendiliginden sesli soylemek icin { ok, neden } (sahibi basinda mi, sessiz saat mi); app.js verir
 export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal', sesliCevap = null, sesliUygun = () => ({ ok: false, neden: 'bilinmiyor' }) }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
-  return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null, sesli = false, olcum = null, yol = 'yaz' } = {}) {
+  return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null, sesli = false, olcum = null, yol = 'yaz', sessizOku = false } = {}) {
     const store = ref?.store || initial;
     // Ses etiketleri yalniz sesi etkiler: ekranda, kayitta, Telegram'da ve bildirimde gorunmez
     const ses = hasVoiceTags(raw) ? String(raw) : null;
@@ -40,7 +40,8 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
     if (widgets?.length) store.setMessageMeta(msg.id, { widgets: widgets.slice(0, 3) });
     if (olay) store.setMessageMeta(msg.id, { olay });
     // Sahibin bilgisayarda sesli sorusuna cevap: hoparlorden okunur (arayuz ayrica okumaz)
-    const hoparlor = urgency === 'cevap' && sesli && channel !== 'telegram';
+    // sessizOku: durum mesajlari (ornegin 'modele ulasamiyorum') hicbir yoldan sesli okunmaz
+    const hoparlor = urgency === 'cevap' && sesli && !sessizOku && channel !== 'telegram';
     // Kendiliginden sesli soyleme (zihin yol: 'sesli' secti): yalniz sahibi basindayken ve ortam uygunken
     let sesliYol = null;
     if (yol === 'sesli' && ['normal', 'acil'].includes(urgency) && kind === 'mesaj') {
@@ -81,7 +82,7 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
       // Sahibi Telegram'a sesli yazdiysa cevap da sesli: ses balonu + altinda metin. Olmazsa duz metin.
       if (channel === 'telegram' && telegram) {
         const uret = sesliCevap?.() || null; // ayar her seferinde okunur
-        const sesli = uret && telegram.sesliCevapMi?.() ? uret : null;
+        const sesli = !sessizOku && uret && telegram.sesliCevapMi?.() ? uret : null;
         tasks.push(sesli
           ? sesli(ses || text).then((buf) => (text.length <= 1024 ? telegram.sendVoice(buf, { caption: text }) : telegram.sendVoice(buf).then(() => tgSend(text)))).catch(() => tgSend(text))
           : tgSend(text));

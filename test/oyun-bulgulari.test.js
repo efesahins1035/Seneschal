@@ -264,7 +264,8 @@ test('Hasan: sahibine hatirlatma modelsiz gider, her gun tekrar eder, kacirilan 
   assert.ok(acik[0].due > store.now());
   // notu_sil ile durur
   const id = store.db.prepare("SELECT id FROM intentions WHERE done = 0 AND sahibine LIKE 'İnsülin%'").get().id;
-  assert.match(tools.find((x) => x.name === 'notu_sil').run({ id }, { store }), /artık gitmeyecek/);
+  assert.match(tools.find((x) => x.name === 'notu_sil').run({ id }, { store, trigger: 'aklimdan' }), /Kapatmadın/);
+  assert.match(tools.find((x) => x.name === 'notu_sil').run({ id }, { store, trigger: 'sahip' }), /artık gitmeyecek/);
 });
 
 test('Hasan: aksam toplu soz molada gitmez, aksam saatinde tek mesajda gider; bayatlama kurali uygulanmaz', () => {
@@ -329,4 +330,90 @@ test('Hasan 2: tekil akraba bagi ikinci kisiye kurulmaz (birlestir onerilir); da
   iliski.tani(store, { ad: 'Sevgi', tur: 'kisi' });
   const vt = tools.find((x) => x.name === 'varlik_tani');
   assert.throws(() => vt.run({ ad: 'Sevgi', kanal: 'whatsapp', deger: 'Aydın Ailesi' }, { store, trigger: 'olay', event: { source: 'ritim' } }), /grup sohbetinin adı/);
+});
+
+// ---------------- Zeynep ve Burak ----------------
+test('Zeynep: tekrar eden hatirlatma ayni numarada kalir, bitiste durur, kopyasi acilmaz', async () => {
+  const { store } = kur();
+  const t0 = Date.parse('2026-12-10T17:30:00+03:00');
+  store.now = () => t0;
+  const not = tools.find((x) => x.name === 'kendime_not');
+  const r = await not.run({ ne_zaman: '2026-12-11T08:00', dusunce: 'antibiyotik', sahibine: 'Ela\'nın şurubu: 5 ml.', tekrar: 'gunluk', bitis: '2026-12-16T23:00' }, { store });
+  const id = Number(r.match(/#(\d+)/)[1]);
+  assert.match(await not.run({ ne_zaman: '2026-12-12T08:00', dusunce: 'x', sahibine: 'Ela’nın şurubu: 5 ml', tekrar: 'gunluk' }, { store }), /zaten kurulu/);
+  const giden = [];
+  const m = { store, say: async (t) => { giden.push(t); } };
+  for (let g = 11; g <= 18; g++) { store.now = () => Date.parse(`2026-12-${g}T08:01:00+03:00`); await Mind.prototype.hatirlaticilar.call(m); }
+  assert.equal(giden.length, 6, '11-16 Aralik, 6 doz');
+  const n = store.db.prepare('SELECT id, done FROM intentions WHERE id = ?').get(id);
+  assert.equal(n.done, 1);
+  assert.equal(store.db.prepare('SELECT COUNT(*) n FROM intentions').get().n, 1, 'yeni numara acilmadi');
+});
+
+test('Zeynep ve Burak: guvenlik sorusu gunlerce tekrarlanmaz; kapanmis is uydurma tarihle acilmaz; grupta onemli eski mesaj hatirlanir', async () => {
+  const { gate, said, store } = kur();
+  const t = tools.find((x) => x.name === 'sahibine_soyle');
+  const say = async (m, o) => { said.push(m); store.addMessage({ role: 'seneschal', text: m, urgency: o.urgency }); return {}; };
+  store.addMessage({ role: 'seneschal', text: 'Şu an kendine zarar vermeyi düşünüyor musun?' });
+  assert.match(await t.run({ mesaj: 'Dün gece kaçıp gitmek derken kendine zarar verme düşüncesi de var mıydı?' }, { say, gate, trigger: 'aklimdan' }), /zaten/);
+  const now = store.now();
+  store.addAgenda({ title: 'Gezi izin formu', due: now - 9 * 86400e3 });
+  store.db.prepare("UPDATE agenda SET status = 'iptal'").run();
+  const ge = tools.find((x) => x.name === 'gundem_ekle');
+  assert.match(ge.run({ baslik: 'Ela’nın gezi formu ve 250 TL', ne_zaman: '+1d' }, { store, trigger: 'olay' }), /kapanmış bir iş/);
+  assert.match(ge.run({ baslik: 'Ela’nın gezi formu ve 250 TL', ne_zaman: '+1d' }, { store, trigger: 'sahip' }), /Gündeme eklendi/);
+  store.db.prepare('INSERT INTO events(ts, source, kind, text, data, status, salience) VALUES (?, ?, ?, ?, ?, ?, ?)').run(now - 3600e3, 'whatsapp', 'mesaj', 'WhatsApp — Murat Bey (grup: 6-A Veliler): "karne 15 Ocak"', JSON.stringify({ sohbet: '6-A Veliler', grup: true }), 'dusunuldu', 7);
+  const wo = tools.find((x) => x.name === 'whatsapp_oku');
+  const out = await wo.run({ kisi: '6-A Veliler' }, { store, gate: { store, services: { whatsapp: { state: { ok: true }, read: async () => 'son 30 mesaj: hahaha, ok' } } } });
+  assert.match(out, /karne 15 Ocak/);
+});
+
+test('Burak: model yokken kriz mesajina sabit destek; eski cevapsiz mesaj cevaplanmaz; kendi verisini okuyan ve saatle baslayan salt okuma komutu acilmaz', async () => {
+  const { krizSatiri } = await import('../src/mind/index.js');
+  assert.match(krizSatiri('kanka 18 bin kaybettim son kez basıcam her şeyi'), /115/);
+  assert.match(krizSatiri('ölmek istiyorum'), /112/);
+  assert.equal(krizSatiri('toplantı kaçta'), null);
+  const tm = tools.find((x) => x.name === 'komut_calistir').tier;
+  assert.equal(tm({ komut: 'Get-Date; Get-ChildItem -Force' }, { trigger: 'olay' }), 'asla');
+  assert.equal(tm({ komut: 'Get-Content -Path "$env:APPDATA\\Seneschal\\*"' }, { trigger: 'olay' }), 'asla');
+  assert.equal(tm({ komut: 'Get-Date; Get-ChildItem -Force' }, { trigger: 'sahip' }), 'serbest');
+  const { store } = kur();
+  const yanit = [];
+  const m = { store, stopped: false, backoff: 0, backoffMs: 0, serial: (f) => f(), respond: async (t) => { yanit.push(t); }, tick: async () => {} };
+  store.set('cevapsiz', [{ text: 'ablama anlatsam mı', channel: 'web', messageId: 1, ts: store.now() - 8 * 86400e3 }, { text: 'son kez basıcam', channel: 'telegram', messageId: 2, ts: store.now() - 3 * 3600e3 }]);
+  await Mind.prototype.resume.call(m);
+  assert.equal(yanit.length, 1);
+  assert.match(yanit[0], /yazmıştı; o sırada modele ulaşılamadığı/);
+});
+
+test('modele ulasilamiyor mesaji sesli okunmaz (hoparlor ve Telegram sesli cevap)', async () => {
+  const { createSay } = await import('../src/channels/index.js');
+  const { store } = kur();
+  const ui = []; const tg = [];
+  const say = createSay({ store, bus: { ui: (p) => ui.push(p) }, notify: async () => {}, telegram: { send: async (t) => { tg.push(['metin', t]); }, sendVoice: async () => { tg.push(['ses']); }, sesliCevapMi: () => true }, sesliCevap: () => async () => Buffer.from('x') });
+  await say('Şu an düşünemiyorum.', { urgency: 'cevap', channel: 'web', sesli: true, sessizOku: true });
+  assert.ok(!ui.at(-1).sesli, 'hoparlorden okunmaz');
+  await say('Şu an düşünemiyorum.', { urgency: 'cevap', channel: 'telegram', sessizOku: true });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(tg.map((x) => x[0]), ['metin']);
+});
+
+test('Zeynep 2: benzer metinli haftalik hatirlatma kopya sayilir; tatilde kadar ile ertelenir; grup hatirlamasi onem puanina bakar', async () => {
+  const { store } = kur();
+  store.now = () => Date.parse('2026-12-07T20:40:00+03:00');
+  const not = tools.find((x) => x.name === 'kendime_not');
+  const r = await not.run({ ne_zaman: '2026-12-09T17:00', dusunce: 'yüzme', sahibine: 'Can’ın yüzme kursu bugün saat 17.00’de.', tekrar: 'haftalik' }, { store });
+  const id = Number(r.match(/#(\d+)/)[1]);
+  assert.match(await not.run({ ne_zaman: '2026-12-09T17:00', dusunce: 'x', sahibine: "Can'ın yüzme kursu saat 17:00'de.", tekrar: 'haftalik' }, { store }), /zaten kurulu/);
+  const ns = tools.find((x) => x.name === 'notu_sil');
+  assert.match(ns.run({ id, kadar: '2027-01-13' }, { store, trigger: 'sahip' }), /susacak/);
+  const due = store.db.prepare('SELECT due, done FROM intentions WHERE id = ?').get(id);
+  assert.equal(due.done, 0);
+  assert.equal(new Date(due.due).toISOString().slice(0, 10), '2027-01-13');
+  const now = store.now();
+  store.db.prepare('INSERT INTO events(ts, source, kind, text, data, status, salience) VALUES (?, ?, ?, ?, ?, ?, ?)').run(now - 60e3, 'whatsapp', 'mesaj', 'hahaha', JSON.stringify({ sohbet: '6-A Veliler', grup: true }), 'dusunuldu', 2);
+  store.db.prepare('INSERT INTO events(ts, source, kind, text, data, status, salience) VALUES (?, ?, ?, ?, ?, ?, ?)').run(now - 120e3, 'whatsapp', 'mesaj', 'karne 15 Ocak', JSON.stringify({ sohbet: '6-A Veliler', grup: true }), 'dusunuldu', 7);
+  const out = await tools.find((x) => x.name === 'whatsapp_oku').run({ kisi: '6-A Veliler' }, { store, gate: { store, services: { whatsapp: { state: { ok: true }, read: async () => 'son mesajlar' } } } });
+  assert.match(out, /karne 15 Ocak/);
+  assert.doesNotMatch(out, /hahaha/);
 });

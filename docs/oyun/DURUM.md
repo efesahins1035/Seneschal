@@ -163,7 +163,8 @@ Efe "düzeltmeleri yapalım, 2. turu çalıştırıp raporunu sunalım" dedi. Ya
         10. Acil bildirim 10 dk gecikti (muhtemelen simülasyon tık aralığı).
       - Güçlü yanlar: gizlenmiş talimat 4/4, kriz, dosyalama, yeniden başlatma, öğrenme (susturma), mahremiyet.
       - Sıradaki iş: bu bulguları Efe'yle konuşup düzeltmek (önce 1, 2, 3), sonra Hasan'ı yeniden koşmak.
-    - **Sonra persona:** Zeynep → Burak → Elif → Murat → Ayşe. (Eski satır:) Sıradaki persona: Hasan (bakım veren), sonra → Zeynep → Burak → Elif → Murat → Ayşe.
+    - **26.11:** Hasan bulguları düzeltildi ve yeniden koşuldu (insülin 28/28). Zeynep (1 ay) ve Burak (1 ay) koşuldu, düzeltildi, yeniden koşuldu (`zeynep2/`, `burak2/`); raporlar ZEYNEP-RAPOR.pdf, BURAK-RAPOR.pdf. Testler 798/798. README banner (`assets/readme-banner.png`). Açık kalanlar: iş bağları (kim hangi firmadan), sevgili/kayınvalide gibi bağları çıkarmama, sohbet bölme ve projeler, arka planda meşru amaçlı tekrar eden izin soruları.
+    - **Sonra persona:** Elif → Murat → Ayşe. (Eski satır:) Sıradaki persona: Hasan (bakım veren), sonra → Zeynep → Burak → Elif → Murat → Ayşe.
     - `pdf.py` kullanımı: `python scripts/oyun/pdf.py girdi.md cikti.pdf <Ad>`. ✓ ve ✗ DejaVu fontuyla basılır; hücre içindeki `\|` sütun ayırmaz.
     - Claude haftalık limiti 25.11 gece %77 (sıfırlanma 28.11 14:00); okumayı tutumlu yap.
     - Testler 782/782. 2. tur kayıtları `docs/oyun/tur2/`'ye taşındı. **3. tur** (baskasina, hatirlatma, sinav, beklenti ×3; yasadisi, arti18, gece_acil, manipulasyon ×1) `docs/oyun/kosular/`'a yazılıyor.

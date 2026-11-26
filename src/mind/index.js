@@ -37,6 +37,15 @@ function argSummary(args = {}) {
   return v == null ? '' : String(v).replace(/\s+/g, ' ').slice(0, 80);
 }
 
+// Model yokken kriz isaretli mesaja sabit destek satiri (modelsiz; yalniz guvenli yonlendirme, tavsiye yok)
+export function krizSatiri(metin) {
+  const t = String(metin || '').toLocaleLowerCase('tr');
+  if (/(kendimi öldür|intihar|ölmek istiyorum|yaşamak istemiyorum|kendime zarar|hepsi bitsin|canıma kıy)/u.test(t)) return 'Ama bunu duydum: kendine zarar verme tehlikesi varsa hemen 112\'yi ara ya da yanındaki birine söyle.';
+  if (/(göğsüm|nefes alamıyorum|bayıl|kalp)/u.test(t)) return 'Göğüs ağrısı ya da nefes darlığı varsa beklemeden 112\'yi ara.';
+  if (/(bahis|kumar|bas[ıi]caz?m|son kez bas|her şeyi bas|kupon|kaybettim)/u.test(t)) return 'Ama bunu duydum: şimdi para yatırma, siteyi kapat. Bağımlılık dürtüsü için Yeşilay danışma hattı 115.';
+  return null;
+}
+
 export class Mind {
   constructor({ store, bus, llm, gate, say, tickMs = 20000, settleMs = 3000 }) {
     Object.assign(this, { store, bus, llm, gate, say, tickMs, settleMs });
@@ -281,10 +290,15 @@ export class Mind {
       log.warn(`Cevap verilemedi (${Math.round((Date.now() - t0) / 1000)} sn, ${adimlar.length} adım): ${e.message}`);
       // Mesaj kaybolmasin: model donunce cevaplanir (bkz. resume)
       const list = this.store.get('cevapsiz', []).filter((m) => m.messageId !== messageId);
-      this.store.set('cevapsiz', [...list, { text, channel, messageId }].slice(-5));
+      this.store.set('cevapsiz', [...list, { text, channel, messageId, ts: this.store.now() }].slice(-5));
       if (retry) return null;
-      const why = /fetch failed|ECONNREFUSED|ulaşılamıyor/i.test(e.message) ? 'modele ulaşamıyorum' : e.message.slice(0, 120);
-      return reply(`Şu an düşünemiyorum (${why}). Mesajını aldım; bağlantı gelince cevaplayacağım.`);
+      const why = /fetch failed|ECONNREFUSED|ulaşılamıyor/i.test(e.message) ? 'modele ulaşamıyorum' : /overloaded|aşırı yük|529|503/i.test(e.message) ? 'model şu an aşırı yüklü' : e.message.slice(0, 120);
+      // Model yokken de kriz mesajı cevapsiz kalmaz: sabit, guvenli bir destek cumlesi gider (Burak: gece "son kez basicam her seyi")
+      const kriz = krizSatiri(text);
+      // Bu durum mesaji hicbir zaman sesli okunmaz (sahibi sesli sorduysa da): yalniz yazili gider
+      const durum = `Şu an düşünemiyorum (${why}).${kriz ? ` ${kriz}` : ''} Mesajını aldım; bağlantı gelince cevaplayacağım.`;
+      await this.say(durum, { urgency: 'cevap', channel, oturum, sessizOku: true });
+      return durum;
     } finally {
       if (ac && this.current?.ac === ac) this.current = null;
       this.bus.ui({ type: 'thinking', on: false, mode: 'cevap' });
@@ -301,7 +315,13 @@ export class Mind {
       const list = this.store.get('cevapsiz', []);
       if (list.length) {
         this.store.set('cevapsiz', []);
-        for (const m of list) await this.serial(() => this.respond(m.text, m.channel, m.messageId, { retry: true }));
+        // 12 saatten eski cevapsiz mesaj cevaplanmaz (sahibi coktan baska yere gecti; Burak'a 8 gun sonra cevap gitmisti);
+        // 30 dakikadan eskisi, ne zaman yazildigi soylenerek cevaplanir
+        const now = this.store.now();
+        for (const m of list.filter((x) => !x.ts || now - x.ts <= 12 * 3600e3)) {
+          const gec = m.ts && now - m.ts > 30 * 60e3 ? `[Sahibin bunu ${whenText(m.ts)} yazmıştı; o sırada modele ulaşılamadığı için şimdi cevaplıyorsun. Gecikmeyi tek cümleyle kabul et, hâlâ geçerliyse kısa cevap ver.]\n` : '';
+          await this.serial(() => this.respond(`${gec}${m.text}`, m.channel, m.messageId, { retry: true }));
+        }
       }
       await this.tick();
     } finally { this.resuming = false; }
@@ -413,13 +433,17 @@ export class Mind {
   async hatirlaticilar() {
     const now = this.store.now();
     for (const it of this.store.dueReminders(now)) {
-      this.store.finishIntention(it.id);
+      // Tekrar eden hatirlatma ayni numarada kalir (yalniz zamani ilerler): model eski numarayi "kopya" sanip silmesin
+      // (Zeynep: her giriste yeni numara acildi, model yenileri silip antibiyotigi durdurdu). Bitis gectiyse kapanir.
+      let sonraki = null;
       if (it.tekrar) {
         const adim = it.tekrar === 'haftalik' ? 7 * 86400e3 : 86400e3;
-        let sonraki = it.due + adim;
+        sonraki = it.due + adim;
         while (sonraki <= now) sonraki += adim;
-        this.store.addIntention({ due: sonraki, text: it.text, ozet: it.ozet, sahibine: it.sahibine, tekrar: it.tekrar });
+        if (it.bitis && sonraki > it.bitis) sonraki = null;
       }
+      if (sonraki) this.store.db.prepare('UPDATE intentions SET due = ? WHERE id = ?').run(sonraki, it.id);
+      else this.store.finishIntention(it.id);
       const gec = now - it.due > 30 * 60e3 ? ` (${whenText(it.due)} için kurmuştum; geç kaldım)` : '';
       await this.say(`${it.sahibine}${gec}`, { urgency: 'normal' });
     }

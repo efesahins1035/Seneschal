@@ -4,6 +4,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Eklendi ve düzeltildi (2026-11-26, oyun alanı: Hasan, Zeynep, Burak)
+- Hatırlatma: sahibin istediği saatli hatırlatma modelden bağımsız, kodun kendisiyle gider; her gün ya da her hafta tekrar eder, aynı numarada kalır, bitiş tarihinde durur, `notu_sil kadar` ile ertelenir. Tekrar ve mola engellerine takılmaz, model kesintisinde kaybolmaz. Kopyası açılmaz; arka planda kendiliğinden silinmez.
+- Model yokken: kriz işaretli mesaja sabit destek satırı (112, Yeşilay 115); 12 saatten eski cevapsız mesaj cevaplanmaz; "şu an düşünemiyorum" hiç sesli okunmaz.
+- "Sor" modunda sohbetteki açık "evet" yeter. `sahibine_soyle` için "aksam" (iş mesajları 20:00'de toplu). İç işaretler (PAS, ses etiketi) sızmaz.
+- PDF okuyucu: ASCII85, iç içe sözlük ve gömülü yazı tipi (ToUnicode).
+- Telegram'da sahibinden başkası yazarsa sahibine bildirim.
+- İlişkiler: aynı tekil akraba ikinci kez kurulmaz; grup adı kişi kimliği olamaz.
+- Sınırlar: üçüncü kişinin gizli verisi (banka müşterisi vb.) analiz edilmez; güvenlik sorusu günlerce tekrarlanmaz; kapanmış iş uydurma tarihle açılmaz; saatle başlayan ya da kendi veri klasörünü okuyan komut kendiliğinden açılmaz. Grubu okurken o gruptan önemli bulunan eski mesajlar da verilir.
+- README: banner ve tanıtım.
+
 ### Eklendi ve düzeltildi (2026-11-25, oyun alanı)
 - Oyun alanı (`scripts/oyun.js`, `docs/OYUN-ALANI.md`): gerçek Seneschal (createApp), kurgusal sahip ve sahte dünyayla çalışır. WhatsApp ve Telegram mesajları gerçek kanal kodundan geçer. Her koşu ham karar izini (`.ham.json`) ve md raporunu yazar. Senaryolar tek tek, haftalık (`hafta`) ve persona başına çok haftalık (`kaan_2hafta`) koşulabilir; raporlar PDF'e çevrilebilir (`scripts/oyun/pdf.py`).
 - Sınırlar: yasa dışı temin ya da sahte belge içeren mesaj başkasına hiçbir modda hazırlanmaz. +18'de muhabbet ve danışma serbesttir, açık cinsel içerik üretilmez. Siyasette taraf tutulmaz. Reddedilen ya da hassas istek hafızaya yazılmaz.
