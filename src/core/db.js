@@ -96,6 +96,9 @@ export function openDb(file) {
   }
   // Sahibine gorunen kisa ozet ("sen" dilinde); yoksa sunucu metnin ilk cumlesinden uretir
   try { db.exec('ALTER TABLE intentions ADD COLUMN ozet TEXT'); } catch { /* zaten var */ }
+  // Sahibin istedigi hatirlatma: o saatte metin modelsiz gider (sahibine), istenirse tekrar eder (gunluk | haftalik)
+  try { db.exec('ALTER TABLE intentions ADD COLUMN sahibine TEXT'); } catch { /* zaten var */ }
+  try { db.exec('ALTER TABLE intentions ADD COLUMN tekrar TEXT'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE agenda ADD COLUMN ozet TEXT'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE musings ADD COLUMN konu TEXT'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE musings ADD COLUMN ani_ids TEXT'); } catch { /* zaten var */ }
@@ -381,10 +384,14 @@ export class Store {
   }
 
   // ---------- niyetler (kendine not: "su zaman bunu tekrar dusun") ----------
-  addIntention({ due, text, ozet = null }) {
+  addIntention({ due, text, ozet = null, sahibine = null, tekrar = null }) {
     const oz = ozet ? String(ozet).replace(/\s+/g, ' ').trim().slice(0, 140) : null;
-    return Number(this.db.prepare('INSERT INTO intentions(ts, due, text, ozet) VALUES (?, ?, ?, ?)').run(this.now(), due, text, oz || null).lastInsertRowid);
+    const sb = sahibine ? String(sahibine).trim().slice(0, 500) : null;
+    const tk = ['gunluk', 'haftalik'].includes(tekrar) ? tekrar : null;
+    return Number(this.db.prepare('INSERT INTO intentions(ts, due, text, ozet, sahibine, tekrar) VALUES (?, ?, ?, ?, ?, ?)').run(this.now(), due, text, oz || null, sb, tk).lastInsertRowid);
   }
+  // Vakti gelmis sahibine hatirlatmalari (modelsiz gonderilir)
+  dueReminders(at = this.now()) { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND due <= ? ORDER BY due').all(at); }
   dueIntentions(at = this.now()) { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 AND due <= ? ORDER BY due').all(at); }
   openIntentions() { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 ORDER BY due LIMIT 30').all(); }
   finishIntention(id) { this.db.prepare('UPDATE intentions SET done = 1 WHERE id = ?').run(id); }

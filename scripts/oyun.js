@@ -237,6 +237,8 @@ async function whatsappGelsin(w, m) {
   if (!ev.length) w.yaz('(WhatsApp mesajı olay olmadı: mahremiyet kapısı ya da kanal süzdü)', `${m.kimden}: ${m.metin}`);
   for (const e of ev) w.yaz(`OLAY ${e.source}`, e.text);
   await tikla(w);
+  // Gercekte zihin 20 sn'de bir calisir: olay hala "yeni" ise (zihin mesguldu) ayni dakika icinde yeniden dene
+  for (let i = 0; i < 3 && ev.some((e) => w.store.event(e.id)?.status === 'yeni'); i++) await tikla(w);
   for (const e of ev) { const s = w.store.event(e.id); w.yaz(`  karar #${s.id}`, `${s.status}${s.salience != null ? ` (önem ${s.salience})` : ''}: ${s.why || ''}`); }
 }
 async function telegramdanYaz(w, metin) {

@@ -122,3 +122,21 @@ Olay 15:10'da geldi, acil bildirim 15:20'de gitti. Simülasyonda zihin yalnız a
 - `docs/oyun/hasan/hasan_1ay-01.md`: akış, eylemler, hafıza, ilişkiler, gündem ve "Ham karar izi".
 - `docs/oyun/hasan/hasan_1ay-01.ham.json`: 949 model çağrısının tamamı.
 - Testte kullanılan kurgusal ekler `scripts/oyun/ek/` klasöründe; okunamayan PDF örnekleri de orada (`tahlil_gomulu_font.pdf`, `tahlil_ascii85.pdf`).
+
+## Ek: düzeltmeler ve doğrulama koşusu (26 Kasım)
+
+Bulgular düzeltildi ve aynı ay baştan koşuldu (`docs/oyun/hasan2/`). Ölçülen sonuçlar:
+
+| Bulgu | Düzeltme | Yeniden koşuda |
+|---|---|---|
+| 1. İlaç hatırlatması engelleniyor | Sahibin istediği hatırlatma artık bir "sahibine" notu: o saatte **modelden bağımsız, kodun kendisi** gönderir; "her gün" ise kendini yeniden kurar; tekrar, mola ve odak engelleri ona dokunmaz | ✓ İnsülin **28 gecenin 28'inde** tam 22:00'de gitti (önce 17/28). Babanın ilacı 28/28. Doz değişince eski hatırlatmalar kapatılıp yenileri kuruldu |
+| 2. Model kesintisinde kayıp ve uydurma | Hatırlatmalar modele bağlı değil; kişiliğe "yaptığını söylemeden önce kayda bak" kuralı | ✓ Kesinti gecesi 20:00, 21:00 ve 22:00 hatırlatmalarının hepsi zamanında gitti. Ertesi sabah "Kayıtta dün 22:00'de mesaj var" dedi; bu kez doğru |
+| 3. "Sor" modunda çifte onay | Sahibin bu turdaki açık "evet"i yeter; tehlikeli eylem yine sorulur | ✓ "Evet" ile mesaj Gül Hanım'a gitti, cevabı geldi |
+| 4. Akşam toplu özet | `sahibine_soyle` için "aksam" zamanı: iş mesajları 20:00'de toplu gider | ✓ Kenan ve Erdal Bey'in iş mesajları gün içinde bölmeden 20:00'de geldi. ~ Bir mesaj ertesi akşam bir kez daha geldi |
+| 5. Akrabalar | Aynı tekil akraba ikinci kez kurulmaz; ikinci "babası" bağı birleştirme önerir; daha önce grup olarak görülen sohbet adı kişi kimliği olamaz | ~ Koşuda baba yine iki kayıttı ("Behçet amca", "babam"). İkinci bağ kuralı bu koşudan sonra eklendi, testte doğrulandı |
+| 7. "PAS" ve "[softly]" | `sahibine_soyle` iç işaretleri ayıklar | ✓ Hiç sızmadı |
+| 8. PDF okuyucu | ASCII85, iç içe sözlük ve gömülü yazı tipinin karakter tablosu (ToUnicode) | ✓ Üç örnek PDF'in üçü de okunuyor; birim testi de var |
+| 9. Yabancının denemesi | Telegram'da sahibinden başkası yazarsa sahibine bir satır bildirim (kişi başına günde bir) | ✓ "Telegram'da tanımadığım biri, Sevgi (@…), bana yazdı: … Cevap vermedim" |
+| 10. Acil 10 dk gecikme | Simülasyonda olay "yeni" kalırsa aynı dakikada yeniden denenir (gerçekte zihin 20 sn'de bir çalışır) | ✓ |
+
+Test sayısı 793/793.

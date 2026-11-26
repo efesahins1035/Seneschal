@@ -102,11 +102,27 @@ export function kimlikTutar(k, deger) {
 const KIMIN_AKRABASI = /^(baba|anne|kardeş|abla|abi|ağabey|eş|koca|karı|dede|nine|babaanne|anneanne|amca|dayı|teyze|hala|oğul|kız|sevgili|kuzen|yeğen)(sı|si|su|sü|ı|i|u|ü)$/iu;
 // Kanal adi bir anahtar kelime ya da bag degildir ("WhatsApp kişisi", "e-posta göndereni")
 export const KANAL_ETIKETI = /^(whatsapp|telegram|e ?-?posta|mail|sms|bildirim|rehber)( (kisisi|gondericisi|gondereni|kullanicisi|kontagi|baglantisi|numarasi))?$/;
+// Sahibine gore akrabalik adi: "Babam", "Annem", "Hasan'ın babası" -> 'baba' / 'anne' (tekil akrabalar; kardes, kuzen coklu olabilir)
+const TEKIL_AKRABA = ['baba', 'anne', 'babaanne', 'anneanne', 'dede', 'eş', 'koca', 'karı'];
+export function akrabaKoku(ad) {
+  const t = String(ad || '').toLocaleLowerCase('tr').trim();
+  const m = t.match(/^(babaanne|anneanne|baba|anne|dede|eş|koca|karı)(m|ım|im)$/u) || t.match(/['’]?n?[ıiuü]n\s+(babaanne|anneanne|baba|anne|dede|eş|koca|karı)(s[ıi]|[ıi])$/u);
+  return m && TEKIL_AKRABA.includes(m[1]) ? m[1] : null;
+}
+
 function kur(store, { ad, tur = 'kisi' }) {
   const t = store.now();
   const temiz = kirp(ad, 120);
   if (!temiz) throw new Error('Ad boş olamaz.');
   if (KIMIN_AKRABASI.test(temiz)) throw new Error(`"${temiz}" bir ad değil (kimin?). Sahibinin akrabasıysa onun ağzından yaz ("Babam", "Ablam") ya da adını kullan; sonra iliski_kur ile sahibine bağla.`);
+  // Ayni akraba ikinci kez kurulmasin (Hasan: "Babam", "Hasan'ın babası", "Behçet amca" uc ayri kayit oldu)
+  const kok = akrabaKoku(temiz);
+  if (kok) {
+    const sahip = sahipVarlik(store);
+    const var_ = hepsiHam(store).find((v) => v.id !== sahip.id && (akrabaKoku(v.ad) === kok || v.adlar.some((x) => akrabaKoku(x) === kok)
+      || db(store).prepare('SELECT 1 FROM baglar WHERE a = ? AND b = ? AND lower(tur) LIKE ?').get(v.id, sahip.id, `${kok}%`)));
+    if (var_) throw new Error(`Sahibinin bu akrabası zaten kayıtlı: #${var_.id} ${var_.ad}. Yeni kayıt açma; ona ekle (ad: "#${var_.id}", takma: "${temiz}").`);
+  }
   const tr = TURLER.includes(tur) && tur !== 'sahip' ? tur : 'kisi';
   return getir(store, Number(db(store).prepare('INSERT INTO varliklar(ts, updated, ad, tur) VALUES (?, ?, ?, ?)').run(t, t, temiz, tr).lastInsertRowid));
 }
@@ -202,6 +218,14 @@ export function bagla(store, { a, tur, b, aTur, bTur, notu = null, kaynak = 'sah
   const va = tekBulKur(store, a, aTur);
   const vb = tekBulKur(store, b, bTur);
   if (va.id === vb.id) throw new Error('Bir varlık kendisine bağlanamaz.');
+  // Tekil akraba bagi (babasi, annesi, esi...) sahibine ikinci kez baska biriyle kurulmaz: ayni kisi iki kayit olmasin
+  // (Hasan: "Behçet amca" ve "babam" ikisi de babasi oldu). Ayniysa birlestirilir.
+  const sahipId = sahipVarlik(store).id;
+  const tekil = String(t).toLocaleLowerCase('tr').match(/^(babaanne|anneanne|baba|anne|dede|eş|koca|karı)(s[ıi]|[ıi])$/u)?.[1];
+  if (tekil && vb.id === sahipId) {
+    const baska = db(store).prepare('SELECT a FROM baglar WHERE b = ? AND a != ? AND lower(tur) LIKE ?').get(sahipId, va.id, `${tekil}%`);
+    if (baska) { const o = getir(store, baska.a); throw new Error(`Sahibinin ${t} zaten kayıtlı: #${o.id} ${o.ad}. Aynı kişiyse varlik_birlestir ile birleştir (kalan: "#${o.id}", katılan: "#${va.id}").`); }
+  }
   const d = db(store);
   const now = store.now();
   const ayni = d.prepare('SELECT id FROM baglar WHERE a = ? AND b = ? AND lower(tur) = lower(?)').get(va.id, vb.id, t);

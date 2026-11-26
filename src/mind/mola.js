@@ -36,10 +36,22 @@ export const odaktaMi = (odak, now) => Boolean(odak?.app && now - odak.since >= 
 
 export function bekleyenler(store) { return store.get(ANAHTAR, []) || []; }
 
-export function birak(store, { mesaj, yol = 'yaz', olay = null, enGecDk = EN_GEC_DK }) {
+// Bugunun (gectiyse yarinin) aksam saati, sahibinin saat diliminde
+export function aksamZamani(now, saat = 20) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ(), hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+  const yerelSimdi = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute);
+  const fark = yerelSimdi - Math.floor(now / 60e3) * 60e3; // saat dilimi farki
+  let hedef = Date.UTC(+p.year, +p.month - 1, +p.day, saat, 0) - fark;
+  if (hedef <= now) hedef += 86400e3;
+  return hedef;
+}
+
+// aksam: sahibin "aksam toplu soyle" dedigi turden soz; molayi beklemez, aksam saatinde toplu gider (12 saat bayatlama kurali yok)
+export function birak(store, { mesaj, yol = 'yaz', olay = null, enGecDk = EN_GEC_DK, aksam = false }) {
   const now = store.now();
   const dk = Math.max(10, Math.min(8 * 60, Number(enGecDk) || EN_GEC_DK));
-  const liste = [...bekleyenler(store), { mesaj: String(mesaj).slice(0, 2000), yol, olay, ts: now, son: now + dk * 60e3 }].slice(-20);
+  const son = aksam ? aksamZamani(now) : now + dk * 60e3;
+  const liste = [...bekleyenler(store), { mesaj: String(mesaj).slice(0, 2000), yol, olay, ts: now, son, ...(aksam ? { aksam: true } : {}) }].slice(-30);
   store.set(ANAHTAR, liste);
   return liste.length;
 }
@@ -48,11 +60,11 @@ export function birak(store, { mesaj, yol = 'yaz', olay = null, enGecDk = EN_GEC
 export function teslimAl(store, { mola = false, now = store.now() } = {}) {
   const liste = bekleyenler(store);
   if (!liste.length) return [];
-  const al = liste.filter((b) => mola || b.son <= now);
+  const al = liste.filter((b) => b.son <= now || (mola && !b.aksam));
   if (!al.length) return [];
   store.set(ANAHTAR, liste.filter((b) => !al.includes(b)));
   // 12 saatten eski soz bayattir ("14:00'te vardiyan var" ertesi gun): soylenmez
-  return al.filter((b) => now - b.ts <= ESKI_MS).map((b) => ({ ...b, mesaj: zamanKaydir(b.mesaj, b.ts, now) }));
+  return al.filter((b) => b.aksam || now - b.ts <= ESKI_MS).map((b) => ({ ...b, mesaj: zamanKaydir(b.mesaj, b.ts, now) }));
 }
 
 // Molada birden cok soz birikmisse tek mesaj (art arda bildirim yagmasin). Hepsi sesliyse sesli; tek kaynak varsa o.
@@ -60,7 +72,7 @@ export function birlestir(al = []) {
   if (al.length <= 1) return al[0] || null;
   const kaynaklar = new Set(al.map((b) => b.olay?.source || null));
   return {
-    mesaj: ['Sen çalışırken birkaç şey birikti:', ...al.map((b) => `• ${b.mesaj}`)].join('\n'),
+    mesaj: [al.every((b) => b.aksam) ? 'Gün içinde biriktirdiklerim:' : 'Sen çalışırken birkaç şey birikti:', ...al.map((b) => `• ${b.mesaj}`)].join('\n'),
     yol: al.every((b) => b.yol === 'sesli') ? 'sesli' : 'yaz',
     olay: kaynaklar.size === 1 ? al[0].olay : null,
   };

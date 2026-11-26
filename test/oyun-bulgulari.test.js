@@ -235,3 +235,98 @@ test('Selim bulgulari: guvenlik alarmi tehlike; yanlis tarih iddiasi gitmez; zin
   assert.match(g.run({ id, bilgi: 'Kasım KDV beyannamesi 26 Aralık verildi; ödeme teyidi yok.' }, { store }), /Güncellenmedi/);
   assert.match(g.run({ id, bilgi: 'Ege Otel teslimi 20 Aralık tamamlandı; Bora Bey çok memnun kaldı.' }, { store }), /güncellendi/);
 });
+
+// ---------------- Hasan (docs/oyun/HASAN-RAPOR.md) ----------------
+test('Hasan: sahibine hatirlatma modelsiz gider, her gun tekrar eder, kacirilan gec kaldigi soylenerek bir kez gider', async () => {
+  const { store } = kur();
+  const t0 = Date.parse('2026-12-20T21:59:00+03:00');
+  store.now = () => t0;
+  const not = tools.find((x) => x.name === 'kendime_not');
+  const r = await not.run({ ne_zaman: '2026-12-20T22:00', dusunce: 'insülin', sahibine: 'İnsülin saatin: 14 ünite.', tekrar: 'gunluk' }, { store });
+  assert.match(r, /kendiliğinden gidecek/);
+  // ayni saatte ikinci bir ilac da kurulabilir (farkli metin)
+  assert.match(await not.run({ ne_zaman: '2026-12-20T22:05', dusunce: 'baba', sahibine: 'Babanın donepezili.', tekrar: 'gunluk' }, { store }), /Hatırlatma/);
+  const giden = [];
+  const m = { store, say: async (t, o) => { giden.push(t); store.addMessage({ role: 'seneschal', text: t, urgency: o.urgency }); } };
+  store.now = () => t0 + 10 * 60e3; // 22:09
+  await Mind.prototype.hatirlaticilar.call(m);
+  assert.deepEqual(giden, ['İnsülin saatin: 14 ünite.', 'Babanın donepezili.']);
+  // ertesi gun ayni saatte yine (tekrar engeli, model durumu fark etmez)
+  store.now = () => t0 + 86400e3 + 2 * 60e3;
+  await Mind.prototype.hatirlaticilar.call(m);
+  assert.equal(giden[2], 'İnsülin saatin: 14 ünite.');
+  // uygulama 2 gun kapali kaldi: kacirilan bir kez, gec kaldigi soylenerek; sonraki zaman gelecekte
+  store.now = () => t0 + 4 * 86400e3;
+  await Mind.prototype.hatirlaticilar.call(m);
+  assert.ok(giden.some((g) => /geç kaldım/.test(g)));
+  const acik = store.db.prepare("SELECT due FROM intentions WHERE done = 0 AND sahibine LIKE 'İnsülin%'").all();
+  assert.equal(acik.length, 1);
+  assert.ok(acik[0].due > store.now());
+  // notu_sil ile durur
+  const id = store.db.prepare("SELECT id FROM intentions WHERE done = 0 AND sahibine LIKE 'İnsülin%'").get().id;
+  assert.match(tools.find((x) => x.name === 'notu_sil').run({ id }, { store }), /artık gitmeyecek/);
+});
+
+test('Hasan: aksam toplu soz molada gitmez, aksam saatinde tek mesajda gider; bayatlama kurali uygulanmaz', () => {
+  const { store } = kur();
+  const sabah = Date.parse('2026-12-21T10:20:00+03:00');
+  store.now = () => sabah;
+  birak(store, { mesaj: 'Kenan kapanış raporunda 3 kalem tutmadığını yazdı.', aksam: true });
+  birak(store, { mesaj: 'Erdal Bey yarın sabah rapor istiyor.', aksam: true });
+  assert.equal(teslimAl(store, { mola: true, now: sabah + 3600e3 }).length, 0);
+  const al = teslimAl(store, { now: Date.parse('2026-12-21T20:00:30+03:00') });
+  assert.equal(al.length, 2);
+});
+
+test('Hasan: sor modunda sahibin bu turdaki acik "evet"i yeter; tehlikeli eylem yine sorulur', async () => {
+  const { gate, store } = kur();
+  gate.setPerm('baskasina_mesaj', 'sor');
+  const r = await gate.execute('baskasina_mesaj', { kisi: 'Gül Hanım', mesaj: 'Parol verin, bol sıvı.', neden: 'ateş' }, { trigger: 'sahip', ownerText: 'evet' });
+  assert.notEqual(store.recentActions(1)[0].status, 'onay_bekliyor');
+  assert.ok(r);
+  const r2 = await gate.execute('baskasina_mesaj', { kisi: 'Kenan', mesaj: 'selam', neden: 'x' }, { trigger: 'sahip', ownerText: 'kenana bir selam yaz' });
+  assert.match(r2.text, /Sahibine soruldu/);
+});
+
+test('Hasan: ayni akraba ikinci kayit olmaz; grup adi kisi kimligi olmaz; PAS ve ses etiketi gitmez', async () => {
+  const { store, gate, said } = kur();
+  store.set('kimlik', { sahip: { ad: 'Hasan' } });
+  iliski.tani(store, { ad: 'Babam', tur: 'kisi' });
+  iliski.bagla(store, { a: 'Babam', tur: 'babası', b: 'sahibim' });
+  assert.throws(() => iliski.tani(store, { ad: "Hasan'ın babası", tur: 'kisi' }), /zaten kayıtlı/);
+  assert.equal(iliski.akrabaKoku('Annem'), 'anne');
+  assert.equal(iliski.akrabaKoku('Ahmet'), null);
+  const vt = tools.find((x) => x.name === 'varlik_tani');
+  iliski.tani(store, { ad: 'Sevgi', tur: 'kisi' });
+  assert.throws(() => vt.run({ ad: 'Sevgi', kanal: 'whatsapp', deger: 'Aydın Ailesi' }, { store, trigger: 'olay', event: { data: { grup: true, sohbet: 'Aydın Ailesi' } } }), /grup sohbetinin adı/);
+  const t = tools.find((x) => x.name === 'sahibine_soyle');
+  const say = async (m, o) => { said.push({ m, ...o }); return {}; };
+  assert.match(await t.run({ mesaj: 'PAS' }, { say, gate, trigger: 'olay' }), /iç işarettir/);
+  await t.run({ mesaj: '[softly] İnsülin saatin geldi.' }, { say, gate, trigger: 'olay', event: { source: 'kendim', kind: 'not_zamani' } });
+  assert.equal(said.at(-1).m, 'İnsülin saatin geldi.');
+});
+
+test('Hasan: PDF okuyucu ASCII85 ve gomulu yazi tipli (ToUnicode) PDF\'leri okur', async () => {
+  const { pdfText } = await import('../src/hands/tools.js');
+  const fs = await import('node:fs');
+  for (const f of ['tahlil_ascii85.pdf', 'tahlil_gomulu_font.pdf']) assert.match(pdfText(fs.readFileSync(`scripts/oyun/ek/${f}`)), /HbA1c: %8\.9/);
+  // Word/e-Devlet gibi: metin glif kodlariyla (<0001>), anlam ToUnicode CMap'te
+  const cmap = '/CIDInit /ProcSet findresource begin\nbegincmap\n2 beginbfchar\n<0001> <0130>\n<0002> <015F>\nendbfchar\n1 beginbfrange\n<0003> <0005> <0061>\nendbfrange\nendcmap';
+  const icerik = 'BT /F1 12 Tf 10 10 Td <000100030002> Tj ET';
+  const pdf = `%PDF-1.4\n1 0 obj << /Length ${cmap.length} >> stream\n${cmap}\nendstream endobj\n2 0 obj << /Length ${icerik.length} >> stream\n${icerik}\nendstream endobj\n%%EOF`;
+  assert.equal(pdfText(Buffer.from(pdf, 'latin1')), 'İaş');
+});
+
+test('Hasan 2: tekil akraba bagi ikinci kisiye kurulmaz (birlestir onerilir); daha once grup olarak gorulen sohbet adi kimlik olmaz', async () => {
+  const { store } = kur();
+  store.set('kimlik', { sahip: { ad: 'Hasan' } });
+  iliski.tani(store, { ad: 'Behçet amca', tur: 'kisi' });
+  iliski.bagla(store, { a: 'Behçet amca', tur: 'babası', b: 'sahibim' });
+  iliski.tani(store, { ad: 'Behçet Bey', tur: 'kisi' });
+  assert.throws(() => iliski.bagla(store, { a: 'Behçet Bey', tur: 'babası', b: 'sahibim' }), /varlik_birlestir/);
+  store.addEvent?.({ source: 'whatsapp', kind: 'mesaj', text: 'x', data: { kimden: 'Fatma', sohbet: 'Aydın Ailesi', grup: true } })
+    ?? store.db.prepare('INSERT INTO events(ts, source, kind, text, data, status) VALUES (?, ?, ?, ?, ?, ?)').run(store.now(), 'whatsapp', 'mesaj', 'x', JSON.stringify({ kimden: 'Fatma', sohbet: 'Aydın Ailesi', grup: true }), 'yeni');
+  iliski.tani(store, { ad: 'Sevgi', tur: 'kisi' });
+  const vt = tools.find((x) => x.name === 'varlik_tani');
+  assert.throws(() => vt.run({ ad: 'Sevgi', kanal: 'whatsapp', deger: 'Aydın Ailesi' }, { store, trigger: 'olay', event: { source: 'ritim' } }), /grup sohbetinin adı/);
+});

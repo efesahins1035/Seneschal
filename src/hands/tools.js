@@ -246,10 +246,13 @@ export const tools = [
   // ---------------- Sahibiyle iletisim ----------------
   {
     name: 'sahibine_soyle',
-    description: "Sahibine bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). ne_zaman: 'simdi' (varsayılan) ya da 'mola' (acil olmayan bir şeyi, sahibin bir işe odaklanmışsa bölmeden ilk arasında söyler: uygulama değiştirince, ara verince ya da en geç 2 saatte; odaklanmamışsa hemen). yol: 'yaz' (varsayılan: bildirim ve Telegram) ya da 'sesli' (bilgisayardan kendi sesinle, bir insan yanındaki birine söyler gibi). Sesli yalnız sahibin bilgisayar başındayken, sunum ya da toplantıda değilken çalışır; olmazsa yazılı gider. Ekrana bakmadan duyması gereken, kısa ve o an değerli şeyler için seç; sıradan şeyde yazmak yeter. Kısa yaz. Sahibinin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
-    parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] }, yol: { type: 'string', enum: ['yaz', 'sesli'] }, ne_zaman: { type: 'string', enum: ['simdi', 'mola'] } }, required: ['mesaj'] },
+    description: "Sahibine bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). ne_zaman: 'simdi' (varsayılan) ya da 'mola' (acil olmayan bir şeyi, sahibin bir işe odaklanmışsa bölmeden ilk arasında söyler: uygulama değiştirince, ara verince ya da en geç 2 saatte; odaklanmamışsa hemen) ya da 'aksam' (sahibinin 'gün içinde bölme, akşam toplu söyle' dediği türden şeyler: akşam 20:00'de tek mesajda gider). yol: 'yaz' (varsayılan: bildirim ve Telegram) ya da 'sesli' (bilgisayardan kendi sesinle, bir insan yanındaki birine söyler gibi). Sesli yalnız sahibin bilgisayar başındayken, sunum ya da toplantıda değilken çalışır; olmazsa yazılı gider. Ekrana bakmadan duyması gereken, kısa ve o an değerli şeyler için seç; sıradan şeyde yazmak yeter. Kısa yaz. Sahibinin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
+    parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] }, yol: { type: 'string', enum: ['yaz', 'sesli'] }, ne_zaman: { type: 'string', enum: ['simdi', 'mola', 'aksam'] } }, required: ['mesaj'] },
     tier: 'serbest', outward: 'sahip',
-    async run({ mesaj, aciliyet = 'normal', yol = 'yaz', ne_zaman: neZaman = 'simdi' }, { say, oturum, event, trigger, gate }) {
+    async run({ mesaj: hamMesaj, aciliyet = 'normal', yol = 'yaz', ne_zaman: neZaman = 'simdi' }, { say, oturum, event, trigger, gate }) {
+      // Ic isaretler sahibine gitmez: "PAS" (yapacak bir sey yok) ve yazili mesajin basindaki ses tonu etiketi ("[softly]")
+      if (/^\s*PAS\s*\.?\s*$/i.test(String(hamMesaj || ''))) return 'Gönderilmedi: PAS bir iç işarettir; söylenecek bir şey yoksa hiçbir araç çağırma.';
+      const mesaj = yol === 'sesli' ? String(hamMesaj) : String(hamMesaj).replace(/^\s*(\[[a-z][a-z ]{1,20}\]\s*)+/i, '');
       // Sahip turunda mesaj sorunun sorulduğu oturuma gider; kendiliğinden turda oturum yok (aktif oturum)
       // Hangi olaydan doğdu: sahibinin "gereksiz/işe yaradı" tepkisi kaynağa göre öğrenilir (mind/bildirim-karnesi.js)
       const olay = trigger !== 'sahip' && event?.id != null ? { id: event.id, source: event.source, kind: event.kind } : null;
@@ -262,6 +265,11 @@ export const tools = [
       if (odakOt && gate.services?.yer?.birak) {
         gate.services.yer.birak({ mesaj, yol: yol === 'sesli' ? 'sesli' : 'yaz', olay, enGecDk: Math.ceil((odakOt.bitis - Date.now()) / 60e3) + 1 });
         return `Sahibin "${odakOt.mod}" odak oturumunda; bölmedin. Oturum bitince söylenecek. Tekrar söyleme.`;
+      }
+      // Aksam toplu: sahibin 'gun icinde bolme, aksam toplu soyle' dedigi turden (is mesajlari): aksam saatinde tek mesajda gider
+      if (neZaman === 'aksam' && aciliyet !== 'acil' && trigger !== 'sahip' && gate?.services?.yer?.birak) {
+        gate.services.yer.birak({ mesaj, yol: 'yaz', olay, aksam: true });
+        return 'Akşam toplu söylenecek (20:00). Tekrar söyleme.';
       }
       // Molada soyle: yalniz acil olmayan, kendiliginden ve sahibi su an odaklanmissa bekler
       const odak = neZaman === 'mola' && aciliyet === 'normal' && trigger !== 'sahip' && !zamanli ? gate?.services?.yer?.odak?.() : null;
@@ -363,18 +371,36 @@ export const tools = [
   },
   {
     name: 'kendime_not',
-    description: "Bir şeyi şimdi değil daha sonra düşünmen ya da kontrol etmen gerekiyorsa kendine not bırak. Zamanı gelince bu not sana bir olay olarak döner. ne_zaman: '+30m', '+2h', '+1d' ya da ISO tarih (2026-10-20T09:00).",
-    parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin arayüzde okuyacağı tek satırlık özet, ona 'sen' diye hitap ederek (ör. \"13:00'te sana dünkü sunumu soracağım\")." } }, required: ['ne_zaman', 'dusunce'] },
+    description: "Bir şeyi şimdi değil daha sonra düşünmen ya da kontrol etmen gerekiyorsa kendine not bırak. Zamanı gelince bu not sana bir olay olarak döner. ne_zaman: '+30m', '+2h', '+1d' ya da ISO tarih (2026-10-20T09:00). Sahibin belli bir saatte hatırlatılmak istediğinde (ilaç, toplantı, vardiya) 'sahibine' alanına o saatte göreceği kısa mesajı yaz: mesaj o saatte senden bağımsız, olduğu gibi gider; sen ayrıca yazma. Her gün ya da her hafta tekrar ediyorsa tekrar: 'gunluk' | 'haftalik' (her seferinde yeniden kurman gerekmez). Doz ya da saat değişince eskisini notu_sil ile kapatıp yenisini kur.",
+    parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin arayüzde okuyacağı tek satırlık özet, ona 'sen' diye hitap ederek (ör. \"13:00'te sana dünkü sunumu soracağım\")." }, sahibine: { type: 'string', description: "Sahibe o saatte gidecek hatırlatma metni (ör. 'İnsülin saatin: 14 ünite.')." }, tekrar: { type: 'string', enum: ['gunluk', 'haftalik'] } }, required: ['ne_zaman', 'dusunce'] },
     tier: 'serbest',
-    run({ ne_zaman, dusunce, ozet }, { store }) {
+    run({ ne_zaman, dusunce, ozet, sahibine, tekrar }, { store }) {
       const due = parseWhen(ne_zaman, store.now());
       if (!due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
-      // Ayni zamana (15 dk icinde) acik bir not varsa ikincisi acilmaz: ayni hatirlatma iki kez gitmesin
-      const ayni = store.db.prepare('SELECT id, due FROM intentions WHERE done = 0 AND ABS(due - ?) <= ?').get(due, 15 * 60e3);
+      // Ayni zamana (15 dk icinde) acik bir not varsa ikincisi acilmaz: ayni hatirlatma iki kez gitmesin.
+      // Sahibine hatirlatmalar ayri sayilir: ayni saatte iki farkli ilac olabilir; ayni metinli olan tekrar acilmaz
+      const ayni = sahibine
+        ? store.db.prepare('SELECT id, due, sahibine FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND ABS(due - ?) <= ?').all(due, 15 * 60e3)
+          .find((n) => trFold(n.sahibine).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === trFold(sahibine).replace(/[^\p{L}\p{N}]+/gu, ' ').trim())
+        : store.db.prepare('SELECT id, due FROM intentions WHERE done = 0 AND sahibine IS NULL AND ABS(due - ?) <= ?').get(due, 15 * 60e3);
       if (ayni) return `Bu zamana zaten bir notun var (#${ayni.id}, ${whenText(ayni.due)}); yenisini açmadın.`;
-      const id = store.addIntention({ due, text: dusunce, ozet });
+      const id = store.addIntention({ due, text: dusunce, ozet, sahibine, tekrar });
+      if (sahibine) return `Hatırlatma #${id}: ${whenText(due)}${tekrar ? (tekrar === 'gunluk' ? ', her gün' : ', her hafta') : ''}. O saatte "${String(sahibine).slice(0, 80)}" kendiliğinden gidecek; ayrıca yazma. Sahibine günü ve saati açıkça söyle.`;
       // Gun adiyla: model bunu cevabi yazmadan hemen once gorur ("sabah 8'de" deyip gunu atlamasin)
       return `Not #${id}: ${whenText(due)} için. Sahibine bir zaman sözü veriyorsan cevabında bu günü ve saati açıkça yaz ("${whenText(due)}").`;
+    },
+  },
+  {
+    // Doz ya da saat degisince eski (tekrar eden) hatirlatma kapatilir; sahibi "artik hatirlatma" derse de
+    name: 'notu_sil',
+    description: "Kendine bıraktığın bir notu ya da sahibine kurduğun bir hatırlatmayı kapat (id ile, bağlamdaki 'Kendine bıraktığın notlar' listesinden). Tekrar eden hatırlatma da durur.",
+    parameters: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
+    tier: 'serbest',
+    run({ id }, { store }) {
+      const n = store.db.prepare('SELECT id, done, sahibine FROM intentions WHERE id = ?').get(Number(id));
+      if (!n || n.done) return `#${id} diye açık bir not yok.`;
+      store.finishIntention(n.id);
+      return `#${id} kapandı${n.sahibine ? '; bu hatırlatma artık gitmeyecek' : ''}.`;
     },
   },
   {
@@ -433,6 +459,13 @@ export const tools = [
       // Grupta yazan biri sahibinin hayatindaki bir kisi degildir: once birebir konusma ya da sahibinin soz etmesi
       if (olaydan && event?.data?.grup && (!tur || iliski.KISI_TURLERI.has(tur)) && !iliski.bul(store, ad).length) {
         return `Kaydedilmedi: "${ad}" yalnız bir grupta yazdı. Sahibinle birebir konuşur ya da sahibin ondan söz ederse tanırsın.`;
+      }
+      // Grup sohbetinin adi bir kisinin kimligi degildir (Hasan: Sevgi'nin WhatsApp kimligi "Aydın Ailesi" yazildi)
+      // Olay bu grubun olmasa da: daha once grup olarak gorulmus bir sohbet adi kimlik olamaz
+      const grupAdi = (ad) => store.db.prepare("SELECT data FROM events WHERE source = 'whatsapp' AND data LIKE '%\"grup\":true%' ORDER BY id DESC LIMIT 400").all()
+        .some((e) => { try { return trFold(JSON.parse(e.data).sohbet || '') === trFold(ad); } catch { return false; } });
+      if (kanal && /whats/i.test(kanal) && deger && ((event?.data?.grup && trFold(deger) === trFold(event.data.sohbet || '')) || grupAdi(deger))) {
+        throw new Error(`"${deger}" bir grup sohbetinin adı; kişinin WhatsApp kimliği değil. Kimliği bağlama, yalnız kişiyi tanı.`);
       }
       // Bilgi sinira sigmiyorsa yarim kesilmesin ("…ve…"): kisaltip yeniden yazilsin
       if (bilgi && String(bilgi).trim().length > iliski.BILGI_EN_COK) throw new Error(`Bilgi ${iliski.BILGI_EN_COK} harften uzun; tek kısa cümleye indirip yeniden yaz.`);
@@ -939,28 +972,81 @@ async function extractDocText(file) {
 
 // PDF'ten metin: icerik akislari cogunlukla FlateDecode ile sikistirilmistir; acilir, metin
 // operatorleri (Tj, TJ, ', ") icindeki dizgiler toplanir. Bagimlilik yok; tam bir PDF okuyucu degil.
+// ASCII85 (Adobe) cozucu: <~ ... ~> arasi, 'z' = dort sifir bayt
+function ascii85(data) {
+  let s = data.toString('latin1').replace(/\s+/g, '');
+  if (s.startsWith('<~')) s = s.slice(2);
+  const son = s.indexOf('~>');
+  if (son >= 0) s = s.slice(0, son);
+  const out = [];
+  let grup = [];
+  const bas = (g, n) => { let v = 0; for (const c of g) v = v * 85 + (c - 33); for (let i = 3; i >= 4 - n; i--) out.push((v >>> (8 * i)) & 255); };
+  for (const ch of s) {
+    if (ch === 'z' && !grup.length) { out.push(0, 0, 0, 0); continue; }
+    grup.push(ch.charCodeAt(0));
+    if (grup.length === 5) { bas(grup, 4); grup = []; }
+  }
+  if (grup.length) { const n = grup.length - 1; while (grup.length < 5) grup.push(117); bas(grup, n); }
+  return Buffer.from(out);
+}
+
+// Gomulu yazi tipli PDF'lerde metin glif kodlariyla (<0041>) yazilir; ToUnicode CMap'ten unicode'a cevrilir
+function cmapOku(metin, harita) {
+  for (const blok of metin.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+    for (const [, k, v] of blok[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) harita.set(k.toUpperCase(), hexUnicode(v));
+  }
+  for (const blok of metin.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+    for (const [, a, b, v] of blok[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) {
+      const bas = parseInt(a, 16); const bit = parseInt(b, 16); const hedef = parseInt(v, 16);
+      for (let i = bas; i <= bit && i - bas < 4096; i++) harita.set(i.toString(16).toUpperCase().padStart(a.length, '0'), String.fromCodePoint(hedef + (i - bas)));
+    }
+  }
+}
+const hexUnicode = (h) => { let s = ''; for (let i = 0; i + 4 <= h.length; i += 4) s += String.fromCharCode(parseInt(h.slice(i, i + 4), 16)); return s || String.fromCharCode(parseInt(h, 16)); };
+
 export function pdfText(buf) {
   const raw = buf.toString('latin1');
   const chunks = [];
-  const re = /<<(.*?)>>\s*stream\r?\n/gs;
+  const harita = new Map();
+  // Her "stream" kendinden onceki nesne sozlugunu tasir (ic ice << >> olabilir): sozluk, nesne basindan "stream"e kadar
+  const re = /stream\r?\n/g;
   let m;
   while ((m = re.exec(raw))) {
     const start = m.index + m[0].length;
     const end = raw.indexOf('endstream', start);
     if (end < 0) break;
+    const objBas = raw.lastIndexOf(' obj', m.index);
+    const sozluk = raw.slice(objBas >= 0 ? objBas : Math.max(0, m.index - 2000), m.index);
     let data = buf.subarray(start, end);
-    if (/\/FlateDecode/.test(m[1])) {
-      try { data = zlib.inflateSync(data); } catch { try { data = zlib.inflateSync(data.subarray(0, data.length - 1)); } catch { continue; } }
-    } else if (/\/Filter/.test(m[1])) continue; // baska sikistirma (resim vb.)
-    chunks.push(data.toString('latin1'));
-    re.lastIndex = end;
+    const filtre = (sozluk.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/) || [])[1] || '';
+    const zincir = [...filtre.matchAll(/\/(\w+)/g)].map((x) => x[1]);
+    let olmaz = false;
+    for (const f of zincir) {
+      if (f === 'ASCII85Decode' || f === 'A85') data = ascii85(data);
+      else if (f === 'FlateDecode' || f === 'Fl') {
+        try { data = zlib.inflateSync(data); } catch { try { data = zlib.inflateSync(data.subarray(0, data.length - 1)); } catch { olmaz = true; break; } }
+      } else { olmaz = true; break; } // resim vb.
+    }
+    re.lastIndex = end + 9; // "endstream" icindeki "stream" yeniden eslesmesin
+    if (olmaz) continue;
+    const metin = data.toString('latin1');
+    if (/begincmap/.test(metin)) { cmapOku(metin, harita); continue; }
+    chunks.push(metin);
   }
   if (!chunks.length) chunks.push(raw);
+  const glif = (hex) => {
+    const h = hex.replace(/\s+/g, '').toUpperCase();
+    if (!harita.size) return '';
+    const uz = [...harita.keys()][0]?.length || 4;
+    let s = '';
+    for (let i = 0; i + uz <= h.length; i += uz) s += harita.get(h.slice(i, i + uz)) ?? '';
+    return s;
+  };
   const out = [];
   for (const c of chunks) {
-    for (const t of c.matchAll(/(\[(?:[^\]\\]|\\.)*\]\s*TJ|\((?:[^()\\]|\\.)*\)\s*(?:Tj|'|"))|(T\*|ET)/g)) {
+    for (const t of c.matchAll(/(\[(?:[^\]\\]|\\.)*\]\s*TJ|\((?:[^()\\]|\\.)*\)\s*(?:Tj|'|")|<[0-9A-Fa-f\s]*>\s*Tj)|(T\*|ET)/g)) {
       if (t[2]) { out.push('\n'); continue; }
-      const strs = [...t[1].matchAll(/\(((?:[^()\\]|\\.)*)\)/g)].map((x) => unescapePdf(x[1]));
+      const strs = [...t[1].matchAll(/\(((?:[^()\\]|\\.)*)\)|<([0-9A-Fa-f\s]*)>/g)].map((x) => (x[1] != null ? unescapePdf(x[1]) : glif(x[2])));
       out.push(strs.join(''));
     }
   }

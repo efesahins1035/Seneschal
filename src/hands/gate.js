@@ -173,6 +173,10 @@ export class Gate {
     let mode = this.perms()[name] || 'golge';
     if (mode === 'izinli' && risk?.level === 'danger') mode = 'sor'; // tehlikeli komutlar hic otomatik yapilmaz
     if (mode === 'izinli') return this.run(tool, args, ctx, base);
+    // "Sor" modunda sahibi taslagi sohbette gorup bu turda acikca "evet / gonder" dediyse ikinci bir onay sorulmaz
+    // (Hasan: "evet" dedi, ayrica panel onayi acildi, bakiciya talimat hic gitmedi). Tehlikeli eylemler yine sorulur.
+    const acikOnay = /^\s*(evet|gönder|gonder|onaylıyorum|onayla|olur|tamam)([\s,!.]+(gönder|gonder|yolla|at|yaz|evet|lütfen|lutfen))*[\s!.]*$/iu;
+    if (mode === 'sor' && fromOwner && acikOnay.test(String(ctx.ownerText || '')) && risk?.level !== 'danger') return this.run(tool, args, ctx, base);
 
     // Ayni turda (ayni ctx) bir izin sorusu zaten acildiysa ikincisi acilmaz: sahibi once birinciye cevap versin
     // Sessizce yutulmaz: ok:false doner, "ertelendi" kaydi ve (olay turunda) tekrar dusunme niyeti birakilir

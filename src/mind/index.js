@@ -11,7 +11,7 @@ import { ayar } from '../core/ayar.js';
 import { isHazard } from './hazard.js';
 import { imageData } from '../channels/attachments.js';
 import { log } from '../core/log.js';
-import { isPas } from './context.js';
+import { isPas, whenText } from './context.js';
 import { insanCumlesi, icIs } from '../hands/tools.js';
 import { olayGeldi, denetle, gunlukOgren } from './beklenti.js';
 
@@ -309,6 +309,8 @@ export class Mind {
 
   // ---------- kendi kendine ----------
   async tick() {
+    // Sahibin istedigi hatirlatma model beklemeden, mesgulken ya da model ulasilamazken de tam saatinde gider
+    if (!this.stopped) await this.hatirlaticilar().catch((e) => log.warn('Hatırlatma:', e.message));
     // Dogmadan (adini koymadan) kendi kendine dusunmez; duyulardan gelenler bekler
     if (this.stopped || this.busy || Date.now() < this.backoff) return;
     if (!isBorn(this.store)) {
@@ -403,6 +405,23 @@ export class Mind {
       if (sent) continue;
       log.warn(`Tehlike olayı #${e.id}: acil bildirim zorunlu gönderiliyor.`);
       await this.say(`🚨 ${e.text}\n(Tehlike işareti gördüm; gece ya da "sus" olsa da acil haber veriyorum. Polisi/acil servisi ben aramam; gerekiyorsa sen ara.)`, { urgency: 'acil', zorunlu: true }).catch(() => {});
+    }
+  }
+
+  // Vakti gelen sahibine hatirlatmalari: metin oldugu gibi gider (tekrar engeli, mola, odak, model kesintisi etkilemez);
+  // tekrar edenin bir sonraki zamani kurulur. Uzun aradan sonra (uygulama kapaliydi) kacirilan bir kez, gec kaldigi soylenerek gider.
+  async hatirlaticilar() {
+    const now = this.store.now();
+    for (const it of this.store.dueReminders(now)) {
+      this.store.finishIntention(it.id);
+      if (it.tekrar) {
+        const adim = it.tekrar === 'haftalik' ? 7 * 86400e3 : 86400e3;
+        let sonraki = it.due + adim;
+        while (sonraki <= now) sonraki += adim;
+        this.store.addIntention({ due: sonraki, text: it.text, ozet: it.ozet, sahibine: it.sahibine, tekrar: it.tekrar });
+      }
+      const gec = now - it.due > 30 * 60e3 ? ` (${whenText(it.due)} için kurmuştum; geç kaldım)` : '';
+      await this.say(`${it.sahibine}${gec}`, { urgency: 'normal' });
     }
   }
 

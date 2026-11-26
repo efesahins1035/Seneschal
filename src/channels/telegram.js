@@ -217,7 +217,19 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
       await this.send('Merhaba. Ben sadece sahibimle konuşurum; bu sohbeti onaylamak için bilgisayardaki arayüze bak.', id);
       return;
     }
-    if (id !== this.owner) return; // yabancilar yok sayilir
+    if (id !== this.owner) {
+      // Yabancilara cevap verilmez, bilgi paylasilmaz; ama sahibi bunu bilir (kisi basina gunde bir kez, model cagrilmadan)
+      const kayit = this.store.get('telegram_yabanci', {}) || {};
+      const simdi = Date.now();
+      if (!(kayit[id] > simdi - 86400e3)) {
+        this.store.set('telegram_yabanci', { ...Object.fromEntries(Object.entries(kayit).filter(([, t]) => t > simdi - 7 * 86400e3)), [id]: simdi });
+        const kim = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ') || '?';
+        const kul = m.from?.username ? ` (@${m.from.username})` : '';
+        const ne = m.text ? `: "${String(m.text).replace(/\s+/g, ' ').slice(0, 140)}"` : '';
+        await this.send(`Telegram'da tanımadığım biri, ${kim}${kul}, bana yazdı${ne}. Cevap vermedim, hiçbir şey paylaşmadım.`).catch(() => {});
+      }
+      return;
+    }
     if (m.text) return this.onMessage(m.text);
     const file = m.document || m.photo?.at(-1) || m.voice || m.audio || m.video;
     if (file) {
