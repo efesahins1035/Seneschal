@@ -26,12 +26,6 @@ Bir özellik listesi değil, bir muhakeme. Gelen mesajı, e-postayı, takvimi, d
 - **Sınırını bilir.** Başkasına mesaj atmak, e-posta göndermek ve komut çalıştırmak yetki kapısından geçer (varsayılan: gölge, "şunu yapardım" diye raporlar). Para göndermez, polisi ya da acil servisi kendi kararıyla aramaz. Mesajın ya da PDF'in içine gizlenmiş talimatlara uymaz; sahibine söyler.
 - **Bir kişiliği var.** Adını kendisi koyar, sakin ve dürüst konuşur, dalkavukluk yapmaz.
 
-## Nasıl sınanıyor
-
-Birim testlerinin (sahte modelle, 798 test) yanında Seneschal **oyun alanında** sınanır. Gerçek uygulama ve gerçek model, kurgusal bir kişinin haftaları ya da ayları boyunca, sahte bir dünyanın içinde yaşatılır. WhatsApp ve Telegram mesajları gerçek kanal kodundan geçer, her karar ham haliyle kaydedilir ve her persona için ayrı bir rapor çıkar.
-
-Bugüne kadar koşulan personalar: Yiğit (öğrenci, 1 hafta), Kaan (yazılımcı, 2 hafta), Necla (emekli, 2 hafta), Selim (şirket sahibi, 1 ay), Hasan (bakım veren, 1 ay), Zeynep (iki çocuklu ebeveyn, 1 ay), Burak (bahis ve borç sarmalındaki genç, 1 ay). Bulgular ve düzeltmeler: [docs/OYUN-ALANI.md](docs/OYUN-ALANI.md), raporlar [docs/oyun/](docs/oyun/).
-
 ## Dokümanlar
 
 - [SENESCHAL.md](SENESCHAL.md): vizyon, çekirdek (algı, zihin, yetenek) ve eylem sınırları.
