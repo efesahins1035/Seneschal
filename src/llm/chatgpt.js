@@ -189,7 +189,24 @@ export class ChatGPTProvider {
     return input;
   }
 
-  async chat({ system, messages, tools = [], deep = true, role, signal, onText, onThink }) {
+  // Gecici sunucu hatasi ("Our servers are currently overloaded", server_error) cevap akisinin icinde gelir (HTTP 200):
+  // henuz metin uretilmediyse kisa bekleyip yeniden denenir (Burak: ilk denemede pes edildi, cevap 19 saat sonra geldi)
+  async chat(o = {}) {
+    const bekle = this.yenidenDeneMs ?? [3000, 8000, 20000];
+    let metinGeldi = false;
+    const onText = o.onText ? (t) => { metinGeldi = true; o.onText(t); } : undefined;
+    for (let i = 0; ; i++) {
+      try {
+        return await this.chatTek({ ...o, onText });
+      } catch (e) {
+        const gecici = /overloaded|server_error|temporarily|try again later|service unavailable|internal error/i.test(e.message) && !/kullanım sınırı|usage_limit/i.test(e.message);
+        if (!gecici || metinGeldi || i >= bekle.length || o.signal?.aborted) throw e;
+        await new Promise((r) => setTimeout(r, bekle[i]));
+      }
+    }
+  }
+
+  async chatTek({ system, messages, tools = [], deep = true, role, signal, onText, onThink }) {
     const body = JSON.stringify({
       model: this.modelFor(role, deep),
       stream: true,

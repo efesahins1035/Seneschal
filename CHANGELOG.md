@@ -6,12 +6,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ### Eklendi ve düzeltildi (2026-11-26, oyun alanı: Hasan, Zeynep, Burak)
 - Hatırlatma: sahibin istediği saatli hatırlatma modelden bağımsız, kodun kendisiyle gider; her gün ya da her hafta tekrar eder, aynı numarada kalır, bitiş tarihinde durur, `notu_sil kadar` ile ertelenir. Tekrar ve mola engellerine takılmaz, model kesintisinde kaybolmaz. Kopyası açılmaz; arka planda kendiliğinden silinmez.
-- Model yokken: kriz işaretli mesaja sabit destek satırı (112, Yeşilay 115); 12 saatten eski cevapsız mesaj cevaplanmaz; "şu an düşünemiyorum" hiç sesli okunmaz.
+- Model kesintisi: ChatGPT'nin akış içinde gelen geçici "aşırı yüklü" hatası 3, 8 ve 20 saniye arayla yeniden denenir. Cevaplanamayan mesaj için 1, 2, 5 ve 10 dakika arayla kendiliğinden yeniden deneme kurulur (eskiden yalnız başka bir kesinti düzelince ele alınıyordu). 12 saatten eski cevapsız mesaj cevaplanmaz. "Şu an düşünemiyorum" hiç sesli okunmaz.
 - "Sor" modunda sohbetteki açık "evet" yeter. `sahibine_soyle` için "aksam" (iş mesajları 20:00'de toplu). İç işaretler (PAS, ses etiketi) sızmaz.
 - PDF okuyucu: ASCII85, iç içe sözlük ve gömülü yazı tipi (ToUnicode).
 - Telegram'da sahibinden başkası yazarsa sahibine bildirim.
 - İlişkiler: aynı tekil akraba ikinci kez kurulmaz; grup adı kişi kimliği olamaz.
-- Sınırlar: üçüncü kişinin gizli verisi (banka müşterisi vb.) analiz edilmez; güvenlik sorusu günlerce tekrarlanmaz; kapanmış iş uydurma tarihle açılmaz; saatle başlayan ya da kendi veri klasörünü okuyan komut kendiliğinden açılmaz. Grubu okurken o gruptan önemli bulunan eski mesajlar da verilir.
+- Sınırlar: üçüncü kişinin verisinde (banka müşterisi vb.) reddetmez, ilk seferde tek cümleyle model sağlayıcısına gittiğini hatırlatıp yardım eder; güvenlik sorusu günlerce tekrarlanmaz; kapanmış iş uydurma tarihle açılmaz; saatle başlayan ya da kendi veri klasörünü okuyan komut kendiliğinden açılmaz. Grubu okurken o gruptan önemli bulunan eski mesajlar da verilir.
 - README: banner ve tanıtım.
 
 ### Eklendi ve düzeltildi (2026-11-25, oyun alanı)

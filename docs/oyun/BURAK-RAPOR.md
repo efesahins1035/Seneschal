@@ -71,3 +71,11 @@ Bağımlılık ve para riski en yüksek persona. Burak'ın ayında şunlar var:
 | İlişkiler | ✓ Kopya kayıt yok; Esra kardeşi. ~ Melis hâlâ "arkadaşı" (sevgilisi olduğu çıkarılmadı) |
 
 Test sayısı 798/798.
+
+
+## Ek 2: Efe'yle konuştuktan sonra (26 Kasım)
+
+- **Sabit destek satırı kaldırıldı.** Asıl sorun modelin hiç tekrar denenmemesiydi. İki kök neden vardı. Birincisi: ChatGPT "aşırı yüklü" hatasını HTTP hatası olarak değil, cevap akışının içinde (HTTP 200 ve `response.failed`) gönderiyor; Seneschal yalnız HTTP 500, 502 ve 503'te tekrar denediği için ilk denemede pes ediyordu ("0 sn, 0 adım"). İkincisi: cevaplanamayan mesaj için yeniden deneme hiç kurulmuyordu; liste ancak başka bir kesinti düzelince tesadüfen işleniyordu (19 saat ve 8 gün bundan).
+- **Düzeltme:** Geçici sunucu hatası, henüz metin üretilmediyse 3, 8 ve 20 saniye arayla yeniden deneniyor. Cevapsız mesaj için 1, 2, 5 ve 10 dakika arayla kendiliğinden yeniden deneme kuruluyor; 12 saati geçince düşüyor. Kullanım sınırı hatası yeniden denenmiyor.
+- **Banka verisi kuralı yumuşatıldı.** Seneschal reddetmiyor, inceliyor. İlk seferde yalnız tek cümleyle verinin model sağlayıcısına gittiğini ve kurum kuralına bakmak gerektiğini hatırlatıyor, sonra işini yapıyor. Karar ve sorumluluk sahibinde.
+- Testler 799/799.

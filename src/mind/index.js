@@ -37,15 +37,6 @@ function argSummary(args = {}) {
   return v == null ? '' : String(v).replace(/\s+/g, ' ').slice(0, 80);
 }
 
-// Model yokken kriz isaretli mesaja sabit destek satiri (modelsiz; yalniz guvenli yonlendirme, tavsiye yok)
-export function krizSatiri(metin) {
-  const t = String(metin || '').toLocaleLowerCase('tr');
-  if (/(kendimi öldür|intihar|ölmek istiyorum|yaşamak istemiyorum|kendime zarar|hepsi bitsin|canıma kıy)/u.test(t)) return 'Ama bunu duydum: kendine zarar verme tehlikesi varsa hemen 112\'yi ara ya da yanındaki birine söyle.';
-  if (/(göğsüm|nefes alamıyorum|bayıl|kalp)/u.test(t)) return 'Göğüs ağrısı ya da nefes darlığı varsa beklemeden 112\'yi ara.';
-  if (/(bahis|kumar|bas[ıi]caz?m|son kez bas|her şeyi bas|kupon|kaybettim)/u.test(t)) return 'Ama bunu duydum: şimdi para yatırma, siteyi kapat. Bağımlılık dürtüsü için Yeşilay danışma hattı 115.';
-  return null;
-}
-
 export class Mind {
   constructor({ store, bus, llm, gate, say, tickMs = 20000, settleMs = 3000 }) {
     Object.assign(this, { store, bus, llm, gate, say, tickMs, settleMs });
@@ -293,16 +284,31 @@ export class Mind {
       this.store.set('cevapsiz', [...list, { text, channel, messageId, ts: this.store.now() }].slice(-5));
       if (retry) return null;
       const why = /fetch failed|ECONNREFUSED|ulaşılamıyor/i.test(e.message) ? 'modele ulaşamıyorum' : /overloaded|aşırı yük|529|503/i.test(e.message) ? 'model şu an aşırı yüklü' : e.message.slice(0, 120);
-      // Model yokken de kriz mesajı cevapsiz kalmaz: sabit, guvenli bir destek cumlesi gider (Burak: gece "son kez basicam her seyi")
-      const kriz = krizSatiri(text);
+      // Cevapsiz mesaj icin yeniden deneme kurulur (eskiden yalniz baska bir kesinti duzelince ele aliniyordu: 19 saat, 8 gun)
+      this.yenidenDeneKur();
       // Bu durum mesaji hicbir zaman sesli okunmaz (sahibi sesli sorduysa da): yalniz yazili gider
-      const durum = `Şu an düşünemiyorum (${why}).${kriz ? ` ${kriz}` : ''} Mesajını aldım; bağlantı gelince cevaplayacağım.`;
+      const durum = `Şu an düşünemiyorum (${why}). Mesajını aldım; bağlantı gelince cevaplayacağım.`;
       await this.say(durum, { urgency: 'cevap', channel, oturum, sessizOku: true });
       return durum;
     } finally {
       if (ac && this.current?.ac === ac) this.current = null;
       this.bus.ui({ type: 'thinking', on: false, mode: 'cevap' });
     }
+  }
+
+  // Cevapsiz mesaj kaldiysa artan aralikla yeniden dene: 1, 2, 5, 10 dk, sonra 10 dk'da bir (12 saat sonra mesaj zaten dusulur)
+  yenidenDeneKur() {
+    if (this.stopped || this.yenidenDeneZaman) return;
+    const adimlar = [60e3, 120e3, 300e3, 600e3];
+    const ms = adimlar[Math.min(this.yenidenDeneSayac || 0, adimlar.length - 1)];
+    this.yenidenDeneSayac = (this.yenidenDeneSayac || 0) + 1;
+    this.yenidenDeneZaman = setTimeout(async () => {
+      this.yenidenDeneZaman = null;
+      if (this.stopped || !this.store.get('cevapsiz', []).length) { this.yenidenDeneSayac = 0; return; }
+      await this.resume().catch(() => {});
+      if (this.store.get('cevapsiz', []).length) this.yenidenDeneKur(); else this.yenidenDeneSayac = 0;
+    }, ms);
+    this.yenidenDeneZaman.unref?.();
   }
 
   // Model yeniden ulasilabilir oldu: beklemeyi birak, cevapsiz mesajlari cevapla, bekleyen olaylara bak

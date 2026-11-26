@@ -368,11 +368,7 @@ test('Zeynep ve Burak: guvenlik sorusu gunlerce tekrarlanmaz; kapanmis is uydurm
   assert.match(out, /karne 15 Ocak/);
 });
 
-test('Burak: model yokken kriz mesajina sabit destek; eski cevapsiz mesaj cevaplanmaz; kendi verisini okuyan ve saatle baslayan salt okuma komutu acilmaz', async () => {
-  const { krizSatiri } = await import('../src/mind/index.js');
-  assert.match(krizSatiri('kanka 18 bin kaybettim son kez basıcam her şeyi'), /115/);
-  assert.match(krizSatiri('ölmek istiyorum'), /112/);
-  assert.equal(krizSatiri('toplantı kaçta'), null);
+test('Burak: eski cevapsiz mesaj cevaplanmaz; kendi verisini okuyan ve saatle baslayan salt okuma komutu acilmaz', async () => {
   const tm = tools.find((x) => x.name === 'komut_calistir').tier;
   assert.equal(tm({ komut: 'Get-Date; Get-ChildItem -Force' }, { trigger: 'olay' }), 'asla');
   assert.equal(tm({ komut: 'Get-Content -Path "$env:APPDATA\\Seneschal\\*"' }, { trigger: 'olay' }), 'asla');
@@ -416,4 +412,22 @@ test('Zeynep 2: benzer metinli haftalik hatirlatma kopya sayilir; tatilde kadar 
   const out = await tools.find((x) => x.name === 'whatsapp_oku').run({ kisi: '6-A Veliler' }, { store, gate: { store, services: { whatsapp: { state: { ok: true }, read: async () => 'son mesajlar' } } } });
   assert.match(out, /karne 15 Ocak/);
   assert.doesNotMatch(out, /hahaha/);
+});
+
+test('Burak 2: ChatGPT akistaki gecici "overloaded" hatasinda yeniden dener; metin gelmeye basladiysa denemez; kullanim siniri denenmez', async () => {
+  const { ChatGPTProvider } = await import('../src/llm/chatgpt.js');
+  const p = Object.create(ChatGPTProvider.prototype);
+  p.yenidenDeneMs = [1, 1, 1];
+  let n = 0;
+  p.chatTek = async () => { n++; if (n < 3) throw new Error('ChatGPT: Our servers are currently overloaded. Please try again later.'); return { content: 'tamam', toolCalls: [] }; };
+  assert.equal((await p.chat({})).content, 'tamam');
+  assert.equal(n, 3);
+  n = 0;
+  p.chatTek = async () => { n++; throw new Error('ChatGPT HTTP 429: abonelik kullanım sınırı doldu.'); };
+  await assert.rejects(p.chat({}), /kullanım sınırı/);
+  assert.equal(n, 1);
+  n = 0;
+  p.chatTek = async ({ onText }) => { n++; onText?.('yarım'); throw new Error('ChatGPT: overloaded'); };
+  await assert.rejects(p.chat({ onText: () => {} }), /overloaded/);
+  assert.equal(n, 1, 'metin gelmisse ayni cevap iki kez yazilmasin');
 });
