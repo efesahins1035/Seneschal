@@ -24,6 +24,6 @@ Kurallar: Arayüz kendi işleyişini anlatmaz (ayar açıklamaları hariç). Öz
 
 ## Profesyonel uygulama için (Efe, 2026-11-26)
 
-12. **Profesyonel GitHub sayfalarıyla fark.** Profesyonel açık kaynak projelerin depolarına bakılır ve bizimkiyle karşılaştırılır: README düzeni, rozetler, CONTRIBUTING, SECURITY, LICENSE, issue ve PR şablonları, sürüm notları, CI, ekran görüntüleri ve demo. Eksikler listelenir ve tamamlanır.
-13. **OpenClaw ile karşılaştırma.** https://github.com/openclaw/openclaw incelenir: bizde eksik olan neler (kanallar, kurulum, eklenti ve beceri sistemi, dokümantasyon, güvenlik). Kopyalamak için değil, eksikleri görmek için; Seneschal OpenClaw çakması olmaz (CLAUDE.md).
-14. **GitHub sayfası İngilizce.** README ve docs önce İngilizceye çevrilir; Türkçe sonra ayrı dosya olarak gelir (README.tr.md), iki dil birbirine bağlantı verir.
+✅ (kısmen) 12. Yapıldı: SECURITY.md, CONTRIBUTING.md, issue/PR şablonları, dependabot, rozetler. LICENSE (MIT) eklendi. Kalan: depoyu açma kararı (Efe), sürüm etiketi ve GitHub Releases. **Profesyonel GitHub sayfalarıyla fark.** Profesyonel açık kaynak projelerin depolarına bakılır ve bizimkiyle karşılaştırılır: README düzeni, rozetler, CONTRIBUTING, SECURITY, LICENSE, issue ve PR şablonları, sürüm notları, CI, ekran görüntüleri ve demo. Eksikler listelenir ve tamamlanır.
+✅ 13. Sonuç: docs/KARSILASTIRMA-OPENCLAW.md. **OpenClaw ile karşılaştırma.** https://github.com/openclaw/openclaw incelenir: bizde eksik olan neler (kanallar, kurulum, eklenti ve beceri sistemi, dokümantasyon, güvenlik). Kopyalamak için değil, eksikleri görmek için; Seneschal OpenClaw çakması olmaz (CLAUDE.md).
+✅ (kısmen) 14. Yapıldı: README İngilizce, README.tr.md Türkçe, iki dilli banner. Kalan: docs/ belgelerinin çevirisi. **GitHub sayfası İngilizce.** README ve docs önce İngilizceye çevrilir; Türkçe sonra ayrı dosya olarak gelir (README.tr.md), iki dil birbirine bağlantı verir.

@@ -4,6 +4,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Eklendi ve değişti (2026-11-28)
+- Kişilik Hermes düzeninde: kısa `src/mind/ruh/SOUL.md` ve ayrı rehberler (düşünme, hafıza, sınırlar, yazı, ses). İçerik konularında (cinsellik, yasa dışı, siyaset, iş verisi) model sağlayıcının kuralları geçerli; yasa dışı kelime kilidi kaldırıldı.
+- WhatsApp: mesaj 45 saniye bekler; sahibi bu arada okuduysa bildirilmez, sessiz not olur (acil de olsa ulaşma zinciri başlamaz). Olaya sohbetin son 3-4 mesajı (sahibinin kendi yazdıkları "Sen" olarak) eklenir. Olaydan çıkan anı en çok 200 harf, mesaj kopyalanmaz.
+- Depo: İngilizce README (Türkçesi README.tr.md), SECURITY.md, CONTRIBUTING.md, issue ve PR şablonları, dependabot, OpenClaw karşılaştırması (docs/KARSILASTIRMA-OPENCLAW.md).
+
 ### Eklendi ve düzeltildi (2026-11-26, oyun alanı: Hasan, Zeynep, Burak)
 - Hatırlatma: sahibin istediği saatli hatırlatma modelden bağımsız, kodun kendisiyle gider; her gün ya da her hafta tekrar eder, aynı numarada kalır, bitiş tarihinde durur, `notu_sil kadar` ile ertelenir. Tekrar ve mola engellerine takılmaz, model kesintisinde kaybolmaz. Kopyası açılmaz; arka planda kendiliğinden silinmez.
 - Model kesintisi: ChatGPT'nin akış içinde gelen geçici "aşırı yüklü" hatası 3, 8 ve 20 saniye arayla yeniden denenir. Cevaplanamayan mesaj için 1, 2, 5 ve 10 dakika arayla kendiliğinden yeniden deneme kurulur (eskiden yalnız başka bir kesinti düzelince ele alınıyordu). 12 saatten eski cevapsız mesaj cevaplanmaz. "Şu an düşünemiyorum" hiç sesli okunmaz.

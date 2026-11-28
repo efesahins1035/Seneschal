@@ -1,0 +1,15 @@
+name: Idea
+description: Something Seneschal should notice, understand or be able to do
+labels: [idea]
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: The situation
+      description: Describe a real moment where Seneschal should have acted differently. Situations work better than feature names.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What a good assistant would do
