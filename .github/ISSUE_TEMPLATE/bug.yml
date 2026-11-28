@@ -1,0 +1,31 @@
+name: Bug
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did Seneschal do, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest steps or input that show the problem. Remove personal data.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+  - type: dropdown
+    id: model
+    attributes:
+      label: Model provider
+      options: [Ollama, ChatGPT subscription, OpenAI API, Claude API, Gemini API, Other]
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt
+      description: From data/logs/seneschal.log. Remove names, numbers and message contents.
+      render: text
