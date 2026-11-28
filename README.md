@@ -6,6 +6,7 @@
 <a href="https://github.com/efesahins1035/Seneschal/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/efesahins1035/Seneschal/test.yml?branch=cekirdek-v0&style=flat-square&label=tests" alt="Tests"></a>
 <img src="https://img.shields.io/badge/node-%E2%89%A524.11-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24.11+">
 <img src="https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square" alt="Platform: Windows">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License: MIT"></a>
 <img src="https://img.shields.io/badge/runs-locally-6b4fa0?style=flat-square" alt="Runs locally">
 </p>
 
@@ -112,6 +113,10 @@ Most design documents are in Turkish for now.
 - [docs/WARD.md](docs/WARD.md): in-chat screens (Ward) and their security model.
 - [docs/SES.md](docs/SES.md): push-to-talk and wake word.
 - [docs/KARSILASTIRMA-OPENCLAW.md](docs/KARSILASTIRMA-OPENCLAW.md): comparison with OpenClaw and what we're missing.
+
+## License
+
+[MIT](LICENSE)
 
 ## Troubleshooting
 

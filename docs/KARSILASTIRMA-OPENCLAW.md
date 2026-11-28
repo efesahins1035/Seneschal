@@ -22,7 +22,7 @@ Kaynak: [openclaw/openclaw](https://github.com/openclaw/openclaw) (README, VISIO
 ## Eksiklerimiz (önem sırasıyla)
 
 ### Depo ve topluluk (hemen)
-1. **LICENSE yok.** Açık kaynak olacaksa lisans şart (OpenClaw: MIT). Karar Efe'nin.
+1. ~~LICENSE yok.~~ MIT eklendi (2026-11-28).
 2. **Depo özel.** Herkese açılması ayrı bir karar.
 3. **SECURITY.md yok:** açık bildirme yolu, güven modeli, kapsam dışı olanlar.
 4. **CONTRIBUTING.md yok:** geliştirme kurulumu, PR kuralları, test beklentisi.

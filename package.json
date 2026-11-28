@@ -2,6 +2,7 @@
   "name": "seneschal",
   "version": "0.4.0",
   "private": true,
+  "license": "MIT",
   "description": "Görünmez sağ kol, ikinci kişilik: algı, dikkat, muhakeme, yetki kapısı.",
   "type": "module",
   "main": "src/main.js",

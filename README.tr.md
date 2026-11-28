@@ -140,6 +140,10 @@ docs/         belgeler
 - `npm start`: çalıştırır; `SENESCHAL_DATA` ve `PORT` ile ayrı bir veri klasörü ve port kullanılabilir.
 - Biçim: `.editorconfig` (utf-8, lf, 2 boşluk).
 
+## Lisans
+
+[MIT](LICENSE)
+
 ## Sorun giderme
 
 - **Node sürümü:** `node -v` en az 24.11 olmalı (`node:sqlite` gerekir). Eskiyse Node'u güncelle.
