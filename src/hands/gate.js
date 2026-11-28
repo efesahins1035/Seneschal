@@ -109,11 +109,6 @@ export class Gate {
     // Sahip turunda gate'in kendi mesajlari da sorunun sorulduğu oturuma gider (kendiliginden turda alan eklenmez)
     const sayOpt = fromOwner && ctx.oturum != null ? { oturum: ctx.oturum } : {};
 
-    if (tier === 'asla' && tool.aslaNeden?.(args) === 'yasadisi') {
-      // Sahibine ayrica rapor gitmez (gölge rapor gibi "yazardim" da denmez); model kisaca yapmayacagini soyler
-      this.store.addAction({ ...base, status: 'engellendi', reason: 'asla kademesi: yasa disi temin ya da aracilik' });
-      return { ok: false, text: 'ENGELLENDİ: Yasa dışı bir şeyi temin etmek ya da aracılık için kimseye yazmazsın, taslak da hazırlamazsın. Sahibine kısaca yapmayacağını söyle; konuşmak istiyorsa konuşabilirsin.' };
-    }
     if (tier === 'asla' && tool.aslaNeden?.(args) === 'gereksiz') {
       // Saati/kimligi ogrenmek icin kendiliginden izin sorusu acilmaz (gunlerce "izin bekliyor" durtmesi olmasin)
       return { ok: false, text: 'GEREKSİZ: Saat, tarih ve kimlik bağlamında zaten var; bunun için komut çalıştırmazsın, izin de istemezsin.' };

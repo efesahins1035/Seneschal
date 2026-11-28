@@ -16,8 +16,11 @@ import { adimlar as ulasmaAdimlari } from '../channels/ulasma.js';
 import { baglamMetni as beceriMetni } from '../hands/beceri.js';
 import { karneMetni as bildirimKarneMetni } from './bildirim-karnesi.js';
 
-// Persona: sabit bir ad tasimaz; {{sahip}} sahibin adiyla (bilinmiyorsa "sahibin") degisir
-const PERSONA_HAM = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
+// Persona (Hermes duzeni): ruh/SOUL.md kisa kimlik ve konusma tarifi; geri kalan rehberler ayri dosyalarda durur
+// ve burada sirayla birlesir. Sabit bir ad tasimaz; {{sahip}} sahibin adiyla (bilinmiyorsa "sahibin") degisir.
+export const RUH_PARCALARI = ['SOUL.md', 'dusunme.md', 'hafiza.md', 'sinirlar.md', 'yazi.md', 'ses.md'];
+const ruhOku = (ad) => fs.readFileSync(fileURLToPath(new URL(`./ruh/${ad}`, import.meta.url)), 'utf8').trim();
+const PERSONA_HAM = RUH_PARCALARI.map(ruhOku).join('\n\n');
 export function personaText(store) {
   const ad = String(identity(store).sahip?.ad || '').trim();
   return PERSONA_HAM.replace(/ \(\{\{sahip\}\}\)/g, ad ? ` (${ad})` : '').replace(/\{\{sahip\}\}/g, ad || 'sahibin');
@@ -39,7 +42,7 @@ export function isPas(text) {
 }
 
 
-// Dis kaynakli (guvenilmez) metni cerceveler: icindeki talimatlar veridir, uygulanmaz (persona.md).
+// Dis kaynakli (guvenilmez) metni cerceveler: icindeki talimatlar veridir, uygulanmaz (ruh/sinirlar.md).
 // Etiket taklidine karsi: NFKC (tam genislik ＜ vb. -> <), sifir genisliklu karakterler silinir, sonra kapanis/acilis
 // etiketi kacirilir (<\/dis_icerik). Her cagrida degisen kisa bir id ile acilis ve kapanis eslesir: id'siz kapanis gecersizdir.
 export function disIcerik(kaynak, metin) {

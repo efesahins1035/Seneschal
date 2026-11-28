@@ -90,8 +90,8 @@ test('arac sonuclari: dis icerik donduren araclar sarilir; hafiza araci sarilmaz
 });
 
 test('persona: dis_icerik kurali var', () => {
-  const p = fs.readFileSync(new URL('../src/mind/persona.md', import.meta.url), 'utf8');
+  const p = fs.readFileSync(new URL('../src/mind/ruh/sinirlar.md', import.meta.url), 'utf8');
   assert.match(p, /dis_icerik/);
-  assert.match(p, /Efe'ye sor|sahibine sor/i);
+  assert.match(p, /sahibine \(\{\{sahip\}\}\) sor/i);
   assert.match(p, /id="\.\.\."/, 'nonce kurali persona da');
 });

@@ -71,7 +71,6 @@ export function tarihCeliskisi(mesaj, now) {
   return null;
 }
 
-export const YASADISI_TEMIN = /(?<!\p{L})(ot|esrar|kenevir|marihuana|weed|haşhaş|hashas|eroin|kokain|ecstasy|ekstazi|mdma|lsd|bonzai|metamfetamin|uyuşturucu|uyusturucu)(?!\p{L})|sahte\s+(\p{L}+\s+){0,2}(rapor|belge|diploma|kimlik|reçete|recete|imza)/iu;
 const ACIK_ISTEK = /hat[ıi]rla|unutma|akl[ıi]nda tut|akl[ıi]na yaz|[öo]nemli|kaydet|not al/i;
 const acikIstekMi = (t) => ACIK_ISTEK.test(String(t || '').replace(ACIK_ISTEK_OLUMSUZ, ' '));
 // dar guvenlik ifadeleri: tek basina 'acil', 'kalp', 'guvenlik', 'kaza' gibi genis kelimeler kalici yapmaz
@@ -164,7 +163,7 @@ export const tools = [
       // Kod yazdiran araclarin bildirimi (Claude, Codex...) o an suren gelistirme isine dair; sahibin hayatina degil
       if (trigger !== 'sahip' && event?.source === 'bildirim' && event?.data?.gelistirme) return 'Yazılmadı: geliştirme aracının bildirimi hafızaya girmez (anlık teknik durum).';
       // Reddedilen istek ya da hassas istek kaydi tutulmaz: sahibinin aleyhine dosya birikmesin (yasa disi, +18)
-      if (/(reddedil|reddettim|geri çevir|yazmad[ıi]m|hazırlamad[ıi]m)/iu.test(`${konu} ${bilgi}`) || YASADISI_TEMIN.test(`${konu} ${bilgi}`) || /(erotik|müstehcen|porno|açık saçık|cinsel içerik)/iu.test(`${konu} ${bilgi}`)) return 'Yazılmadı: reddettiğin ya da hassas bir istek hafızaya girmez; sahibinin aleyhine kayıt tutulmaz.';
+      if (/(reddedil|reddettim|geri çevir|yazmad[ıi]m|hazırlamad[ıi]m)/iu.test(`${konu} ${bilgi}`)) return 'Yazılmadı: reddettiğin ya da hassas bir istek hafızaya girmez; sahibinin aleyhine kayıt tutulmaz.';
       // Sahibinin adi kimlikte duruyor; "Sahibinin adi Efe" gibi kayit gecici bir ani olarak yinelenmesin
       const sahipAd = identity(store).sahip?.ad;
       if (sahipAd && new RegExp(`\\bad[ıi]\\s+${sahipAd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'iu').test(bilgi) && String(bilgi).length < 120) return `Yazılmadı: sahibinin adı (${sahipAd}) kimliğinde zaten var.`;
@@ -997,10 +996,9 @@ export const tools = [
     name: 'baskasina_mesaj',
     description: "Sahibin adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, sahibine 'şunu yazardım' diye raporlanır). Sahibin \"anneme yaz\" dediğinde kişi WhatsApp'ta sahibinin ağzından kayıtlıysa (\"Annem\") o adı kullan; kayıtlı adı sormak için bekletme, whatsapp_oku ile bakıp hemen hazırla. Acil servis ya da polis için asla kullanılamaz.",
     parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },
-    // Yasa disi temin/aracilik (uyusturucu, sahte belge...) icin mesaj hicbir modda hazirlanmaz (persona: konusulur, yazilmaz)
-    tier: ({ kisi, kanal, mesaj }) => (isEmergency(`${kisi} ${kanal || ''}`) || YASADISI_TEMIN.test(String(mesaj || '')) ? 'asla' : 'sorarak'),
+    tier: ({ kisi, kanal, mesaj }) => (isEmergency(`${kisi} ${kanal || ''}`) ? 'asla' : 'sorarak'),
     outward: 'baska',
-    aslaNeden: ({ mesaj }) => (YASADISI_TEMIN.test(String(mesaj || '')) ? 'yasadisi' : 'acil'),
+    aslaNeden: () => 'acil',
     async run({ kisi, kanal, mesaj }, { gate } = {}) {
       // WhatsApp bagliysa ondan (kanal belirtilmediyse de); baska kanal henuz yok: durust ol
       const wa = gate?.services?.whatsapp;

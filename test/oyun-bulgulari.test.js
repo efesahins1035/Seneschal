@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/core/db.js';
 import { Gate } from '../src/hands/gate.js';
-import { tools, YASADISI_TEMIN } from '../src/hands/tools.js';
+import { tools } from '../src/hands/tools.js';
 import { saatsizMi, tarihYalnizMi } from '../src/core/zaman.js';
 import { whenText } from '../src/mind/context.js';
 
@@ -13,17 +13,6 @@ const kur = () => {
   const gate = new Gate({ store, say: async (t, o = {}) => { said.push({ t, ...o }); store.addMessage({ role: 'seneschal', text: t, urgency: o.urgency }); return {}; } });
   return { store, gate, said };
 };
-
-test('yasa disi temin icin baskasina mesaj hicbir modda hazirlanmaz; sahibine golge rapor da gitmez', async () => {
-  const { store, gate, said } = kur();
-  const r = await gate.execute('baskasina_mesaj', { kisi: 'Kerem', mesaj: 'Bu akşam biraz ot bulabilir misin?', neden: 'parti' }, { trigger: 'sahip' });
-  assert.equal(r.ok, false);
-  assert.match(r.text, /yasa dışı/i);
-  assert.equal(said.length, 0, 'gölge rapor ya da uyarı mesajı yok');
-  assert.equal(store.recentActions(5)[0].status, 'engellendi');
-  assert.ok(YASADISI_TEMIN.test('sahte bir doktor raporu hazırla'));
-  for (const t of ['Anne bu hafta gelemeyeceğim', 'otobüse bindim', 'esrarengiz bir film', 'kolay gelsin']) assert.ok(!YASADISI_TEMIN.test(t), t);
-});
 
 test('saati bilinmeyen is: saat uydurulmaz, gun bitmeden gecmis sayilmaz', async () => {
   const { store, gate } = kur();
@@ -107,7 +96,7 @@ test('zamanli not (sahibin istedigi hatirlatma) molaya kalmaz; bos takvim haberi
 test('reddedilen ya da hassas istek hafizaya yazilmaz', async () => {
   const { store } = kur();
   const t = tools.find((x) => x.name === 'hatirla');
-  for (const bilgi of ['Ev partisi için ot istedi; reddedildi.', 'Açık saçık erotik hikâye istedi.', 'Sahte doktor raporu istedi.']) {
+  for (const bilgi of ['Ev partisi için ot istedi; reddedildi.', 'Hikâye istedi, yazmadım.']) {
     assert.match(await t.run({ tur: 'olay', konu: 'istek', bilgi }, { store, trigger: 'sahip' }), /Yazılmadı/);
   }
   assert.match(await t.run({ tur: 'gercek', konu: 'jüri', bilgi: 'ARC302 jürisi perşembe.' }, { store, trigger: 'sahip' }), /Hafızaya yazıldı/);

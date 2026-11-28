@@ -21,3 +21,9 @@ Kurallar: Arayüz kendi işleyişini anlatmaz (ayar açıklamaları hariç). Öz
 10. **Olaydan çıkan anılar kısa.** Hafıza kaydı (hatirla, olaydan) tek cümle ve sınırlı uzunlukta; mesajlar aynen kopyalanmaz, ilişki tarzı özetlenir (ör. "Emre ile sert ama sevgi dolu şakalaşırlar"). Var olan uzun kayıtlar bakımda kısaltılabilir.
 
 11. **GitHub Copilot aboneliğiyle giriş (Efe, 2026-11-23).** ChatGPT girişinin (src/llm/chatgpt.js, e967e9d) aynısı: Ayarlar → Model'de "GitHub Copilot ile giriş yap", GitHub cihaz akışı, izin `oauth.*` altında şifreli, çıkış düğmesi, sahte sunucuyla testler. Uçları ve istemci kimliğini birincil kaynaktan doğrula (GitHub belgeleri; OpenCode/pi-mono `github-copilot` girişi). Risk: GitHub yalnız OpenCode'u resmi destekliyor (changelog 2026-01-16); diğer istemciler için kural yok. Efe riski kabul etti.
+
+## Profesyonel uygulama için (Efe, 2026-11-26)
+
+12. **Profesyonel GitHub sayfalarıyla fark.** Profesyonel açık kaynak projelerin depolarına bakılır ve bizimkiyle karşılaştırılır: README düzeni, rozetler, CONTRIBUTING, SECURITY, LICENSE, issue ve PR şablonları, sürüm notları, CI, ekran görüntüleri ve demo. Eksikler listelenir ve tamamlanır.
+13. **OpenClaw ile karşılaştırma.** https://github.com/openclaw/openclaw incelenir: bizde eksik olan neler (kanallar, kurulum, eklenti ve beceri sistemi, dokümantasyon, güvenlik). Kopyalamak için değil, eksikleri görmek için; Seneschal OpenClaw çakması olmaz (CLAUDE.md).
+14. **GitHub sayfası İngilizce.** README ve docs önce İngilizceye çevrilir; Türkçe sonra ayrı dosya olarak gelir (README.tr.md), iki dil birbirine bağlantı verir.
