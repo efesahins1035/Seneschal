@@ -90,8 +90,13 @@ export const toIntl = (num) => (num.length === 10 && num.startsWith('5') ? `90${
 export class WhatsApp {
   // makeClient: test icin; verilmezse whatsapp-web.js ile gercek istemci
   // blocked: sahibinin okunmasini istemedigi sohbetler [{id, name}] (Ayarlar → WhatsApp)
-  constructor({ dataDir, bus, store, inbox, onStatus = () => {}, makeClient = null, env = process.env, blocked = () => [], kapi = null }) {
+  // okunduMs: mesaj olay olmadan once beklenen sure; bu surede sahibi sohbeti (telefonda ya da baska yerde) okuduysa
+  // olay "goruldu" isaretiyle gider ve bildirim olmaz. Test istemcisinde varsayilan 0 (hemen, kontrol yok).
+  static OKUNDU_MS = 45e3;
+  constructor({ dataDir, bus, store, inbox, onStatus = () => {}, makeClient = null, env = process.env, blocked = () => [], kapi = null, okunduMs = null }) {
     Object.assign(this, { dataDir, bus, store, inbox, onStatus, makeClient, env, blocked, kapi });
+    this.okunduMs = okunduMs ?? (makeClient ? 0 : WhatsApp.OKUNDU_MS);
+    this.bekleyen = new Set();
     this.state = { ok: null, error: null, qr: null, me: null, syncing: false };
     this.seen = new Set();
   }
@@ -159,7 +164,7 @@ export class WhatsApp {
     });
   }
 
-  async stop() { this.stopped = true; clearTimeout(this.readyTimer); clearInterval(this.poller); try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
+  async stop() { this.stopped = true; clearTimeout(this.readyTimer); clearInterval(this.poller); for (const z of this.bekleyen) clearTimeout(z); this.bekleyen.clear(); try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
 
   ready(me) {
     clearTimeout(this.readyTimer);
@@ -192,7 +197,7 @@ export class WhatsApp {
     const name = raw.isGroup ? raw.sender : raw.chatName || raw.sender;
     return {
       id: { _serialized: raw.id, remote: raw.remote }, from: raw.remote, fromMe: false, isStatus: false,
-      type: raw.type, body: raw.body, hasMedia: raw.isMedia, size: raw.size, _data: { notifyName: raw.sender },
+      type: raw.type, body: raw.body, t: raw.t, hasMedia: raw.isMedia, size: raw.size, _data: { notifyName: raw.sender },
       getChat: async () => ({ name: raw.chatName || name || raw.remote, isGroup: raw.isGroup }),
       getContact: async () => ({ name }),
       downloadMedia: async () => {
@@ -232,11 +237,42 @@ export class WhatsApp {
     }
     const kind = m.type === 'chat' ? '' : m.type === 'document' ? ' [belge]' : m.type === 'image' ? ' [fotoğraf]' : m.type === 'ptt' || m.type === 'audio' ? ' [sesli mesaj]' : m.type === 'video' ? ' [video]' : ` [${m.type}]`;
     const body = String(m.body || '').slice(0, 1500);
-    this.bus.publish({
+    const remote = m.id?.remote || m.from;
+    const oncesi = await this.oncesi(remote, m, chat).catch(() => []);
+    const baglam = oncesi.length ? `\nSohbetin öncesi:\n${oncesi.map((x) => `- ${x.kim}: ${x.metin}`).join('\n')}` : '';
+    const ev = {
       source: 'whatsapp', kind: 'mesaj',
-      text: `WhatsApp — ${who}${where}${kind}: ${body ? `"${body.slice(0, 400)}"` : '(metin yok)'}${file ? ` · kaydedildi: ${file}` : ''}`,
-      data: { kimden: who, sohbet: chat?.name || who, grup: Boolean(chat?.isGroup), tur: m.type, metin: body, dosya: file },
-    });
+      text: `WhatsApp — ${who}${where}${kind}: ${body ? `"${body.slice(0, 400)}"` : '(metin yok)'}${file ? ` · kaydedildi: ${file}` : ''}${baglam}`,
+      data: { kimden: who, sohbet: chat?.name || who, grup: Boolean(chat?.isGroup), tur: m.type, metin: body, dosya: file, ...(oncesi.length ? { oncesi } : {}) },
+    };
+    if (!this.okunduMs) { this.bus.publish(ev); return; }
+    // Sahibi bu arada sohbeti okuduysa (okunmamis sayisi 0) haberi zaten var: olay sessiz not olur
+    const z = setTimeout(async () => {
+      this.bekleyen.delete(z);
+      if (this.stopped) return;
+      let okundu = false;
+      try { okundu = (await this.listChats()).find((c) => c.id === remote)?.unread === 0; } catch { /* bilinmiyor: okunmamis say */ }
+      if (okundu) { ev.data.goruldu = true; ev.text += "\n(Sahibin bu mesajı WhatsApp'ta zaten okudu: ona ayrıca söyleme; gerekiyorsa sessiz not al.)"; }
+      this.bus.publish(ev);
+    }, this.okunduMs);
+    z.unref?.();
+    this.bekleyen.add(z);
+  }
+
+  // Karsidan mesaj gelince sohbetin son 3-4 mesaji (sahibinin kendi yazdiklari "Sen" olarak) baglam olur;
+  // sahibinin mesaji ayri olay degildir. Grupta okunmasi istenmeyen kisinin mesaji girmez.
+  async oncesi(remote, m, chat) {
+    if (!this.client || (!this.client.chatMessages && !this.client.pupPage)) return [];
+    const son = await this.chatMessages(remote, 6);
+    const govde = String(m.body || '');
+    const liste = son.filter((x) => !m.t || !x.t || x.t <= m.t);
+    // gelen mesajin kendisi listenin sonundaysa cikar
+    const i = liste.map((x) => !x.fromMe && String(x.body || '') === govde).lastIndexOf(true);
+    if (i >= 0 && i >= liste.length - 2) liste.splice(i, 1);
+    return liste.slice(-4)
+      .filter((x) => x.fromMe || !chat?.isGroup || !this.isBlockedSender(x.who))
+      .filter((x) => x.type !== 'ciphertext')
+      .map((x) => ({ kim: x.fromMe ? 'Sen' : chat?.isGroup ? (x.who || '?') : (chat?.name || 'o'), metin: (x.body || `[${KIND[x.type] || x.type}]`).slice(0, 200) }));
   }
 
   // Mesaj geldigi anda WhatsApp medyayi henuz cekmemis olabilir ("icerik yok"): hazir olana kadar birkac kez dene

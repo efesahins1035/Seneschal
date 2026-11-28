@@ -268,3 +268,45 @@ test('WhatsApp: boyutu sınırı aşan medya hiç indirilmez', async () => {
   assert.equal(indirildi, 0, 'indirme çağrılmadı');
   assert.match(events[0].data.dosya, /sınırını aşıyor/);
 });
+
+test('WhatsApp: sohbetin son mesajları (sahibinin kendi yazdıkları "Sen") olaya bağlam olarak eklenir', async () => {
+  const { wa, client, events } = await setup();
+  client.chatMessages = async () => [
+    { fromMe: false, type: 'chat', body: 'akşam maç var mı', t: 100 },
+    { fromMe: true, type: 'chat', body: 'var, 9da gel', t: 110 },
+    { fromMe: true, type: 'image', body: '', t: 120 },
+    { fromMe: false, type: 'chat', body: 'hahaha o foto ne ya', t: 130 },
+  ];
+  await wa.handle(msg({ from: 'z@c.us', id: { _serialized: 'k1', remote: 'z@c.us' }, t: 130, body: 'hahaha o foto ne ya' }));
+  assert.equal(events.length, 1);
+  assert.match(events[0].text, /Sohbetin öncesi:\n- Zeynep: akşam maç var mı\n- Sen: var, 9da gel\n- Sen: \[fotoğraf\]$/);
+  assert.equal(events[0].data.oncesi.length, 3, 'gelen mesajın kendisi tekrar edilmez');
+});
+
+test('WhatsApp: bekleme süresinde sahibi sohbeti okuduysa olay "görüldü" gider; okumadıysa normal', async () => {
+  const { wa, client, events } = await setup();
+  wa.okunduMs = 20;
+  let unread = 0;
+  client.listChats = async () => [{ name: 'Zeynep', id: 'z@c.us', isGroup: false, unread, t: 0 }];
+  await wa.handle(msg({ from: 'z@c.us', id: { _serialized: 'o1', remote: 'z@c.us' }, body: 'geldim kapıdayım' }));
+  assert.equal(events.length, 0, 'hemen olay olmaz, beklenir');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(events.length, 1);
+  assert.equal(events[0].data.goruldu, true);
+  assert.match(events[0].text, /zaten okudu/);
+  unread = 1;
+  await wa.handle(msg({ from: 'z@c.us', id: { _serialized: 'o2', remote: 'z@c.us' }, body: 'neredesin' }));
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(events.length, 2);
+  assert.equal(events[1].data.goruldu, undefined);
+  await wa.stop();
+});
+
+test('WhatsApp: görülmüş mesaj için sahibine_soyle sessiz kalır (acil bile ulaşma zinciri başlatmaz)', async () => {
+  const { tools } = await import('../src/hands/tools.js');
+  const t = tools.find((x) => x.name === 'sahibine_soyle');
+  const said = [];
+  const say = async (m, o) => { said.push(o.urgency); return {}; };
+  await t.run({ mesaj: 'Zeynep kapıda.', aciliyet: 'acil' }, { say, trigger: 'olay', event: { id: 1, source: 'whatsapp', kind: 'mesaj', data: { goruldu: true } } });
+  assert.deepEqual(said, ['sessiz']);
+});

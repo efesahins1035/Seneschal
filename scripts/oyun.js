@@ -94,6 +94,8 @@ const { WhatsApp } = await import('../src/channels/whatsapp.js');
 const { sahteWhatsApp, sahteTelegram } = await import('./oyun/kanallar.js');
 // WhatsApp: tarayici yerine sahte WhatsApp Web sayfasi; geri kalan butun kanal kodu gercek
 WhatsApp.prototype.realClient = async function realClient() { return W?.wa?.istemci || null; };
+// Okundu beklemesi gercek zamanla isler (45 sn); simulasyonda mesaj hemen olay olur
+WhatsApp.OKUNDU_MS = 0;
 // Medya indirme: gercek kod sayfadan base64 ceker; burada senaryonun gercek dosyasi ayni bicimde (mimetype, filename, data) verilir.
 // Boyut siniri, klasor yerlesimi ve yazma gercek download() kodunda kalir.
 const asilIndir = WhatsApp.prototype.download;

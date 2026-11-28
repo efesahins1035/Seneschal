@@ -420,3 +420,14 @@ test('Burak 2: ChatGPT akistaki gecici "overloaded" hatasinda yeniden dener; met
   await assert.rejects(p.chat({ onText: () => {} }), /overloaded/);
   assert.equal(n, 1, 'metin gelmisse ayni cevap iki kez yazilmasin');
 });
+
+test('olaydan cikan ani kisa olur; mesaj aynen kopyalanmaz', async () => {
+  const { store } = kur();
+  const t = tools.find((x) => x.name === 'hatirla');
+  const metin = 'Abi sen yine mi geç kaldın, seni bir dahaki maçta kesin döveceğim, haberin olsun hahaha';
+  const event = { source: 'whatsapp', data: { metin } };
+  assert.match(await t.run({ tur: 'iliski', konu: 'Emre', bilgi: `Emre şöyle yazdı: ${metin}` }, { store, trigger: 'olay', event }), /kopyalama/);
+  assert.match(await t.run({ tur: 'iliski', konu: 'Emre', bilgi: 'x'.repeat(250) }, { store, trigger: 'olay', event }), /tek kısa cümle/);
+  assert.match(await t.run({ tur: 'iliski', konu: 'Emre', bilgi: 'Emre ile sert ama sevgi dolu şakalaşırlar.' }, { store, trigger: 'olay', event }), /Hafızaya yazıldı/);
+  assert.match(await t.run({ tur: 'gercek', konu: 'uzun', bilgi: 'y'.repeat(250) }, { store, trigger: 'sahip' }), /Hafızaya yazıldı/, 'sahibin turunda sınır yok');
+});

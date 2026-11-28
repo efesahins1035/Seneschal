@@ -156,7 +156,7 @@ export const tools = [
   // ---------------- hafiza ----------------
   {
     name: 'hatirla',
-    description: "Sahibin ve onun hayatı, insanları, ilişkileri, alışkanlıkları ya da tercihleri hakkında kalıcı bir şey öğrendiğinde hafızana yaz. tur: gercek | kisi | iliski | aliskanlik | tercih | olay. konu: kısa başlık (kişi adı, proje adı...). cekirdek: sahibin açıkça 'bunu unutma / önemli' dediği, kimliğiyle ilgili ya da güvenlik talimatı (sağlık, acil durum) olan bilgiler için true. Bir kez bahsedilen proje, plan ya da heves çekirdek değildir; zamanla tekrar ederse kendiliğinden yerleşir. Teknik anlık ayrıntı (süreç numarası, test sayısı, puan, sürüm) sahibin hayatına dair değildir; yazma.",
+    description: "Sahibin ve onun hayatı, insanları, ilişkileri, alışkanlıkları ya da tercihleri hakkında kalıcı bir şey öğrendiğinde hafızana yaz. tur: gercek | kisi | iliski | aliskanlik | tercih | olay. konu: kısa başlık (kişi adı, proje adı...). cekirdek: sahibin açıkça 'bunu unutma / önemli' dediği, kimliğiyle ilgili ya da güvenlik talimatı (sağlık, acil durum) olan bilgiler için true. Bir kez bahsedilen proje, plan ya da heves çekirdek değildir; zamanla tekrar ederse kendiliğinden yerleşir. Teknik anlık ayrıntı (süreç numarası, test sayısı, puan, sürüm) sahibin hayatına dair değildir; yazma. Bir olaydan (mesaj, e-posta) yazıyorsan tek kısa cümle yaz; mesajı kopyalama, ne anlattığını özetle (ör. Emre ile sert ama sevgi dolu şakalaşırlar).",
     parameters: { type: 'object', properties: { tur: { type: 'string' }, konu: { type: 'string' }, bilgi: { type: 'string' }, cekirdek: { type: 'boolean' } }, required: ['bilgi'] },
     tier: 'serbest',
     run({ tur = 'gercek', konu = '', bilgi, cekirdek = false }, { store, trigger, event, ownerText = '' }) {
@@ -170,6 +170,14 @@ export const tools = [
       // Cekirdek (her kararda gorulen) hafiza yalniz sahibin turunda; olay icerigi cekirdegi kirletemez.
       // Sahip acikca istediyse ya da bir guvenlik talimatiysa hemen kalici; yoksa aday olur, tekrarla yerlesir.
       const sahip = trigger === 'sahip';
+      // Olaydan cikan ani kisa olur: tek cumle, mesaj aynen kopyalanmaz (iliski tarzi ozetlenir)
+      if (!sahip) {
+        if (String(bilgi).length > 200) return 'Yazılmadı: olaydan çıkan anı tek kısa cümle olur (en çok 200 harf). Özünü yaz; mesajı kopyalama.';
+        const kaynakMetin = trFold(String(event?.data?.metin || ''));
+        const b = trFold(String(bilgi));
+        const parca = kaynakMetin.length >= 40 && [...Array(Math.max(0, kaynakMetin.length - 39)).keys()].some((i) => i % 10 === 0 && b.includes(kaynakMetin.slice(i, i + 40)));
+        if (parca) return 'Yazılmadı: mesajı aynen kopyalama; ne anlama geldiğini tek cümleyle özetle (ör. "Emre ile sert ama sevgi dolu şakalaşırlar").';
+      }
       const core = Boolean(cekirdek) && sahip;
       const acik = core && (acikIstekMi(ownerText) || GUVENLIK_NOTU.test(`${konu} ${bilgi}`));
       const kaynak = sahip ? (acik ? 'sahip_acik' : 'sahip_sohbet') : `olay:${trigger || 'bilinmiyor'}`;
@@ -256,6 +264,8 @@ export const tools = [
       // Ic isaretler sahibine gitmez: "PAS" (yapacak bir sey yok) ve yazili mesajin basindaki ses tonu etiketi ("[softly]")
       if (/^\s*PAS\s*\.?\s*$/i.test(String(hamMesaj || ''))) return 'Gönderilmedi: PAS bir iç işarettir; söylenecek bir şey yoksa hiçbir araç çağırma.';
       const mesaj = yol === 'sesli' ? String(hamMesaj) : String(hamMesaj).replace(/^\s*(\[[a-z][a-z ]{1,20}\]\s*)+/i, '');
+      // Sahibin WhatsApp'ta zaten okudugu mesaj: haberi var, bildirim ve ulasma zinciri yok; sessiz not olur
+      if (trigger !== 'sahip' && event?.source === 'whatsapp' && event?.data?.goruldu) aciliyet = 'sessiz';
       // Sahip turunda mesaj sorunun sorulduğu oturuma gider; kendiliğinden turda oturum yok (aktif oturum)
       // Hangi olaydan doğdu: sahibinin "gereksiz/işe yaradı" tepkisi kaynağa göre öğrenilir (mind/bildirim-karnesi.js)
       const olay = trigger !== 'sahip' && event?.id != null ? { id: event.id, source: event.source, kind: event.kind } : null;
