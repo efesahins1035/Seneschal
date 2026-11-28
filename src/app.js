@@ -11,6 +11,7 @@ import { setAyarKaynagi } from './core/ayar.js';
 import { log } from './core/log.js';
 import { createProvider, SwitchableLLM } from './llm/index.js';
 import { chatgptDeposu, chatgptGiris } from './llm/chatgpt.js';
+import { copilotDeposu, copilotGiris } from './llm/copilot.js';
 import { findOllama, startOllama, isLocalUrl } from './llm/ollama-start.js';
 import { seedMemory } from './memory/index.js';
 import { identity } from './core/identity.js';
@@ -70,6 +71,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const bus = new Bus(store, { kapi });
   // ChatGPT aboneligi: izinler ayarlarda sifreli (yenilenince yenisi yazilir)
   chatgptDeposu({ oku: () => settings.get().oauth?.chatgpt || '', yaz: (v) => settings.update({ 'oauth.chatgpt': v }) });
+  copilotDeposu({ oku: () => settings.get().oauth?.copilot || '', yaz: (v) => settings.update({ 'oauth.copilot': v }) });
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
   const status = { mcp: [], model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
@@ -371,6 +373,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // Abonelikle giris (Ayarlar > Model): giris ya da cikis olunca saglayici yeniden kurulur
   app.oauth = {
     chatgpt: chatgptGiris({ onDegisti: () => { llm.set(createProvider(settings.get().llm)); checkModel(); bus.ui({ type: 'refresh' }); } }),
+    copilot: copilotGiris({ onDegisti: () => { llm.set(createProvider(settings.get().llm)); checkModel(); bus.ui({ type: 'refresh' }); } }),
   };
 
   // Disa aktarma: sahibinin butun verisi, okunabilir JSON. Yalniz sahibinin acik onayiyla ("AKTAR"; sifirlamadaki desen)

@@ -39,7 +39,7 @@ Kaynak: [openclaw/openclaw](https://github.com/openclaw/openclaw) (README, VISIO
 ### Çalışma zamanı
 12. **Eklenti sistemi yok.** Bizde MCP ve beceriler var ama paketlenmiş eklenti (kanal, sağlayıcı, beceri paketi) ve bir eklenti arayüzü yok. OpenClaw'ın kuralı iyi: çekirdek her istekte maliyet getirir, yeni yetenek eklentiye.
 13. **Kanallar az:** WhatsApp, Telegram, e-posta var; Discord, Slack, Signal, iMessage, SMS yok.
-14. **Model sağlayıcıları az:** Ollama, ChatGPT aboneliği, OpenAI, Claude, Gemini var; OpenRouter, Copilot (SIRADAKI 11), yerel llama.cpp/LM Studio yok. Model yokken yedek sağlayıcıya geçiş zayıf.
+14. **Model sağlayıcıları az:** Ollama, ChatGPT aboneliği, OpenAI, Claude, Gemini var; OpenRouter, yerel llama.cpp/LM Studio yok. Model yokken yedek sağlayıcıya geçiş zayıf.
 15. **Komut sandbox'ı yok:** komutlar yetki kapısından geçiyor ama izole bir ortamda çalışmıyor.
 16. **Tanımadığı göndericiyle eşleştirme:** Telegram'da yabancıya cevap vermiyor ve sahibine söylüyor; OpenClaw'daki gibi kodla onaylanan eşleştirme yok.
 17. **Alt ajanlar ve uzun işler:** OpenClaw'da oturumlar, otomasyonlar ve alt ajanlar var; bizde kodlama modu var ama uzun süren işleri arka planda yürütme zayıf.

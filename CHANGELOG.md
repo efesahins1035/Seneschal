@@ -5,6 +5,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 ## [Yayımlanmadı]
 
 ### Eklendi ve değişti (2026-11-28)
+- Model: GitHub Copilot aboneliğiyle giriş (Ayarlar → Model). GitHub cihaz akışı, izin şifreli; Copilot hesabı ve API adresi doğrulanır, yabancı adrese izin gitmez. Varsayılan sohbet modeli claude-sonnet-5.5, arka plan gpt-4.1 (ek ücretli istek saymaz); araç adımları "agent" sayılır.
 - Kişilik Hermes düzeninde: kısa `src/mind/ruh/SOUL.md` ve ayrı rehberler (düşünme, hafıza, sınırlar, yazı, ses). İçerik konularında (cinsellik, yasa dışı, siyaset, iş verisi) model sağlayıcının kuralları geçerli; yasa dışı kelime kilidi kaldırıldı.
 - WhatsApp: mesaj 45 saniye bekler; sahibi bu arada okuduysa bildirilmez, sessiz not olur (acil de olsa ulaşma zinciri başlamaz). Olaya sohbetin son 3-4 mesajı (sahibinin kendi yazdıkları "Sen" olarak) eklenir. Olaydan çıkan anı en çok 200 harf, mesaj kopyalanmaz.
 - Depo: İngilizce README (Türkçesi README.tr.md), SECURITY.md, CONTRIBUTING.md, issue ve PR şablonları, dependabot, OpenClaw karşılaştırması (docs/KARSILASTIRMA-OPENCLAW.md).
