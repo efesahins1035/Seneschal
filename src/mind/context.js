@@ -3,7 +3,7 @@ import { focusText } from '../senses/rhythm.js';
 import { lookText } from '../look/index.js';
 import { sessionText } from './sessions.js';
 import { ayar } from '../core/ayar.js';
-import { TZ } from '../core/zaman.js';
+import { TZ, saatsizMi } from '../core/zaman.js';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +16,11 @@ import { adimlar as ulasmaAdimlari } from '../channels/ulasma.js';
 import { baglamMetni as beceriMetni } from '../hands/beceri.js';
 import { karneMetni as bildirimKarneMetni } from './bildirim-karnesi.js';
 
-// Persona: sabit bir ad tasimaz; {{sahip}} sahibin adiyla (bilinmiyorsa "sahibin") degisir
-const PERSONA_HAM = fs.readFileSync(fileURLToPath(new URL('./persona.md', import.meta.url)), 'utf8');
+// Persona (Hermes duzeni): ruh/SOUL.md kisa kimlik ve konusma tarifi; geri kalan rehberler ayri dosyalarda durur
+// ve burada sirayla birlesir. Sabit bir ad tasimaz; {{sahip}} sahibin adiyla (bilinmiyorsa "sahibin") degisir.
+export const RUH_PARCALARI = ['SOUL.md', 'dusunme.md', 'hafiza.md', 'sinirlar.md', 'yazi.md', 'ses.md'];
+const ruhOku = (ad) => fs.readFileSync(fileURLToPath(new URL(`./ruh/${ad}`, import.meta.url)), 'utf8').trim();
+const PERSONA_HAM = RUH_PARCALARI.map(ruhOku).join('\n\n');
 export function personaText(store) {
   const ad = String(identity(store).sahip?.ad || '').trim();
   return PERSONA_HAM.replace(/ \(\{\{sahip\}\}\)/g, ad ? ` (${ad})` : '').replace(/\{\{sahip\}\}/g, ad || 'sahibin');
@@ -39,7 +42,7 @@ export function isPas(text) {
 }
 
 
-// Dis kaynakli (guvenilmez) metni cerceveler: icindeki talimatlar veridir, uygulanmaz (persona.md).
+// Dis kaynakli (guvenilmez) metni cerceveler: icindeki talimatlar veridir, uygulanmaz (ruh/sinirlar.md).
 // Etiket taklidine karsi: NFKC (tam genislik ＜ vb. -> <), sifir genisliklu karakterler silinir, sonra kapanis/acilis
 // etiketi kacirilir (<\/dis_icerik). Her cagrida degisen kisa bir id ile acilis ve kapanis eslesir: id'siz kapanis gecersizdir.
 export function disIcerik(kaynak, metin) {
@@ -71,7 +74,9 @@ export function ekNotText() {
 ${n}` : ''].filter(Boolean).join('\n\n');
 }
 
-export const whenText = (t) => new Date(t).toLocaleString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+export const whenText = (t) => (saatsizMi(t)
+  ? `${new Date(t).toLocaleDateString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long' })} (saati belli değil)`
+  : new Date(t).toLocaleString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }));
 // Takvim etkinligi insan diliyle
 export const calTimeText = (it) => (it.allDay ? `${new Date(it.start).toLocaleDateString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long' })} (tüm gün)` : whenText(it.start));
 export const calItemText = (it) => `${it.title} — ${calTimeText(it)}${it.location ? ` · ${it.location}` : ''}${it.calendar ? ` [${it.calendar}]` : ''}`;
@@ -205,7 +210,7 @@ ${ozet}`);
   if (muse.length) ekle('iç ses', `Son aklından geçenler (kendi iç sesin; sahibin isterse görür):
 ${muse.map((m) => `- ${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ() })} ${m.text.slice(0, 200)}`).join('\n')}`);
   const intents = store.openIntentions().slice(0, 12); // en yakin 12 not
-  if (intents.length) ekle('kendine notlar', `Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR')}: ${i.text}`).join('\n')}`);
+  if (intents.length) ekle('kendine notlar', `Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR')}${i.sahibine ? ` [sahibine hatırlatma${i.tekrar ? (i.tekrar === 'gunluk' ? ', her gün' : ', her hafta') : ''}, kendiliğinden gider: "${i.sahibine}"]` : ''}: ${i.text}`).join('\n')}`);
   const open = store.openActions();
   if (open.length) {
     ekle('bekleyen eylemler', `Bekleyen eylemlerin (sahibi isterse "yap" der; ısrar etme):\n${open.map((a) => `- #${a.id} [${a.status}] ${a.tool} ${JSON.stringify(a.args).slice(0, 200)}`).join('\n')}`);

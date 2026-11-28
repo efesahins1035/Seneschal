@@ -69,7 +69,7 @@ test('bildirim.saatteEnFazla: varsayilan 4; ayar siniri degistirir', async () =>
 
 // 7. gunluk limitler
 test('yetki.mesajGunluk / epostaGunluk: varsayilan 3 / 5; ayar degisince sinir degisir (0 = hepsi engelli)', async () => {
-  const count = async (tool, args) => { const { gate } = gateWorld(ist('2026-11-13T12:00:00')); let ok = 0; for (let i = 0; i < 8; i++) if (!(await gate.execute(tool, args, { trigger: 'olay' })).text.startsWith('Sıklık')) ok++; return ok; };
+  const count = async (tool, args) => { const { gate } = gateWorld(ist('2026-11-13T12:00:00')); let ok = 0; for (let i = 0; i < 8; i++) if (!(await gate.execute(tool, { ...args, ...(args.kisi ? { kisi: `${args.kisi} ${i}` } : {}), ...(args.kime ? { kime: `${i}.${args.kime}` } : {}) }, { trigger: 'olay' })).text.startsWith('Sıklık')) ok++; return ok; };
   const eposta = { kime: 'hoca@uni.edu.tr', konu: 'k', metin: 'm' };
   assert.equal(await count('baskasina_mesaj', mesaj), 3);
   assert.equal(await count('eposta_gonder', eposta), 5);

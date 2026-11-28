@@ -3,8 +3,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadEnv } from '../src/core/ortam.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+loadEnv();
 const DATA = process.env.SENESCHAL_DATA || path.join(ROOT, 'data');
 const PORT = Number(process.env.PORT || 7900);
 

@@ -128,8 +128,10 @@ async function mkGate() {
 test('A1: komut_calistir kademesi tetige bakar (olay yuzunden safe komut bile sorulur)', () => {
   const t = toolMap.get('komut_calistir').tier;
   assert.equal(t({ komut: 'Get-Date' }, { trigger: 'sahip' }), 'serbest');
-  assert.equal(t({ komut: 'Get-Date' }, { trigger: 'olay' }), 'sorarak');
-  assert.equal(t({ komut: 'Get-Date' }, undefined), 'sorarak');
+  // Kendiliginden saat sormak icin izin acilmaz (oyun alani: gunlerce "izin bekliyor" durtmesi)
+  assert.equal(t({ komut: 'Get-Date' }, { trigger: 'olay' }), 'asla');
+  assert.equal(t({ komut: 'dir' }, { trigger: 'olay' }), 'sorarak');
+  assert.equal(t({ komut: 'dir' }, undefined), 'sorarak');
   assert.equal(t({ komut: 'notepad' }, { trigger: 'sahip' }), 'sorarak');
 });
 

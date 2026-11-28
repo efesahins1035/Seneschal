@@ -96,14 +96,23 @@ export function openDb(file) {
   }
   // Sahibine gorunen kisa ozet ("sen" dilinde); yoksa sunucu metnin ilk cumlesinden uretir
   try { db.exec('ALTER TABLE intentions ADD COLUMN ozet TEXT'); } catch { /* zaten var */ }
+  // Sahibin istedigi hatirlatma: o saatte metin modelsiz gider (sahibine), istenirse tekrar eder (gunluk | haftalik)
+  try { db.exec('ALTER TABLE intentions ADD COLUMN sahibine TEXT'); } catch { /* zaten var */ }
+  try { db.exec('ALTER TABLE intentions ADD COLUMN tekrar TEXT'); } catch { /* zaten var */ }
+  try { db.exec('ALTER TABLE intentions ADD COLUMN bitis INTEGER'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE agenda ADD COLUMN ozet TEXT'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE musings ADD COLUMN konu TEXT'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE musings ADD COLUMN ani_ids TEXT'); } catch { /* zaten var */ }
   // Katlanmis arama sutunlari: LIKE her satirda JS cagirmasin (bkz. trFold)
   try { db.exec('ALTER TABLE messages ADD COLUMN text_fold TEXT'); } catch { /* zaten var */ }
   try { db.exec('ALTER TABLE oturumlar ADD COLUMN baslik_fold TEXT'); } catch { /* zaten var */ }
+  // Proje: sohbetin ait oldugu is/konu (kenar cubugunda gruplanir). Kaynak 'oto' (Seneschal) | 'sahip' (sahibi tasidi)
+  try { db.exec('ALTER TABLE oturumlar ADD COLUMN proje TEXT'); } catch { /* zaten var */ }
+  try { db.exec("ALTER TABLE oturumlar ADD COLUMN proje_kaynak TEXT NOT NULL DEFAULT 'oto'"); } catch { /* zaten var */ }
   migrateFold(db);
   migrateMemories(db);
+  // Eski dersler baslik olarak yalniz yonunu tasiyordu ("olumsuz"); okunur bir baslik olur
+  try { db.exec("UPDATE memories SET subject = CASE subject WHEN 'olumsuz' THEN 'düzeltme' ELSE 'beğeni' END WHERE kind = 'tepki' AND subject IN ('olumsuz', 'olumlu')"); } catch { /* arama dizini sonra esitlenir */ }
   db.exec('CREATE INDEX IF NOT EXISTS messages_oturum ON messages(oturum, id)');
   const store = new Store(db);
   store.migrateSessions();
@@ -181,6 +190,15 @@ export function autoTitle(text) {
     if (sp >= 20) t = t.slice(0, sp);
   }
   return t.replace(/[\s,;:.\-–—]+$/u, '');
+}
+
+// Proje adi: tek satir, en cok 40 harf
+export const projeAdi = (s) => cleanTitle(s, 40);
+// Metinde bilinen bir projenin adi kelime olarak geciyor mu (en uzun eslesen; 3 harften kisa adlar sayilmaz)
+export function projeBul(metin, adlar) {
+  const m = ` ${trFold(String(metin || '')).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const aday = adlar.filter((a) => trFold(a).length >= 3).sort((a, b) => b.length - a.length);
+  return aday.find((a) => m.includes(` ${trFold(a).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `)) || null;
 }
 
 // I/İ/ı/i hepsi i; kalan harfler Turkce kurala gore kucultulur
@@ -367,10 +385,14 @@ export class Store {
   }
 
   // ---------- niyetler (kendine not: "su zaman bunu tekrar dusun") ----------
-  addIntention({ due, text, ozet = null }) {
+  addIntention({ due, text, ozet = null, sahibine = null, tekrar = null, bitis = null }) {
     const oz = ozet ? String(ozet).replace(/\s+/g, ' ').trim().slice(0, 140) : null;
-    return Number(this.db.prepare('INSERT INTO intentions(ts, due, text, ozet) VALUES (?, ?, ?, ?)').run(this.now(), due, text, oz || null).lastInsertRowid);
+    const sb = sahibine ? String(sahibine).trim().slice(0, 500) : null;
+    const tk = ['gunluk', 'haftalik'].includes(tekrar) ? tekrar : null;
+    return Number(this.db.prepare('INSERT INTO intentions(ts, due, text, ozet, sahibine, tekrar, bitis) VALUES (?, ?, ?, ?, ?, ?, ?)').run(this.now(), due, text, oz || null, sb, tk, tk && bitis ? Number(bitis) : null).lastInsertRowid);
   }
+  // Vakti gelmis sahibine hatirlatmalari (modelsiz gonderilir)
+  dueReminders(at = this.now()) { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND due <= ? ORDER BY due').all(at); }
   dueIntentions(at = this.now()) { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 AND due <= ? ORDER BY due').all(at); }
   openIntentions() { return this.db.prepare('SELECT * FROM intentions WHERE done = 0 ORDER BY due LIMIT 30').all(); }
   finishIntention(id) { this.db.prepare('UPDATE intentions SET done = 1 WHERE id = ?').run(id); }
@@ -492,6 +514,9 @@ export class Store {
     if (role === 'sahip') {
       const b = autoTitle(text);
       if (b) this.db.prepare("UPDATE oturumlar SET baslik = ?, baslik_fold = ? WHERE id = ? AND baslik_kaynak = 'oto' AND (baslik IS NULL OR baslik = '')").run(b, trFold(b), sid);
+      // Projesi yoksa ve mesajda bilinen bir projenin adi geciyorsa oraya oturur (model cagrilmadan)
+      const o = this.getSession(sid);
+      if (o && !o.proje) { const p = projeBul(text, this.projects().map((x) => x.ad)); if (p) this.setSessionProject(sid, p, { kaynak: 'oto' }); }
     }
     return { id: Number(r.lastInsertRowid), ts: t, role, text, channel, urgency, oturum: sid };
   }
@@ -579,6 +604,20 @@ export class Store {
     const ok = this.db.prepare('UPDATE oturumlar SET arsiv = ? WHERE id = ?').run(on ? 1 : 0, Number(id)).changes > 0;
     if (ok && on && this.get('oturum_aktif') === Number(id)) { this.#open(); this.#dropIfEmpty(Number(id)); } // arsivlenen oturum aktif kalmaz
     return ok;
+  }
+  // Proje: sahibinin tasidigi (kaynak 'sahip') Seneschal'in tahminiyle degismez. Bos ad projeden cikarir.
+  setSessionProject(id, proje, { kaynak = 'oto' } = {}) {
+    const o = this.getSession(id);
+    if (!o) return false;
+    if (kaynak === 'oto' && o.proje_kaynak === 'sahip') return false;
+    const ad = projeAdi(proje);
+    // Ayni proje farkli yazilmissa (buyuk/kucuk harf) mevcut ad kullanilir
+    const var_ = ad ? this.projects().find((x) => trFold(x.ad) === trFold(ad)) : null;
+    return this.db.prepare('UPDATE oturumlar SET proje = ?, proje_kaynak = ? WHERE id = ?').run(var_?.ad || ad || null, kaynak, o.id).changes > 0;
+  }
+  // Arsivde olmayan sohbetlerin projeleri: [{ ad, n, updated }] (son kullanilan once)
+  projects() {
+    return this.db.prepare('SELECT proje AS ad, COUNT(*) AS n, MAX(updated) AS updated FROM oturumlar WHERE proje IS NOT NULL AND proje != \'\' AND arsiv = 0 GROUP BY proje ORDER BY MAX(updated) DESC').all();
   }
   pinSession(id, on = true) { return this.db.prepare('UPDATE oturumlar SET sabit = ? WHERE id = ?').run(on ? 1 : 0, Number(id)).changes > 0; }
   // Oturumu ve mesajlarini siler; hafizaya (memories, konusmalar, ozet) dokunmaz

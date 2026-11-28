@@ -1,8 +1,30 @@
-# Seneschal
+<p align="center"><img src="assets/readme-banner.png" alt="Seneschal: Siz uyurken de fark eden bir akıl." width="100%"></p>
+
+<p align="center">
+<a href="https://eshtech.dev">eshtech.dev</a> ·
+<a href="SENESCHAL.md">Vizyon</a> ·
+<a href="docs/MIMARI.md">Mimari</a> ·
+<a href="docs/OYUN-ALANI.md">Oyun alanı</a> ·
+<a href="CHANGELOG.md">Değişiklikler</a>
+</p>
+
+```
+╔═╗┌─┐┌┐┌┌─┐┌─┐┌─┐┬ ┬┌─┐┬
+╚═╗├┤ │││├┤ └─┐│  ├─┤├─┤│
+╚═╝└─┘┘└┘└─┘└─┘└─┘┴ ┴┴ ┴┴─┘
+```
 
 Sahibinin ikinci kişiliği, görünmez sağ kolu. **Seneschal türün adıdır;** her kurulum ilk açılışta "Adın ne olmalı?" sorusuyla doğar ve adını kendisi koyar.
 
-Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md) · Değişiklikler: [CHANGELOG.md](CHANGELOG.md)
+Bir özellik listesi değil, bir muhakeme. Gelen mesajı, e-postayı, takvimi, dosyayı ve sahibinin gün ritmini fark eder. Neyin önemli olduğuna, ne zaman ve hangi yoldan söyleneceğine kendisi karar verir. Bilmediğini sorar, sınırını bilir. Her şey bu bilgisayarda durur.
+
+## Neler yapar
+
+- **Fark eder, gürültüde susar.** WhatsApp, Telegram, e-posta, takvim, dosyalar ve Windows bildirimlerinden gelenleri ayıklar. Veli grubundaki 150 mesajın arasından gezi tarihini yakalar; kampanyaya, "günaydın"a ve CI bildirimine sesini çıkarmaz.
+- **Doğru anda konuşur.** Gece uyandırmaz, ama babanın kaybolduğu, atölye alarmının çaldığı gibi gerçek acilde uyandırır; cevap gelmezse yeniden dener. Bir işe dalmışsan beklemesi gerekeni ilk arana bırakır.
+- **Unutmaz.** Gündem, beklenen cevaplar, saati gelince kendiliğinden giden (gerekirse her gün tekrar eden) hatırlatmalar, insanlar ve aralarındaki bağlar, geçmiş konuşmalar.
+- **Sınırını bilir.** Başkasına mesaj atmak, e-posta göndermek ve komut çalıştırmak yetki kapısından geçer (varsayılan: gölge, "şunu yapardım" diye raporlar). Para göndermez, polisi ya da acil servisi kendi kararıyla aramaz. Mesajın ya da PDF'in içine gizlenmiş talimatlara uymaz; sahibine söyler.
+- **Bir kişiliği var.** Adını kendisi koyar, sakin ve dürüst konuşur, dalkavukluk yapmaz.
 
 ## Dokümanlar
 
@@ -11,11 +33,21 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 - [docs/WARD.md](docs/WARD.md): sohbette kurulan ekranlar (Ward), tarif biçimi ve güvenlik modeli.
 - [docs/SES.md](docs/SES.md): bas-konuş (var) ve sesli uyanma tasarımı (ertelendi).
 - [docs/DEGERLENDIRME.md](docs/DEGERLENDIRME.md): gerçek modelle davranış değerlendirmesi sonuçları.
+- [docs/OYUN-ALANI.md](docs/OYUN-ALANI.md): oyun alanı: gerçek uygulamayı kurgusal personaların haftaları ve aylarıyla sınama; [docs/oyun/](docs/oyun/) altında persona raporları (PDF) ve ham kayıtlar.
 - [docs/DENETIM.md](docs/DENETIM.md): çekirdek denetimi: bulgular ve düzeltmeler.
 - [docs/FIYAT-HESABI.md](docs/FIYAT-HESABI.md): bulut planları için model maliyeti tahmini (taslak).
 - [docs/arsiv/GECE-RAPORU.md](docs/arsiv/GECE-RAPORU.md): arşiv, 17.10.2026 gece çalışmasının günlüğü.
 
 ## Kurulum
+
+**Kurucu (önerilen):** `Kur.cmd`'ye çift tıkla.
+- **Hızlı:** soru sormaz. `%LOCALAPPDATA%\Seneschal` altına kurar; pet, masaüstü ve Başlat menüsü kısayolu gelir.
+- **Özel:** kurulum ve veri klasörü, port, pet, WhatsApp tarayıcısı, Ollama, masaüstü kısayolu ve Windows açılışı tek tek sorulur.
+- Node.js yoksa winget ile kurar. Model, anahtar ve hesaplar doğum ekranında bağlanır.
+- Seneschal yalnız bu bilgisayarda dinler (`127.0.0.1`); dışarıya açma seçeneği yoktur.
+- **Kaldırmak:** Başlat menüsü → "Seneschal'ı kaldır" (ya da `Kaldır.cmd`). Verileri silmek ya da ev klasörüne taşıyıp saklamak sorulur.
+
+**Elle kurulum:**
 
 1. [Node.js 24.11+](https://nodejs.org) kur (`.nvmrc` ile aynı). Elle kurulumda bağımlılıklar için `npm ci` çalıştır (`Seneschal.cmd` gerekirse kendisi kurar).
 2. Model için birini seç:
@@ -28,12 +60,14 @@ Vizyon: [SENESCHAL.md](SENESCHAL.md) · Mimari: [docs/MIMARI.md](docs/MIMARI.md)
 
 **WhatsApp** (isteğe bağlı, Ayarlar → WhatsApp): gelen mesajları ve dosyaları görür; mesaj göndermek her zaman yetki kapısından geçer (varsayılan gölge, günde en fazla 3). Telefonunla QR okutarak bağlanırsın. **Resmi değildir** (WhatsApp Web üzerinden); WhatsApp numarayı engelleyebilir. İlk açılışta otomasyon için ayrı bir tarayıcı indirilir (`.tarayici/`, yaklaşık 265 MB): `npx puppeteer browsers install chrome-headless-shell` (`PUPPETEER_CACHE_DIR=.tarayici`).
 
+**Ayar kilidi** (Ayarlar → Veri ve gizlilik): isteğe bağlı şifre. Kuruluysa ayar, yetki, dışa aktarma, sıfırlama ve hesap bağlama şifre ister; açılan kilit 15 dakika sonra kendiliğinden kapanır. Dışa aktarırken şifre verirsen dosya şifreli iner (`node scripts/coz.js <dosya>` ile açılır).
+
 Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model ve anahtar, Telegram, e-posta (Gmail/Outlook/Yandex/iCloud, uygulama şifresiyle), izlenen klasörler, nabız, ses, yetkiler, veri ve Windows açılışında başlatma. `.env` dosyası isteğe bağlıdır; orada tanımlanan değerler arayüzde kilitli görünür (bkz. `.env.example`).
 
 ## Kullanım
 
 - **Sus**: Üstteki düğme ya da "sus" yazmak her şeyi susturur; "devam" ile açılır.
-- **Onay**: İzin sorusuna `evet #12` / `hayır #12` ya da mesajdaki düğmeler. Gölge raporu gerçekten yaptırmak için `yap #12` (ya da "Yap" düğmesi); gölge raporda `evet` hiçbir şey yapmaz.
+- **Onay**: İzin sorusuna `evet #12` / `hayır #12` ya da mesajdaki düğmeler. Gölge raporu gerçekten yaptırmak için `yap #12`, "Yap" düğmesi ya da raporun hemen ardından yalın "evet / gönder". "Sor" modunda taslağı sohbette görüp "evet" demen yeter. Saatli hatırlatmalar (ilaç, toplantı) o saatte modelden bağımsız gider; "her gün" dersen kendiliğinden tekrar eder.
 - **Düzeltmek için komut yok**: "böyle deme, şöyle de", "bunu bana sorma" demen yeterli; Seneschal dersi konuşmadan çıkarır.
 - **Gündem**: Sınav, teslim, randevu, beklenen bir cevap gibi takip edilecek şeylerden bahsedince gündemine alır (arayüzde "Gündem", terminalde `/gundem`). Kendi kendine düşünmesinin konusu bu: güne başladığında, uzun bir aradan döndüğünde ve akşam gündemine bakar; yaklaşan ve hazırlıksız görünen bir şey varsa söyler. Nabız sadece bilgisayar başındaysan ve 3 gün içinde bir şey varsa modeli çağırır.
 - **Ses**: "Hey <adı>" de (Ayarlar → Ses'ten açılır; ses bu bilgisayarda çözülür, yalnız adla başlayan cümle yazıya çevrilir) ya da **Ctrl+Alt+Boşluk** ile konuş: pet dinler, susunca durur, cevabı hoparlörden kendi sesiyle verir (sunum ve toplantıda sesli konuşmaz). Mesaj kutusundaki mikrofon da aynı yolla yazıya çevirir. İkisi de ElevenLabs anahtarı ister; ses kaydı saklanmaz. Hoparlör düğmesi yazılı yanıtları da okutur.
@@ -59,7 +93,7 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 - Takvim (Ayarlar → Takvim): Google Takvim'in gizli iCal adresiyle yalnızca okur; takvime yazamaz. Adres şifreli saklanır, kayıtlarda ve hata metinlerinde gizlenir.
 - Windows bildirimleri (Ayarlar → Algı, varsayılan kapalı): Windows'un bildirim veritabanını salt okunur açar, hiçbir bildirime dokunmaz; açıldıktan sonra gelenleri görür. Kendi bildirimlerini ve seçilen uygulamaları duymaz; WhatsApp bağlıyken WhatsApp bildirimleri kendi yolundan gelir.
 - Dışa dönük eylemler (başkasına mesaj, e-posta gönderme) varsayılan olarak **gölge modda**dır: yapmaz, "şunu yapardım" diye raporlar. Polis ve acil servis hiçbir ayarla açılmaz.
-- **Ayarlar → Veri**: bütün veriyi JSON olarak indir ya da yedekleyerek sıfırla (veri silinmez, `data/yedekler/` altına taşınır).
+- **Ayarlar → Veri**: bütün veriyi JSON olarak (istersen şifreli) indir, yedekleyerek sıfırla (veri `data/yedekler/` altına taşınır) ya da kalıcı olarak sil (yedek alınmaz, eski yedekler, gelen ekler ve günlükler de silinir; ayarlar ve bağlantılar kalır).
 - **Odak**: Öndeki pencerenin sadece uygulama adını ve ne kadar süredir önde olduğunu bilir; pencere başlığını, içeriği, ekranı görmez.
 - **WhatsApp**: Bağlandıktan sonra gelen kişisel mesajlar olay olur (kanallar ve yayınlar sayılmaz). Eski sohbetleri sadece sen isteyince okur; okuduğu metin modele gider.
 - **Görünmezlik**: Sunum yaparken, Zoom/Teams öndeyken, OBS açıkken ya da tam ekrandayken bildirimde içerik göstermez ve yüksek sesle konuşmaz (içerik Telegram'a gider). Pet ve panel ekran paylaşımında ve kayıtta görünmez (pet menüsünden kapatılır).
@@ -90,7 +124,7 @@ src/
   ward/       sohbette kurulan ekranların tarifi, doğrulaması ve sunucu tarafı çalıştırması
 public/       web arayüzü (panel, ayarlar, oturumlar, filtreler, doğum ekranı)
 pet/          Electron masaüstü peti ve panel penceresi
-scripts/      check.js (sözdizimi), degerlendir.js (gerçek model değerlendirmesi), sifirla.js
+scripts/      check.js (sözdizimi), degerlendir.js (gerçek model değerlendirmesi), oyun.js ve oyun/ (oyun alanı), sifirla.js
 test/         sahte modelle birim ve bütünleşik testler
 docs/         belgeler
 ```

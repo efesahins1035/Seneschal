@@ -62,7 +62,7 @@ test('elevenSpeech: Flash etiketi siler, v4 Turbo korur', async () => {
 });
 
 test('sistem istemi tonlama paragrafını içerir', () => {
-  const p = fs.readFileSync(new URL('../src/mind/persona.md', import.meta.url), 'utf8');
+  const p = fs.readFileSync(new URL('../src/mind/ruh/ses.md', import.meta.url), 'utf8');
   assert.match(p, /\[whispers\]/);
   assert.match(p, /ekranda görünmez/);
 });

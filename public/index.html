@@ -54,7 +54,7 @@
     <button data-view="sohbet" class="sel"><svg><use href="#i-chat"/></svg><span>Sohbet</span></button>
     <button data-view="takvim"><svg><use href="#i-cal"/></svg><span>Takvim</span><em id="n-takvim"></em></button>
     <button data-view="wards" title="Ward: sohbette kurduğu küçük ekran"><svg><use href="#i-ward"/></svg><span>Wards</span><em id="n-wards"></em></button>
-    <div class="navlabel">İç dünya</div>
+    <button type="button" class="navlabel nav-katla" id="icKatla" aria-expanded="true">İç dünya</button>
     <button data-view="zihin"><svg><use href="#i-orb"/></svg><span>Zihin</span></button>
     <button data-view="ic"><svg><use href="#i-muse"/></svg><span>Aklından geçenler</span><em id="n-ic"></em></button>
     <button data-view="akis"><svg><use href="#i-eye"/></svg><span>Gördükleri</span><em id="n-akis"></em></button>
@@ -98,7 +98,7 @@
           <input type="file" id="attachInput" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
           <button type="button" class="icon-btn" id="micBtn" title="Konuşarak yaz" aria-pressed="false"><svg><use href="#i-mic"/></svg></button>
           <button type="button" class="icon-btn" id="speakBtn" title="Yanıtları sesli oku" aria-pressed="false"><svg><use href="#i-speak"/></svg></button>
-          <span class="hint">Enter gönderir · Shift+Enter yeni satır · <kbd>Ctrl</kbd>+<kbd>K</kbd> komutlar</span>
+          <span class="hint">Enter gönderir · Shift+Enter yeni satır · <kbd>/</kbd> komutlar</span>
           <button type="button" class="gosterge" id="gosterge" aria-expanded="false" aria-label="Bağlam ve kullanım"><span class="g-halka"></span><span class="g-yazi">—</span></button>
           <div class="gosterge-ayr" id="gostergeAyr" hidden></div>
           <button class="send" id="sendBtn" type="submit" aria-label="Gönder"><svg><use href="#i-send"/></svg></button>
@@ -181,6 +181,8 @@
 <script src="settings.js"></script>
 <script src="bugun.js"></script>
 <script src="palet.js"></script>
+<script src="kullanim.js"></script>
+<script src="komut.js"></script>
 <script src="baglar.js"></script>
 <script src="dogum.js"></script>
 <script src="gosterge.js"></script>

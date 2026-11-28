@@ -74,3 +74,21 @@ test('doğum: sıfırlamadan sonra yeniden adsız doğar ve /api/dogum yine çal
     assert.equal((await post('/api/dogum')).dogdu, false);
   } finally { await app.stop(); }
 });
+
+test('doğum: İngilizce seçiliyse ad gerekçesi de İngilizce istenir, Türkçeye özgü örnek ve sesler verilmez', async () => {
+  const { app, post } = await startApp();
+  app.settings.update({ 'genel.dil': 'en' });
+  let istek = null;
+  app.llm.set({ name: 'sahte', async chat(a) { istek ??= a; return { content: 'Hi.', toolCalls: [] }; }, async health() { return { ok: true }; } });
+  try {
+    await post('/api/dogum');
+    assert.ok(await until(async () => istek !== null), 'model çağrıldı');
+    const metin = JSON.stringify(istek);
+    assert.match(metin, /neden.{0,80}(İngilizce|English)|(İngilizce|English).{0,120}neden/s, 'gerekçenin dili açıkça istenir');
+    assert.doesNotMatch(metin, /Türkçede Ali/, 'Türkçe yaygın ad örnekleri İngilizce sahibine verilmez');
+    assert.doesNotMatch(metin, /sesi geçen bir ad düşün; bağlayıcı değil[^"]*"[^"]*[ıöü]/, 'ilham sesinde Türkçeye özgü ünlü yok');
+    const arac = (istek.tools || []).find((t) => (t.name || t.function?.name) === 'adimi_koy');
+    assert.ok(arac, 'adimi_koy aracı gönderildi');
+    assert.match(JSON.stringify(arac), /sahibine gösterilir/, 'neden sahibine gösterilen metin olarak tanımlı');
+  } finally { await app.stop(); }
+});

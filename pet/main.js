@@ -8,6 +8,13 @@ const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
+// Kurucunun .env'e yazdigi PORT (ve digerleri); ortamda tanimliysa ezilmez (src/core/ortam.js ile ayni kural)
+try {
+  for (const line of fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && process.env[m[1]] == null) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+} catch { /* .env yok */ }
 const PORT = Number(process.env.PORT || 7900);
 const BASE = `http://127.0.0.1:${PORT}`;
 // Ic sesin tamami okunabilsin diye pencere uzun: saydam kisim tiklamayi alttaki pencereye gecirir
@@ -17,6 +24,8 @@ const HOTKEY = 'Control+Alt+S';
 const KONUS = 'Control+Alt+Space'; // bas-konus: pet dinler, susunca durur
 
 // Tek kopya: ikinci kez acilirsa (or. Seneschal.cmd --panel ile) mevcut kopya paneli one getirir
+// Ayri profil (prova/deneme): tek kopya kilidi ve pet.json bu klasore gecer; gercek pet ile karismaz
+if (process.env.SENESCHAL_PET_PROFIL) app.setPath('userData', process.env.SENESCHAL_PET_PROFIL);
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', (_e, argv) => { if (argv.includes('--panel')) openPanel(); else if (alive() && !win.isVisible()) toggle(); });
 

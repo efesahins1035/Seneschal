@@ -1,5 +1,6 @@
 // Ollama kapaliysa Seneschal onu kendisi baslatir: "her zaman acik beyin" kendi kanini kendisi pompalasin.
 // Sadece yerel adreste ve kurulu bir Ollama varsa; pencere acmaz (alt surecleri de), Seneschal kapansa da calismaya devam eder.
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -34,7 +35,7 @@ export function startOllama({ exe = findOllama(), spawnImpl = spawn, platform = 
     ps.unref?.();
     return true;
   }
-  const child = spawnImpl(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true });
+  const child = spawnImpl(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: os.homedir() });
   child.on?.('error', () => {});
   child.unref?.();
   return true;

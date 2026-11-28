@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://seneschal.eshtech.dev/sitemap.xml

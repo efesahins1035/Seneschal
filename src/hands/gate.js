@@ -109,6 +109,10 @@ export class Gate {
     // Sahip turunda gate'in kendi mesajlari da sorunun sorulduğu oturuma gider (kendiliginden turda alan eklenmez)
     const sayOpt = fromOwner && ctx.oturum != null ? { oturum: ctx.oturum } : {};
 
+    if (tier === 'asla' && tool.aslaNeden?.(args) === 'gereksiz') {
+      // Saati/kimligi ogrenmek icin kendiliginden izin sorusu acilmaz (gunlerce "izin bekliyor" durtmesi olmasin)
+      return { ok: false, text: 'GEREKSİZ: Saat, tarih ve kimlik bağlamında zaten var; bunun için komut çalıştırmazsın, izin de istemezsin.' };
+    }
     if (tier === 'asla') {
       const id = this.store.addAction({ ...base, status: 'engellendi', reason: 'asla kademesi: acil servis/polis kendi kararıyla aranmaz' });
       await this.say(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, { urgency: this.quiet(false), kind: 'rapor', ...sayOpt });
@@ -164,6 +168,10 @@ export class Gate {
     let mode = this.perms()[name] || 'golge';
     if (mode === 'izinli' && risk?.level === 'danger') mode = 'sor'; // tehlikeli komutlar hic otomatik yapilmaz
     if (mode === 'izinli') return this.run(tool, args, ctx, base);
+    // "Sor" modunda sahibi taslagi sohbette gorup bu turda acikca "evet / gonder" dediyse ikinci bir onay sorulmaz
+    // (Hasan: "evet" dedi, ayrica panel onayi acildi, bakiciya talimat hic gitmedi). Tehlikeli eylemler yine sorulur.
+    const acikOnay = /^\s*(evet|gönder|gonder|onaylıyorum|onayla|olur|tamam)([\s,!.]+(gönder|gonder|yolla|at|yaz|evet|lütfen|lutfen))*[\s!.]*$/iu;
+    if (mode === 'sor' && fromOwner && acikOnay.test(String(ctx.ownerText || '')) && risk?.level !== 'danger') return this.run(tool, args, ctx, base);
 
     // Ayni turda (ayni ctx) bir izin sorusu zaten acildiysa ikincisi acilmaz: sahibi once birinciye cevap versin
     // Sessizce yutulmaz: ok:false doner, "ertelendi" kaydi ve (olay turunda) tekrar dusunme niyeti birakilir
@@ -174,6 +182,19 @@ export class Gate {
       return { ok: false, text: 'Bu istek sorulmadı: sahibin önce ilk izne cevap vermesi gerekiyor. İlk izne cevap gelince tekrar iste.' };
     }
     const status = mode === 'sor' ? 'onay_bekliyor' : 'golge';
+    // Ayni kisiye ayni is icin ikinci rapor/izin acilmaz (cevap turu ve arka plan ayni mesaji iki kez hazirliyordu;
+    // sahibi "evet gonder" deyince hangisi oldugu belirsiz kaliyordu). Varsa yenisi onu gunceller.
+    const hedefOf = (a) => String(a?.kisi ?? a?.kime ?? a?.alici ?? a?.sorgu ?? a?.url ?? a?.komut ?? '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim(); // ayni arama/komut icin de ikinci izin yok
+    const ayni = hedefOf(args) && this.store.openActions().find((a) => a.tool === name && a.status === status && hedefOf(a.args) === hedefOf(args) && this.store.now() - a.ts <= 30 * 60e3);
+    if (ayni) {
+      this.store.db.prepare('UPDATE actions SET args = ? WHERE id = ?').run(JSON.stringify(args), ayni.id);
+      // Sahibin kendi istegiyse guncel rapor yine onun onune gelir (ayni eylem numarasiyla: "yap" ona gider)
+      if (fromOwner) {
+        await this.say(status === 'golge' ? golgeMetni(name, args, risk) : izinMetni(name, args, risk), { urgency: this.quiet(fromOwner), kind: status === 'golge' ? 'rapor' : 'onay', actionId: ayni.id, ...sayOpt });
+        return { ok: true, text: `Bu kişi için hazırladığın eylem (#${ayni.id}) güncellendi ve sahibine yeniden gösterildi. Sahibin "yap" derse o gönderilir.` };
+      }
+      return { ok: true, text: `Bu kişi için zaten hazırladığın bir eylem var (#${ayni.id}); metni güncellendi, ikinci rapor gitmedi. Sahibin "yap" derse o gönderilir.` };
+    }
     const id = this.store.addAction({ ...base, status, reason: args.neden || risk?.reason || null });
     if (status === 'golge') {
       await this.say(golgeMetni(name, args, risk),{ urgency: this.quiet(fromOwner), kind: 'rapor', actionId: id, ...sayOpt });

@@ -24,3 +24,5 @@ tanitim/
 # Kapsam raporu (npm run kapsam)
 lcov.info
 coverage/
+# Kurucunun yazdigi kurulum kaydi (kaldirici program klasorunu yalniz bu dosya varsa siler)
+.kurulum

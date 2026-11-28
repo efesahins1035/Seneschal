@@ -15,6 +15,7 @@ export const GRUPLAR = {
   mesaj: ['whatsapp_oku', 'baskasina_mesaj'],
   iliski: ['varlik_tani', 'iliski_kur', 'varlik_birlestir', 'iliski_sil'],
   gorunum: ['kiyafet_sec'],
+  sohbet: ['sohbet_projesi'], // yalniz sahibiyle konusurken: sohbeti projesine oturtmak
 };
 const GRUBU = new Map(Object.entries(GRUPLAR).flatMap(([g, ad]) => ad.map((a) => [a, g])));
 export const grubuOf = (ad) => GRUBU.get(ad) || null;
@@ -31,6 +32,7 @@ const IPUCU = {
   mcp: /mcp|entegrasyon|github|notion|slack|jira|ba[gğ]la|sunucu/i,
   mesaj: /whatsapp|mesaj|yaz(ar m[ıi]s[ıi]n|s[ıi]n|al[ıi]m)|g[oö]nder|haber ver|ileti|sohbet/i,
   iliski: /kim\b|kimdi|tan[ıi]|arkada[sş]|sevgili|annem|babam|karde[sş]|hoca|ki[sş]i|ad[ıi] ne|ili[sş]ki/i,
+  sohbet: /\S/,
   gorunum: /k[ıi]yafet|giy|g[oö]r[uü]n[uü]m|kap[uü][sş]on|renk|t[ıi]ls[ıi]m/i,
 };
 

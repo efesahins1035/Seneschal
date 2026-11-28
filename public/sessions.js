@@ -5,6 +5,10 @@
 (() => {
   const PREF_KEY = 'sess-prefs';
   const DEFAULTS = { sort: 'updated', preview: true, archived: false };
+  // Kapali proje gruplari (kenar cubugu; Claude Code'daki gibi proje basligina tiklayinca katlanir)
+  let kapali = new Set();
+  try { kapali = new Set(JSON.parse(localStorage.getItem('sess-kapali') || '[]')); } catch { /* gizli pencere */ }
+  const kapaliKaydet = () => { try { localStorage.setItem('sess-kapali', JSON.stringify([...kapali])); } catch { /* onemsiz */ } };
   const KANAL = { telegram: 'Telegram', whatsapp: 'WhatsApp', ses: 'Ses' }; // panel disi kanallar (kanal yoksa panel)
   const unread = new Set(); // baska kanaldan yeni mesaj gelen, henuz acilmamis oturumlar
   const SS = { list: [], arch: [], q: '', aktif: null, editing: null, menu: null, prefs: { ...DEFAULTS }, timer: 0, qTimer: 0, busy: false, again: false };
@@ -39,6 +43,13 @@
       <input type="search" id="ssSearch" class="ss-search" placeholder="Sohbetlerde ara…" autocomplete="off" spellcheck="false" aria-label="Sohbetlerde ara">
       <div id="ssList" class="ss-list" role="list"></div>`;
     nav.after(box);
+    // "Ic dunya" katlanir (durum hatirlanir)
+    const katla = $s('#icKatla');
+    if (katla) {
+      const uygula = (k) => { nav.classList.toggle('ic-kapali', k); katla.setAttribute('aria-expanded', String(!k)); };
+      try { uygula(localStorage.getItem('nav-ic-kapali') === '1'); } catch { /* gizli pencere */ }
+      katla.onclick = () => { const k = !nav.classList.contains('ic-kapali'); uygula(k); try { localStorage.setItem('nav-ic-kapali', k ? '1' : '0'); } catch { /* onemsiz */ } };
+    }
     $s('#ssNew').onclick = () => newChat();
     $s('#ssSearch').addEventListener('input', (e) => { SS.q = e.target.value.trim(); clearTimeout(SS.qTimer); SS.qTimer = setTimeout(refresh, 250); });
     $s('#ssFilter').onclick = (e) => { e.stopPropagation(); openFilterMenu(e.currentTarget); };
@@ -103,7 +114,15 @@
     const rest = ordered(SS.list.filter((o) => !o.sabit));
     const parts = [];
     if (pinned.length) parts.push(`<div class="ss-group">Sabitlenenler</div>${pinned.map((o) => rowHtml(o)).join('')}`);
-    if (rest.length) parts.push((pinned.length ? '<div class="ss-group">Diğerleri</div>' : '') + rest.map((o) => rowHtml(o)).join(''));
+    // Projeler: sohbetler ait oldugu ise gore toplanir (en son konusulan proje ustte); projesizler en altta
+    const projeler = new Map();
+    for (const o of rest) if (o.proje) { if (!projeler.has(o.proje)) projeler.set(o.proje, []); projeler.get(o.proje).push(o); }
+    for (const [ad, l] of projeler) {
+      const acik = searching || !kapali.has(ad) || l.some((o) => o.id === SS.aktif);
+      parts.push(`<button type="button" class="ss-proj" data-proj="${esc(ad)}" aria-expanded="${acik}"><span>${esc(ad)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><em>${l.length}</em></button>${acik ? `<div class="ss-projler">${l.map((o) => rowHtml(o)).join('')}</div>` : ''}`);
+    }
+    const tek = rest.filter((o) => !o.proje);
+    if (tek.length) parts.push((pinned.length || projeler.size ? '<div class="ss-group">Diğerleri</div>' : '') + tek.map((o) => rowHtml(o)).join(''));
     if (SS.prefs.archived && SS.arch.length) parts.push(`<div class="ss-group">Arşiv</div>${ordered(SS.arch).map((o) => rowHtml(o, { archived: true })).join('')}`);
     el.innerHTML = parts.join('') || `<div class="ss-empty">${searching ? 'Eşleşen sohbet yok.' : 'Henüz sohbet yok.'}</div>`;
     $s('#ssFilter')?.classList.toggle('active', customized());
@@ -112,6 +131,8 @@
   const find = (id) => SS.list.find((o) => o.id === id) || SS.arch.find((o) => o.id === id) || null;
 
   function onListClick(e) {
+    const pb = e.target.closest('[data-proj]');
+    if (pb) { const ad = pb.dataset.proj; if (kapali.has(ad)) kapali.delete(ad); else kapali.add(ad); kapaliKaydet(); renderList(); return; }
     const row = e.target.closest('[data-sid]');
     if (!row) return;
     const id = Number(row.dataset.sid);
@@ -196,6 +217,14 @@
     });
     if (evet) await act('/api/oturum/sil', { id, onay: true }, 'Sohbet silindi');
   }
+  // Sahibinin sectigi proje Seneschal'in tahminiyle degismez; bos birakilirsa projeden cikar
+  async function projeyeTasi(id) {
+    const o = find(id);
+    const var_ = [...new Set(SS.list.map((x) => x.proje).filter(Boolean))];
+    const r = await onayDlgAc({ baslik: 'Projeye taşı', govde: var_.length ? `Projeler: ${var_.join(', ')}` : '', onay: 'Taşı', girdi: { etiket: 'Proje', deger: o?.proje || '', ipucu: 'Proje adı (boş: projeden çıkar)' } }); // eslint-disable-line no-undef
+    if (!r.ok) return;
+    await act('/api/oturum/proje', { id, proje: r.deger.trim() }, r.deger.trim() ? 'Taşındı' : 'Projeden çıktı');
+  }
   function exportMd(id) {
     const a = document.createElement('a');
     a.href = `/api/oturum/disa?id=${encodeURIComponent(id)}`;
@@ -238,6 +267,7 @@
     popup([
       { label: 'Yeniden adlandır', run: () => startRename(id) },
       { label: o.sabit ? 'Sabitlemeyi kaldır' : 'Sabitle', run: () => act('/api/oturum/sabit', { id, on: !o.sabit }) },
+      { label: 'Projeye taşı…', run: () => projeyeTasi(id) },
       { label: o.arsiv ? 'Arşivden çıkar' : 'Arşivle', run: () => act('/api/oturum/arsiv', { id, on: !o.arsiv }, o.arsiv ? 'Geri alındı' : 'Arşivlendi') },
       { label: 'Markdown olarak dışa aktar', run: () => exportMd(id) },
       '-',

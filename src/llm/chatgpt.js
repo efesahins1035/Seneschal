@@ -9,6 +9,7 @@
 // Seneschal sifreyi hic gormez: sahibi tarayicida kendisi onaylar. Izinler Ayarlar'da sifreli (oauth.chatgpt).
 // Risk: bu giris resmi olarak Codex icindir; kosullar degisirse kesilebilir; kota abonelikle paylasilir.
 
+import * as sinirlar from '../core/sinirlar.js';
 import { randomUUID } from 'node:crypto';
 import { ayar } from '../core/ayar.js';
 
@@ -188,7 +189,24 @@ export class ChatGPTProvider {
     return input;
   }
 
-  async chat({ system, messages, tools = [], deep = true, role, signal, onText, onThink }) {
+  // Gecici sunucu hatasi ("Our servers are currently overloaded", server_error) cevap akisinin icinde gelir (HTTP 200):
+  // henuz metin uretilmediyse kisa bekleyip yeniden denenir (Burak: ilk denemede pes edildi, cevap 19 saat sonra geldi)
+  async chat(o = {}) {
+    const bekle = this.yenidenDeneMs ?? [3000, 8000, 20000];
+    let metinGeldi = false;
+    const onText = o.onText ? (t) => { metinGeldi = true; o.onText(t); } : undefined;
+    for (let i = 0; ; i++) {
+      try {
+        return await this.chatTek({ ...o, onText });
+      } catch (e) {
+        const gecici = /overloaded|server_error|temporarily|try again later|service unavailable|internal error/i.test(e.message) && !/kullanım sınırı|usage_limit/i.test(e.message);
+        if (!gecici || metinGeldi || i >= bekle.length || o.signal?.aborted) throw e;
+        await new Promise((r) => setTimeout(r, bekle[i]));
+      }
+    }
+  }
+
+  async chatTek({ system, messages, tools = [], deep = true, role, signal, onText, onThink }) {
     const body = JSON.stringify({
       model: this.modelFor(role, deep),
       stream: true,
@@ -220,6 +238,8 @@ export class ChatGPTProvider {
         if (res.status === 429 || /usage_limit_reached|usage_not_included/.test(t)) throw new Error(`ChatGPT HTTP ${res.status}: abonelik kullanım sınırı doldu. ${t}`);
         throw new Error(`ChatGPT HTTP ${res.status}: ${t}`);
       }
+      // Plan siniri (5 saatlik / haftalik) cevabin basliklarinda gelir (core/sinirlar.js)
+      try { sinirlar.kaydet('ChatGPT', sinirlar.codexBasliklari(res.headers)); } catch { /* baslik yoksa gosterge bos kalir */ }
       return await this.oku(res, { kick, onText, onThink });
     } catch (e) {
       throw ac.signal.aborted && ac.signal.reason instanceof Error ? ac.signal.reason : e;
@@ -242,6 +262,7 @@ export class ChatGPTProvider {
           break;
         case 'response.incomplete': yarim = j.response?.incomplete_details?.reason || 'bilinmiyor'; usage = j.response?.usage || usage; break;
         case 'response.completed': case 'response.done': usage = j.response?.usage || usage; break;
+        case 'codex.rate_limits': try { sinirlar.kaydet('ChatGPT', sinirlar.codexOlayi(j)); } catch { /* */ } break;
         case 'response.failed': throw new Error(`ChatGPT: ${j.response?.error?.message || 'cevap başarısız'}`);
         case 'error': throw new Error(`ChatGPT: ${j.message || j.error?.message || j.code || 'hata'}`);
         default: break;

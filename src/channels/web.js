@@ -17,6 +17,7 @@ import { validateWard, permissions } from '../ward/schema.js';
 import { resolveWard, runWardAction } from '../ward/index.js';
 import * as autostart from '../core/autostart.js';
 import { publicDefaults } from '../core/settings.js';
+import { sifrele } from '../core/sifreli.js';
 import { vitality } from '../memory/index.js';
 import { ayar } from '../core/ayar.js';
 import { politika } from '../senses/gorunmezlik.js';
@@ -33,6 +34,9 @@ import * as mola from '../mind/mola.js';
 import * as odak from '../mind/odak.js';
 import { olc, ozet as olcumOzet, baglamOzet, gosterge } from '../core/olcum.js';
 import { hesapBilgisi } from './ollama-hesap.js';
+import * as sinirlar from '../core/sinirlar.js';
+
+const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
@@ -116,6 +120,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
   };
   const oncekiCalici = caliciAyarla(calici);
+  // Ayar kilidi kuruluysa bu uclar acik kilit anahtari (X-Seneschal-Kilit) ister
+  const KILITLI = new Set(['POST /api/settings', 'POST /api/perms', 'POST /api/export', 'POST /api/reset', 'POST /api/autostart',
+    'POST /api/oauth/basla', 'POST /api/oauth/cikis', 'POST /api/whatsapp/logout', 'POST /api/telegram/claim']);
+  const kilitAnahtari = (req) => String(req.headers['x-seneschal-kilit'] || '');
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
 
   const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(body)); };
@@ -207,7 +215,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
 
   // Dogum: karsilama ekrani Seneschal'in ilk konusmasini bu uc ile baslatir. Dogma mantigi aynidir
   // (MODE_BIRTH: ad = adimi_koy); ayri bir yol yok. Surerken ikinci cagri yeni tur acmaz.
-  const DOGUM_METNI = 'Adın ne olmalı? Adını koyup kendini kısaca tanıttıktan sonra bana ilk sorunu sor.';
+  // Dogumu baslatan sahip mesaji sahibinin dilinde gider (yoksa model o dile cekilir); yarida kalani her iki dilde de tanir
+  const DOGUM_METINLERI = { tr: 'Adın ne olmalı? Adını koyup kendini kısaca tanıttıktan sonra bana ilk sorunu sor.', en: 'What should your name be? Pick your name, introduce yourself briefly, then ask me your first question.' };
+  const dogumMetni = () => DOGUM_METINLERI[settings.get().genel?.dil] || DOGUM_METINLERI.tr;
+  const dogumMu = (t) => Object.values(DOGUM_METINLERI).includes(t);
   let dogumTuru = null; // { store, p }
   // ad: sahibi adi kendisi koymak isterse (Efe'nin karari, 2026-11-23); verilmezse Seneschal kendi koyar
   const dogum = async ({ ad = null } = {}) => {
@@ -223,8 +234,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     }
     if (dogumTuru && dogumTuru.store === store) return { ok: true, dogdu: false, surer: true };
     // Model kesintisinde cevapsiz kalan dogum mesaji varsa yenisini yazma; modeli yoklayip eskisini surdur
-    if (store.get('cevapsiz', []).some((m) => m.text === DOGUM_METNI)) { await app.checkModel(); return { ok: true, dogdu: false, surer: true }; }
-    const p = mind.hear(DOGUM_METNI, 'web').catch((e) => log.warn('Doğum:', e.message)).finally(() => { if (dogumTuru?.p === p) dogumTuru = null; });
+    if (store.get('cevapsiz', []).some((m) => dogumMu(m.text))) { await app.checkModel(); return { ok: true, dogdu: false, surer: true }; }
+    const p = mind.hear(dogumMetni(), 'web').catch((e) => log.warn('Doğum:', e.message)).finally(() => { if (dogumTuru?.p === p) dogumTuru = null; });
     dogumTuru = { store, p };
     return { ok: true, dogdu: false, surer: true };
   };
@@ -235,12 +246,12 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'GET /api/dogum': () => {
       const store = app.store;
       const k = identity(store);
-      return { ok: true, dogdu: isBorn(store), ad: k.ad, neden: k.neden || '', surer: Boolean(dogumTuru && dogumTuru.store === store), hata: store.get('cevapsiz', []).some((m) => m.text === DOGUM_METNI) };
+      return { ok: true, dogdu: isBorn(store), ad: k.ad, neden: k.neden || '', surer: Boolean(dogumTuru && dogumTuru.store === store), hata: store.get('cevapsiz', []).some((m) => dogumMu(m.text)) };
     },
     'GET /api/state': () => state(),
     'GET /api/pet': () => petDurum(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
-    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, oauth: Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])), defaults: publicDefaults() }),
+    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, kilit: { var: app.kilit.var() }, oauth: Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])), defaults: publicDefaults() }),
     // Seneschal'in kendine yazdigi beceriyi sahibi siler (gorunurluk: Ayarlar > Guvenlik)
     'POST /api/beceri/sil': ({ ad } = {}) => ({ ok: beceri.sil(app.store, String(ad || '')) }),
     'POST /api/autostart': async ({ on }) => ({ ok: true, on: await autostart.setEnabled(Boolean(on)) }),
@@ -288,6 +299,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     'POST /api/oturum/ad': ({ id, baslik } = {}) => { const ok = app.store.renameSession(id, baslik); bus.ui({ type: 'refresh' }); return { ok }; },
     'POST /api/oturum/arsiv': ({ id, on } = {}) => { const ok = app.store.archiveSession(id, on !== false); bus.ui({ type: 'refresh' }); return { ok }; },
+    'POST /api/oturum/proje': ({ id, proje } = {}) => { const ok = app.store.setSessionProject(id, proje, { kaynak: 'sahip' }); bus.ui({ type: 'refresh' }); return { ok, projeler: app.store.projects() }; },
     'POST /api/oturum/sabit': ({ id, on } = {}) => { const ok = app.store.pinSession(id, on !== false); bus.ui({ type: 'refresh' }); return { ok }; },
     'POST /api/oturum/sil': ({ id, onay } = {}) => {
       if (onay !== true) throw Object.assign(new Error('Silmek için onay gerekli'), { code: 400 });
@@ -353,7 +365,12 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       // Ollama hesabi (anahtar varsa; 5 dk onbellek): son 24 saat ve kalan kredi
       const llm = app.settings.get().llm || {};
       const hesap = llm.provider === 'ollama' && llm.ollamaKey ? await hesapBilgisi(llm.ollamaKey).catch((e) => ({ hata: e.message })) : null;
-      return { ...g, ses: app.store.get('eleven_kullanim', null), hesap };
+      // Plan sinirlari (5 saatlik / haftalik): saglayicinin bildirdigi; yeniden baslayinca son bilinen gosterilir
+      if (hesap?.bakiye) sinirlar.kaydet('Ollama', sinirlar.ollamaSatirlari(hesap.bakiye));
+      let plan = sinirlar.hepsi();
+      if (plan.length) app.store.set('plan_sinirlari', plan); else plan = app.store.get('plan_sinirlari', []) || [];
+      const saglayici = SAGLAYICI_ADI[llm.provider] || llm.provider || null;
+      return { ...g, ses: app.store.get('eleven_kullanim', null), hesap, saglayici, sinirlar: plan };
     },
     'POST /api/ses/calici': async ({ id, durum } = {}) => {
       const b = calBekleyen.get(Number(id));
@@ -539,9 +556,16 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       // Kapida atildiysa (sahibinin okunmasini istemedigi biri) olay yok; gonderen bunu ayirt edemez
       return { ok: true, id: ev?.id ?? null };
     },
-    'POST /api/reset': async ({ onay }) => {
-      if (onay !== 'SIFIRLA') throw Object.assign(new Error('Onay metni eksik'), { code: 400 });
-      return { ok: true, yedek: app.reset() };
+    'GET /api/kilit': async (_q, req) => app.kilit.durum(kilitAnahtari(req)),
+    'POST /api/kilit/ac': async ({ sifre }) => app.kilit.ac(sifre),
+    // Ilk kurulumda serbest; kilit varken degistirmek eski sifreyi ister (kur icinde denetlenir)
+    'POST /api/kilit/kur': async ({ sifre, eski }) => app.kilit.kur(sifre, eski),
+    'POST /api/kilit/kaldir': async ({ sifre }) => { app.kilit.kaldir(sifre); return { ok: true }; },
+    'POST /api/kilit/kilitle': async (_b, req) => { app.kilit.kilitle(kilitAnahtari(req)); return { ok: true }; },
+    // kalici: yedek alinmaz, eski yedekler de silinir; ayri onay metni ister (SIL)
+    'POST /api/reset': async ({ onay, kalici = false }) => {
+      if (onay !== (kalici ? 'SIL' : 'SIFIRLA')) throw Object.assign(new Error('Onay metni eksik'), { code: 400 });
+      return { ok: true, yedek: app.reset({ kalici: Boolean(kalici) }) };
     },
   };
 
@@ -551,6 +575,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     try {
       if (!allowedHosts.has(String(req.headers.host || '').toLowerCase())) return json(res, 403, { error: 'yerel olmayan adres' });
       if (req.method === 'POST' && req.headers['x-seneschal'] !== '1') return json(res, 403, { error: 'başlık eksik' });
+      if (KILITLI.has(`${req.method} ${p}`) && !app.kilit.gecerli(kilitAnahtari(req))) return json(res, 423, { error: 'Ayar kilidi kapalı', kilit: true });
 
       if (req.method === 'GET' && p === '/api/stream') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -563,8 +588,9 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       }
       // Butun veri disari: POST + ozel baslik + sahibinin yazdigi onay metni (GET baglantisi yok: tek tikla ya da baska sayfadan inmez)
       if (req.method === 'POST' && p === '/api/export') {
-        const { onay } = await body(req, p);
-        const veri = app.exportData({ onay });
+        const { onay, sifre } = await body(req, p);
+        // Sifre verilirse dosya sifreli paket olarak iner (scripts/coz.js ile acilir)
+        const veri = sifre ? sifrele(app.exportData({ onay }), sifre) : app.exportData({ onay });
         const ad = identity(app.store).ad || 'seneschal';
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="${encodeURIComponent(ad)}-${new Date().toISOString().slice(0, 10)}.json"`, 'Cache-Control': 'no-store' });
         return res.end(JSON.stringify(veri, null, 2));
@@ -586,7 +612,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
         return res.end(audio);
       }
       const route = routes[`${req.method} ${p}`];
-      if (route) return json(res, 200, await route(req.method === 'POST' ? await body(req, p) : Object.fromEntries(url.searchParams)));
+      if (route) return json(res, 200, await route(req.method === 'POST' ? await body(req, p) : Object.fromEntries(url.searchParams), req));
 
       let m;
       if (req.method === 'POST' && (m = p.match(/^\/api\/action\/(\d+)$/))) {

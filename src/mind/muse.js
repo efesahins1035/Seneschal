@@ -7,7 +7,7 @@ import { memoryContext } from '../memory/index.js';
 import { nowText, situation, ekNotText, personaText, isPas } from './context.js';
 import { TZ } from '../core/zaman.js';
 
-const ALLOWED = ['sahibine_soyle', 'tanisma_sorusu', 'gundem_ekle', 'gundem_guncelle', 'bekle', 'beklenti_guncelle', 'kendime_not', 'hafizada_ara', 'hatirla'];
+const ALLOWED = ['sahibine_soyle', 'tanisma_sorusu', 'gundem_ekle', 'gundem_guncelle', 'bekle', 'beklenti_guncelle', 'kendime_not', 'notu_sil', 'hafizada_ara', 'hatirla'];
 const MAX_STEPS = 5;
 
 const MODE = `Çoğu zaman aklından söylenecek bir şey geçmez; bu normal. Yalnız şunlardan biri varsa yaz: yaklaşan bir şey, yeni bir olay, beklenmedik bir değişiklik. Yoksa PAS.

@@ -6,6 +6,13 @@ Her satır: ne yap → ne olmalı. Olmayanı işaretle, bana yaz.
 - [ ] Peti yeniden başlat (tepsi → Peti kapat, sonra Seneschal-Pet.cmd) → pet açılır, "Buradayım."
 - [ ] "Sus"u kapat (sohbette "devam") → bildirimler yeniden gelir.
 
+## Kurulum ve kilit
+- [ ] Kur.cmd → Hızlı → %LOCALAPPDATA%\Seneschal'a kurar; masaüstü ve Başlat menüsünde Seneschal çıkar, açılır.
+- [ ] Kur.cmd → Özel → port 7950, WhatsApp hayır → Seneschal 7950'de açılır; pet de ona bağlanır.
+- [ ] Ayarlar → Veri → Ayar kilidi → Şifre koy; sayfayı yenile, bir ayarı değiştir → şifre sorar.
+- [ ] Dışa aktar, şifre ver → indirilen dosya okunmaz; `node scripts/coz.js <dosya>` ile açılır.
+- [ ] Başlat → Seneschal'ı kaldır → KALDIR, verileri koru → klasör gider, ev klasöründe Seneschal-veri-… kalır.
+
 ## Ses
 - [ ] Ctrl+Alt+Boşluk, "yarın ne var" de → pet dinler, susunca durur, cevabı sesli verir.
 - [ ] Cevap soruyla biterse → pet birkaç saniye cevabını dinler, tuşa basmadan konuşabilirsin.

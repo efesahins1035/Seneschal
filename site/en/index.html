@@ -1,15 +1,28 @@
 <!doctype html>
+<!--
+  ╔═╗┌─┐┌┐┌┌─┐┌─┐┌─┐┬ ┬┌─┐┬  
+  ╚═╗├┤ │││├┤ └─┐│  ├─┤├─┤│  
+  ╚═╝└─┘┘└┘└─┘└─┘└─┘┴ ┴┴ ┴┴─┘
+  seneschal.eshtech.dev · /llms.txt
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seneschal · Personal assistant</title>
 <meta name="description" content="Seneschal: a personal assistant that notices, remembers and thinks before you ask. It sets aside what matters, leaves the rest alone, and asks your permission before anything that reaches the outside world.">
-<link rel="alternate" hreflang="tr" href="../">
 <meta name="theme-color" content="#0f0614">
 <meta property="og:title" content="Seneschal">
 <meta property="og:description" content="A mind that notices, even while you sleep.">
-<meta property="og:image" content="img/og.jpg">
+<link rel="canonical" href="https://seneschal.eshtech.dev/en/">
+<link rel="alternate" hreflang="tr" href="https://seneschal.eshtech.dev/">
+<link rel="alternate" hreflang="en" href="https://seneschal.eshtech.dev/en/">
+<link rel="alternate" hreflang="x-default" href="https://seneschal.eshtech.dev/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://seneschal.eshtech.dev/en/">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://seneschal.eshtech.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../img/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="../img/favicon-64.png">
 <link rel="apple-touch-icon" href="../img/apple-touch-icon.png">
@@ -120,6 +133,28 @@ nav .w { display: flex; align-items: center; justify-content: space-between; hei
 .tg-govde { display: flex; flex-direction: column; gap: 8px; padding: 16px 14px 18px; min-height: 190px; justify-content: flex-end; }
 .balon { max-width: 86%; background: var(--tg-in); border-radius: 14px 14px 14px 4px; padding: 9px 13px; font-size: 14px; }
 .balon .zaman { float: right; margin: 6px 0 0 10px; font-size: 10px; color: var(--ui-muted); }
+.ulas { align-self: center; font-size: 11px; color: var(--ui-muted); background: rgba(255, 255, 255, .05); border-radius: 999px; padding: 4px 11px; letter-spacing: .02em; }
+.ulas b { color: var(--ui-ink-2); font-weight: 500; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.sesli { display: flex; align-items: center; gap: 10px; }
+.sesli .oynat { width: 28px; height: 28px; border-radius: 50%; background: var(--ui-accent); position: relative; flex: none; }
+.sesli .oynat::before { content: ""; position: absolute; left: 11px; top: 8px; border-left: 9px solid #2a0a3b; border-top: 6px solid transparent; border-bottom: 6px solid transparent; }
+.sesli .cubuk { display: flex; align-items: center; gap: 2px; height: 22px; }
+.sesli .cubuk i { width: 2.5px; border-radius: 2px; background: var(--ui-ink-2); opacity: .7; }
+.sesli .sure { font-size: 11px; color: var(--ui-muted); font-variant-numeric: tabular-nums; }
+.sesli-yazi { margin-top: 8px; font-size: 13px; color: var(--ui-ink-2); line-height: 1.5; }
+/* Giris bilgi karti: ilk ziyarette bir kez, 5 sn sonra kendiliginden kapanir */
+.kart-arka { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(10, 4, 14, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; transition: opacity .4s var(--ease); }
+.kart-arka.acik { opacity: 1; }
+.kart-arka[hidden] { display: none; }
+.kart { position: relative; max-width: 440px; width: 100%; border: 1px solid var(--line-2); border-radius: 20px; background: #170b1f; padding: 30px 30px 26px; box-shadow: 0 40px 100px rgba(0, 0, 0, .5); overflow: hidden; }
+.kart h2 { font-size: clamp(26px, 3vw, 32px); padding-right: 28px; }
+.kart p { margin-top: 12px; color: var(--ink-2); font-size: 16px; }
+.kart .kapat { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-2); color: var(--ink); font-size: 16px; line-height: 1; background: transparent; cursor: pointer; }
+.kart .kapat:hover { border-color: #fff; }
+.kart .sure { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: var(--ui-accent); transform-origin: left; }
+.kart-arka.acik .sure { animation: sureBit 5s linear forwards; }
+@keyframes sureBit { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .kart-arka.acik .sure { animation: none; } }
 .balon.ben { align-self: flex-end; background: var(--tg-out); border-radius: 14px 14px 4px 14px; }
 .yaziyor { display: inline-flex; gap: 4px; padding: 12px 15px; background: var(--tg-in); border-radius: 14px 14px 14px 4px; width: max-content; }
 .yaziyor i { width: 6px; height: 6px; border-radius: 50%; background: var(--ui-muted); animation: nokta 1.2s infinite; }
@@ -219,6 +254,16 @@ nav .w { display: flex; align-items: center; justify-content: space-between; hei
 .akis .kapi { padding: 7px 13px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 999px; color: #fff; }
 
 /* Davet */
+/* Baglandigi yerler */
+.baglar { padding: 0 0 clamp(96px, 12vw, 160px); }
+.baglar h2 { margin-top: 18px; }
+.bag-satir { margin-top: 36px; display: grid; grid-template-columns: 130px 1fr; gap: 18px; align-items: start; }
+.bag-satir + .bag-satir { margin-top: 18px; }
+.bag-satir b { font: 500 11px/30px var(--sans); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.ciplar { display: flex; flex-wrap: wrap; gap: 10px; }
+.ciplar span { padding: 7px 14px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 14px; color: var(--ink-2); }
+@media (max-width: 520px) { .bag-satir { grid-template-columns: 1fr; gap: 10px; } }
+.davet .dugmeler { margin-top: 32px; }
 .davet { position: relative; isolation: isolate; padding: clamp(110px, 14vw, 200px) 0; margin-top: -1px; }
 .davet .arka { position: absolute; inset: 0; z-index: -1; }
 .davet .arka img { width: 100%; height: 100%; object-fit: cover; object-position: 62% center; }
@@ -276,6 +321,15 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
 </style>
 </head>
 <body>
+<div class="kart-arka" id="kart" hidden role="dialog" aria-modal="false" aria-labelledby="kartBaslik">
+  <div class="kart">
+    <button class="kapat" type="button" aria-label="Close">✕</button>
+    <h2 id="kartBaslik">Seneschal at full autonomy</h2>
+    <p>This page shows Seneschal with full permissions. You can turn off or limit any of its features.</p>
+    <div class="sure" aria-hidden="true"></div>
+  </div>
+</div>
+
 
 <nav id="nav">
   <div class="w">
@@ -284,6 +338,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
       <a class="kalir" href="#gun">A day</a>
       <a href="#hafiza">Memory</a>
       <a href="#sinirlar">Boundaries</a>
+      <a class="kalir" href="../belgeler.html" hreflang="tr">Docs</a>
       <a class="kalir dil" href="../" hreflang="tr" lang="tr">TR</a>
     </div>
   </div>
@@ -301,7 +356,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
     <div class="hero-yazi">
       <div class="etiket belir">Early access · Private development</div>
       <h1 class="belir g1">A mind that<br><em>notices,</em><br>even while you sleep.</h1>
-      <p class="giris belir g2">It reads your calendar, files and messages with your permission. It sets aside what matters, leaves the rest alone, and speaks at the right moment, briefly and calmly.</p>
+      <p class="giris belir g2">It notices what matters and tells you when it should.</p>
       <div class="dugmeler belir g3">
         <a class="btn btn-ana" href="#gun">See a day</a>
         <a class="btn btn-ikinci" href="#sinirlar">Boundaries</a>
@@ -322,7 +377,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
     <div class="bas">
       <div class="etiket belir">A day</div>
       <h2 class="belir g1">With you all day,<br><em>quiet for most of it.</em></h2>
-      <p class="giris belir g2">The same Seneschal on your desktop, in Telegram, in WhatsApp and in voice. Four moments from the day before a presentation.</p>
+      <p class="giris belir g2">The same Seneschal on your desktop, in Telegram and in voice.</p>
     </div>
 
     <div class="anlar">
@@ -330,7 +385,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
         <div class="an-yazi belir">
           <div class="saat">08:40</div>
           <h3>Notices</h3>
-          <p>Before you ask, it knows which part of the day concerns you. If something is worth saying, it says it briefly.</p>
+          <p>It knows your day before you ask.</p>
           <div class="kanal">Telegram</div>
         </div>
         <div class="sahne ui" data-oynat>
@@ -349,21 +404,38 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
       <div class="an">
         <div class="an-yazi belir">
           <div class="saat">13:20</div>
-          <h3>Asks</h3>
-          <p>Before any step that reaches the outside world or can't be undone, it waits for your approval and states plainly what it will do and why.</p>
+          <h3>Handles it</h3>
+          <p>It does what is needed without asking.</p>
           <div class="kanal">Desktop panel</div>
         </div>
         <div class="sahne ui" data-oynat>
           <div class="pencere">
             <div class="pencere-ust"><i></i><i></i><i></i><span>Seneschal · Chat</span></div>
-            <div class="pencere-govde">
-              <div class="izin adim" data-t="150" data-sonra="1900:basiyor,2300:bitti">
-                <div class="ust"><span class="cip">Asking permission</span><span>13:20</span></div>
-                <div>Shall I save the updated notes from your email to the <b>Project / Presentation</b> folder?</div>
-                <div class="dosya"><i>PDF</i> Presentation_Notes_v3.pdf</div>
-                <div class="neden">Why I'm asking: I'll be writing a new file to disk.</div>
-                <div class="dug"><span class="evet">Yes</span><span>No</span><span class="sonuc">✓ Saved</span></div>
-              </div>
+            <div class="pencere-govde tg-govde">
+              <div class="balon ben adim" data-t="150">Ugh, where were the presentation notes?<span class="zaman">13:20</span></div>
+              <div class="balon adim" data-t="1300">They came by email yesterday; I saved them to Project / Presentation. Opening them now.<div class="dosya"><i>PDF</i> Sunum_Notlari_v3.pdf</div><span class="zaman">13:20</span></div>
+              <div class="ulas adim" data-t="2400">✓ Opened</div>
+            </div>
+          </div>
+          <button class="tekrar" type="button">↻ Replay</button>
+        </div>
+      </div>
+
+      <div class="an">
+        <div class="an-yazi belir">
+          <div class="saat">16:05</div>
+          <h3>Reaches you</h3>
+          <p>If you miss something important, it keeps reaching you until you see it.</p>
+          <div class="kanal">Telegram · voice · phone</div>
+        </div>
+        <div class="sahne ui" data-oynat>
+          <div class="cihaz">
+            <div class="tg-ust"><img src="../img/ikon-512.png" alt=""><div><b>Seneschal</b><small>online</small></div></div>
+            <div class="tg-govde">
+              <div class="balon adim" data-t="200">Tomorrow's presentation moved to room B-204; same time, 10:00.<span class="zaman">16:05</span></div>
+              <div class="ulas adim" data-t="1300"><b>16:15</b>Not seen · said it on your computer</div>
+              <div class="ulas adim" data-t="2300"><b>16:25</b>Not seen · called your phone</div>
+              <div class="balon ben adim" data-t="3300">Seen it, thanks.<span class="zaman">16:26</span></div>
             </div>
           </div>
           <button class="tekrar" type="button">↻ Replay</button>
@@ -373,34 +445,19 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
       <div class="an">
         <div class="an-yazi belir">
           <div class="saat">18:10</div>
-          <h3>Speaks</h3>
-          <p>It has its own voice. A small presence in the corner of your desktop that speaks only when needed, and briefly.</p>
-          <div class="kanal">Voice · desktop</div>
+          <h3>Consults</h3>
+          <p>When you are away, it asks by voice message.</p>
+          <div class="kanal">Telegram · voice message</div>
         </div>
-        <div class="sahne ui" data-oynat data-konus>
-          <div class="pet-sahne">
-            <svg class="pet-svg" viewBox="0 0 64 84" aria-hidden="true">
-              <defs>
-                <radialGradient id="kor" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd9a8"/><stop offset=".45" stop-color="#f0a35e"/><stop offset="1" stop-color="#f0a35e" stop-opacity="0"/></radialGradient>
-                <linearGradient id="pelerin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c8e8"/><stop offset="1" stop-color="#6f7fa3"/></linearGradient>
-              </defs>
-              <ellipse class="shadow" cx="32" cy="81" rx="17" ry="2.6"/>
-              <g class="body">
-                <path class="robe" d="M14 80 L18 50 Q20 40 32 38 Q44 40 46 50 L50 80 Z"/>
-                <path class="cape" d="M9 56 Q10 40 20 34 L32 31 L44 34 Q54 40 55 56 Q48 52 44 54 L41 44 L32 46 L23 44 L20 54 Q16 52 9 56 Z"/>
-                <path class="hood" fill-rule="evenodd" d="M32 4 C19 4 14 15 15 25 Q16 33 22 36 L42 36 Q48 33 49 25 C50 15 45 4 32 4 Z M32 13 C26.5 13 23.5 18 23.6 23.5 C23.7 29 27 32.5 32 32.5 C37 32.5 40.3 29 40.4 23.5 C40.5 18 37.5 13 32 13 Z"/>
-                <ellipse class="face" cx="32" cy="23" rx="8.3" ry="9.6"/>
-                <g class="eyes"><circle cx="28.6" cy="23.5" r="1.25"/><circle cx="35.4" cy="23.5" r="1.25"/></g>
-                <circle class="glow" cx="32" cy="45" r="9" fill="url(#kor)"/>
-                <circle class="ember" cx="32" cy="45" r="2.4"/>
-              </g>
-            </svg>
-            <div class="pet-balon adim" data-t="200">
-              <div class="altyazi">The meeting is over. One task left for this evening: a final look at your presentation notes.</div>
-              <div class="dalga" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="sahne ui" data-oynat>
+          <div class="cihaz">
+            <div class="tg-ust"><img src="../img/ikon-512.png" alt=""><div><b>Seneschal</b><small>online</small></div></div>
+            <div class="tg-govde">
+              <div class="balon adim" data-t="200"><div class="sesli"><span class="oynat"></span><span class="cubuk"><i style="height:6px"></i><i style="height:10px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:20px"></i><i style="height:13px"></i><i style="height:7px"></i><i style="height:15px"></i><i style="height:22px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:17px"></i><i style="height:12px"></i><i style="height:6px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:9px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:8px"></i></span><span class="sure">0:12</span></div><div class="sesli-yazi">Three new customers wrote. I sent two of them the price list and they said yes. The third wants a personal price for a large order. What should I tell them?</div><span class="zaman">18:10</span></div>
+              <div class="balon ben adim" data-t="1600">Offer them 10% off.<span class="zaman">18:12</span></div>
+              <div class="balon adim" data-t="2600">I knew you'd say that, so I opened at 5% and went up to 10%.<span class="zaman">18:12</span></div>
             </div>
           </div>
-          <button class="dinle" type="button" data-ses="../ses/seneschal-en.mp3"><span class="ikon" aria-hidden="true"></span><span class="dinle-yazi">Hear its voice</span></button>
           <button class="tekrar" type="button">↻ Replay</button>
         </div>
       </div>
@@ -409,7 +466,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
         <div class="an-yazi belir">
           <div class="saat">23:50</div>
           <h3>Thinks</h3>
-          <p>It keeps weighing things after you step away. Most of its thoughts never reach you; it chooses what is worth saying.</p>
+          <p>It thinks while you are away and keeps only what is worth saying.</p>
           <div class="kanal">Inner voice · visible only in the panel</div>
         </div>
         <div class="sahne ui" data-oynat>
@@ -418,7 +475,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
         </div>
       </div>
     </div>
-    <p class="not">Visuals taken from the app's interface.</p>
+    <p class="not">Visuals adapted from the app's interface.</p>
   </div>
 </section>
 
@@ -427,12 +484,12 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
     <div>
       <div class="etiket belir">Memory</div>
       <h2 class="belir g1">It remembers like a person.<br><em>It forgets like one, too.</em></h2>
-      <p class="giris belir g2">A remark made once doesn't become the center of your life. What comes up again on different days settles in; what is never mentioned fades.</p>
+      <p class="giris belir g2">What comes up again settles in; what is never mentioned fades.</p>
       <div class="egri belir g3">
-        <div><b>Core</b><span>What you said explicitly; never fades.</span></div>
+        <div><b>Core</b><span>What you said explicitly.</span></div>
         <div><b>Settled</b><span>Mentioned again on different days.</span></div>
-        <div><b>Passing</b><span>Newly heard, not yet settled.</span></div>
-        <div><b>Fading</b><span>Not mentioned for a long time; quietly steps back.</span></div>
+        <div><b>Passing</b><span>Newly heard.</span></div>
+        <div><b>Fading</b><span>Not mentioned for a long time.</span></div>
       </div>
     </div>
     <div class="anilar ui" data-oynat>
@@ -455,23 +512,34 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
   </div>
 </section>
 
+<section id="baglar" class="baglar">
+  <div class="w">
+    <div class="etiket belir">Connections</div>
+    <h2 class="belir g1">Works with what<br><em>you already use.</em></h2>
+    <div class="bag-satir belir g2"><b>Sees</b><div class="ciplar"><span>Telegram</span><span>WhatsApp</span><span>Email</span><span>Google Calendar</span><span>Windows notifications</span><span>Files</span><span>Screen</span></div></div>
+    <div class="bag-satir belir g2"><b>Extends</b><div class="ciplar"><span>MCP servers</span><span>Skills it writes itself</span></div></div>
+    <div class="bag-satir belir g3"><b>Thinks with</b><div class="ciplar"><span>Ollama</span><span>Claude</span><span>OpenAI</span><span>Gemini</span></div></div>
+  </div>
+</section>
+
 <section id="sinirlar" class="sinir">
   <div class="w sinir-grid">
     <div class="yapiskan belir">
       <div class="golge ui">
         <div class="ust"><span class="cip">Shadow mode · not sent</span></div>
         <div class="ne">I was going to send the team: <em class="alinti">"Notes updated."</em></div>
-        <div class="neden">This ability is still in shadow mode. I only tell you what I would have done; if you approve, from now on I'll do it after asking.</div>
+        <div class="neden">This ability is still in shadow mode. If you approve, I'll do it after asking from now on.</div>
       </div>
     </div>
     <div>
       <div class="etiket belir">Boundaries</div>
       <h2 class="belir g1">Trust comes<br><em>before capability.</em></h2>
       <ul class="kurallar">
-        <li class="belir g1"><span class="no">01</span><div><strong>Noticing is free; acting needs your consent.</strong><span class="ac">Sending a message, deleting a file, sending anything out: it asks first and explains why.</span></div></li>
-        <li class="belir g2"><span class="no">02</span><div><strong>Vital decisions always stay with you.</strong><span class="ac">If it sees danger it warns you at once; it never calls anyone on its own.</span></div></li>
-        <li class="belir g3"><span class="no">03</span><div><strong>Your secrets stay on your device.</strong><span class="ac">Keys and passwords are stored on your computer, protected by the operating system.</span></div></li>
-        <li class="belir g3"><span class="no">04</span><div><strong>New abilities start in shadow mode.</strong><span class="ac">At first it only says what it would do; it touches nothing until you have seen it.</span></div></li>
+        <li class="belir g1"><span class="no">01</span><div><strong>Noticing is free; acting needs your consent.</strong><span class="ac">Messages, deletions, anything sent out: it asks first.</span></div></li>
+        <li class="belir g2"><span class="no">02</span><div><strong>Vital decisions always stay with you.</strong><span class="ac">It warns you of danger and never calls anyone on its own.</span></div></li>
+        <li class="belir g3"><span class="no">03</span><div><strong>Your secrets stay on your device.</strong><span class="ac">Keys stay encrypted on your computer.</span></div></li>
+        <li class="belir g3"><span class="no">04</span><div><strong>New abilities start in shadow mode.</strong><span class="ac">It touches nothing until you have seen it.</span></div></li>
+        <li class="belir g3"><span class="no">05</span><div><strong>Your data is yours.</strong><span class="ac">Export it or delete it for good.</span></div></li>
       </ul>
       <div class="akis belir"><span>Perception</span><span class="ok">→</span><span>Mind</span><span class="ok">→</span><span class="kapi">Permission gate</span><span class="ok">→</span><span>Action</span></div>
     </div>
@@ -484,8 +552,9 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
     <div class="icerik">
       <div class="etiket belir">Invitation</div>
       <h2 class="belir g1">For now, the door<br><em>opens by invitation.</em></h2>
-      <p class="giris belir g2">Seneschal is in private development. Invitations will appear here when they open.</p>
-      <a class="geri belir g3" href="#gun">↑ See the day again</a>
+      <p class="giris belir g2">Runs on Windows with a free local model or your own API key.</p>
+      <p class="giris belir g2">By default it asks at every step. You decide how free it is; it will understand.</p>
+      <div class="dugmeler belir g3"><a class="btn btn-ana" href="../belgeler.html" hreflang="tr">Read the docs (TR)</a><a class="btn btn-ikinci" href="../belgeler.html#kurulum" hreflang="tr">Installation</a></div>
     </div>
   </div>
 </section>
@@ -493,7 +562,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
 <footer>
   <div class="w">
     <a class="marka" href="#"><img src="../img/ikon-512.png" alt="" width="24" height="24">Seneschal</a>
-    <span class="alt-baglanti"><a href="../belgeler.html" hreflang="tr">Documentation (TR)</a><a href="../fiyat.html" hreflang="tr">Pricing (TR)</a><span>© 2026 Seneschal · Personal assistant</span></span>
+    <span class="alt-baglanti"><a href="../belgeler.html" hreflang="tr">Documentation (TR)</a><span>© 2026 Seneschal · Personal assistant</span></span>
   </div>
 </footer>
 
@@ -503,6 +572,30 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
   const kaydir = () => nav.classList.toggle('dolu', window.scrollY > 40);
   kaydir(); window.addEventListener('scroll', kaydir, { passive: true });
   const az = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Giris bilgi karti: ziyaretci basina bir kez; 5 sn, kapat dugmesi, Esc ya da bosluga tiklama ile kapanir
+  const kart = document.getElementById('kart');
+  if (kart) {
+    let gordu = false;
+    try { gordu = localStorage.getItem('seneschal-kart') === '1'; } catch { /* gizli pencere */ }
+    if (!gordu) {
+      let t = null;
+      const kapat = () => {
+        clearTimeout(t); kart.classList.remove('acik');
+        setTimeout(() => { kart.hidden = true; }, 400);
+        document.removeEventListener('keydown', esc);
+        try { localStorage.setItem('seneschal-kart', '1'); } catch { /* gizli pencere */ }
+      };
+      const esc = (e) => { if (e.key === 'Escape') kapat(); };
+      kart.hidden = false;
+      void kart.offsetWidth; // yeniden akis: gecis rAF beklemeden baslasin
+      kart.classList.add('acik');
+      kart.querySelector('.kapat').addEventListener('click', kapat);
+      kart.addEventListener('click', (e) => { if (e.target === kart) kapat(); });
+      document.addEventListener('keydown', esc);
+      t = setTimeout(kapat, 5000);
+    }
+  }
 
   // Ses ani: altyaziyi kelimelere bol (kelime kelime belirir)
   document.querySelectorAll('.altyazi').forEach((el) => { el.innerHTML = el.textContent.split(' ').map((k) => `<span class="k">${k}</span>`).join(' '); });

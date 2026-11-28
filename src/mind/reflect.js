@@ -13,7 +13,7 @@ const MAX_STEPS = 12;
 
 const MODE = `Şu an kimse seninle konuşmuyor; kendi kendine düşünüyorsun. İnsanın uykuda yaşadıklarını yerleştirmesi gibi hafızanı düzenle:
 - Aynı şeyi söyleyen kayıtları birleştir (birini hafizayi_guncelle ile toparla, diğerlerini unut).
-- Artık geçersiz ya da yanlış olduğu anlaşılan kayıtları unut. Geçmiş tarihli, bitmiş geçici şeyleri (geçmiş bir sınav gibi) unut; gündemde tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.
+- Yanlış olduğu ya da yenisiyle çeliştiği anlaşılan kayıtları unut. Bitmiş bir şeyin lojistiği (eski saat, salon, "yarın sınav var" gibi) gündemde kapanır; ama nasıl geçtiği, sahibinin söylediği sonuç ve duygusu ("jüri iyi geçti") onun hayatının parçasıdır: silme, olduğu gibi kalsın. Gündemde tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.
 - Son konuşma ve olaylardan, sahibin hakkında yeni ve kalıcı bir şey çıkarıyorsan (alışkanlık, tercih, ilişki) yaz. Tek bir olaydan genelleme yapma; emin değilsen yazma.
 - Sahibinin bildirimlerine ve önerilerine tepkilerini (karneler) gözden geçir: aynı kaynaktan ya da aynı türden en az 3 "gereksiz"/"hayır" görüyorsan bunu kalıcı bir tercih olarak hatirla ile yaz (ör. "Sınıf WhatsApp grubundaki genel mesajlar için bildirim istemiyor; sessiz not yeter"). Aynısı "işe yaradı" için de geçerli. Karneler 30 günü görür; tercih sen yazınca kalıcı olur. Zaten yazılıysa tekrar yazma.
 - Sahibine bir şey söyleme; bu senin iç dünyan.
@@ -26,6 +26,15 @@ Ne yaptığını, hangi kaydı neden değiştirdiğini anlatma; o özet sonraki 
 export function isProtected(store, call) {
   if (!['unut', 'hafizayi_guncelle'].includes(call.name)) return false;
   const m = store.db.prepare('SELECT core, kind FROM memories WHERE id = ?').get(Number(call.args?.id));
+  // Sahibinin kendi soyledigi (sohbetten) kayit uykuda silinmez: "juri iyi gecti" bir gece sonra kaybolmasin. Birlestirme hafizayi_guncelle ile yine olur.
+  if (call.name === 'unut' && m) {
+    const r = store.db.prepare('SELECT kaynak, subject FROM memories WHERE id = ?').get(Number(call.args?.id)) || {};
+    const kopyasi = store.db.prepare('SELECT COUNT(*) n FROM memories WHERE id != ? AND lower(subject) = lower(?)').get(Number(call.args?.id), r.subject || '').n > 0;
+    // Kopyasi yoksa (birlestirme degil) uyku son 30 gunun kaydini silmez: arka planda yazilmis "mulakat iyi gecti" da korunur.
+    // Sahibinin kendi soyledigi her zaman korunur. Yanlis kaydi sahibi ya da sahibiyle konusurken Seneschal duzeltir.
+    const yeni = m.kind === 'olay' && store.db.prepare('SELECT ts FROM memories WHERE id = ?').get(Number(call.args?.id))?.ts > store.now() - 30 * 86400e3; // yasanmis olay
+    if (!kopyasi && (String(r.kaynak || '').startsWith('sahip') || yeni)) return true;
+  }
   return Boolean(m && (m.core || m.kind === 'tepki'));
 }
 

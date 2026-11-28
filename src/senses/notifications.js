@@ -17,8 +17,14 @@ const KNOWN = [
   [/^chrome$|google\.chrome|chrome\.exe/i, 'Chrome'], [/msedge|microsoftedge/i, 'Edge'], [/opera/i, 'Opera'],
   [/firefox/i, 'Firefox'], [/outlook|windowscommunicationsapps/i, 'Outlook'], [/spotify/i, 'Spotify'],
   [/steam/i, 'Steam'], [/slack/i, 'Slack'], [/instagram/i, 'Instagram'], [/zoom/i, 'Zoom'],
+  // Gelistirme araclari once: Claude/Codex bildirimi "Windows" ya da "Electron" diye gecmesin
+  [/claude/i, 'Claude'], [/codex/i, 'Codex'], [/cursor/i, 'Cursor'], [/antigravity/i, 'Antigravity'],
+  [/microsoft\.visualstudiocode|vscode|\\code\.exe$/i, 'VS Code'], [/windowsterminal/i, 'Terminal'], [/githubdesktop|github desktop/i, 'GitHub Desktop'],
   [/^Windows\.SystemToast\./i, 'Windows'], [/^Microsoft\.Windows\./i, 'Windows'],
 ];
+// Kod yazdiran araclar: bildirimleri sahibinin hayatina dair degil, o an suren gelistirme isine dair (test sayisi,
+// surec numarasi...). Gorulur ama hafizaya yazilmaz (hands/tools.js hatirla).
+export const GELISTIRME = new Set(['Claude', 'Codex', 'Cursor', 'Antigravity', 'VS Code', 'Terminal', 'GitHub Desktop']);
 
 // "com.squirrel.Discord.Discord" -> Discord; "{GUID}\\...\\app.exe" -> app; "Firma.Uygulama_xyz!App" -> Uygulama
 export function appName(id) {
@@ -107,11 +113,12 @@ export class WindowsNotifications {
       const key = `${uygulama}|${t.baslik}|${t.metin}`;
       if (this.recent.has(key)) continue;
       this.recent.set(key, now);
-      const nereden = t.kaynak ? `${uygulama} (${t.kaynak})` : uygulama;
+      const gelistirme = GELISTIRME.has(uygulama);
+      const nereden = `${t.kaynak ? `${uygulama} (${t.kaynak})` : uygulama}${gelistirme ? ' [geliştirme aracı]' : ''}`;
       this.bus.publish({
         source: 'bildirim', kind: 'bildirim',
         text: `Bildirim — ${nereden}: ${t.baslik}${t.metin ? `: ${t.metin}` : ''}`,
-        data: { uygulama, ...t },
+        data: { uygulama, ...t, ...(gelistirme ? { gelistirme: true } : {}) },
       });
       yeni++;
     }

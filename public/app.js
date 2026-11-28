@@ -10,8 +10,23 @@ const dayLabel = (ts) => {
   return diff === 0 ? 'Bugün' : diff === 1 ? 'Dün' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' });
 };
 // Ag hatasi ve HTTP durumlari Turkce metne cevrilir (yardim.js); hata .ag / .status tasir
+// Ayar kilidi kapaliysa (423) sifre sorulur, kilit acilir ve istek bir kez yeniden denenir
+const kilitAc = async () => {
+  const sifre = await onayDlgAc({ baslik: 'Ayar kilidi', govde: 'Bu değişiklik için şifreni gir.', onay: 'Aç', girdi: { etiket: 'Şifre', sifre: true } }).then((r) => (r.ok ? r.deger : null));
+  if (!sifre) return false;
+  const { token } = await Yardim.apiCagri((url, init) => fetch(url, init), '/api/kilit/ac', { sifre });
+  Yardim.kilit.anahtar = token || '';
+  return true;
+};
 const api = async (u, body) => {
-  const j = await Yardim.apiCagri((url, init) => fetch(url, init), u, body);
+  const cagir = () => Yardim.apiCagri((url, init) => fetch(url, init), u, body);
+  let j;
+  try { j = await cagir(); } catch (e) {
+    if (e.status !== 423) throw e;
+    Yardim.kilit.anahtar = '';
+    if (!await kilitAc()) throw Object.assign(new Error('Kilit açılmadı; değişiklik yapılmadı.'), { status: 423 });
+    j = await cagir();
+  }
   if (u === '/api/settings' && body && Object.keys(body).some((k) => /^voice(.|$)/.test(k))) resetEleven(); // ses ayari degisti: ElevenLabs'i yeniden dene
   return j;
 };
@@ -49,6 +64,7 @@ function onayDlgAc({ baslik, govde = '', onay = 'Tamam', iptal = 'Vazgeç', tehl
     $('#onayGovde').replaceChildren(...String(govde).split('\n').filter((l) => l.trim()).map((l) => Object.assign(document.createElement('div'), { textContent: l })));
     const inp = $('#onayGirdi');
     inp.hidden = !girdi;
+    inp.type = girdi?.sifre ? 'password' : 'text';
     if (girdi) { inp.value = girdi.deger || ''; inp.placeholder = girdi.ipucu || ''; inp.setAttribute('aria-label', girdi.etiket || baslik); }
     const tamam = $('#onayTamam');
     tamam.textContent = onay; tamam.className = `btn ${tehlikeli ? 'danger' : 'primary'}`;
@@ -56,14 +72,17 @@ function onayDlgAc({ baslik, govde = '', onay = 'Tamam', iptal = 'Vazgeç', tehl
     let bitti = false;
     const bitir = (ok) => {
       if (bitti) return; bitti = true; onayBitir = null;
-      const deger = inp.value.trim();
+      const deger = inp.type === 'password' ? inp.value : inp.value.trim();
+      // close olayi gec gelir: arkasindan hemen acilan ikinci pencereyi iptal etmesin
+      dlg.onclose = null;
       if (dlg.open) dlg.close();
       resolve({ ok, deger });
     };
     onayBitir = bitir;
     $('#onayForm').onsubmit = (e) => { e.preventDefault(); if (girdi && !inp.value.trim()) { inp.focus(); return; } bitir(true); };
     $('#onayIptal').onclick = () => bitir(false);
-    dlg.onclose = () => bitir(false);
+    // Onceki pencerenin gec gelen close olayi, pencere yeniden acilmisken gelirse yok sayilir
+    dlg.onclose = () => { if (!dlg.open) bitir(false); };
     dlg.onclick = (e) => { if (e.target === dlg) bitir(false); };
     dlg.showModal();
     // Tehlikeli onayda odak "Vazgec"te: yanlislikla Enter'a basilirsa silinmez
@@ -987,7 +1006,7 @@ document.addEventListener('click', async (e) => {
   try {
     if (b.dataset.view) setView(b.dataset.view);
     else if (b.dataset.open) openSettings(b.dataset.open);
-    else if (b.id === 'bornBtn') await guard(b, () => send('Adın ne olmalı?'));
+    else if (b.id === 'bornBtn') await guard(b, () => send(window.Dil?.dil === 'en' ? 'What should your name be?' : 'Adın ne olmalı?'));
     else if (b.id === 'hideSetup') { store.set('setupHidden', '1'); renderMessages(); }
     else if (b.dataset.tepki) await guard(b, async () => { await api('/api/mesaj/tepki', { id: Number(b.dataset.mid), tepki: b.dataset.tepki }); toast('Tamam'); await load(); });
     else if (b.dataset.gordum) await guard(b, async () => { await api('/api/ulasma/gordum', { id: Number(b.dataset.gordum) }); await load(); });
