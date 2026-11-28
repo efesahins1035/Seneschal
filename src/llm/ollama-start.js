@@ -29,8 +29,9 @@ export function startOllama({ exe = findOllama(), spawnImpl = spawn, platform = 
   // 20+ pencere yanip soner. Bunun yerine GIZLI bir konsolla baslatilir (Start-Process -WindowStyle Hidden):
   // alt surecler o gizli konsolu paylasir, hic pencere acilmaz. Yol ortam degiskeniyle gecer (komuta gomulmez).
   if (platform === 'win32') {
-    const ps = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:SEN_OLLAMA -ArgumentList serve -WindowStyle Hidden'],
-      { stdio: 'ignore', windowsHide: true, env: { ...process.env, SEN_OLLAMA: exe } }); // detached degil: konsolsuz ve bagimsiz PowerShell hic calismadan cikiyor; baslattigi Ollama zaten bagimsiz
+    const ps = spawnImpl('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Start-Process -FilePath $env:SEN_OLLAMA -ArgumentList serve -WindowStyle Hidden -WorkingDirectory $env:USERPROFILE'],
+      // Ev klasoru: Ollama Seneschal'in program klasorunu calisma klasoru olarak tutmasin (kurulu uygulama guncellenemez, kaldirilamaz)
+      { stdio: 'ignore', windowsHide: true, cwd: os.homedir(), env: { ...process.env, SEN_OLLAMA: exe } }); // detached degil: konsolsuz ve bagimsiz PowerShell hic calismadan cikiyor; baslattigi Ollama zaten bagimsiz
     ps.on?.('error', () => {});
     ps.unref?.();
     return true;

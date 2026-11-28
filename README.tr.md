@@ -43,7 +43,10 @@ Bir özellik listesi değil, bir muhakeme. Gelen mesajı, e-postayı, takvimi, d
 
 ## Kurulum
 
-**Kurucu (önerilen):** `Kur.cmd`'ye çift tıkla.
+**Kurulum dosyası (en kolay):** [Releases](https://github.com/efesahins1035/Seneschal/releases) sayfasından `Seneschal-Setup-<sürüm>.exe`'yi indir ve çalıştır. Yönetici izni ve Node.js gerekmez; yalnız senin kullanıcına kurulur, masaüstü ve Başlat menüsü kısayolu ekler, peti açar. Verin `%LOCALAPPDATA%Seneschaldata` altında durur, kaldırınca silinmez.
+- Kurulum dosyası henüz imzalı değil; Windows SmartScreen "Windows bilgisayarınızı korudu" diyebilir. **Ek bilgi → Yine de çalıştır**.
+
+**Betikli kurucu:** `Kur.cmd`'ye çift tıkla.
 - **Hızlı:** soru sormaz. `%LOCALAPPDATA%\Seneschal` altına kurar; pet, masaüstü ve Başlat menüsü kısayolu gelir.
 - **Özel:** kurulum ve veri klasörü, port, pet, WhatsApp tarayıcısı, Ollama, masaüstü kısayolu ve Windows açılışı tek tek sorulur.
 - Node.js yoksa winget ile kurar. Model, anahtar ve hesaplar doğum ekranında bağlanır.

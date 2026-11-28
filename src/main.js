@@ -73,6 +73,13 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) {
 // Arayuz: pet kuruluysa kendi penceresinde (adresle ugrasmadan; pet zaten aciksa onun paneli one gelir),
 // degilse varsayilan tarayicida
 function openBrowser(u) {
+  // Kurulu uygulama (Seneschal-Setup.exe): sunucuyu pet baslatir ve kendi exe'sini SENESCHAL_PAKET_EXE ile bildirir
+  const paket = process.env.SENESCHAL_PAKET_EXE;
+  if (paket && fs.existsSync(paket)) {
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE; // yoksa exe pet olarak degil duz Node olarak acilir
+    try { const child = spawn(paket, ['--panel'], { detached: true, stdio: 'ignore', windowsHide: false, env }); child.on('error', () => openInBrowser(u)); child.unref(); return; } catch { /* tarayiciya dus */ }
+  }
   const pet = path.join(ROOT, 'pet');
   const electron = path.join(pet, 'node_modules', 'electron', 'dist', process.platform === 'win32' ? 'electron.exe' : 'electron');
   if (fs.existsSync(electron)) {
