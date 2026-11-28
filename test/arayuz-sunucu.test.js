@@ -16,7 +16,7 @@ async function kur() {
   const post = async (p, b) => { const r = await fetch(base + p, { method: 'POST', headers: { 'x-seneschal': '1' }, body: JSON.stringify(b ?? {}) }); return { status: r.status, j: await r.json() }; };
   const state = async () => (await fetch(`${base}/api/state`)).json();
   const bitir = async () => { await app.stop(); fs.rmSync(dir, { recursive: true, force: true }); };
-  return { app, post, state, bitir };
+  return { app, post, state, bitir, base };
 }
 
 const IC_ADLAR = tools.map((t) => t.name);
@@ -230,5 +230,17 @@ test('persona: kendine not ozeti ve sen dili yonergesi', async () => {
     assert.match(p, /ozet/);
     assert.match(p, /'sen' diye hitap/);
     assert.match(p, /dını bilmiyorsan/);
+  } finally { await bitir(); }
+});
+
+test('vendor: three.module.js ve (r171+) ayri cekirdek dosyasi three.core.js sunulur; modulun yukledigi her yerel dosya erisilebilir', async () => {
+  const { bitir, base } = await kur();
+  try {
+    const m = await fetch(`${base}/vendor/three.module.js`);
+    assert.equal(m.status, 200);
+    const govde = await m.text();
+    for (const [, dosya] of govde.matchAll(/from '\.\/([\w.-]+\.js)'/g)) {
+      assert.equal((await fetch(`${base}/vendor/${dosya}`)).status, 200, dosya);
+    }
   } finally { await bitir(); }
 });
