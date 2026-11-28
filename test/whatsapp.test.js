@@ -109,13 +109,17 @@ test('WhatsApp: sayfa yoklaması — hazır olmayı ve yeni mesajları kütüpha
     M({ type: 'ciphertext', body: '' }),
     M({ body: 'durum', id: { remote: { _serialized: 'status@broadcast' }, _serialized: 'm4' } }),
     M({ body: 'Asensio ameliyat', id: { remote: { _serialized: '120363@newsletter' }, _serialized: 'm5' } }),
+    // WhatsApp Web bazi surumlerde _serialized yerine $1 kullaniyor
+    M({ body: 'yeni bicim', id: { fromMe: false, remote: { $1: 'z@lid' }, $1: 'm6' } }),
   ];
   globalThis.window = { require: (n) => (n === 'WAWebCollections' ? { Chat: { getModelsArray: () => [...chats.values()], get: (id) => chats.get(id) }, Msg: { getModelsArray: () => msgs } } : { Conn: { pushname: 'Efe' } }) };
   try {
     const r = pollPage(100, ['ciphertext']);
     assert.equal(r.ready, true);
     assert.equal(r.me, 'Efe');
-    assert.deepEqual(r.msgs.map((m) => m.id), ['m1', 'm2']);
+    assert.deepEqual(r.msgs.map((m) => m.id), ['m1', 'm2', 'm6']);
+    assert.equal(r.msgs[2].remote, 'z@lid');
+    assert.equal(r.msgs[2].chatName, 'Zeynep');
     assert.equal(r.msgs[1].body, 'ödev', 'fotoğrafta base64 değil açıklama');
     assert.equal(r.msgs[1].sender, 'Can');
     assert.equal(r.msgs[1].isGroup, true);

@@ -64,7 +64,8 @@ export function pollPage(since, skip = SKIP_TYPES) {
   for (const m of C.Msg.getModelsArray()) {
     try {
       if (!m.t || m.t <= since || m.id?.fromMe || m.isNotification || skip.includes(m.type)) continue;
-      const remote = m.id.remote?._serialized || String(m.id.remote);
+      // WhatsApp Web _serialized alanini bazi surumlerde $1 diye adlandiriyor (whatsapp-web.js 1.34.8)
+      const remote = m.id.remote?._serialized || m.id.remote?.$1 || String(m.id.remote);
       // Durumlar, WhatsApp Kanallari (@newsletter: haber, takim, marka yayinlari) ve yayin listeleri kisisel degil
       if (remote === 'status@broadcast' || remote.endsWith('@newsletter') || remote.endsWith('@broadcast')) continue;
       const chat = C.Chat.get(remote);
@@ -73,7 +74,7 @@ export function pollPage(since, skip = SKIP_TYPES) {
       let sender = null;
       try { sender = m.senderObj?.name || m.senderObj?.pushname || m.notifyName || null; } catch { /* ad yok */ }
       // Bazi mesajlarda (or. kanal) _serialized bos: tekrar engeli icin her zaman dolu bir kimlik
-      const id = m.id._serialized || [remote, m.id.id || m.serverId || '', m.t, m.type].join('|');
+      const id = m.id._serialized || m.id.$1 || [remote, m.id.id || m.serverId || '', m.t, m.type].join('|');
       msgs.push({ id, remote, t: m.t, type: m.type, body: String((m.type === 'chat' ? m.body : m.caption) || ''),
         isGroup: Boolean(chat?.isGroup || chat?.groupMetadata || remote.endsWith('@g.us')), chatName, sender, isMedia: Boolean(m.mediaData || m.directPath), size: Number(m.size || m.mediaData?.size || 0) || null });
     } catch { /* bu mesaj okunamadi */ }
@@ -325,7 +326,7 @@ export class WhatsApp {
             try { name = c.formattedTitle || c.name || c.contact?.name || c.contact?.pushname || c.contact?.verifiedName || null; } catch { /* ad yok */ }
             let last = null;
             try { const m = c.msgs?.last?.(); if (m) { let who = null; try { who = m.senderObj?.name || m.senderObj?.pushname || m.notifyName || m.author?.user || null; } catch { /* ad yok */ } last = { fromMe: Boolean(m.id?.fromMe), body: String((m.type === 'chat' ? m.body : m.caption) || ''), type: m.type, who }; } } catch { /* son mesaj yok */ }
-            out.push({ id: c.id._serialized, name: name || c.id.user || '?', isGroup: Boolean(c.isGroup || c.groupMetadata || c.id.server === 'g.us'), unread: c.unreadCount || 0, t: c.t || 0, archived: Boolean(c.archive), last });
+            out.push({ id: c.id._serialized || c.id.$1 || String(c.id), name: name || c.id.user || '?', isGroup: Boolean(c.isGroup || c.groupMetadata || c.id.server === 'g.us'), unread: c.unreadCount || 0, t: c.t || 0, archived: Boolean(c.archive), last });
           } catch { /* bu sohbet okunamadi */ }
         }
         return out.sort((a, b) => b.t - a.t);

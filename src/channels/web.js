@@ -45,6 +45,8 @@ const WARDROBE = fileURLToPath(new URL('../look/wardrobe.js', import.meta.url));
 // Sesli uyanma modeli (Vosk Turkce kucuk, ~35 MB; git disinda): pet'in uyanma penceresi buradan yukler
 const UYANMA_MODEL = fileURLToPath(new URL('../../.ses/vosk-tr.tar.gz', import.meta.url));
 const THREE_JS = fileURLToPath(new URL('../../node_modules/three/build/three.module.js', import.meta.url));
+// three r171+: three.module.js cekirdegi ayri dosyadan yukler (import ... from './three.core.js')
+const THREE_CORE = fileURLToPath(new URL('../../node_modules/three/build/three.core.js', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 
 // Govde okuma: Buffer'lar toplanir, sonda bir kez UTF-8 cozulur (cok baytli karakter parca sinirinda bozulmaz).
@@ -644,8 +646,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
         if (!fs.existsSync(UYANMA_MODEL)) return json(res, 404, { error: 'Uyanma modeli yok' });
         return sendFile(res, UYANMA_MODEL, { 'Content-Type': 'application/gzip', 'Cache-Control': 'max-age=86400', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' });
       }
-      if (req.method === 'GET' && p === '/vendor/three.module.js') {
-        return sendFile(res, THREE_JS, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+      if (req.method === 'GET' && (p === '/vendor/three.module.js' || p === '/vendor/three.core.js')) {
+        const dosya = p.endsWith('core.js') ? THREE_CORE : THREE_JS;
+        if (!fs.existsSync(dosya)) return json(res, 404, { error: 'yok' });
+        return sendFile(res, dosya, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
       }
       // Sohbete eklenen gorseller: sadece data/gelen/sohbet altindan
       if (req.method === 'GET' && p === '/api/ek') {
