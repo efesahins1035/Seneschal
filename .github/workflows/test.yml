@@ -32,7 +32,7 @@ jobs:
       - name: 'Kapsam (Node yerlesik, esik satir 92 / dal 80 / fonksiyon 85)'
         if: matrix.os == 'windows-latest'
         run: npm run kapsam
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.os == 'windows-latest' && always()
         with:
           name: kapsam-lcov
