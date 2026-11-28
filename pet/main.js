@@ -7,7 +7,11 @@ const fs = require('node:fs');
 const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
 
-const ROOT = path.join(__dirname, '..');
+// Kurulu uygulama (Seneschal-Setup.exe): sunucu kodu resources/seneschal altinda, veri %LOCALAPPDATA%Seneschaldata
+// (Kur.cmd ile kurulanla ayni yer: gecerken veri kaybolmaz). Gelistirmede depo kokunden calisir.
+const PAKET = app.isPackaged;
+const ROOT = PAKET ? path.join(process.resourcesPath, 'seneschal') : path.join(__dirname, '..');
+const PAKET_VERI = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'Seneschal', 'data');
 // Kurucunun .env'e yazdigi PORT (ve digerleri); ortamda tanimliysa ezilmez (src/core/ortam.js ile ayni kural)
 try {
   for (const line of fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split(/\r?\n/)) {
@@ -257,7 +261,11 @@ function startCore() {
   if (coreStarted) return;
   coreStarted = true;
   try {
-    const child = spawn(process.env.SENESCHAL_NODE || 'node', ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'src', 'main.js')], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true });
+    // Kurulu uygulamada ayri Node gerekmez: Electron'un kendi Node'u (ELECTRON_RUN_AS_NODE) sunucuyu calistirir
+    const child = PAKET
+      // cwd veri klasorunun ustu: sunucunun alt surecleri (WhatsApp tarayicisi, Ollama) program klasorunu kilitlemesin
+      ? spawn(process.execPath, [path.join(ROOT, 'src', 'main.js')], { cwd: (fs.mkdirSync(path.dirname(PAKET_VERI), { recursive: true }), path.dirname(PAKET_VERI)), detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1', SENESCHAL_DATA: process.env.SENESCHAL_DATA || PAKET_VERI, SENESCHAL_PAKET_EXE: process.execPath } })
+      : spawn(process.env.SENESCHAL_NODE || 'node', ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'src', 'main.js')], { cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true });
     child.on('error', () => {});
     child.unref();
   } catch { /* node yoksa pet yine de bekler */ }

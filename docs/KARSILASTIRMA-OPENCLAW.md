@@ -30,7 +30,7 @@ Kaynak: [openclaw/openclaw](https://github.com/openclaw/openclaw) (README, VISIO
 6. **İngilizce README yok;** rozetler (CI, Node sürümü, lisans) yok.
 
 ### Dağıtım ve bakım
-7. **Tek satırlık kurulum** (`iwr … | iex`) ve npm paketi yok; şimdilik `Kur.cmd` var.
+7. ~~Kurulum zor.~~ `Seneschal-Setup.exe` eklendi (2026-11-28). Tek satırlık kurulum (`iwr … | iex`) ve npm paketi hâlâ yok.
 8. **Sürüm yayını yok:** etiket, GitHub Releases, sürüm notları, imzalı dağıtım.
 9. **Güncelleme denetimi yok** ("yeni sürüm var" ve tek tıkla güncelleme).
 10. **Doktor komutu yok:** OpenClaw'daki `doctor --fix` gibi ayar ve kurulum denetimi, eski ayarı açıklayıp yedekleyerek onarma.

@@ -5,6 +5,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 ## [Yayımlanmadı]
 
 ### Eklendi ve değişti (2026-11-28)
+- Kurulum dosyası: `Seneschal-Setup-<sürüm>.exe` (pet klasöründe `npm run paketle`; `v*` etiketinde GitHub Actions derleyip Releases'a koyar). Node.js gerekmez: sunucu Electron'un kendi Node'uyla çalışır; kullanıcıya kurulur, yönetici izni istemez; veri `%LOCALAPPDATA%Seneschaldata` (Kur.cmd ile aynı). Ollama ve WhatsApp tarayıcısı program klasörünü kilitlemez.
+- Bağımlılıklar: imapflow 2.12, whatsapp-web.js 1.34.8 (WhatsApp `id.$1` yedeği), three 0.187 (`three.core.js` sunulur), electron 45, GitHub Actions v7.
 - Model: GitHub Copilot aboneliğiyle giriş (Ayarlar → Model). GitHub cihaz akışı, izin şifreli; Copilot hesabı ve API adresi doğrulanır, yabancı adrese izin gitmez. Varsayılan sohbet modeli claude-sonnet-5.5, arka plan gpt-4.1 (ek ücretli istek saymaz); araç adımları "agent" sayılır.
 - Kişilik Hermes düzeninde: kısa `src/mind/ruh/SOUL.md` ve ayrı rehberler (düşünme, hafıza, sınırlar, yazı, ses). İçerik konularında (cinsellik, yasa dışı, siyaset, iş verisi) model sağlayıcının kuralları geçerli; yasa dışı kelime kilidi kaldırıldı.
 - WhatsApp: mesaj 45 saniye bekler; sahibi bu arada okuduysa bildirilmez, sessiz not olur (acil de olsa ulaşma zinciri başlamaz). Olaya sohbetin son 3-4 mesajı (sahibinin kendi yazdıkları "Sen" olarak) eklenir. Olaydan çıkan anı en çok 200 harf, mesaj kopyalanmaz.

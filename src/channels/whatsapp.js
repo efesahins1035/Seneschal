@@ -18,7 +18,9 @@ const KIND = { document: 'belge', image: 'fotoğraf', video: 'video', audio: 'se
 // "baslangic hizlandirma" yuzunden otomasyona baglanmadan kendini devrediyor.
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 function localShell() {
-  const base = path.join(ROOT, '.tarayici', 'chrome-headless-shell');
+  // Kurulu uygulamada program klasoru salt kurulum icindir: indirilen tarayici veri klasorunun yaninda durur
+  const kok = process.env.SENESCHAL_PAKET_EXE && process.env.SENESCHAL_DATA ? path.join(process.env.SENESCHAL_DATA, '..') : ROOT;
+  const base = path.join(kok, '.tarayici', 'chrome-headless-shell');
   try {
     for (const v of fs.readdirSync(base).sort().reverse()) {
       const exe = path.join(base, v, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');

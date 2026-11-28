@@ -5,15 +5,89 @@
   "description": "Seneschal masaüstü peti: ne yaptığını ve düşündüğünü gösteren şeffaf pencere",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "paketle": "electron-builder --win nsis --publish never"
   },
   "devDependencies": {
-    "electron": "45.5.0"
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "vosk-browser": "0.0.8"
   },
   "overrides": {
     "uuid": "^11.1.1"
+  },
+  "productName": "Seneschal",
+  "author": "Efe Şahin",
+  "homepage": "https://eshtech.dev",
+  "build": {
+    "appId": "dev.eshtech.seneschal",
+    "productName": "Seneschal",
+    "copyright": "Copyright © 2026 Efe Şahin",
+    "directories": {
+      "output": "../dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "uyanma-preload.js",
+      "pet.html",
+      "pet.css",
+      "pet.js",
+      "uyanma.html",
+      "uyanma.js",
+      "icon.ico",
+      "icon.png",
+      "package.json",
+      "node_modules/vosk-browser/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "seneschal",
+        "filter": [
+          "package.json",
+          "LICENSE",
+          "src/**/*",
+          "public/**/*"
+        ]
+      },
+      {
+        "from": "../node_modules",
+        "to": "seneschal/node_modules",
+        "filter": [
+          "**/*",
+          "!.cache/**",
+          "!**/{test,tests,__tests__,docs,example,examples}/**",
+          "!**/*.{md,map,ts}"
+        ]
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico",
+      "artifactName": "Seneschal-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Seneschal",
+      "deleteAppDataOnUninstall": false,
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "uninstallDisplayName": "Seneschal"
+    }
   }
 }

@@ -1,0 +1,44 @@
+name: surum
+
+# v* etiketi atilinca Windows kurulum dosyasini (Seneschal-Setup-<surum>.exe) derler ve GitHub Releases'a koyar.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  kurulum:
+    name: Windows kurulum dosyasi
+    runs-on: windows-latest
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      # Sunucu yalniz uretim bagimliliklariyla paketlenir; testler ayri is akisinda (test.yml)
+      - run: npm ci --omit=dev
+      - run: npm ci
+        working-directory: pet
+      - run: npm run paketle
+        working-directory: pet
+      - name: Surum sayfasina yukle
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Seneschal $TAG" --notes "Windows kurulum dosyası. Bkz. CHANGELOG.md."
+          gh release upload "$TAG" dist/*.exe dist/*.blockmap --clobber
+      - uses: actions/upload-artifact@v7
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: seneschal-setup
+          path: dist/*.exe

@@ -43,7 +43,10 @@ It is not a feature list but a judgment. It notices incoming messages, email, yo
 
 ## Install
 
-**Installer (recommended):** double-click `Kur.cmd`.
+**Setup file (easiest):** download `Seneschal-Setup-<version>.exe` from [Releases](https://github.com/efesahins1035/Seneschal/releases) and run it. No admin rights and no Node.js needed; it installs for your user, adds desktop and Start menu shortcuts, and starts the pet. Your data lives in `%LOCALAPPDATA%Seneschaldata` and is kept when you uninstall.
+- The setup file isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
+
+**Script installer:** double-click `Kur.cmd`.
 - **Quick:** asks nothing. Installs to `%LOCALAPPDATA%\Seneschal` with the pet, a desktop shortcut and a Start menu entry.
 - **Custom:** asks for install and data folders, port, pet, WhatsApp browser, Ollama, desktop shortcut and start-with-Windows one by one.
 - Installs Node.js with winget if it's missing. Models, keys and accounts are connected on the birth screen.
