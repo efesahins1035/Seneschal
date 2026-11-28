@@ -8,6 +8,7 @@ import { ayar } from '../core/ayar.js';
 import { baglamKaydet } from '../core/olcum.js';
 import { log } from '../core/log.js';
 import { ChatGPTProvider, chatgptKimlik } from './chatgpt.js';
+import { COPILOT, KIMLIK_BASLIKLARI, copilotKimlik } from './copilot.js';
 
 export { ChatGPTProvider } from './chatgpt.js';
 
@@ -254,6 +255,7 @@ export class AnthropicProvider {
 // API'den gercek listeyi ceker; secilen model listede yoksa bunu acikca soyler.
 export const COMPAT = {
   openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-5.5', keyHint: 'platform.openai.com → API keys' },
+  copilot: { label: 'Copilot', base: COPILOT.copilotApi, model: 'claude-sonnet-5.5', fastModel: 'gpt-4.1', keyHint: 'GitHub Copilot aboneliği' },
   gemini: { label: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-3.6-flash', keyHint: 'aistudio.google.com → Get API key' },
 };
 
@@ -333,6 +335,38 @@ export class OpenAICompatProvider {
   }
 }
 
+// GitHub Copilot aboneligi (llm/copilot.js): OpenAI uyumlu; fark adres, basliklar ve izin. Arac sonucuyla devam eden
+// istek "agent" sayilir (VS Code gibi): sahibinin bir mesaji, kac arac adimi surerse sursun, tek kullanici istegidir.
+export class CopilotProvider extends OpenAICompatProvider {
+  constructor({ kimlik = copilotKimlik, ...o } = {}) {
+    // Arka plan isleri varsayilan olarak ek ucretli istek saymayan modelde (gpt-4.1)
+    super({ kind: 'copilot', ...o, fastModel: o.fastModel || COMPAT.copilot.fastModel, apiKey: '' });
+    this.kimlik = kimlik;
+    this.baslatan = 'user';
+    this.gorsel = false;
+  }
+
+  get base() { return this.kimlik()?.api || COPILOT.copilotApi; }
+  set base(_) { /* kimlikten gelir */ }
+
+  headers() {
+    return { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${this.kimlik()?.access || ''}`, ...KIMLIK_BASLIKLARI, 'x-initiator': this.baslatan, ...(this.gorsel ? { 'Copilot-Vision-Request': 'true' } : {}) };
+  }
+
+  async health() {
+    if (!this.kimlik()?.access) return { ok: false, error: 'GitHub Copilot ile giriş yapılmamış (Ayarlar → Model).' };
+    const h = await super.health();
+    if (!h.ok && /anahtarı geçersiz/.test(h.error || '')) return { ok: false, error: 'Copilot oturumu geçersiz; yeniden giriş yap (Ayarlar → Model).' };
+    return h;
+  }
+
+  async chat(o) {
+    this.baslatan = o.messages?.at(-1)?.role === 'tool' ? 'agent' : 'user';
+    this.gorsel = (o.messages || []).some((m) => m.images?.length);
+    return super.chat(o);
+  }
+}
+
 // Saglayicinin kendi bildirdigi token sayilari -> { girdi, cikti, onbellek } (girdi: modelin isledigi TUM girdi).
 // Anthropic: input_tokens onbellegi saymaz; okunan ve yazilan onbellek ayri alanlardadir, toplam = ucu.
 // OpenAI / Gemini (OpenAI uyumlu): prompt_tokens onbellegi zaten icerir (cached_tokens alt kirilim).
@@ -382,6 +416,10 @@ export function createProvider(cfg = {}) {
   if (cfg.provider === 'chatgpt') {
     if (!chatgptKimlik()?.access) return new MissingProvider('ChatGPT ile giriş yapılmamış (Ayarlar → Model).');
     return new ChatGPTProvider({ model: cfg.chatgptModel || undefined, fastModel: cfg.chatgptFastModel || undefined, codeModel: cfg.chatgptCodeModel || undefined });
+  }
+  if (cfg.provider === 'copilot') {
+    if (!copilotKimlik()?.access) return new MissingProvider('GitHub Copilot ile giriş yapılmamış (Ayarlar → Model).');
+    return new CopilotProvider({ model: cfg.copilotModel || undefined, fastModel: cfg.copilotFastModel || undefined, codeModel: cfg.copilotCodeModel || undefined });
   }
   if (cfg.provider === 'openai' || cfg.provider === 'gemini') {
     const p = cfg.provider;

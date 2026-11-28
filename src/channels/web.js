@@ -36,7 +36,7 @@ import { olc, ozet as olcumOzet, baglamOzet, gosterge } from '../core/olcum.js';
 import { hesapBilgisi } from './ollama-hesap.js';
 import * as sinirlar from '../core/sinirlar.js';
 
-const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
+const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', copilot: 'Copilot', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
 
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);

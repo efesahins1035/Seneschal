@@ -270,9 +270,9 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     return out;
   }
   // Saglayicilar: acilir liste (yan yana dugmeler dar ekranda sarilip ust uste biniyordu) ve kayitli olanlarin duz listesi
-  const SAG_AD = { ollama: 'Ollama', chatgpt: 'ChatGPT aboneliği', openai: 'OpenAI API', anthropic: 'Claude API', gemini: 'Gemini API' };
+  const SAG_AD = { ollama: 'Ollama', chatgpt: 'ChatGPT aboneliği', copilot: 'GitHub Copilot', openai: 'OpenAI API', anthropic: 'Claude API', gemini: 'Gemini API' };
   // Abonelikle giris yapilanlar (anahtar yok; izin sunucuda sifreli)
-  const OAUTH = { chatgpt: { ad: 'ChatGPT', yer: 'ChatGPT aboneliğin' } };
+  const OAUTH = { chatgpt: { ad: 'ChatGPT', yer: 'ChatGPT aboneliğin' }, copilot: { ad: 'GitHub', yer: 'Copilot aboneliğin' } };
   const oaDurum = (p) => ST.CFG?.oauth?.[p] || { durum: 'yok' };
   const sagKayitli = (p) => { const cs = ST.CFG?.settings?.llm || {}; return p === 'ollama' || (OAUTH[p] ? oaDurum(p).durum === 'bagli' : Boolean(cs[`${p}Key`]?.set)); };
   const sagDurum = (p) => { const cs = ST.CFG?.settings?.llm || {}; if (OAUTH[p]) return sagKayitli(p) ? 'giriş yapıldı' : 'giriş gerekli'; return p === 'ollama' ? (/:cloud$/i.test(String(cs.ollamaModel || '')) ? 'bulut modeli' : 'bu bilgisayarda') : sagKayitli(p) ? 'anahtar kayıtlı' : 'anahtar gerekli'; };
@@ -370,6 +370,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'llm.ollamaKey', type: 'secret', label: 'Ollama API anahtarı', desc: 'İsteğe bağlı: hesap kullanımı ve kalan kredi için (ollama.com → Settings → Keys).', show: (c) => c.llm.provider === 'ollama' },
         { key: 'llm.ollamaUrl', type: 'text', label: 'Ollama adresi', desc: 'Genelde değiştirmen gerekmez.', show: (c) => c.llm.provider === 'ollama' },
         { type: 'custom', id: 'oauth-chatgpt', label: 'ChatGPT hesabı', desc: 'Aboneliğinle bağlanır; kota aboneliğinle ortak.', show: (c) => c.llm.provider === 'chatgpt', render: () => oauthHtml('chatgpt') },
+        { type: 'custom', id: 'oauth-copilot', label: 'GitHub hesabı', desc: 'Copilot aboneliğinle bağlanır; kota aboneliğinle ortak.', show: (c) => c.llm.provider === 'copilot', render: () => oauthHtml('copilot') },
         { key: 'llm.anthropicKey', type: 'secret', label: 'Claude anahtarı', desc: 'console.anthropic.com → “API Keys”.', placeholder: 'sk-ant-…', show: (c) => c.llm.provider === 'anthropic' },
         ...ML.filter((f) => f.type === 'secret'),
       ],
@@ -388,6 +389,9 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         ...ML.filter((f) => f.type !== 'secret'),
         { key: 'llm.chatgptModel', type: 'text', suggest: true, label: 'ChatGPT sohbet modeli', desc: 'Boş: gpt-6.2-sol.', placeholder: 'gpt-6.2-sol', show: (c) => c.llm.provider === 'chatgpt' },
         { key: 'llm.chatgptCodeModel', type: 'text', suggest: true, label: 'ChatGPT kodlama modeli', desc: 'Boş: sohbet modeli.', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'chatgpt' },
+        { key: 'llm.copilotModel', type: 'text', suggest: true, label: 'Copilot sohbet modeli', desc: 'Boş: claude-sonnet-5.5.', placeholder: 'claude-sonnet-5.5', show: (c) => c.llm.provider === 'copilot' },
+        { key: 'llm.copilotCodeModel', type: 'text', suggest: true, label: 'Copilot kodlama modeli', desc: 'Boş: sohbet modeli.', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'copilot' },
+        { key: 'llm.copilotFastModel', type: 'text', suggest: true, label: 'Copilot arka plan modeli', desc: 'Boş: gpt-4.1 (ek ücretli istek saymaz).', placeholder: 'gpt-4.1', show: (c) => c.llm.provider === 'copilot' },
         { key: 'llm.chatgptFastModel', type: 'text', suggest: true, label: 'ChatGPT arka plan modeli', desc: 'Boş: sohbet modeli.', placeholder: 'sohbet modeli', show: (c) => c.llm.provider === 'chatgpt' },
       ],
     },

@@ -55,6 +55,7 @@ Bir özellik listesi değil, bir muhakeme. Gelen mesajı, e-postayı, takvimi, d
 1. [Node.js 24.11+](https://nodejs.org) kur (`.nvmrc` ile aynı). Elle kurulumda bağımlılıklar için `npm ci` çalıştır (`Seneschal.cmd` gerekirse kendisi kurar).
 2. Model için birini seç:
    - **Ollama** (ücretsiz): [ollama.com](https://ollama.com) kur. Varsayılan model `glm-5.3:cloud`. Ollama kapalıysa Seneschal onu kendisi arka planda başlatır.
+   - **ChatGPT ya da GitHub Copilot aboneliği:** Ayarlar → Model'den giriş yap.
    - **Claude, OpenAI veya Gemini** (ücretli): ilgili konsoldan (console.anthropic.com, platform.openai.com, aistudio.google.com) bir API anahtarı al. Ortam değişkeni olarak da verilebilir: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`.
 3. `Seneschal.cmd`'ye çift tıkla (ilk açılışta gerekli paketleri kendisi kurar). Pet kuruluysa arayüz kendi penceresinde açılır (adresle uğraşmazsın; pete çift tıklamak ya da menüden "Seneschal'ı aç" da aynı pencereyi açar); kurulu değilse tarayıcıda http://127.0.0.1:7900.
    Terminali seviyorsan: `Seneschal-Terminal.cmd` (ya da `npm run tui`). Aynı Seneschal'a bağlanır, çalışmıyorsa arka planda başlatır.

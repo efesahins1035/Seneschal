@@ -39,7 +39,7 @@ It is not a feature list but a judgment. It notices incoming messages, email, yo
 - **Memory** (`src/memory`): memories that settle with repetition and fade otherwise, people and relationships, lessons learned from your reactions.
 - **Hands** (`src/hands`): tools, the permission gate (shadow / ask / allowed), command safety, MCP servers and self-written skills.
 - **Faces**: a local web panel, a terminal UI and a small desktop pet (Electron).
-- **Models**: Ollama (local or cloud models), ChatGPT subscription sign-in, OpenAI, Claude or Gemini API.
+- **Models**: Ollama (local or cloud models), ChatGPT or GitHub Copilot subscription sign-in, OpenAI, Claude or Gemini API.
 
 ## Install
 
@@ -55,7 +55,7 @@ It is not a feature list but a judgment. It notices incoming messages, email, yo
 1. Install [Node.js 24.11+](https://nodejs.org) (same as `.nvmrc`) and run `npm ci`.
 2. Pick a model:
    - **Ollama** (free): install from [ollama.com](https://ollama.com). The default model is `glm-5.3:cloud`. If Ollama isn't running, Seneschal starts it in the background.
-   - **ChatGPT subscription:** sign in from Settings → Model.
+   - **ChatGPT or GitHub Copilot subscription:** sign in from Settings → Model.
    - **Claude, OpenAI or Gemini** (paid): get an API key from the provider's console. Environment variables also work: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`.
 3. Double-click `Seneschal.cmd`. If the pet is installed, the panel opens in its own window; otherwise open http://127.0.0.1:7900. Prefer the terminal? `Seneschal-Terminal.cmd` (or `npm run tui`) connects to the same Seneschal.
 4. Press **"What should your name be?"**. It learns the rest while you get to know each other.
