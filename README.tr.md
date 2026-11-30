@@ -44,6 +44,7 @@ Bir özellik listesi değil, bir muhakeme. Gelen mesajı, e-postayı, takvimi, d
 ## Kurulum
 
 **Kurulum dosyası (en kolay):** [Releases](https://github.com/efesahins1035/Seneschal/releases) sayfasından `Seneschal-Setup-<sürüm>.exe`'yi indir ve çalıştır. Yönetici izni ve Node.js gerekmez; yalnız senin kullanıcına kurulur, masaüstü ve Başlat menüsü kısayolu ekler, peti açar. Verin `%LOCALAPPDATA%Seneschaldata` altında durur, kaldırınca silinmez.
+- Güncellemeler kendiliğinden gelir: yeni sürüm arka planda iner, Ayarlar → Hakkında'da **Şimdi kur** görünür.
 - Kurulum dosyası henüz imzalı değil; Windows SmartScreen "Windows bilgisayarınızı korudu" diyebilir. **Ek bilgi → Yine de çalıştır**.
 
 **Betikli kurucu:** `Kur.cmd`'ye çift tıkla.

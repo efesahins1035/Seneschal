@@ -124,7 +124,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const oncekiCalici = caliciAyarla(calici);
   // Ayar kilidi kuruluysa bu uclar acik kilit anahtari (X-Seneschal-Kilit) ister
   const KILITLI = new Set(['POST /api/settings', 'POST /api/perms', 'POST /api/export', 'POST /api/reset', 'POST /api/autostart',
-    'POST /api/oauth/basla', 'POST /api/oauth/cikis', 'POST /api/whatsapp/logout', 'POST /api/telegram/claim']);
+    'POST /api/oauth/basla', 'POST /api/oauth/cikis', 'POST /api/guncelleme/kur', 'POST /api/whatsapp/logout', 'POST /api/telegram/claim']);
   const kilitAnahtari = (req) => String(req.headers['x-seneschal-kilit'] || '');
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
 
@@ -175,7 +175,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const sesYaziVar = () => (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get());
   // Pet'in ihtiyaci olan kucuk durum (tam /api/state gercek veride ~150 KB; olculdu)
   const odakDurum = () => { const o = odak.aktif(app.store); return { aktif: o ? { mod: o.mod, bitis: o.bitis } : null, modlar: odak.modlar().map((m) => m.ad) }; };
-  const petDurum = () => ({ odak: odakDurum(), paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
+  const petDurum = () => ({ guncelleme: app.guncelleme?.durum().acik !== false, odak: odakDurum(), paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
   const state = () => {
     const store = app.store;
     return {
@@ -253,7 +253,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'GET /api/state': () => state(),
     'GET /api/pet': () => petDurum(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
-    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, kilit: { var: app.kilit.var() }, oauth: Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])), defaults: publicDefaults() }),
+    'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, kilit: { var: app.kilit.var() }, guncelleme: app.guncelleme?.durum() || null, oauth: Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])), defaults: publicDefaults() }),
     // Seneschal'in kendine yazdigi beceriyi sahibi siler (gorunurluk: Ayarlar > Guvenlik)
     'POST /api/beceri/sil': ({ ad } = {}) => ({ ok: beceri.sil(app.store, String(ad || '')) }),
     'POST /api/autostart': async ({ on }) => ({ ok: true, on: await autostart.setEnabled(Boolean(on)) }),
@@ -264,6 +264,19 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     'POST /api/oauth/basla': async ({ p } = {}) => { const g = app.oauth?.[p]; if (!g) throw new Error('Bilinmeyen sağlayıcı'); return g.basla(); },
     'POST /api/oauth/vazgec': ({ p } = {}) => { const g = app.oauth?.[p]; if (!g) throw new Error('Bilinmeyen sağlayıcı'); return g.vazgec(); },
     'POST /api/oauth/cikis': ({ p } = {}) => { const g = app.oauth?.[p]; if (!g) throw new Error('Bilinmeyen sağlayıcı'); return g.cikis(); },
+    // Guncelleme (core/guncelleme.js): durum, elle denetim, petin indirme bildirimi ve kurma
+    'GET /api/guncelleme': () => app.guncelleme?.durum() || { durum: 'bilinmiyor' },
+    'POST /api/guncelleme/denetle': () => app.guncelleme?.kontrol(),
+    'POST /api/guncelleme/pet': (b = {}) => app.guncelleme?.petBildir(b),
+    'POST /api/guncelleme/kur': () => {
+      if (!app.guncelleme?.kurulabilir()) throw new Error('Kurulacak bir güncelleme hazır değil.');
+      if (!calici.hazir()) throw new Error('Pet kapalı; güncellemeyi pet kurar. Peti açıp yeniden dene.');
+      // Pet sunucunun kapanmasini bekler, sonra kurucuyu calistirir; kurulum bitince uygulama yeniden acilir
+      bus.ui({ type: 'guncelleme-kur' });
+      const z = setTimeout(() => app.kapan?.('güncelleme'), 1500);
+      z.unref?.();
+      return { ok: true };
+    },
     'POST /api/channels/restart': async () => app.restartChannels(),
     // Liste filtreleri: eski kayitlari da bulmak icin sunucu aramasi (beyaz listeli, parametreli)
     'GET /api/ara': ({ tur, q, durum, kaynak, gun, limit } = {}) => ({ sonuc: app.store.search({ tur, q, durum, kaynak, gun, limit }) }),

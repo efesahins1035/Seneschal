@@ -256,9 +256,50 @@ function updateSleepy() {
 const sleepyTimer = setInterval(updateSleepy, 60e3);
 
 // ---------- Seneschal'a baglanti ----------
+// ---------- uygulama ici guncelleme (yalniz kurulu uygulamada; bkz. src/core/guncelleme.js) ----------
+// Pet yeni surumu arka planda indirir ve durumunu sunucuya bildirir. Sahibi "simdi kur" deyince sunucu
+// 'guncelleme-kur' yollar ve duzgun kapanir; pet kapanmasini bekler, kurucuyu sessiz calistirir, uygulama yeniden acilir.
+let guncelleyici = null;
+let guncelleniyor = false;
+let guncellemeZaman = null;
+const bildirGuncelleme = (b) => fetch(`${BASE}/api/guncelleme/pet`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify(b), signal: AbortSignal.timeout(5000) }).catch(() => {});
+function guncellemeHazirla() {
+  if (!PAKET || guncelleyici) return;
+  try { guncelleyici = require('electron-updater').autoUpdater; } catch { return; }
+  guncelleyici.autoDownload = true;
+  // Kendiliginden kurulmaz: sunucu ayri bir surec, once onun kapanmasi gerekir
+  guncelleyici.autoInstallOnAppQuit = false;
+  guncelleyici.logger = null;
+  guncelleyici.on('update-not-available', () => bildirGuncelleme({ durum: 'yok' }));
+  guncelleyici.on('download-progress', (p) => bildirGuncelleme({ durum: 'indiriliyor', yuzde: p.percent }));
+  guncelleyici.on('update-downloaded', (i) => bildirGuncelleme({ durum: 'hazir', surum: i.version }));
+  guncelleyici.on('error', (e) => bildirGuncelleme({ durum: 'hata', hata: e?.message || String(e) }));
+}
+function guncellemeDenetle(acik) {
+  if (!PAKET) return;
+  clearInterval(guncellemeZaman);
+  if (!acik) return;
+  guncellemeHazirla();
+  if (!guncelleyici) return;
+  const bak = () => guncelleyici.checkForUpdates().catch((e) => bildirGuncelleme({ durum: 'hata', hata: e?.message || String(e) }));
+  bak();
+  guncellemeZaman = setInterval(bak, 6 * 3600e3);
+}
+async function guncellemeyiKur() {
+  if (!PAKET || !guncelleyici || guncelleniyor) return;
+  guncelleniyor = true;
+  // Sunucu kapanana kadar bekle (en cok 20 sn); yoksa kurucu acik dosyalari degistiremez
+  for (let i = 0; i < 40; i++) {
+    try { await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(800) }); } catch { break; }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  quitting = true;
+  guncelleyici.quitAndInstall(true, true);
+}
+
 let coreStarted = false;
 function startCore() {
-  if (coreStarted) return;
+  if (coreStarted || guncelleniyor) return;
   coreStarted = true;
   try {
     // Kurulu uygulamada ayri Node gerekmez: Electron'un kendi Node'u (ELECTRON_RUN_AS_NODE) sunucuyu calistirir
@@ -285,6 +326,7 @@ async function connect() {
       updateSleepy();
       // Gorunmezlik: baglanmadan once baslamis bir sunumu da bilsin (degisimler akistan gelir)
       if (st.gorunmez) gorunmezlik(st.gorunmez);
+      if (!guncellemeZaman && !guncelleniyor) guncellemeDenetle(st.guncelleme !== false);
       uyanmaKur(st);
       const res = await fetch(`${BASE}/api/stream?calici=1`); // calici: Seneschal'in sesini pet calar
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -307,6 +349,8 @@ async function connect() {
           let p;
           try { p = JSON.parse(data); } catch { continue; }
           if (p.type === 'ekran-iste') { captureScreen(p.id); continue; }
+          if (p.type === 'guncelleme-kur') { guncellemeyiKur(); continue; }
+          if (p.type === 'guncelleme') continue;
           if (p.type === 'gorunmez') { gorunmezlik(p); uyanmaOrtam = p.ortam || 'normal'; uyanmaDuraklat(); continue; }
           // Ayar degisti: uyanma acildi/kapandi ya da ad degisti olabilir
           if (p.type === 'refresh') { uyanmaYenile(); continue; }

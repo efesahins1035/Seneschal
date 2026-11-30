@@ -2,7 +2,11 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tarihler commit tarihleridir.
 
-## [Yayımlanmadı]
+## [0.5.0] - 2026-11-30
+
+### Eklendi (2026-11-30)
+- Uygulama içi güncelleme: sunucu günde bir GitHub Releases'teki son sürüme bakar (Ayarlar → Hakkında, kapatılabilir). Kurulu uygulamada pet yeni sürümü arka planda indirir (electron-updater); "Şimdi kur" denince sunucu düzgün kapanır, pet kurucuyu sessiz çalıştırır, uygulama yeni sürümle açılır. Betikle kurulanlarda sürüm sayfasının bağlantısı görünür. Kurulum dosyasının sürümü kök package.json'dan gelir; etiket uyuşmazsa sürüm iş akışı durur.
+- Oyun alanı: personalar dışarıda numarayla anılır (Persona 1-7).
 
 ### Eklendi ve değişti (2026-11-28)
 - Kurulum dosyası: `Seneschal-Setup-<sürüm>.exe` (pet klasöründe `npm run paketle`; `v*` etiketinde GitHub Actions derleyip Releases'a koyar). Node.js gerekmez: sunucu Electron'un kendi Node'uyla çalışır; kullanıcıya kurulur, yönetici izni istemez; veri `%LOCALAPPDATA%Seneschaldata` (Kur.cmd ile aynı). Ollama ve WhatsApp tarayıcısı program klasörünü kilitlemez.

@@ -12,6 +12,7 @@ import { log } from './core/log.js';
 import { createProvider, SwitchableLLM } from './llm/index.js';
 import { chatgptDeposu, chatgptGiris } from './llm/chatgpt.js';
 import { copilotDeposu, copilotGiris } from './llm/copilot.js';
+import { guncellemeKur } from './core/guncelleme.js';
 import { findOllama, startOllama, isLocalUrl } from './llm/ollama-start.js';
 import { seedMemory } from './memory/index.js';
 import { identity } from './core/identity.js';
@@ -371,6 +372,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   app.pulse = () => clock?.beat?.();
   app.checkModel = checkModel;
   // Abonelikle giris (Ayarlar > Model): giris ya da cikis olunca saglayici yeniden kurulur
+  // Uygulama ici guncelleme (core/guncelleme.js): denetimi main.js baslatir (testlerde ag istegi olmasin)
+  app.guncelleme = guncellemeKur({ surum: VERSION, paket: Boolean(process.env.SENESCHAL_PAKET_EXE), acik: () => settings.get().guncelleme?.denetle !== false, onDegisti: (s) => bus.ui({ type: 'guncelleme', durum: s }) });
   app.oauth = {
     chatgpt: chatgptGiris({ onDegisti: () => { llm.set(createProvider(settings.get().llm)); checkModel(); bus.ui({ type: 'refresh' }); } }),
     copilot: copilotGiris({ onDegisti: () => { llm.set(createProvider(settings.get().llm)); checkModel(); bus.ui({ type: 'refresh' }); } }),

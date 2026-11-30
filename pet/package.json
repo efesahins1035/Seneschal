@@ -1,18 +1,19 @@
 {
   "name": "seneschal-pet",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Seneschal masaüstü peti: ne yaptığını ve düşündüğünü gösteren şeffaf pencere",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "paketle": "electron-builder --win nsis --publish never"
+    "paketle": "node surum-esitle.cjs && electron-builder --win nsis --publish never"
   },
   "devDependencies": {
     "electron": "45.5.0",
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "vosk-browser": "0.0.8"
   },
   "overrides": {
@@ -40,7 +41,7 @@
       "icon.ico",
       "icon.png",
       "package.json",
-      "node_modules/vosk-browser/**/*"
+      "node_modules/**/*"
     ],
     "extraResources": [
       {
@@ -88,6 +89,14 @@
       "installerIcon": "icon.ico",
       "uninstallerIcon": "icon.ico",
       "uninstallDisplayName": "Seneschal"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "efesahins1035",
+        "repo": "Seneschal",
+        "releaseType": "release"
+      }
+    ]
   }
 }
