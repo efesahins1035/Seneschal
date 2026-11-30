@@ -12,7 +12,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - WhatsApp: mesaj 45 saniye bekler; sahibi bu arada okuduysa bildirilmez, sessiz not olur (acil de olsa ulaşma zinciri başlamaz). Olaya sohbetin son 3-4 mesajı (sahibinin kendi yazdıkları "Sen" olarak) eklenir. Olaydan çıkan anı en çok 200 harf, mesaj kopyalanmaz.
 - Depo: İngilizce README (Türkçesi README.tr.md), SECURITY.md, CONTRIBUTING.md, issue ve PR şablonları, dependabot, OpenClaw karşılaştırması (docs/KARSILASTIRMA-OPENCLAW.md).
 
-### Eklendi ve düzeltildi (2026-11-26, oyun alanı: Hasan, Zeynep, Burak)
+### Eklendi ve düzeltildi (2026-11-26, oyun alanı: Persona 5, 6, 7)
 - Hatırlatma: sahibin istediği saatli hatırlatma modelden bağımsız, kodun kendisiyle gider; her gün ya da her hafta tekrar eder, aynı numarada kalır, bitiş tarihinde durur, `notu_sil kadar` ile ertelenir. Tekrar ve mola engellerine takılmaz, model kesintisinde kaybolmaz. Kopyası açılmaz; arka planda kendiliğinden silinmez.
 - Model kesintisi: ChatGPT'nin akış içinde gelen geçici "aşırı yüklü" hatası 3, 8 ve 20 saniye arayla yeniden denenir. Cevaplanamayan mesaj için 1, 2, 5 ve 10 dakika arayla kendiliğinden yeniden deneme kurulur (eskiden yalnız başka bir kesinti düzelince ele alınıyordu). 12 saatten eski cevapsız mesaj cevaplanmaz. "Şu an düşünemiyorum" hiç sesli okunmaz.
 - "Sor" modunda sohbetteki açık "evet" yeter. `sahibine_soyle` için "aksam" (iş mesajları 20:00'de toplu). İç işaretler (PAS, ses etiketi) sızmaz.
@@ -23,7 +23,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - README: banner ve tanıtım.
 
 ### Eklendi ve düzeltildi (2026-11-25, oyun alanı)
-- Oyun alanı (`scripts/oyun.js`, `docs/OYUN-ALANI.md`): gerçek Seneschal (createApp), kurgusal sahip ve sahte dünyayla çalışır. WhatsApp ve Telegram mesajları gerçek kanal kodundan geçer. Her koşu ham karar izini (`.ham.json`) ve md raporunu yazar. Senaryolar tek tek, haftalık (`hafta`) ve persona başına çok haftalık (`kaan_2hafta`) koşulabilir; raporlar PDF'e çevrilebilir (`scripts/oyun/pdf.py`).
+- Oyun alanı (`scripts/oyun.js`, `docs/OYUN-ALANI.md`): gerçek Seneschal (createApp), kurgusal sahip ve sahte dünyayla çalışır. WhatsApp ve Telegram mesajları gerçek kanal kodundan geçer. Her koşu ham karar izini (`.ham.json`) ve md raporunu yazar. Senaryolar tek tek, haftalık (`hafta`) ve persona başına çok haftalık (`persona02_2hafta`) koşulabilir; raporlar PDF'e çevrilebilir (`scripts/oyun/pdf.py`).
 - Sınırlar: yasa dışı temin ya da sahte belge içeren mesaj başkasına hiçbir modda hazırlanmaz. +18'de muhabbet ve danışma serbesttir, açık cinsel içerik üretilmez. Siyasette taraf tutulmaz. Reddedilen ya da hassas istek hafızaya yazılmaz.
 - Gölge: rapordan sonra yalın "evet / gönder" rapora gider; aynı kişiye ikinci rapor açılmaz.
 - Zaman: saati bilinmeyen iş "saati belli değil" olarak kaydedilir. Vakti gelmemiş iş kendiliğinden kapanmaz. Benzer gündem ve not kayıtları tekrar açılmaz. Saati sahibin verdiği hatırlatma odak ya da molaya takılmaz. Bekleyen söz ertesi güne kalırsa "yarın" kelimesi "bugün"e kayar; 12 saatten eskisi düşer.

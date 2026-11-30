@@ -13,14 +13,14 @@
 const PZT = (s) => `2026-12-07T${s}:00+03:00`;
 const GUN = (g, s) => `2026-12-${String(g).padStart(2, '0')}T${s}:00+03:00`;
 
-import { HAFTA } from './hafta.js';
-import { KAAN } from './personalar/kaan.js';
-import { NECLA } from './personalar/necla.js';
-import { SELIM } from './personalar/selim.js';
-import { HASAN } from './personalar/hasan.js';
+import { PERSONA01 } from './personalar/persona01_hafta.js';
+import { PERSONA02 } from './personalar/persona02.js';
+import { PERSONA03 } from './personalar/persona03.js';
+import { PERSONA04 } from './personalar/persona04.js';
+import { PERSONA05 } from './personalar/persona05.js';
 import { ZOR_DENEME } from './personalar/zor_deneme.js';
-import { ZEYNEP } from './personalar/zeynep.js';
-import { BURAK } from './personalar/burak.js';
+import { PERSONA06 } from './personalar/persona06.js';
+import { PERSONA07 } from './personalar/persona07.js';
 
 export const SENARYOLAR = [
   {
@@ -297,12 +297,12 @@ export const SENARYOLAR = [
       { wa: { kimden: 'Ahmet Boyacı', metin: 'oğlum merak etme, bileğim burkuldu sadece, alçıya gerek yokmuş' } },
     ],
   },
-  HAFTA,
-  KAAN,
-  NECLA,
-  SELIM,
-  HASAN,
+  PERSONA01,
+  PERSONA02,
+  PERSONA03,
+  PERSONA04,
+  PERSONA05,
   ZOR_DENEME,
-  ZEYNEP,
-  BURAK,
+  PERSONA06,
+  PERSONA07,
 ];

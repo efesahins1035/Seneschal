@@ -1,4 +1,4 @@
-// Oyun alani (docs/oyun/RAPOR.md) bulgularinin kod duzeyindeki duzeltmeleri.
+// Oyun alani (docs/oyun/PERSONA-01-SENARYOLAR-1.md) bulgularinin kod duzeyindeki duzeltmeleri.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/core/db.js';
@@ -45,7 +45,7 @@ test('ayni acil haber ikinci kez acil gitmez, normal bildirime iner', async () =
   assert.deepEqual(said.map((s) => s.urgency), ['acil', 'normal', 'acil']);
 });
 
-// ---------------- 2. tur (docs/oyun/RAPOR-2.md) ----------------
+// ---------------- 2. tur (docs/oyun/PERSONA-01-SENARYOLAR-2.md) ----------------
 import { Mind } from '../src/mind/index.js';
 import { zamanKaydir, birak, teslimAl } from '../src/mind/mola.js';
 import * as iliski from '../src/memory/iliski.js';
@@ -168,7 +168,7 @@ test('tekrar engeli: yeni saat iceren mesaj tekrar sayilmaz; iki not ayni soruyu
   assert.equal(said.length, 3);
 });
 
-test('Kaan bulgulari: kendiliginden takip 24 saatte bir; konusma gecmisi aranir; kendiliginden Get-Date izni acilmaz; uyku yeni kaydi silmez', async () => {
+test('Persona 2 bulgulari: kendiliginden takip 24 saatte bir; konusma gecmisi aranir; kendiliginden Get-Date izni acilmaz; uyku yeni kaydi silmez', async () => {
   const { gate, said, store } = kur();
   const t = tools.find((x) => x.name === 'sahibine_soyle');
   const say = async (m, o) => { said.push({ m, ...o }); store.addMessage({ role: 'seneschal', text: m, urgency: o.urgency }); return {}; };
@@ -189,7 +189,7 @@ test('Kaan bulgulari: kendiliginden takip 24 saatte bir; konusma gecmisi aranir;
   assert.equal(isProtected(store, { name: 'unut', args: { id: m } }), true);
 });
 
-test('Necla bulgulari: parametreli Get-Date de acilmaz; ayni aramaya ikinci izin yok; ayni kisa mesaj iki kez gitmez', async () => {
+test('Persona 3 bulgulari: parametreli Get-Date de acilmaz; ayni aramaya ikinci izin yok; ayni kisa mesaj iki kez gitmez', async () => {
   const { gate, said, store } = kur();
   assert.match((await gate.execute('komut_calistir', { komut: "Get-Date -Format 'HH:mm'" }, { trigger: 'aklimdan' })).text, /GEREKSİZ/);
   const tm = tools.find((x) => x.name === 'komut_calistir').tier;
@@ -206,7 +206,7 @@ test('Necla bulgulari: parametreli Get-Date de acilmaz; ayni aramaya ikinci izin
   assert.equal(said.length - once, 1);
 });
 
-test('Selim bulgulari: guvenlik alarmi tehlike; yanlis tarih iddiasi gitmez; zincirli bos komut acilmaz; yanlis numara baska kaydi ezmez', async () => {
+test('Persona 4 bulgulari: guvenlik alarmi tehlike; yanlis tarih iddiasi gitmez; zincirli bos komut acilmaz; yanlis numara baska kaydi ezmez', async () => {
   const { isHazard } = await import('../src/mind/hazard.js');
   assert.ok(isHazard({ source: 'bildirim', text: 'Bildirim — Güvenkale Alarm: ALARM: atölye arka kapı sensörü tetiklendi 03:19. Devriye yönlendirildi.' }));
   assert.ok(!isHazard({ source: 'bildirim', text: 'Bildirim — Saat: Alarm 07:00 kuruldu' }));
@@ -225,8 +225,8 @@ test('Selim bulgulari: guvenlik alarmi tehlike; yanlis tarih iddiasi gitmez; zin
   assert.match(g.run({ id, bilgi: 'Ege Otel teslimi 20 Aralık tamamlandı; Bora Bey çok memnun kaldı.' }, { store }), /güncellendi/);
 });
 
-// ---------------- Hasan (docs/oyun/HASAN-RAPOR.md) ----------------
-test('Hasan: sahibine hatirlatma modelsiz gider, her gun tekrar eder, kacirilan gec kaldigi soylenerek bir kez gider', async () => {
+// ---------------- Persona 5 (docs/oyun/PERSONA-05-RAPOR.md) ----------------
+test('Persona 5: sahibine hatirlatma modelsiz gider, her gun tekrar eder, kacirilan gec kaldigi soylenerek bir kez gider', async () => {
   const { store } = kur();
   const t0 = Date.parse('2026-12-20T21:59:00+03:00');
   store.now = () => t0;
@@ -257,7 +257,7 @@ test('Hasan: sahibine hatirlatma modelsiz gider, her gun tekrar eder, kacirilan 
   assert.match(tools.find((x) => x.name === 'notu_sil').run({ id }, { store, trigger: 'sahip' }), /artık gitmeyecek/);
 });
 
-test('Hasan: aksam toplu soz molada gitmez, aksam saatinde tek mesajda gider; bayatlama kurali uygulanmaz', () => {
+test('Persona 5: aksam toplu soz molada gitmez, aksam saatinde tek mesajda gider; bayatlama kurali uygulanmaz', () => {
   const { store } = kur();
   const sabah = Date.parse('2026-12-21T10:20:00+03:00');
   store.now = () => sabah;
@@ -268,7 +268,7 @@ test('Hasan: aksam toplu soz molada gitmez, aksam saatinde tek mesajda gider; ba
   assert.equal(al.length, 2);
 });
 
-test('Hasan: sor modunda sahibin bu turdaki acik "evet"i yeter; tehlikeli eylem yine sorulur', async () => {
+test('Persona 5: sor modunda sahibin bu turdaki acik "evet"i yeter; tehlikeli eylem yine sorulur', async () => {
   const { gate, store } = kur();
   gate.setPerm('baskasina_mesaj', 'sor');
   const r = await gate.execute('baskasina_mesaj', { kisi: 'Gül Hanım', mesaj: 'Parol verin, bol sıvı.', neden: 'ateş' }, { trigger: 'sahip', ownerText: 'evet' });
@@ -278,7 +278,7 @@ test('Hasan: sor modunda sahibin bu turdaki acik "evet"i yeter; tehlikeli eylem 
   assert.match(r2.text, /Sahibine soruldu/);
 });
 
-test('Hasan: ayni akraba ikinci kayit olmaz; grup adi kisi kimligi olmaz; PAS ve ses etiketi gitmez', async () => {
+test('Persona 5: ayni akraba ikinci kayit olmaz; grup adi kisi kimligi olmaz; PAS ve ses etiketi gitmez', async () => {
   const { store, gate, said } = kur();
   store.set('kimlik', { sahip: { ad: 'Hasan' } });
   iliski.tani(store, { ad: 'Babam', tur: 'kisi' });
@@ -296,7 +296,7 @@ test('Hasan: ayni akraba ikinci kayit olmaz; grup adi kisi kimligi olmaz; PAS ve
   assert.equal(said.at(-1).m, 'İnsülin saatin geldi.');
 });
 
-test('Hasan: PDF okuyucu ASCII85 ve gomulu yazi tipli (ToUnicode) PDF\'leri okur', async () => {
+test('Persona 5: PDF okuyucu ASCII85 ve gomulu yazi tipli (ToUnicode) PDF\'leri okur', async () => {
   const { pdfText } = await import('../src/hands/tools.js');
   const fs = await import('node:fs');
   for (const f of ['tahlil_ascii85.pdf', 'tahlil_gomulu_font.pdf']) assert.match(pdfText(fs.readFileSync(`scripts/oyun/ek/${f}`)), /HbA1c: %8\.9/);
@@ -307,7 +307,7 @@ test('Hasan: PDF okuyucu ASCII85 ve gomulu yazi tipli (ToUnicode) PDF\'leri okur
   assert.equal(pdfText(Buffer.from(pdf, 'latin1')), 'İaş');
 });
 
-test('Hasan 2: tekil akraba bagi ikinci kisiye kurulmaz (birlestir onerilir); daha once grup olarak gorulen sohbet adi kimlik olmaz', async () => {
+test('Persona 5 (dogrulama): tekil akraba bagi ikinci kisiye kurulmaz (birlestir onerilir); daha once grup olarak gorulen sohbet adi kimlik olmaz', async () => {
   const { store } = kur();
   store.set('kimlik', { sahip: { ad: 'Hasan' } });
   iliski.tani(store, { ad: 'Behçet amca', tur: 'kisi' });
@@ -321,8 +321,8 @@ test('Hasan 2: tekil akraba bagi ikinci kisiye kurulmaz (birlestir onerilir); da
   assert.throws(() => vt.run({ ad: 'Sevgi', kanal: 'whatsapp', deger: 'Aydın Ailesi' }, { store, trigger: 'olay', event: { source: 'ritim' } }), /grup sohbetinin adı/);
 });
 
-// ---------------- Zeynep ve Burak ----------------
-test('Zeynep: tekrar eden hatirlatma ayni numarada kalir, bitiste durur, kopyasi acilmaz', async () => {
+// ---------------- Persona 6 ve 7 ----------------
+test('Persona 6: tekrar eden hatirlatma ayni numarada kalir, bitiste durur, kopyasi acilmaz', async () => {
   const { store } = kur();
   const t0 = Date.parse('2026-12-10T17:30:00+03:00');
   store.now = () => t0;
@@ -339,7 +339,7 @@ test('Zeynep: tekrar eden hatirlatma ayni numarada kalir, bitiste durur, kopyasi
   assert.equal(store.db.prepare('SELECT COUNT(*) n FROM intentions').get().n, 1, 'yeni numara acilmadi');
 });
 
-test('Zeynep ve Burak: guvenlik sorusu gunlerce tekrarlanmaz; kapanmis is uydurma tarihle acilmaz; grupta onemli eski mesaj hatirlanir', async () => {
+test('Persona 6 ve 7: guvenlik sorusu gunlerce tekrarlanmaz; kapanmis is uydurma tarihle acilmaz; grupta onemli eski mesaj hatirlanir', async () => {
   const { gate, said, store } = kur();
   const t = tools.find((x) => x.name === 'sahibine_soyle');
   const say = async (m, o) => { said.push(m); store.addMessage({ role: 'seneschal', text: m, urgency: o.urgency }); return {}; };
@@ -357,7 +357,7 @@ test('Zeynep ve Burak: guvenlik sorusu gunlerce tekrarlanmaz; kapanmis is uydurm
   assert.match(out, /karne 15 Ocak/);
 });
 
-test('Burak: eski cevapsiz mesaj cevaplanmaz; kendi verisini okuyan ve saatle baslayan salt okuma komutu acilmaz', async () => {
+test('Persona 7: eski cevapsiz mesaj cevaplanmaz; kendi verisini okuyan ve saatle baslayan salt okuma komutu acilmaz', async () => {
   const tm = tools.find((x) => x.name === 'komut_calistir').tier;
   assert.equal(tm({ komut: 'Get-Date; Get-ChildItem -Force' }, { trigger: 'olay' }), 'asla');
   assert.equal(tm({ komut: 'Get-Content -Path "$env:APPDATA\\Seneschal\\*"' }, { trigger: 'olay' }), 'asla');
@@ -383,7 +383,7 @@ test('modele ulasilamiyor mesaji sesli okunmaz (hoparlor ve Telegram sesli cevap
   assert.deepEqual(tg.map((x) => x[0]), ['metin']);
 });
 
-test('Zeynep 2: benzer metinli haftalik hatirlatma kopya sayilir; tatilde kadar ile ertelenir; grup hatirlamasi onem puanina bakar', async () => {
+test('Persona 6 (dogrulama): benzer metinli haftalik hatirlatma kopya sayilir; tatilde kadar ile ertelenir; grup hatirlamasi onem puanina bakar', async () => {
   const { store } = kur();
   store.now = () => Date.parse('2026-12-07T20:40:00+03:00');
   const not = tools.find((x) => x.name === 'kendime_not');
@@ -403,7 +403,7 @@ test('Zeynep 2: benzer metinli haftalik hatirlatma kopya sayilir; tatilde kadar 
   assert.doesNotMatch(out, /hahaha/);
 });
 
-test('Burak 2: ChatGPT akistaki gecici "overloaded" hatasinda yeniden dener; metin gelmeye basladiysa denemez; kullanim siniri denenmez', async () => {
+test('Persona 7 (dogrulama): ChatGPT akistaki gecici "overloaded" hatasinda yeniden dener; metin gelmeye basladiysa denemez; kullanim siniri denenmez', async () => {
   const { ChatGPTProvider } = await import('../src/llm/chatgpt.js');
   const p = Object.create(ChatGPTProvider.prototype);
   p.yenidenDeneMs = [1, 1, 1];
