@@ -137,7 +137,7 @@ ALT = 'Seneschal · Oyun alanı · kurgusal kullanıcı, gerçek veri yok'
 
 if __name__ == '__main__':
     girdi, cikti = sys.argv[1], sys.argv[2]
-    if len(sys.argv) > 3:  # kullanim: pdf.py girdi.md cikti.pdf Kaan
+    if len(sys.argv) > 3:  # kullanim: pdf.py girdi.md cikti.pdf "Persona 2"
         ALT = f'Seneschal · Oyun alanı · kurgusal kullanıcı ({sys.argv[3]}), gerçek veri yok'
     md = open(girdi, encoding='utf-8').read()
     doc = SimpleDocTemplate(cikti, pagesize=A4, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=1.8 * cm, bottomMargin=2 * cm,

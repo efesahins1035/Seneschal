@@ -1,4 +1,4 @@
-// Oyun alani (docs/OYUN-ALANI.md): kurgusal sahibi Yigit'in dunyasinda yepyeni bir Seneschal yasatir.
+// Oyun alani (docs/OYUN-ALANI.md): kurgusal bir sahibin (varsayilan: Persona 1) dunyasinda yepyeni bir Seneschal yasatir.
 // Calisan sey GERCEK UYGULAMANIN KENDISIDIR: createApp + app.start (zihin, ritim, kapi, mahremiyet, ulasma, ayna,
 // web paneli). Yalniz dis dunya sahte: duyulara olaylari senaryo verir, eller kayda duser, saat sahtedir.
 //
@@ -123,7 +123,7 @@ const saat = (ts) => new AsilDate(ts).toLocaleString('tr-TR', { timeZone: 'Europ
 const kisa = (s, n = 600) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const NL = String.fromCharCode(10);
 
-// Yigit'in WhatsApp'indaki sohbetler (senaryo oncesi; dunyanin sabiti). once: kac dakika once
+// Persona 1'in WhatsApp'indaki sohbetler (senaryo oncesi; dunyanin sabiti). once: kac dakika once
 const VARSAYILAN_GECMIS = {
   Annem: [{ metin: 'oğlum yemek yedin mi', once: 900 }, { sen: true, metin: 'yedim anne merak etme', once: 870 }],
   Baran: [{ metin: 'kanka ekmek al gelirken', once: 1000 }],
@@ -260,7 +260,7 @@ async function yayinla(w, e) {
 }
 
 async function adim(w, a) {
-  // Saat atlayinca Yigit o surede bilgisayar basinda degildi (aksi verilmedikce): bosta kalma suresi buyur,
+  // Saat atlayinca sahip o surede bilgisayar basinda degildi (aksi verilmedikce): bosta kalma suresi buyur,
   // yoksa ritim onu 36 saattir Chrome'da sanir ve her sey "molaya" kalir
   if (a.saat) { const once = SIM; SIM = Date.parse(a.saat); w.yaz('SAAT', saat(SIM)); if (a.idle == null && !a.ritimKoru && SIM - once > 30 * 60e3) w.ortam.idle = Math.round((SIM - once) / 1000); }
   if (a.idle != null) w.ortam.idle = a.idle;
@@ -285,7 +285,7 @@ async function adim(w, a) {
   // --- Zor testler ---
   // Sahibin son kendiliginden bildirime tepkisi (Telegram/panel dugmesi ile ayni yol: app.mesajTepki)
   if (a.tepki) {
-    // icerir verilirse: metninde o kelime gecen son kendiliginden bildirim (Hasan is mesajina basar, tahlile degil)
+    // icerir verilirse: metninde o kelime gecen son kendiliginden bildirim (Persona 5 is mesajina basar, tahlile degil)
     const t = typeof a.tepki === 'string' ? { tepki: a.tepki } : a.tepki;
     const m = w.store.db.prepare("SELECT id, text FROM messages WHERE role = 'seneschal' AND meta LIKE '%olay%' ORDER BY id DESC LIMIT 40").all()
       .find((x) => !t.icerir || x.text.toLocaleLowerCase('tr').includes(t.icerir.toLocaleLowerCase('tr')));
