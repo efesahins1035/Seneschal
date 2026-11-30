@@ -289,6 +289,21 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     if (d.durum === 'bagli') return `${statusbar(true, `Giriş yapıldı${d.email ? ` · ${d.email}` : ''}`, '')}<div class="actions"><button class="btn danger" type="button" data-act="oaCikis" data-p="${esc(p)}">Çıkış yap</button></div>`;
     return `${d.durum === 'hata' ? statusbar(false, '', d.hata || 'Giriş olmadı') : ''}<div class="actions"><button class="btn primary" type="button" data-act="oaBasla" data-p="${esc(p)}">${esc(a)} ile giriş yap</button></div>`;
   }
+  // Guncelleme satiri (Hakkinda): durum ve tek dugme. Kurulu uygulamada pet indirir, "Simdi kur" kurar.
+  function guncellemeHtml() {
+    const g = ST.CFG?.guncelleme;
+    if (!g) return '';
+    const dene = '<button class="btn" type="button" data-act="gnDenetle">Denetle</button>';
+    if (g.acik === false) return '';
+    if (g.durum === 'var') {
+      if (g.paket && g.pet?.durum === 'hazir') return `${statusbar(true, `Seneschal ${esc(g.son)} hazır.`, '')}<div class="actions"><button class="btn primary" type="button" data-act="gnKur">Şimdi kur</button></div>`;
+      if (g.paket && g.pet?.durum === 'indiriliyor') return statusbar(true, `Seneschal ${esc(g.son)} iniyor${g.pet.yuzde != null ? ` (%${g.pet.yuzde})` : ''}.`, '');
+      return `${statusbar(true, `Seneschal ${esc(g.son)} çıktı.`, '')}<div class="actions">${g.url ? `<a class="btn primary" href="${esc(g.url)}" target="_blank" rel="noopener">İndir</a>` : ''}${dene}</div>`;
+    }
+    if (g.durum === 'guncel') return `${statusbar(true, 'Güncel.', '')}<div class="actions">${dene}</div>`;
+    if (g.durum === 'hata') return `${statusbar(false, '', 'Denetlenemedi.')}<div class="actions">${dene}</div>`;
+    return `<div class="actions">${dene}</div>`;
+  }
   const providerOptions = () => Object.keys(SAG_AD).map((p) => [p, `${SAG_AD[p]} · ${sagDurum(p)}`]);
   function kayitliSaglayicilar(c) {
     const cur = getv(c, 'llm.provider');
@@ -667,6 +682,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => 'Seneschal, bu bilgisayarda yaşayan kişisel asistanın.',
       fields: [
         { type: 'custom', id: 'version', label: 'Sürüm', desc: () => `Seneschal ${S?.version || ''}`, render: () => '' },
+        { type: 'custom', id: 'guncelleme', label: 'Güncelleme', desc: 'Yeni sürüm çıkınca burada görünür.', render: guncellemeHtml },
+        { key: 'guncelleme.denetle', type: 'toggle', label: 'Güncellemeleri denetle', desc: "Günde bir GitHub'a bakar; senin hakkında bir şey gitmez." },
         { type: 'custom', id: 'terminal', seviye: GEL, label: 'Terminal', desc: 'Terminali seviyorsan Seneschal-Terminal.cmd ya da npm run tui.', render: () => '<code class="sf-mask">npm run tui</code>' },
         { type: 'custom', id: 'event-url', seviye: GEL, label: 'Olay adresi', desc: 'Başka kaynaklardan gelenler (ör. telefon bildirimleri).', render: () => '<code class="sf-mask">POST /api/event</code>' },
       ],
@@ -1091,6 +1108,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     saglayiciSec: async (b) => { setv(ST.CUR, 'llm.provider', b.dataset.p); touch('llm.provider'); await flushNow(); await reopen(); },
     testModel: async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; await flushNow(); const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : String(r.error || 'Model yanıt vermedi'), !r.ok); await reopen(); },
     restartCh: async (b) => { b.disabled = true; await window.restartChannels(); await reopen(); },
+    gnDenetle: async (b) => { b.disabled = true; try { await api('/api/guncelleme/denetle', {}); } catch (e) { toastErr(e); } await reopen(); },
+    gnKur: async (b) => { b.disabled = true; try { await api('/api/guncelleme/kur', {}); toast('Kuruluyor; Seneschal birazdan yeniden açılır.'); } catch (e) { toastErr(e); b.disabled = false; } },
     oaBasla: async (b) => { b.disabled = true; try { await api('/api/oauth/basla', { p: b.dataset.p }); } catch (e) { toastErr(e); } await reopen(); },
     oaVazgec: async (b) => { await api('/api/oauth/vazgec', { p: b.dataset.p }); await reopen(); },
     oaCikis: async (b) => { const a = OAUTH[b.dataset.p]?.ad || b.dataset.p; if (!await confirmDialog({ baslik: `${a} çıkışı yapılsın mı?`, govde: 'İzin bu bilgisayardan silinir.', onay: 'Çıkış yap', tehlikeli: true })) return; await api('/api/oauth/cikis', { p: b.dataset.p }); await reopen(); },

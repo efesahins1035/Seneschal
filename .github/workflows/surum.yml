@@ -22,6 +22,13 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      # Etiket kok package.json surumuyle ayni olmali (uygulama ici guncelleme surumu oradan okur)
+      - name: Surum denetimi
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          SURUM=$(node -p "require('./package.json').version")
+          [ "v$SURUM" = "$GITHUB_REF_NAME" ] || { echo "Etiket $GITHUB_REF_NAME, package.json $SURUM: ayni olmali"; exit 1; }
       # Sunucu yalniz uretim bagimliliklariyla paketlenir; testler ayri is akisinda (test.yml)
       - run: npm ci --omit=dev
       - run: npm ci
@@ -36,7 +43,8 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Seneschal $TAG" --notes "Windows kurulum dosyası. Bkz. CHANGELOG.md."
-          gh release upload "$TAG" dist/*.exe dist/*.blockmap --clobber
+          # latest.yml: kurulu uygulamanin guncelleyicisi (electron-updater) yeni surumu buradan bulur
+          gh release upload "$TAG" dist/*.exe dist/*.blockmap dist/latest.yml --clobber
       - uses: actions/upload-artifact@v7
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:

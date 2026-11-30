@@ -32,7 +32,7 @@ Kaynak: [openclaw/openclaw](https://github.com/openclaw/openclaw) (README, VISIO
 ### Dağıtım ve bakım
 7. ~~Kurulum zor.~~ `Seneschal-Setup.exe` eklendi (2026-11-28). Tek satırlık kurulum (`iwr … | iex`) ve npm paketi hâlâ yok.
 8. **Sürüm yayını yok:** etiket, GitHub Releases, sürüm notları, imzalı dağıtım.
-9. **Güncelleme denetimi yok** ("yeni sürüm var" ve tek tıkla güncelleme).
+9. ~~Güncelleme denetimi yok.~~ Uygulama içi güncelleme eklendi (2026-11-30).
 10. **Doktor komutu yok:** OpenClaw'daki `doctor --fix` gibi ayar ve kurulum denetimi, eski ayarı açıklayıp yedekleyerek onarma.
 11. **Docker ya da sunucuda çalıştırma yok.** Seneschal yerel olmayı seçiyor; yine de "evdeki ikinci bilgisayarda" çalışma yolu düşünülebilir.
 

@@ -55,20 +55,23 @@ try {
 if (OPEN) openBrowser(URL_);
 
 let closing = false;
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) {
-  process.on(sig, async () => {
-    if (closing) return;
-    closing = true;
-    log.info('Kapanıyor…');
-    // Kapanis asilirsa 10 sn sonra zorla cik (SSE/kanal takilmasi kapanmayi engellemesin)
-    let zaman;
-    const sinir = new Promise((r) => { zaman = setTimeout(() => r('sure'), 10e3); });
-    const r = await Promise.race([app.stop().then(() => 'tamam', (e) => { log.warn('Kapanış hatası:', e?.message); return 'hata'; }), sinir]);
-    clearTimeout(zaman);
-    if (r === 'sure') log.warn('Kapanış 10 sn içinde bitmedi; zorla çıkılıyor.');
-    process.exit(0);
-  });
+async function kapan(neden = '') {
+  if (closing) return;
+  closing = true;
+  log.info(`Kapanıyor…${neden ? ` (${neden})` : ''}`);
+  app.guncelleme?.dur();
+  // Kapanis asilirsa 10 sn sonra zorla cik (SSE/kanal takilmasi kapanmayi engellemesin)
+  let zaman;
+  const sinir = new Promise((r) => { zaman = setTimeout(() => r('sure'), 10e3); });
+  const r = await Promise.race([app.stop().then(() => 'tamam', (e) => { log.warn('Kapanış hatası:', e?.message); return 'hata'; }), sinir]);
+  clearTimeout(zaman);
+  if (r === 'sure') log.warn('Kapanış 10 sn içinde bitmedi; zorla çıkılıyor.');
+  process.exit(0);
 }
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(sig, () => kapan());
+// Uygulama ici guncelleme: sunucu duzgun kapanir, pet kurucuyu calistirir (core/guncelleme.js)
+app.kapan = kapan;
+app.guncelleme?.baslat();
 
 // Arayuz: pet kuruluysa kendi penceresinde (adresle ugrasmadan; pet zaten aciksa onun paneli one gelir),
 // degilse varsayilan tarayicida

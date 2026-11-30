@@ -11,6 +11,7 @@ nis-arastirma.html
 !.env.example
 *.kilit
 pet/dist/
+dist-*/
 pet/out/
 Thumbs.db
 desktop.ini

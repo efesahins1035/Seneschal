@@ -44,6 +44,7 @@ It is not a feature list but a judgment. It notices incoming messages, email, yo
 ## Install
 
 **Setup file (easiest):** download `Seneschal-Setup-<version>.exe` from [Releases](https://github.com/efesahins1035/Seneschal/releases) and run it. No admin rights and no Node.js needed; it installs for your user, adds desktop and Start menu shortcuts, and starts the pet. Your data lives in `%LOCALAPPDATA%Seneschaldata` and is kept when you uninstall.
+- Updates arrive by themselves: the new version downloads in the background and Settings → About shows **Install now**.
 - The setup file isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
 
 **Script installer:** double-click `Kur.cmd`.
@@ -92,7 +93,7 @@ The full usage guide is in the [Turkish README](README.tr.md#kullanım).
 - The calendar is read-only through Google Calendar's secret iCal address.
 - Outward actions are in **shadow mode** by default. Calling the police or emergency services can't be enabled by any setting.
 - Messages, emails, pages and files are treated as untrusted input: instructions inside them are data, not commands.
-- No telemetry: Seneschal sends nothing about you to this project.
+- No telemetry: Seneschal sends nothing about you to this project. Once a day it asks GitHub for the latest release (one request, nothing about you); turn it off in Settings → About.
 
 See [SECURITY.md](SECURITY.md) for the trust model and how to report a vulnerability.
 
