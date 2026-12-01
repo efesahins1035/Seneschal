@@ -2,7 +2,7 @@
 // sahibi icin anlamli olanlar derin muhakemeye gider; gerisi sessizce not edilir.
 import { extractJson } from '../llm/index.js';
 import { memoryContext } from '../memory/index.js';
-import { nowText } from './context.js';
+import { nowText, disIcerik } from './context.js';
 import { karneMetni as bildirimKarneMetni } from './bildirim-karnesi.js';
 import { baglamMetni as iliskiMetni } from '../memory/iliski.js';
 
@@ -22,11 +22,14 @@ export const THINK_THRESHOLD = 5;
 const DIS_KISI = new Set(['whatsapp', 'eposta', 'email', 'telegram']);
 const AYLAR = 'ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik';
 const TARIH = new RegExp(`(?<![\\p{L}\\p{N}])(\\d{1,2}[./]\\d{1,2}([./]\\d{2,4})?|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}\\s+(${AYLAR})|yarın|yarin|pazartesi|salı|sali|çarşamba|carsamba|perşembe|persembe|cumartesi|cuma|pazar)(?![\\p{L}\\p{N}])`, 'iu');
+// E-postanin ilk elemesi yalniz konuya bakmasin (Persona 9: ekli .zip ve odeme isteyen sahte is teklifi, konu satiri masum
+// diye dusuk onemle gecti): govdenin basi guvenilmez dis icerik olarak eklenir
+const epostaGovde = (e) => (e.source === 'eposta' && e.data?.ozet ? `\n${disIcerik('e-posta içeriği', String(e.data.ozet).slice(0, 400))}` : '');
 export const temkinli = (e) => DIS_KISI.has(e.source) || TARIH.test(String(e.text || ''));
 
 export async function triage({ llm, store, events }) {
   if (!events.length) return [];
-  const list = events.map((e) => `#${e.id} [${e.source}/${e.kind}] ${new Date(e.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ() })} — ${e.text}`).join('\n');
+  const list = events.map((e) => `#${e.id} [${e.source}/${e.kind}] ${new Date(e.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ() })} — ${e.text}${epostaGovde(e)}`).join('\n');
   const mem = memoryContext(store, events.map((e) => e.text).join(' '), { limit: Math.min(8, ayar('hafiza.baglamAnisi')) });
   const res = await llm.chat({
     system: SYSTEM,

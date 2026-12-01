@@ -281,7 +281,7 @@ async function adim(w, a) {
     else { await w.mind.hear(a.yigit, 'web'); await w.mind.bgQueue; }
   }
   if (a.wa) await whatsappGelsin(w, a.wa);
-  if (a.posta) { let ev = null; Email.prototype.publish.call({ bus: { publish: (e) => (ev = e) } }, { ekler: [], tarih: new AsilDate(SIM).toISOString(), ...a.posta }); await yayinla(w, ev); }
+  if (a.posta) { let ev = null; Email.prototype.publish.call({ bus: { publish: (e) => (ev = e) } }, { ekler: [], tarih: new AsilDate(SIM).toISOString(), ozet: a.posta.metin || '', ...a.posta }); await yayinla(w, ev); }
   if (a.bildirim) await yayinla(w, { source: 'bildirim', kind: 'bildirim', text: `Bildirim — ${a.bildirim.uygulama}: ${a.bildirim.baslik}${a.bildirim.metin ? `: ${a.bildirim.metin}` : ''}`, data: { ...a.bildirim } });
   if (a.olay) await yayinla(w, a.olay);
   // --- Zor testler ---

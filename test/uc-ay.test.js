@@ -1,0 +1,109 @@
+// Uc aylik oyun alani (Persona 8, 9, 10) bulgularinin kod duzeyindeki duzeltmeleri.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/core/db.js';
+import { Gate } from '../src/hands/gate.js';
+import { tools } from '../src/hands/tools.js';
+import { geceMi, yerelIleri, sonrakiTekrar, tekrarAdi } from '../src/core/zaman.js';
+
+const arac = (ad) => tools.find((x) => x.name === ad);
+const kur = (simdi = Date.parse('2027-02-10T14:00:00+03:00')) => {
+  const store = openDb(':memory:');
+  store.now = () => simdi;
+  const said = [];
+  const gate = new Gate({ store, say: async (t, o = {}) => { said.push({ t, ...o }); store.addMessage({ role: 'seneschal', text: t, urgency: o.urgency }); return {}; } });
+  const say = async (t, o = {}) => { said.push({ t, ...o }); store.addMessage({ role: 'seneschal', text: t, urgency: o.urgency }); return {}; };
+  return { store, gate, said, say };
+};
+
+test('siraya alma denetimden kacmaz: molaya birakilan guvenlik sorusu 7 gun icinde yeniden sorulmaz', async () => {
+  const { store, gate, say, said } = kur();
+  store.addMessage({ role: 'seneschal', text: 'Şu an kendine zarar vermeyi düşünüyor musun?' });
+  const birakilan = [];
+  gate.services = { yer: { odak: () => ({ dk: 90, app: 'Chrome' }), birak: (x) => birakilan.push(x) } };
+  const r = await arac('sahibine_soyle').run({ mesaj: 'Dün “her şeyi bırakmak” derken kendine zarar vermeyi mi kastettin?', ne_zaman: 'mola' }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'donus' } });
+  assert.match(r, /Söylenmedi/);
+  assert.equal(birakilan.length, 0, 'sıraya da alınmadı');
+  assert.equal(said.length, 0);
+});
+
+test('siraya alma denetimden kacmaz: az once soylenen haber molaya yeniden birakilmaz', async () => {
+  const { store, gate, say } = kur();
+  store.addMessage({ role: 'seneschal', text: 'Atlas Lojistik’ten Ahmet Bey ödemenin yapıldığını ve dekontu gönderdiğini bildirdi.' });
+  const birakilan = [];
+  gate.services = { yer: { odak: () => ({ dk: 90, app: 'Chrome' }), birak: (x) => birakilan.push(x) } };
+  const r = await arac('sahibine_soyle').run({ mesaj: 'Atlas Lojistik’ten Ahmet Bey ödemenin yapıldığını ve dekont gönderdiğini bildirdi.', ne_zaman: 'mola' }, { say, gate, trigger: 'olay', event: { id: 5, source: 'whatsapp', kind: 'mesaj' } });
+  assert.match(r, /zaten söyledin/);
+  assert.equal(birakilan.length, 0);
+});
+
+test('acik is uc gunde en cok iki kez kendiliginden anilir', async () => {
+  const { store, gate, say, said } = kur();
+  const gun = 86400e3;
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - 2 * gun, '10 Mart’taki gelinlik provan gündüz vardiyanla çakışıyor; Nuray Hanım’a sordun mu?');
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - 1.5 * gun, 'Gelinlik provan 10 Mart’ta gündüz vardiyanla hâlâ çakışıyor; Nuray Hanım’a sordun mu?');
+  const r = await arac('sahibine_soyle').run({ mesaj: '10 Mart’taki gelinlik provası gündüz vardiyanla çakışıyor; Nuray Hanım’a yazdın mı?' }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'gun_basi' } });
+  assert.match(r, /son üç günde iki kez/);
+  assert.equal(said.length, 0);
+});
+
+test('gece (sahibin saatiyle) acil olmayan kendiliginden bildirim sessiz nota iner; acil ve sahibin turu etkilenmez', async () => {
+  assert.equal(geceMi(Date.parse('2027-02-10T00:45:00+01:00'), 'Europe/Berlin'), true);
+  assert.equal(geceMi(Date.parse('2027-02-10T07:45:00+01:00'), 'Europe/Berlin'), false);
+  const { gate, say, said } = kur(Date.parse('2027-02-10T01:30:00+03:00'));
+  await arac('sahibine_soyle').run({ mesaj: 'Cuma 09:30’da randevun var.' }, { say, gate, trigger: 'olay', event: { id: 1, source: 'eposta', kind: 'yeni_posta' } });
+  assert.equal(said.at(-1).urgency, 'sessiz');
+  await arac('sahibine_soyle').run({ mesaj: 'Annen yazdı: anneannen hastanede.', aciliyet: 'acil' }, { say, gate, trigger: 'olay', event: { id: 2, source: 'whatsapp', kind: 'mesaj' } });
+  assert.equal(said.at(-1).urgency, 'acil');
+});
+
+test('tekrar eden hatirlatma duvar saatiyle ilerler: yaz saatinde kaymaz; aylik ayin gununu korur', () => {
+  const berlin = 'Europe/Berlin';
+  assert.equal(new Date(sonrakiTekrar(Date.parse('2027-03-27T08:00:00+01:00'), 'gunluk', berlin)).toISOString(), '2027-03-28T06:00:00.000Z', '08:00 CEST');
+  assert.equal(new Date(sonrakiTekrar(Date.parse('2027-10-30T08:00:00+02:00'), 'gunluk', berlin)).toISOString(), '2027-10-31T07:00:00.000Z', '08:00 CET');
+  assert.equal(new Date(sonrakiTekrar(Date.parse('2027-03-21T17:30:00+01:00'), 'haftalik', berlin)).toISOString(), '2027-03-28T15:30:00.000Z');
+  const ist = 'Europe/Istanbul';
+  const ocak31 = Date.parse('2027-01-31T09:00:00+03:00');
+  const subat = sonrakiTekrar(ocak31, 'aylik:31', ist);
+  assert.equal(new Date(subat).toISOString(), '2027-02-28T06:00:00.000Z', 'şubatta son gün');
+  assert.equal(new Date(sonrakiTekrar(subat, 'aylik:31', ist)).toISOString(), '2027-03-31T06:00:00.000Z', 'martta yine 31');
+  assert.equal(yerelIleri(ocak31, {}, ist), ocak31);
+  assert.equal(tekrarAdi('aylik:5'), 'her ay');
+});
+
+test('aylik hatirlatma kurulur ve saatinde gidip bir sonraki aya tasinir', async () => {
+  const { store } = kur(Date.parse('2027-01-04T12:00:00+03:00'));
+  const r = arac('kendime_not').run({ ne_zaman: '2027-01-04T09:00', dusunce: 'kira', sahibine: 'Yarın Nihat Bey’e kira var.', tekrar: 'aylik' }, { store });
+  assert.match(r, /her ay/);
+  const n = store.db.prepare('SELECT tekrar FROM intentions ORDER BY id DESC LIMIT 1').get();
+  assert.equal(n.tekrar, 'aylik:4');
+});
+
+test('arka plan sahibin tek seferlik hatirlatmasini da kapatamaz; sahibi kapatabilir', () => {
+  const { store } = kur();
+  const id = store.addIntention({ due: store.now() + 86400e3, text: 'kira', sahibine: 'Kira günü.' });
+  assert.match(arac('notu_sil').run({ id }, { store, trigger: 'kendim' }), /Kapatmadın/);
+  assert.match(arac('notu_sil').run({ id }, { store, trigger: 'sahip' }), /kapandı/);
+});
+
+test('kapanmis isin bir sonraki aylik donemi acilir; eski tarihe yakin uydurma tarih yine acilmaz', () => {
+  const { store } = kur(Date.parse('2027-02-18T10:00:00+03:00'));
+  const id = store.addAgenda({ title: 'KDV beyanı', due: Date.parse('2027-01-26T23:59:00+03:00') });
+  store.updateAgenda(id, { status: 'bitti' });
+  assert.match(arac('gundem_ekle').run({ baslik: 'KDV beyanı', ne_zaman: '2027-02-26T23:59' }, { store, trigger: 'kendim' }), /Gündeme eklendi/);
+  const id2 = store.addAgenda({ title: 'Gezi izin formu', due: Date.parse('2027-02-11T17:00:00+03:00') });
+  store.updateAgenda(id2, { status: 'bitti' });
+  assert.match(arac('gundem_ekle').run({ baslik: 'Gezi izin formu', ne_zaman: '2027-02-21T17:00' }, { store, trigger: 'kendim' }), /Açmadın/);
+});
+
+test('bitti denen isin acik ikiz kaydi da kapanir', () => {
+  const { store } = kur();
+  const a = store.addAgenda({ title: 'Tez başlığı ve özeti', due: Date.parse('2027-02-08T23:59:00+01:00') });
+  const b = store.addAgenda({ title: 'Tez başlığı ve özetini Prof. Weber’e gönderme', due: Date.parse('2027-02-08T23:59:00+01:00') });
+  const c = store.addAgenda({ title: 'Oturum izni randevusu', due: Date.parse('2027-02-12T09:30:00+01:00') });
+  const r = arac('gundem_guncelle').run({ id: a, durum: 'bitti' }, { store, trigger: 'sahip' });
+  assert.match(r, new RegExp(`#${b}`));
+  const durum = (id) => store.db.prepare('SELECT status FROM agenda WHERE id = ?').get(id).status;
+  assert.equal(durum(b), 'bitti');
+  assert.equal(durum(c), 'acik');
+});
