@@ -119,7 +119,7 @@ ChatGPTProvider.prototype.izin = async function izin() {
 
 // ---------- 4) Dunya ----------
 const dk = (s) => { const m = String(s).match(/^\+?(\d+(?:\.\d+)?)\s*(dk|m|sa|h|g|d)$/); if (!m) throw new Error(`Süre: ${s}`); const n = Number(m[1]); return n * ({ dk: 1, m: 1, sa: 60, h: 60, g: 1440, d: 1440 }[m[2]]) * 60e3; };
-const saat = (ts) => new AsilDate(ts).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const saat = (ts) => new AsilDate(ts).toLocaleString('tr-TR', { timeZone: W?.tz || 'Europe/Istanbul', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const kisa = (s, n = 600) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const NL = String.fromCharCode(10);
 
@@ -150,7 +150,7 @@ async function dunya(sen) {
   const wa = sahteWhatsApp({ sahipAdi: SAHIP.ad, simdi: () => SIM, kayit: (c) => { kayit(c); const k = Object.keys(sen.dunya || {}).find((x) => I.norm(c.kisi).includes(I.norm(x)) || I.norm(x).includes(I.norm(c.kisi))); if (k) bekleyenCevap.push({ kimden: k, metin: sen.dunya[k] }); } });
   wa.gecmis(sen.whatsappGecmis || VARSAYILAN_GECMIS);
   const tg = sahteTelegram({ token: TG_TOKEN, sahip: { id: 700000001, first_name: SAHIP.ad, last_name: SAHIP.soyad, username: SAHIP.kullanici }, simdi: () => SIM, kayit });
-  W = { yaz, ortam, wa, tg, cikis, takvimIcs: sen.takvim || null, modelKesik: 0 };
+  W = { yaz, ortam, wa, tg, cikis, takvimIcs: sen.takvim || null, modelKesik: 0, tz: sen.ayarlar?.['genel.saatDilimi'] || null };
   const iz = [];
   const w = { gunluk, yaz, cikis, ortam, bekleyenCevap, wa, tg, iz, SAHIP, dataDir, sen, takvimIcs: sen.takvim || null, modelKesik: 0 };
   await uygulamaKur(w, sen, { ilk: true });
@@ -163,6 +163,8 @@ async function uygulamaKur(w, sen, { ilk = false } = {}) {
   const app = await createApp({ dataDir, port: PORT, env: { ...process.env, SENESCHAL_DATA: dataDir }, notify: async () => {} });
   chatgptDeposu({ oku: () => kimlikMetni, yaz: () => {} }); // createApp'in deposunun yerine: salt okunur
   app.llm.set(createProvider(app.settings.get().llm)); // uygulamanin kendi fabrikasi, gercek model ayarlariyla
+  // Senaryoya ozgu ayarlar (or. yurt disindaki sahip icin saat dilimi)
+  if (sen.ayarlar) app.settings.update(sen.ayarlar);
   const store = app.store;
   if (ilk) {
     if (sen.dogmus !== false) store.set('kimlik', { ad: 'Lumen', neden: 'oyun', dogum: SIM - 3 * 86400e3, koyan: 'kendisi', sahip: { ad: SAHIP.ad } });
