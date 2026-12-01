@@ -14,7 +14,7 @@
 <a href="https://eshtech.dev">eshtech.dev</a> ·
 <a href="SENESCHAL.md">Vision</a> ·
 <a href="docs/MIMARI.md">Architecture</a> ·
-<a href="docs/OYUN-ALANI.md">Playground</a> ·
+<a href="docs/TESTING.md">Testing</a> ·
 <a href="CHANGELOG.md">Changelog</a> ·
 <a href="SECURITY.md">Security</a> ·
 <a href="CONTRIBUTING.md">Contributing</a>
@@ -102,7 +102,7 @@ See [SECURITY.md](SECURITY.md) for the trust model and how to report a vulnerabi
 - `npm run check`: `node --check` on every .js file (runs before `npm test`).
 - `npm test`: unit and integration tests with a fake model; never touches a real model.
 - `npm run degerlendir`: measures reasoning with a **real model** on scenarios (a joke message, a long silence, an email injection, a night-time emergency…) in a fake home folder.
-- `node scripts/oyun.js`: the playground, which runs the real app through fictional personas' weeks and months ([docs/OYUN-ALANI.md](docs/OYUN-ALANI.md)).
+- `node scripts/oyun.js`: the playground, which runs the real app through fictional personas' weeks and months ([docs/TESTING.md](docs/TESTING.md)).
 - `npm start`: run it; `SENESCHAL_DATA` and `PORT` select a separate data folder and port.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
@@ -113,10 +113,9 @@ Most design documents are in Turkish for now.
 
 - [SENESCHAL.md](SENESCHAL.md): vision, the core (perception, mind, abilities) and action limits.
 - [docs/MIMARI.md](docs/MIMARI.md): architecture.
-- [docs/OYUN-ALANI.md](docs/OYUN-ALANI.md) and [docs/oyun/](docs/oyun/): the playground and persona reports.
+- [docs/TESTING.md](docs/TESTING.md): how Seneschal is tested, including long simulations with fictional personas.
 - [docs/WARD.md](docs/WARD.md): in-chat screens (Ward) and their security model.
 - [docs/SES.md](docs/SES.md): push-to-talk and wake word.
-- [docs/KARSILASTIRMA-OPENCLAW.md](docs/KARSILASTIRMA-OPENCLAW.md): comparison with OpenClaw and what we're missing.
 
 ## License
 

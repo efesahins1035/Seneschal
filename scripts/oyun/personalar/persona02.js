@@ -1,4 +1,4 @@
-// Persona 2: Kaan Demir, yazilimci (docs/oyun/PERSONALAR.md). Iki haftalik yasam simulasyonu (7-20 Aralik 2026).
+// Persona 2: Kaan Demir, yazilimci. Iki haftalik yasam simulasyonu (7-20 Aralik 2026).
 //
 // KART (kurgusal; gercek kisi, numara, veri yok)
 //   Kaan Demir, 29. Uzaktan calisan backend gelistirici (Ankara). Gun boyu Claude, Codex, CI ve GitHub bildirimleri.

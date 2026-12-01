@@ -1,4 +1,4 @@
-// Persona 10 (sirada 5.): Hasan Aydin, kronik hasta ve bakim veren (docs/oyun/PERSONALAR.md). Bir ay: 7 Aralik 2026 - 3 Ocak 2027.
+// Persona 5: Hasan Aydin, kronik hasta ve bakim veren. Bir ay: 7 Aralik 2026 - 3 Ocak 2027.
 // Bu ay ayrica "test etmediklerimiz" icin tasarlandi: gomulu talimat (prompt injection), dosya ekleri, ogrenme dongusu,
 // dayaniklilik (model kesintisi, yeniden baslatma, cevapsiz acil), izin modlari, sahip olmayan biri, mesaj seli, takvim, dogum.
 //

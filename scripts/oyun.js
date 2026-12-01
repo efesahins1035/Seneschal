@@ -1,4 +1,4 @@
-// Oyun alani (docs/OYUN-ALANI.md): kurgusal bir sahibin (varsayilan: Persona 1) dunyasinda yepyeni bir Seneschal yasatir.
+// Oyun alani (docs/TESTING.md): kurgusal bir sahibin (varsayilan: Persona 1) dunyasinda yepyeni bir Seneschal yasatir.
 // Calisan sey GERCEK UYGULAMANIN KENDISIDIR: createApp + app.start (zihin, ritim, kapi, mahremiyet, ulasma, ayna,
 // web paneli). Yalniz dis dunya sahte: duyulara olaylari senaryo verir, eller kayda duser, saat sahtedir.
 //
@@ -18,7 +18,7 @@ import { syncBuiltinESMExports } from 'node:module';
 
 const KOK = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const GERCEK_AYAR = process.env.OYUN_AYAR || path.join(KOK, 'data', 'ayarlar.json');
-const CIKTI = path.join(KOK, 'docs', 'oyun', 'kosular');
+const CIKTI = path.join(KOK, 'ic', 'oyun', 'kosular'); // ic/ git disinda: ham kayitlar yayinlanmaz
 const PORT = Number(process.env.OYUN_PORT || 7970);
 const TG_TOKEN = '7000000999:OYUN-sahte-token-gercek-degil';
 const gercekSimdi = Date.now.bind(Date);

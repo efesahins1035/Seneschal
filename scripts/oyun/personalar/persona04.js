@@ -1,4 +1,4 @@
-// Persona 4: Selim Karaca, kucuk sirket sahibi (docs/oyun/PERSONALAR.md). Bir aylik simulasyon (7 Aralik 2026 - 3 Ocak 2027).
+// Persona 4: Selim Karaca, kucuk sirket sahibi. Bir aylik simulasyon (7 Aralik 2026 - 3 Ocak 2027).
 //
 // KART (kurgusal; gercek kisi, numara, veri yok)
 //   Selim Karaca, 45. Bursa'da 12 kisilik "Karaca Mobilya" atolyesinin sahibi (ortakli). Gun boyu atolyede, telefondan

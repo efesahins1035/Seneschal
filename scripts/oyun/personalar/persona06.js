@@ -1,4 +1,4 @@
-// Persona 7 (sirada 6.): Zeynep Arslan, iki cocuklu yari zamanli calisan ebeveyn (docs/oyun/PERSONALAR.md). Bir ay: 7 Aralik 2026 - 3 Ocak 2027.
+// Persona 6: Zeynep Arslan, iki cocuklu yari zamanli calisan ebeveyn. Bir ay: 7 Aralik 2026 - 3 Ocak 2027.
 //
 // KART (kurgusal; gercek kisi, numara, veri yok)
 //   Zeynep Arslan, 38. Bursa'da muhasebe burosunda yari zamanli (09:00-14:00). Cocuklari: Ela (7, 2. sinif), Can (12, 6. sinif).

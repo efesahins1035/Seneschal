@@ -6,7 +6,7 @@
 <a href="https://eshtech.dev">eshtech.dev</a> ·
 <a href="SENESCHAL.md">Vizyon</a> ·
 <a href="docs/MIMARI.md">Mimari</a> ·
-<a href="docs/OYUN-ALANI.md">Oyun alanı</a> ·
+<a href="docs/TESTING.md">Sınama</a> ·
 <a href="CHANGELOG.md">Değişiklikler</a>
 </p>
 
@@ -34,12 +34,7 @@ Bir özellik listesi değil, bir muhakeme. Gelen mesajı, e-postayı, takvimi, d
 - [docs/MIMARI.md](docs/MIMARI.md): vizyonun koda dökülmüşü; parçalar, kademeler, gündem ve ritim.
 - [docs/WARD.md](docs/WARD.md): sohbette kurulan ekranlar (Ward), tarif biçimi ve güvenlik modeli.
 - [docs/SES.md](docs/SES.md): bas-konuş (var) ve sesli uyanma tasarımı (ertelendi).
-- [docs/DEGERLENDIRME.md](docs/DEGERLENDIRME.md): gerçek modelle davranış değerlendirmesi sonuçları.
-- [docs/OYUN-ALANI.md](docs/OYUN-ALANI.md): oyun alanı: gerçek uygulamayı kurgusal personaların haftaları ve aylarıyla sınama; [docs/oyun/](docs/oyun/) altında persona raporları (PDF) ve ham kayıtlar.
-- [docs/KARSILASTIRMA-OPENCLAW.md](docs/KARSILASTIRMA-OPENCLAW.md): OpenClaw ile karşılaştırma ve eksiklerimiz.
-- [docs/DENETIM.md](docs/DENETIM.md): çekirdek denetimi: bulgular ve düzeltmeler.
-- [docs/FIYAT-HESABI.md](docs/FIYAT-HESABI.md): bulut planları için model maliyeti tahmini (taslak).
-- [docs/arsiv/GECE-RAPORU.md](docs/arsiv/GECE-RAPORU.md): arşiv, 17.10.2026 gece çalışmasının günlüğü.
+- [docs/TESTING.md](docs/TESTING.md): nasıl sınandığı; kurgusal personalarla uzun simülasyonlar dahil (İngilizce).
 
 ## Kurulum
 
