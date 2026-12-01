@@ -499,7 +499,10 @@ export class Mind {
       // diye karar yazip sahibine_soyle'yi cagirmamak): karar metni sahibine acil olarak gider. Sessiz gece kurali ayni.
       const kritik = group.filter((e) => (onem.get(e.id) ?? 0) >= 9);
       const soyledi = (r.used || []).some((u) => ['sahibine_soyle', 'baskasina_mesaj'].includes(u.name) && u.ok !== false);
-      if (kritik.length && !soyledi && !isPas(r.text) && String(r.text || '').trim()) {
+      // Model olayi kayitla isledi ve bilerek sustuysa (gundeme ekledi, gundemi kapatti, not kurdu) karar metni "acil"
+      // diye gonderilmez: "YKS'yi gundemine ekledim", "depozito takibini kapattim" 🚨 ile gitmisti (Persona 11-13)
+      const isledi = (r.used || []).some((u) => ['gundem_ekle', 'gundem_guncelle', 'kendime_not', 'hatirla', 'hafizayi_guncelle'].includes(u.name) && u.ok !== false);
+      if (kritik.length && !soyledi && !isledi && !isPas(r.text) && String(r.text || '').trim()) {
         const ozet = kritik.map((e) => e.text).join(' · ').slice(0, 400);
         await this.gate.execute('sahibine_soyle', { mesaj: `${String(r.text).trim().slice(0, 500)} (${ozet})`, aciliyet: 'acil' }, { trigger: 'olay', event: kritik[0] }).catch(() => {});
       }

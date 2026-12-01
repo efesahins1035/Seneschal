@@ -103,6 +103,10 @@ export class Gate {
   async execute(name, args = {}, ctx = {}) {
     const tool = toolMap.get(name);
     if (!tool) return { ok: false, text: `Böyle bir yetenek yok: ${name}` };
+    // Zorunlu alani bos cagri (Persona 12: kendime_not girdisiyle komut_calistir) izin sorusuna donusmez: bos komut icin
+    // sahibine "şu komutu çalıştırmak istiyorum: ``` ```" gitmisti
+    const eksik = (tool.parameters?.required || []).filter((k) => k !== 'neden' && (args?.[k] == null || (typeof args[k] === 'string' && !args[k].trim())));
+    if (eksik.length) return { ok: false, text: `Eksik girdi: ${eksik.join(', ')}. Bu yetenek bu alanlar olmadan çalışmaz; doğru yeteneği mi seçtin?` };
     const tier = typeof tool.tier === 'function' ? tool.tier(args, { ...ctx, gate: this }) : tool.tier;
     const base = { event_id: ctx.event?.id ?? null, tool: name, args, tier };
     const fromOwner = ctx.trigger === 'sahip';

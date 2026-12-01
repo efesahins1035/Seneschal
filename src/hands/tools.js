@@ -311,6 +311,13 @@ export const tools = [
           const ucGun = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 80").all(gate.store.now() - 72 * 3600e3).map((m) => m.text)
             .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
           if (ucGun.filter((t) => benzerMi(t, 0.4)).length >= 2) return 'Söylenmedi: bu konuyu son üç günde iki kez açtın. Sahibin biliyor; yeni bir gelişme ya da son gün değilse yeniden söyleme.';
+          // Kurulu bir hatirlatmayi onceden duyurmak ("bugun 09:00'da hatirlatman var") ya da sonradan yoklamak ("aradin mi",
+          // "gec geldi") hatirlatmanin kendisini cogaltir (Persona 13: gunluk anne aramasi icin ~40 ek mesaj). Saat farki
+          // burada yeni bilgi sayilmaz: hatirlatmanin saati zaten bilinir.
+          const kokBenzer = (t, esik) => { const e = kelime(t); let k = 0; for (const w of yeni) if (e.has(w)) k++; return e.size > 0 && k / Math.min(yeni.size, e.size) >= esik; };
+          const kurulu = gate.store.db.prepare('SELECT id, due, sahibine FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND due <= ?').all(gate.store.now() + 36 * 3600e3)
+            .find((r) => kokBenzer(r.sahibine, 0.5));
+          if (kurulu) return `Söylenmedi: bu, kurulu bir hatırlatma (#${kurulu.id}, sıradaki ${whenText(kurulu.due)}). Hatırlatma kendi saatinde gider; önceden duyurma, sonradan "yaptın mı, geç geldi" diye yoklama.`;
         }
       }
       // Guvenlik sorusu ("kendine zarar vermeyi dusunuyor musun") kendiliginden gunlerce yeniden sorulmaz (Zeynep: 3 gun ust uste);
@@ -412,9 +419,13 @@ export const tools = [
       const tekrar = tekrarIstek === 'aylik' ? `aylik:${ayGunu()}` : tekrarIstek;
       // Ayni zamana (15 dk icinde) acik bir not varsa ikincisi acilmaz: ayni hatirlatma iki kez gitmesin.
       // Sahibine hatirlatmalar ayri sayilir: ayni saatte iki farkli ilac olabilir; ayni metinli olan tekrar acilmaz
+      // Cok benzer metin de ayni sayilir (Persona 12: "Findik'in karma asisi yarin" ve "Yarin Findik'in karma asisi icin
+      // veteriner randevunu hatirla" ayni saate iki not; sonra fazlaligi silmek icin gunlerce onay istendi)
+      const kokler = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
+      const benzerNot = (a, b) => { const x = kokler(a); const y = kokler(b); let k = 0; for (const w of y) if (x.has(w)) k++; return x.size > 0 && y.size > 0 && k / Math.min(x.size, y.size) >= 0.6; };
       const ayni = sahibine
         ? store.db.prepare('SELECT id, due, sahibine FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND ABS(due - ?) <= ?').all(due, 15 * 60e3)
-          .find((n) => trFold(n.sahibine).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === trFold(sahibine).replace(/[^\p{L}\p{N}]+/gu, ' ').trim())
+          .find((n) => trFold(n.sahibine).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === trFold(sahibine).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() || benzerNot(n.sahibine, sahibine))
         : store.db.prepare('SELECT id, due FROM intentions WHERE done = 0 AND sahibine IS NULL AND ABS(due - ?) <= ?').get(due, 15 * 60e3);
       if (ayni) return `Bu zamana zaten bir notun var (#${ayni.id}, ${whenText(ayni.due)}); yenisini açmadın.`;
       // Ayni metinli tekrar eden hatirlatma gunun ayni saatinde zaten varsa (tarihi farkli olsa da) ikincisi acilmaz
@@ -496,12 +507,16 @@ export const tools = [
     description: "Gündemdeki bir kalemi güncelle (id ile): bittiyse durum 'bitti', vazgeçildiyse 'iptal'; tarihi değiştiyse ne_zaman; ilerleme varsa not. Tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.",
     parameters: { type: 'object', properties: { id: { type: 'number' }, durum: { type: 'string', enum: ['acik', 'bitti', 'iptal'] }, ne_zaman: { type: 'string' }, not: { type: 'string' } }, required: ['id'] },
     tier: 'serbest',
-    run({ id, durum, ne_zaman, not }, { store, trigger }) {
+    run({ id, durum, ne_zaman, not }, { store, trigger, event }) {
       const due = ne_zaman ? zamanCoz(ne_zaman, store.now()) : undefined;
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
       // Vakti gelmemis bir isi kendiliginden "bitti" yapmak: hatirlattin diye is bitmis olmaz (sahibi soylerse olur)
       const g = store.db.prepare('SELECT due FROM agenda WHERE id = ?').get(Number(id));
       if (durum === 'bitti' && trigger !== 'sahip' && g?.due && g.due > store.now()) return `Kapatmadın: #${id} henüz gelmedi (${whenText(g.due)}). Hatırlatmak işi bitirmez; sahibin bitti derse ya da zamanı geçince kapat.`;
+      // Vakti gelmemis bir isi iptal etmek ancak sahibinden ya da disaridan gelen bir haberle olur (Persona 11: arka plan
+      // 29 Mayis'ta "tarihi gecti" diye 1 Temmuz rehberlik gorusmesini, 24 Haziran'da ertesi gunku toreni iptal etti)
+      const disHaber = event && !['ritim', 'kendim', 'saat', 'beklenti'].includes(event.source);
+      if (durum === 'iptal' && trigger !== 'sahip' && !disHaber && g?.due && g.due > store.now()) return `İptal etmedin: #${id} henüz gelmedi (${whenText(g.due)}). İptal için sahibinin ya da gelen bir haberin bunu söylemesi gerekir.`;
       const ok = store.updateAgenda(Number(id), { status: durum, due, note: not });
       if (!ok) return `Gündemde #${id} yok.`;
       // "Bitti" denince ayni isin acik ikiz kaydi da kapanir (Persona 10: "tez ozeti" bitti, "ozeti Weber'e gonder" haftalarca acik kaldi)

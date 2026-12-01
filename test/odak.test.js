@@ -30,6 +30,7 @@ test('oturum: başlar, kalan süre ve mod notu bağlama girer, biter', () => {
 
 test('sahibine_soyle: oturumda acil olmayan bekler, acil hemen gider', async () => {
   const s = openDb(':memory:');
+  s.now = () => Date.parse('2026-12-08T12:00:00+03:00'); // gunduz: gece kurali (sessiz nota iner) karismasin
   odak.baslat(s, { mod: 'Ders', dakika: 60 });
   const soylenen = [];
   const say = async (t) => { soylenen.push(t); return { yol: 'yaz' }; };

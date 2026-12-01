@@ -264,6 +264,16 @@ async function yayinla(w, e) {
 async function adim(w, a) {
   // Saat atlayinca sahip o surede bilgisayar basinda degildi (aksi verilmedikce): bosta kalma suresi buyur,
   // yoksa ritim onu 36 saattir Chrome'da sanir ve her sey "molaya" kalir
+  // Gercekte saat her dakika isler: adim arasinda zamani gelen sahip hatirlatmasi kendi saatinde tetiklenir
+  // (yoksa 21:00 hatirlatmasi bir sonraki ritim adiminda, 22:30'da "gec kaldim" diye gider: Persona 11-13)
+  if (a.saat) {
+    const hedef = Date.parse(a.saat);
+    for (let i = 0; i < 20; i++) {
+      const r = w.store.db.prepare('SELECT MIN(due) AS d FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND due > ? AND due < ?').get(SIM, hedef);
+      if (!r?.d) break;
+      SIM = r.d; await tikla(w);
+    }
+  }
   if (a.saat) { const once = SIM; SIM = Date.parse(a.saat); w.yaz('SAAT', saat(SIM)); if (a.idle == null && !a.ritimKoru && SIM - once > 30 * 60e3) w.ortam.idle = Math.round((SIM - once) / 1000); }
   if (a.idle != null) w.ortam.idle = a.idle;
   if (a.app != null) w.ortam.app = a.app;
