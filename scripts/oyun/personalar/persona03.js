@@ -1,4 +1,4 @@
-// Persona 3: Necla Yildiz, emekli ogretmen, gunluk kullanici (docs/oyun/PERSONALAR.md). Iki hafta (7-20 Aralik 2026).
+// Persona 3: Necla Yildiz, emekli ogretmen, gunluk kullanici. Iki hafta (7-20 Aralik 2026).
 //
 // KART (kurgusal; gercek kisi, numara, veri yok)
 //   Necla Yildiz, 68. Emekli Turkce ogretmeni, Eskisehir'de tek yasiyor. Tansiyon ilaci: sabah 09:00 ve aksam 21:00

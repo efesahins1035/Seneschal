@@ -23,7 +23,7 @@ Thanks for your interest. Seneschal is at an early stage and developed mostly by
 
 - `npm test` passes (fake model; no network, no real model).
 - New behaviour has a test. Bug fixes come with a test that fails without the fix.
-- Behaviour changes that depend on the model's judgment: run the relevant playground scenario (`node scripts/oyun.js`, see [docs/OYUN-ALANI.md](docs/OYUN-ALANI.md)) or `npm run degerlendir` and mention the result.
+- Behaviour changes that depend on the model's judgment: run the relevant playground scenario (`node scripts/oyun.js`, see [docs/TESTING.md](docs/TESTING.md)) or `npm run degerlendir` and mention the result.
 - Add a line to [CHANGELOG.md](CHANGELOG.md).
 - No real people, phone numbers or personal data in tests, scenarios or fixtures.
 

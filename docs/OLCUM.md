@@ -1,6 +1,6 @@
 # Ölçümler
 
-Bu belge Seneschal'ın kaynak kullanımı ve sesli yolun gecikmesi için yapılan ölçümleri ve bunlara göre yapılan değişiklikleri tutar. Tarih: 2026-11-22. Makine: Efe'nin dizüstü bilgisayarı (Ryzen 7 6800H, Windows 11).
+Bu belge Seneschal'ın kaynak kullanımı ve sesli yolun gecikmesi için yapılan ölçümleri ve bunlara göre yapılan değişiklikleri tutar. Tarih: 2026-11-22. Makine: geliştiricinin dizüstü bilgisayarı (Ryzen 7 6800H, Windows 11).
 
 ## Sürekli ölçüm
 
@@ -33,7 +33,7 @@ Bu belge Seneschal'ın kaynak kullanımı ve sesli yolun gecikmesi için yapıla
 
 ## Ölçülemeyenler
 
-- Gerçek ElevenLabs ve model gecikmeleri: Efe'nin kredisini harcamamak için ölçülmedi. Yukarıdaki `GET /api/olcum` bunları gerçek kullanımda toplar.
+- Gerçek ElevenLabs ve model gecikmeleri: kredi harcamamak için ölçülmedi. Yukarıdaki `GET /api/olcum` bunları gerçek kullanımda toplar.
 - Gerçek mikrofonla uyanma isabeti: yalnız sentetik Türkçe sesle (Windows "Tolga") ölçüldü.
 
 ## Bağlam (modele giden girdi), 2026-11-22

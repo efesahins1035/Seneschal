@@ -30,3 +30,6 @@ coverage/
 
 # Kurulum dosyasi ciktisi (pet: npm run paketle)
 dist/
+
+# Ic calisma alani: oyun alani kayitlari, raporlar, plan ve gunlukler (GitHub disinda; bkz. ic/README.md)
+ic/

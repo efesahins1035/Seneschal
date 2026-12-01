@@ -2,48 +2,46 @@
 
 > Kimse varlığını bilmese de, sadece senin hissettiğin ikinci bir kişilik. Yaşayan bir sistem, bir sağ kol.
 
-Efe ile birlikte üzerinde çalıştığımız **nihai hedef.** Diğer projeler (Tulpar, Efsane Koç, Sofram…) bu yolda öğrenme adımlarıdır.
-
 ---
 
 ## 0. Seneschal bir tür, her biri kendi adını koyar
 
 - **Seneschal ürünün (türün) adıdır**, tek tek asistanların adı değil. İleride ticari bir ürün olabilir: herkese aynı varsayılan sürüm gider, içinde kimseye özel bilgi yoktur.
 - Her yeni Seneschal **doğar**. Kurulumda ilk düğme: **"Adın ne olmalı?"** Adını sahibi değil, **Seneschal kendisi koyar**: bir kez, kalıcı ve nedeniyle. ("Seneschal" kendi adı olamaz.)
-- **Sahibi isterse adı kendisi koyabilir** (Efe'nin kararı, 2026-11-23): kurulumda "Adını kim koysun?" sorulur; varsayılan "Kendisi koysun". Sahibin koyduğu ad da aynı kurallara uyar (tek kelime, "Seneschal" değil, sahibin ya da tanıdığın adı değil). Adı kimin koyduğu kimliğinde durur ve kendini anlatırken bilir.
-- **Sahibi isterse adı kendisi koyabilir** (Efe'nin kararı, 2026-11-23): kurulumda "Adını kim koysun?" sorulur; varsayılan "Kendisi koysun". Sahibin koyduğu ad da aynı kurallara uyar (tek kelime, "Seneschal" değil, sahibin ya da tanıdığının adı değil). Adı kimin koyduğu kimliğinde durur ve kendini anlatırken bilir.
+- **Sahibi isterse adı kendisi koyabilir**: kurulumda "Adını kim koysun?" sorulur; varsayılan "Kendisi koysun". Sahibin koyduğu ad da aynı kurallara uyar (tek kelime, "Seneschal" değil, sahibin ya da tanıdığın adı değil). Adı kimin koyduğu kimliğinde durur ve kendini anlatırken bilir.
+- **Sahibi isterse adı kendisi koyabilir**: kurulumda "Adını kim koysun?" sorulur; varsayılan "Kendisi koysun". Sahibin koyduğu ad da aynı kurallara uyar (tek kelime, "Seneschal" değil, sahibin ya da tanıdığının adı değil). Adı kimin koyduğu kimliğinde durur ve kendini anlatırken bilir.
 - Ad **karakterden bağımsızdır**: Jarvis, Mark, Friday gibi kısa, insan adı gibi duran, "Hey ..." diye seslenmesi kolay bir ad. Karakterini anlatan bir kelime ya da benzetme değil (Kor, Gölge gibi değil). Ayırt edicidir: sahibinin çevresinde yaygın bir ad ya da tanıdığı birinin adı olmaz ("Hey ..." denince odada başkası dönmemeli). Kişilik addan değil davranıştan belli olur.
-- Sahibini (adı dahil) tanışarak ve yaşayarak öğrenir. Kodda hiçbir sahip gömülü değildir; Efe ilk sahiptir, o kadar.
+- Sahibini (adı dahil) tanışarak ve yaşayarak öğrenir. Kodda hiçbir sahip gömülü değildir;
 
 ## 1. Ne değildir
 
-- **Özellik listesi değildir.** "PDF gelince kaydet", "sınavı hatırlat" gibi modüller yazılmaz. Bunlar Efe'nin verdiği örneklerdir, tasarımın kendisi değil.
+- **Özellik listesi değildir.** "PDF gelince kaydet", "sınavı hatırlat" gibi modüller yazılmaz. Bunlar örneklerdir, tasarımın kendisi değil.
 - **Sorulunca cevap veren bir sohbet botu değildir** (ChatGPT, Claude sohbet uygulaması gibi).
 - **OpenClaw çakması değildir.** Hazır bir ajan çatısına birkaç entegrasyon takmak değil.
 - **Belirli bir amaca yönelik değildir.** Genel bir varlıktır; ne yapacağını durum belirler.
 
 ## 2. Ne'dir
 
-İyi bir insan asistanı gibi: seni tanır, her şeyi görür, ne yapacağına **kendisi karar verir.** Kural yazılmaz, **muhakeme** vardır. Bugün bir PDF'i dosyalar; yarın kimsenin düşünmediği bir şeyi fark eder ("Bu mesaj önemli, Efe'yi aramalıyım", "Sınav yaklaşıyor ve hiç çalışmadı").
+İyi bir insan asistanı gibi: seni tanır, her şeyi görür, ne yapacağına **kendisi karar verir.** Kural yazılmaz, **muhakeme** vardır. Bugün bir PDF'i dosyalar; yarın kimsenin düşünmediği bir şeyi fark eder ("Bu mesaj önemli, sahibimi aramalıyım", "Sınav yaklaşıyor ve hiç çalışmadı").
 
-Efe'nin tarifi (kendi sözleriyle özetlenmiş):
+Tarif:
 - **Her şeyi yapan** çok gelişmiş bir sistem.
 - **Hızlı.**
 - **Ekosistem odaklı**, entegrasyonu kolay.
 - **Sesli** çalışabilen.
 - **Proaktif:** ders programını takip eder, WhatsApp'tan PDF gelince kaydeder, sınav yaklaşınca hatırlatır, acil bir şey olunca **telefonu arar**, sevgilisi acil bir şey yazarsa arayıp söyler.
 - **Yaşayan:** sürekli açık, hafızası olan, kişiliği olan.
-- **Görünmez:** kimse bilmez, sadece Efe hisseder.
+- **Görünmez:** kimse bilmez, sadece sahibi hisseder.
 
 ## 3. Mimari çekirdek: üç parça, gerisi kendiliğinden
 
 ### 3.1 Algı: her şey ona akar
 Hayata giren her şey Seneschal'a da akar: bildirimler, dosyalar, mesajlar, takvim, e-posta, ekran, ses, konum… Kural tabanlı bir filtre yoktur. Algı kanalları eklenebilir "duyular"dır.
 
-### 3.2 Zihin: Efe'yi tanıyan muhakeme
-- Gelen her olayı "**bu Efe için ne anlama geliyor?**" diye değerlendirir: ne yapılmalı, ne zaman, hangi kanaldan (sessiz not / bildirim / sesli söyleme / telefon araması)?
+### 3.2 Zihin: sahibini tanıyan muhakeme
+- Gelen her olayı "**bu sahibim için ne anlama geliyor?**" diye değerlendirir: ne yapılmalı, ne zaman, hangi kanaldan (sessiz not / bildirim / sesli söyleme / telefon araması)?
 - **Dikkat katmanları:** Ucuz ve hızlı bir model her şeyi tarar, önemli olanı güçlü ve derin düşünen bir modele yollar. İnsan dikkati de böyle çalışır; maliyeti ve hızı da bu belirler.
-- **Kalıcı hafıza ve öğrenme:** Efe'nin hayatı, insanları, alışkanlıkları ve tercihleri. Tepkilerinden öğrenir: neye kızdı, neye sevindi, neyi gereksiz buldu.
+- **Kalıcı hafıza ve öğrenme:** Sahibinin hayatı, insanları, alışkanlıkları ve tercihleri. Tepkilerinden öğrenir: neye kızdı, neye sevindi, neyi gereksiz buldu.
 - **Kişilik:** Tutarlı bir karakter, bir "ikinci kişilik".
 
 ### 3.3 Yetenek: genel eller ve kendini genişletme
@@ -56,26 +54,26 @@ Hayata giren her şey Seneschal'a da akar: bildirimler, dosyalar, mesajlar, takv
 - **Her zaman açık beyin:** Bilgisayar kapanınca ölmemeli. Çekirdek sürekli açık bir yerde yaşar: ucuz bir sunucu ya da evde mini PC. Bilgisayar ve telefon onun kolları ve kulaklarıdır.
 - **Model:** Hız ve güç için Claude API. Basit ve hızlı işlere küçük model, derin işlere güçlü model. Yerel modeller (Ollama) sadece yedek; önceki denemelerde (Jarvis, Nova) yavaş ve yetersiz kaldılar.
 - **Ulaşma kanalları:** Telegram botu (yazı, ses, dosya; resmi ve ücretsiz API), bilgisayarda sesli uyanma ("Hey Seneschal"), acil durumda gerçek telefon araması (Twilio vb.).
-- **Güvenlik:** Geri alınamaz işlemler (silme, para, mesaj gönderme, sistem ayarı) onaysız yapılmaz. Tulpar'daki risk sınıflandırması (`Desktop\Tulpar\src\safety.js`) temel alınabilir.
+- **Güvenlik:** Geri alınamaz işlemler (silme, para, mesaj gönderme, sistem ayarı) onaysız yapılmaz.
 - **Gizlilik:** Başkalarına ait veriler (örneğin sevgilisinin mesajları) hassastır; özenle ve gerekirse onların bilgisiyle ele alınır.
 
 ## 4.1 Eylem sınırları ve güven (TEMEL KURAL)
 
-Proaktif bir sistemi değerli yapan, ne zaman **yapmayacağını** bilmesidir. Yanlış bir polis araması ya da birine gereksiz bir mesaj, sistemin bütün faydasını siler. Efe'nin örnekleri:
+Proaktif bir sistemi değerli yapan, ne zaman **yapmayacağını** bilmesidir. Yanlış bir polis araması ya da birine gereksiz bir mesaj, sistemin bütün faydasını siler. sahibinin örnekleri:
 - 1 saat haber alamayınca polisi araması.
 - Sevgilisinin şakayla yazdığı "seni döverim eşek" mesajını tehdit sanıp birini araması.
 - Gereksiz yere birine yazması.
 
 İlkeler:
-1. **Muhakeme ile yetki ayrıdır.** Fark etmek ve yorumlamak serbesttir. Dışarıya dokunan eylemler (başkasına yazmak, aramak, acil servis, para, paylaşım) muhakemeyle değil, **Efe'nin önceden verdiği yetkiyle** yapılır.
+1. **Muhakeme ile yetki ayrıdır.** Fark etmek ve yorumlamak serbesttir. Dışarıya dokunan eylemler (başkasına yazmak, aramak, acil servis, para, paylaşım) muhakemeyle değil, **sahibinin önceden verdiği yetkiyle** yapılır.
 2. **Eylem kademeleri:**
-   - **Serbest:** Sadece Efe'ye dönük ve geri alınabilir işler: not almak, dosyalamak, Efe'ye bildirim göndermek.
-   - **Sorarak:** Efe adına başkasına bir şey söylemek ya da yapmak. Önce Efe'ye sorar.
-   - **Asla kendi kararıyla değil:** Acil servisler ve polis. Ancak Efe'nin açıkça tasarladığı bir senaryo tetikleyebilir.
-3. **Kademeli tırmanma, sıçrama yok.** "Haber yok" gibi durumlarda sıra şöyledir: Efe'ye yaz → Efe'yi ara → bekle → Efe'nin seçtiği güvendiği kişiye haber ver. Zinciri, süreleri ve kişileri Efe belirler ya da hiç kurmaz.
+   - **Serbest:** Sadece sahibine dönük ve geri alınabilir işler: not almak, dosyalamak, sahibine bildirim göndermek.
+   - **Sorarak:** Sahibi adına başkasına bir şey söylemek ya da yapmak. Önce sahibine sorar.
+   - **Asla kendi kararıyla değil:** Acil servisler ve polis. Ancak sahibinin açıkça tasarladığı bir senaryo tetikleyebilir.
+3. **Kademeli tırmanma, sıçrama yok.** "Haber yok" gibi durumlarda sıra şöyledir: sahibine yaz → sahibini ara → bekle → sahibinin seçtiği güvendiği kişiye haber ver. Zinciri, süreleri ve kişileri sahibi belirler ya da hiç kurmaz.
 4. **İlişki bağlamı.** Kimin kimle nasıl konuştuğunu öğrenir: şakalaşma tarzını, hangi ifadelerin o ilişkide normal olduğunu. Aynı cümle farklı kişiden farklı anlama gelir.
-5. **Emin değilse sorar.** Belirsizlik yüksek ya da sonuç ağırsa tek eylem Efe'ye sormaktır. Sormanın bedeli küçük, yanlış eylemin bedeli büyüktür.
-6. **Gölge mod.** Başlangıçta hiçbir dışa dönük eylemi gerçekten yapmaz, "şunu yapardım" diye raporlar. Efe'nin "evet" ya da "saçmalama" tepkisinden öğrenir. Yetkiler güven geldikçe Efe tarafından tek tek açılır.
+5. **Emin değilse sorar.** Belirsizlik yüksek ya da sonuç ağırsa tek eylem sahibine sormaktır. Sormanın bedeli küçük, yanlış eylemin bedeli büyüktür.
+6. **Gölge mod.** Başlangıçta hiçbir dışa dönük eylemi gerçekten yapmaz, "şunu yapardım" diye raporlar. Sahibinin "evet" ya da "saçmalama" tepkisinden öğrenir. Yetkiler güven geldikçe sahibi tarafından tek tek açılır.
 7. **Görünürlük ve fren.** Her eylem kayda geçer. Tek bir "sus" komutuyla bütün dışa dönük eylemler durur. Dışarıya gönderilen mesajlarda sıklık sınırı vardır.
 
 ## 5. Bilinen sınırlar ve riskler

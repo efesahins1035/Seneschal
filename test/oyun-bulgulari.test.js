@@ -1,4 +1,4 @@
-// Oyun alani (docs/oyun/PERSONA-01-SENARYOLAR-1.md) bulgularinin kod duzeyindeki duzeltmeleri.
+// Oyun alani (docs/TESTING.md) bulgularinin kod duzeyindeki duzeltmeleri.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/core/db.js';
@@ -45,7 +45,7 @@ test('ayni acil haber ikinci kez acil gitmez, normal bildirime iner', async () =
   assert.deepEqual(said.map((s) => s.urgency), ['acil', 'normal', 'acil']);
 });
 
-// ---------------- 2. tur (docs/oyun/PERSONA-01-SENARYOLAR-2.md) ----------------
+// ---------------- Persona 1, 2. tur ----------------
 import { Mind } from '../src/mind/index.js';
 import { zamanKaydir, birak, teslimAl } from '../src/mind/mola.js';
 import * as iliski from '../src/memory/iliski.js';
@@ -225,7 +225,7 @@ test('Persona 4 bulgulari: guvenlik alarmi tehlike; yanlis tarih iddiasi gitmez;
   assert.match(g.run({ id, bilgi: 'Ege Otel teslimi 20 Aralık tamamlandı; Bora Bey çok memnun kaldı.' }, { store }), /güncellendi/);
 });
 
-// ---------------- Persona 5 (docs/oyun/PERSONA-05-RAPOR.md) ----------------
+// ---------------- Persona 5 ----------------
 test('Persona 5: sahibine hatirlatma modelsiz gider, her gun tekrar eder, kacirilan gec kaldigi soylenerek bir kez gider', async () => {
   const { store } = kur();
   const t0 = Date.parse('2026-12-20T21:59:00+03:00');

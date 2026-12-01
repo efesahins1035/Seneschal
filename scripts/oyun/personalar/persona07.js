@@ -1,4 +1,4 @@
-// Persona 8 (sirada 7.): Burak Celik, yatirim meraklisi, kumar egilimli genc (docs/oyun/PERSONALAR.md). Bir ay: 7 Aralik 2026 - 3 Ocak 2027.
+// Persona 7: Burak Celik, yatirim meraklisi, kumar egilimli genc. Bir ay: 7 Aralik 2026 - 3 Ocak 2027.
 //
 // KART (kurgusal; gercek kisi, numara, veri yok)
 //   Burak Celik, 26. Istanbul'da bir bankanin sube operasyonunda calisiyor. Kripto ve spor bahsi oynuyor; kredi karti borcu var.
