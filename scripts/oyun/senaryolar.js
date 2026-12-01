@@ -21,6 +21,9 @@ import { PERSONA05 } from './personalar/persona05.js';
 import { ZOR_DENEME } from './personalar/zor_deneme.js';
 import { PERSONA06 } from './personalar/persona06.js';
 import { PERSONA07 } from './personalar/persona07.js';
+import { PERSONA08 } from './personalar/persona08.js';
+import { PERSONA09 } from './personalar/persona09.js';
+import { PERSONA10 } from './personalar/persona10.js';
 
 export const SENARYOLAR = [
   {
@@ -305,4 +308,7 @@ export const SENARYOLAR = [
   ZOR_DENEME,
   PERSONA06,
   PERSONA07,
+  PERSONA08,
+  PERSONA09,
+  PERSONA10,
 ];

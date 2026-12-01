@@ -3,7 +3,7 @@ import { focusText } from '../senses/rhythm.js';
 import { lookText } from '../look/index.js';
 import { sessionText } from './sessions.js';
 import { ayar } from '../core/ayar.js';
-import { TZ, saatsizMi } from '../core/zaman.js';
+import { TZ, saatsizMi, tekrarAdi } from '../core/zaman.js';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -210,7 +210,7 @@ ${ozet}`);
   if (muse.length) ekle('iç ses', `Son aklından geçenler (kendi iç sesin; sahibin isterse görür):
 ${muse.map((m) => `- ${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', timeZone: TZ() })} ${m.text.slice(0, 200)}`).join('\n')}`);
   const intents = store.openIntentions().slice(0, 12); // en yakin 12 not
-  if (intents.length) ekle('kendine notlar', `Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR')}${i.sahibine ? ` [sahibine hatırlatma${i.tekrar ? (i.tekrar === 'gunluk' ? ', her gün' : ', her hafta') : ''}, kendiliğinden gider: "${i.sahibine}"]` : ''}: ${i.text}`).join('\n')}`);
+  if (intents.length) ekle('kendine notlar', `Kendine bıraktığın notlar:\n${intents.map((i) => `- #${i.id} ${new Date(i.due).toLocaleString('tr-TR', { timeZone: TZ() })}${i.sahibine ? ` [sahibine hatırlatma${i.tekrar ? `, ${tekrarAdi(i.tekrar)}` : ''}, kendiliğinden gider: "${i.sahibine}"]` : ''}: ${i.text}`).join('\n')}`);
   const open = store.openActions();
   if (open.length) {
     ekle('bekleyen eylemler', `Bekleyen eylemlerin (sahibi isterse "yap" der; ısrar etme):\n${open.map((a) => `- #${a.id} [${a.status}] ${a.tool} ${JSON.stringify(a.args).slice(0, 200)}`).join('\n')}`);

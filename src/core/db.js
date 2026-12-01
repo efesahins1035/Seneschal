@@ -388,7 +388,7 @@ export class Store {
   addIntention({ due, text, ozet = null, sahibine = null, tekrar = null, bitis = null }) {
     const oz = ozet ? String(ozet).replace(/\s+/g, ' ').trim().slice(0, 140) : null;
     const sb = sahibine ? String(sahibine).trim().slice(0, 500) : null;
-    const tk = ['gunluk', 'haftalik'].includes(tekrar) ? tekrar : null;
+    const tk = ['gunluk', 'haftalik'].includes(tekrar) || /^aylik(:\d{1,2})?$/.test(String(tekrar || '')) ? tekrar : null;
     return Number(this.db.prepare('INSERT INTO intentions(ts, due, text, ozet, sahibine, tekrar, bitis) VALUES (?, ?, ?, ?, ?, ?, ?)').run(this.now(), due, text, oz || null, sb, tk, tk && bitis ? Number(bitis) : null).lastInsertRowid);
   }
   // Vakti gelmis sahibine hatirlatmalari (modelsiz gonderilir)

@@ -12,6 +12,7 @@ import { isHazard } from './hazard.js';
 import { imageData } from '../channels/attachments.js';
 import { log } from '../core/log.js';
 import { isPas, whenText } from './context.js';
+import { sonrakiTekrar } from '../core/zaman.js';
 import { insanCumlesi, icIs } from '../hands/tools.js';
 import { olayGeldi, denetle, gunlukOgren } from './beklenti.js';
 
@@ -443,9 +444,9 @@ export class Mind {
       // (Zeynep: her giriste yeni numara acildi, model yenileri silip antibiyotigi durdurdu). Bitis gectiyse kapanir.
       let sonraki = null;
       if (it.tekrar) {
-        const adim = it.tekrar === 'haftalik' ? 7 * 86400e3 : 86400e3;
-        sonraki = it.due + adim;
-        while (sonraki <= now) sonraki += adim;
+        // Duvar saatiyle (yaz saatinde kaymaz; Persona 10: 08:00 hatirlatma 28 Mart'ta 09:00'a kaymisti); aylik da desteklenir
+        sonraki = sonrakiTekrar(it.due, it.tekrar);
+        while (sonraki && sonraki <= now) sonraki = sonrakiTekrar(sonraki, it.tekrar);
         if (it.bitis && sonraki > it.bitis) sonraki = null;
       }
       if (sonraki) this.store.db.prepare('UPDATE intentions SET due = ? WHERE id = ?').run(sonraki, it.id);
