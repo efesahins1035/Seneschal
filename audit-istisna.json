@@ -15,6 +15,14 @@
         "GHSA-g3hv-75wg-m249",
         "GHSA-mrhx-c7xc-m3w5"
       ]
+    },
+    {
+      "kok": "minimatch",
+      "neden": "Yalnizca minimatch.escape() ciktisi etkileniyor; Seneschal bu fonksiyonu kullanmiyor. Paket archiver (whatsapp-web.js) ve electron-builder (pet, yalnizca paketleme) uzerinden 5/9/10 surumlerinde geliyor; duzeltme yalnizca 11.x te, geri yama yok. Ust paketler guncellenince kaldir.",
+      "bitis": "2027-03-03",
+      "uyarilar": [
+        "GHSA-c859-jr93-m5j4"
+      ]
     }
   ]
 }
