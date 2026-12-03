@@ -4,6 +4,7 @@
 //   sorarak  -> baskasina dokunur ya da sistemi degistirir; yetki kapisindan gecer
 //   asla     -> kendi karariyla asla (acil servis/polis)
 // outward: true ise "sus" freni bu yetenegi durdurur.
+import { alanIcinde } from './kod.js';
 import fs from 'node:fs/promises';
 import fss from 'node:fs';
 import path from 'node:path';
@@ -785,6 +786,20 @@ export const tools = [
     async run({ komut }) {
       const r = await powershell(komut, { timeoutMs: 60000, stripSecrets: true });
       return clip(`çıkış ${r.code}\n${r.stdout}${r.stderr ? `\n[hata] ${r.stderr}` : ''}`, 6000);
+    },
+  },
+  {
+    name: 'kod_yaz',
+    description: "Sahibinin istediği kodlama işini arka planda kodlama aracına (Claude Code / Codex) devreder; konuşma beklemez. Klasörde ayrı dalda çalışır, ana dala dokunmaz, göndermez. Görevi ayrıntılı ve net yaz. Bitince sonuç ve değişiklik olay olarak gelir. Kendiliğinden başlatma.",
+    parameters: { type: 'object', properties: { klasor: { type: 'string' }, gorev: { type: 'string' }, neden: { type: 'string' } }, required: ['klasor', 'gorev'] },
+    // Sahibinin istegi ve izinli klasor: serbest; baska her durum sorulur
+    tier: ({ klasor }, ctx) => (ctx?.trigger === 'sahip' && alanIcinde(klasor, ctx?.gate?.services?.kod?.ayar?.().alanlar || []) ? 'serbest' : 'sorarak'),
+    async run({ klasor, gorev }, { gate }) {
+      const k = gate?.services?.kod;
+      if (!k) return 'Kod işi bu kurulumda yok.';
+      const r = k.baslat({ klasor, gorev: String(gorev).slice(0, 8000) });
+      if (!r) return 'Kodlama aracı seçili değil ya da kurulu değil (Ayarlar → Kod). Küçük işi kendi dosya araçlarınla yap.';
+      return `Kod işi #${r.id} başladı${r.dal ? ` (ayrı dal: ${r.dal})` : ''}. Bitince sonuç gelecek; sahibine kısaca söyle, konuşmaya devam et.`;
     },
   },
   {

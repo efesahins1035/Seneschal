@@ -1,5 +1,6 @@
 // Bilesim koku: depo, ayarlar, model, zihin, yetki kapisi, duyular ve kanallar burada birlesir.
 // Ayarlar degisince ilgili parca yeniden kurulur; uygulamayi yeniden baslatmak gerekmez.
+import { secili as kodSecili, isBaslat as kodBaslat } from './hands/kod.js';
 import fs from 'node:fs';
 import { kilitKur } from './core/kilit.js';
 import path from 'node:path';
@@ -176,6 +177,19 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   mind.dataDir = dataDir; // sohbete eklenen gorseller
   // Gorunum degisince arayuz ve pet yeni cizimi alir
   // Ekrani gormek: pet araciligiyla (bkz. hands/screen.js)
+  // Kod isi: kodlama aracina devredilir, arka planda calisir; bitince olay olur (hands/kod.js)
+  gate.services.kod = {
+    ayar: () => settings.get().kod || {},
+    baslat: ({ klasor, gorev }) => {
+      const arac = kodSecili(settings.get().kod || {});
+      if (!arac) return null;
+      return kodBaslat({
+        arac, klasor, gorev, dataDir, ui: (p) => bus.ui(p),
+        bitti: (r) => bus.publish({ source: 'kod', kind: r.durum, data: { id: r.id, dal: r.dal, dosyalar: r.dosyalar.slice(0, 50) },
+          text: `Kod işi #${r.id} ${r.durum === 'bitti' ? 'bitti' : 'başarısız'}: ${r.klasor}${r.dal ? ` (dal ${r.dal}, çalışma kopyası ${r.calismaKopyasi})` : ''}; ${r.dosyalar.length} dosya değişti.${r.hata ? ` Hata: ${r.hata}` : ''}${r.ozet ? ` Aracın özeti: ${r.ozet}` : ''}` }),
+      });
+    },
+  };
   gate.services.screen = new ScreenBridge(bus);
   gate.services.look = { changed: () => bus.ui({ type: 'look', ...lookView(app.store) }) };
 
