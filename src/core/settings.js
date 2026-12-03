@@ -44,6 +44,8 @@ export const DEFAULTS = {
   mcp: { sunucular: [], anahtarlar: '' },
   // Sahibinin not kasasi (Obsidian/Markdown klasoru): salt okunur aranir (hands/notlar.js)
   notlar: { klasor: '' },
+  // Kod isi (hands/kod.js): hangi kodlama araci ('' = kurulu olan ilki; 'kendi' = devretmez) ve izinli klasorler
+  kod: { arac: '', alanlar: [] },
   // Konu kapisi (core/kapi.js): kendi kullanim izlerinde bu konular hic girmez
   mahremiyet: { yetiskin: true, konular: [] },
 };
@@ -72,7 +74,7 @@ export const RULES = {
   'ulasma.acik': { bool: true }, 'ulasma.telegramDk': { int: [0, 120] }, 'ulasma.sesDk': { int: [0, 240] },
   'ulasma.aramaDk': { int: [0, 240] }, 'ulasma.habersizSaat': { int: [0, 168] },
   'arama.icerik': { bool: true }, 'arama.gunluk': { int: [0, 10] },
-  'ulasma.kisi': { text: 80 }, 'notlar.klasor': { text: 400 }, 'mahremiyet.yetiskin': { bool: true }, 'mahremiyet.konular': { list: 100 }, 'ulasma.kisiKanal': { enum: ['', 'whatsapp'] }, 'ulasma.kisiDk': { int: [10, 720] },
+  'ulasma.kisi': { text: 80 }, 'notlar.klasor': { text: 400 }, 'kod.arac': { enum: ['', 'claude', 'codex', 'kendi'] }, 'kod.alanlar': { list: 20 }, 'mahremiyet.yetiskin': { bool: true }, 'mahremiyet.konular': { list: 100 }, 'ulasma.kisiKanal': { enum: ['', 'whatsapp'] }, 'ulasma.kisiDk': { int: [10, 720] },
 };
 
 export function checkRule(k, v) {

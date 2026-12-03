@@ -379,7 +379,8 @@ export class Mind {
       // Olmayani fark etmek: zamani gecen beklentiler olay olur; gunde bir olay gecmisinden duzen ogrenilir
       try { gunlukOgren(this.store); denetle(this.store, this.bus); } catch (e) { log.warn('Beklenti:', e.message); }
       // Senecharm acikken arka plan bekler; bekleyenlerde tehlike varsa beklemez
-      if (this.senecharmAcik() && !this.store.db.prepare("SELECT id, ts, source, kind, text FROM events WHERE status = 'yeni' ORDER BY id DESC LIMIT 2000").all().some(isHazard)) return;
+      // Kod isinin sonucu da beklemez (sahibi onu bekliyor)
+      if (this.senecharmAcik() && !this.store.db.prepare("SELECT id, ts, source, kind, text FROM events WHERE status = 'yeni' ORDER BY id DESC LIMIT 2000").all().some((e) => isHazard(e) || e.source === 'kod')) return;
       const pending = this.store.pendingEvents(25);
       if (!pending.length) {
         // Biten konusma once ozetlenir (her turda bir tane): sonraki konusmalara ozet olarak tasinir
