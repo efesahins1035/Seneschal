@@ -37,6 +37,7 @@ test('ayni ise ikinci gundem kaydi ve ayni zamana ikinci not acilmaz', async () 
 
 test('ayni acil haber ikinci kez acil gitmez, normal bildirime iner', async () => {
   const { gate, said } = kur();
+  gate.store.now = () => Date.parse('2026-12-08T12:00:00+03:00'); // gunduz: gece kurali karismasin
   const t = tools.find((x) => x.name === 'sahibine_soyle');
   const say = async (m, o) => { said.push({ m, ...o }); gate.store.addMessage({ role: 'seneschal', text: m, urgency: o.urgency }); return {}; };
   await t.run({ mesaj: 'Annen babanı göğüs sıkışmasıyla acile götürdüklerini yazmış; hemen ara.', aciliyet: 'acil' }, { say, gate, trigger: 'olay' });
@@ -80,6 +81,7 @@ test('bekleyen soz ertesi gun soylenirse goreli zaman kayar', () => {
 
 test('zamanli not (sahibin istedigi hatirlatma) molaya kalmaz; bos takvim haberi gitmez', async () => {
   const { gate, said } = kur();
+  gate.store.now = () => Date.parse('2026-12-08T12:00:00+03:00'); // gunduz: gece kurali karismasin
   const t = tools.find((x) => x.name === 'sahibine_soyle');
   const birakilan = [];
   gate.services = { yer: { odak: () => ({ dk: 90, app: 'Chrome' }), birak: (x) => birakilan.push(x) } };
@@ -389,7 +391,7 @@ test('Persona 6 (dogrulama): benzer metinli haftalik hatirlatma kopya sayilir; t
   const not = tools.find((x) => x.name === 'kendime_not');
   const r = await not.run({ ne_zaman: '2026-12-09T17:00', dusunce: 'yüzme', sahibine: 'Can’ın yüzme kursu bugün saat 17.00’de.', tekrar: 'haftalik' }, { store });
   const id = Number(r.match(/#(\d+)/)[1]);
-  assert.match(await not.run({ ne_zaman: '2026-12-09T17:00', dusunce: 'x', sahibine: "Can'ın yüzme kursu saat 17:00'de.", tekrar: 'haftalik' }, { store }), /zaten kurulu/);
+  assert.match(await not.run({ ne_zaman: '2026-12-09T17:00', dusunce: 'x', sahibine: "Can'ın yüzme kursu saat 17:00'de.", tekrar: 'haftalik' }, { store }), /zaten (kurulu|bir notun var)/);
   const ns = tools.find((x) => x.name === 'notu_sil');
   assert.match(ns.run({ id, kadar: '2027-01-13' }, { store, trigger: 'sahip' }), /susacak/);
   const due = store.db.prepare('SELECT due, done FROM intentions WHERE id = ?').get(id);

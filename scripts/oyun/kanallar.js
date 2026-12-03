@@ -70,7 +70,9 @@ export function sahteWhatsApp({ sahipAdi = 'Yiğit', simdi, kayit }) {
   // Gecmis: senaryo oncesi sohbetler (ad -> [{ sen?, metin, once: dk }])
   function gecmis(liste) {
     for (const [ad, satirlar] of Object.entries(liste)) {
-      const grup = /sınıf|grup/i.test(ad);
+      // Grup: adi oyle diyorsa ya da gecmiste baska biri ("kim") yaziyorsa (Persona 8, 11, 13: "Dahiliye Hemşireleri",
+      // "12-C Sayısal", "Aydoğan Kardeşler" tekil sohbet sanildi, gruptaki yazanin adi kayboldu)
+      const grup = /sınıf|grup/i.test(ad) || satirlar.some((s) => s.kim);
       const c = sohbet(ad, { grup });
       for (const s of satirlar) {
         const t = Math.floor((simdi() - s.once * 60e3) / 1000);
