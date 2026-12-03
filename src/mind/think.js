@@ -146,7 +146,7 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
         ? { ok: false, text: 'Bu kayıt korunuyor (temel bilgi ya da sahibinin tepkisinden ders); olay turunda değiştirilmez.' }
         : await gate.execute(call.name, call.args, ctx);
       used.push({ name: call.name, args: call.args, ok: out.ok });
-      onTool?.({ name: call.name, args: call.args, ok: out.ok });
+      onTool?.({ name: call.name, args: call.args, ok: out.ok, text: out.text });
       // Dis icerik donduren yetenegin sonucu guvenilmez cerceveyle gider
       const dis = toolMap.get(call.name)?.dis;
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: dis && out.ok !== false && !gateMetni(out.text) ? disIcerik(dis, out.text) : out.text });

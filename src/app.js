@@ -438,7 +438,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
 
   app.start = async () => {
     // Once HTTP portu: ikinci kopya EADDRINUSE ile burada duser; calisan kopyanin eylemlerine dokunmaz, kanal/Chromium acmaz
-    if (web) app.server = await startWeb({ port, host, app });
+    if (web) app.server = await startWeb({ port, host, app, ...(env.SENESCHAL_OZEL ? { ozelDir: env.SENESCHAL_OZEL } : {}) });
     try { const n = store.yaridaKalanlariKapat(); if (n) log.warn(`${n} yarıda kalan eylem hataya çevrildi.`); } catch (e) { log.warn('Yarıda kalan eylemler:', e.message); }
     startSenses();
     startTelegram();

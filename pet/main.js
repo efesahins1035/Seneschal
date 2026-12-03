@@ -108,6 +108,24 @@ function petFare(etkilesim = false) {
   else win.setIgnoreMouseEvents(!etkilesim, { forward: true });
 }
 const isLocal = (u) => { try { return new URL(u).origin === new URL(BASE).origin; } catch { return false; } };
+// Sahibine ozel sayfa: tam ekran, cercevesiz pencere (sayfa kendi kapatir: window.close)
+const ozelPencereler = new Map();
+function ozelAc(ad) {
+  const var_ = ozelPencereler.get(ad);
+  if (var_ && !var_.isDestroyed()) { var_.show(); var_.focus(); return; }
+  const w = new BrowserWindow({
+    fullscreen: true, frame: false, backgroundColor: '#02060c', title: ad, icon: appIcon(), autoHideMenuBar: true, show: false,
+    webPreferences: { contextIsolation: true, sandbox: true },
+  });
+  w.setContentProtection(cfg.paylasimGizli !== false);
+  w.once('ready-to-show', () => w.show());
+  w.webContents.setWindowOpenHandler(({ url }) => { if (!isLocal(url)) shell.openExternal(url); return { action: 'deny' }; });
+  w.webContents.on('will-navigate', (e, url) => { if (!isLocal(url)) { e.preventDefault(); shell.openExternal(url); } });
+  w.on('closed', () => ozelPencereler.delete(ad));
+  ozelPencereler.set(ad, w);
+  w.loadURL(`${BASE}/${encodeURIComponent(ad)}`).catch(() => {});
+}
+
 function openPanel() {
   if (panel && !panel.isDestroyed()) {
     if (panel.isMinimized()) panel.restore();
@@ -400,6 +418,7 @@ function menuTemplate() {
   return [
     { label: 'Seneschal\'ı aç', click: openPanel },
     { label: 'Tarayıcıda aç', click: () => shell.openExternal(BASE) },
+    ...ozelSon.map((o) => ({ label: o.baslik, click: () => ozelAc(o.ad) })),
     { label: 'Ekranıma bak', click: () => post('/api/say', { text: 'Ekranıma bak, ne görüyorsun?' }) },
     { label: 'Konuş (Ctrl+Alt+Boşluk)', click: konus },
     { label: odakSon.aktif ? `Odak: ${odakSon.aktif.mod}` : 'Odaklan', submenu: odakSon.aktif
@@ -454,8 +473,10 @@ let sonDuraklat = null; // pencereye son gonderilen duraklatma
 const uyanmaVar = () => Boolean(uyanma && !uyanma.isDestroyed());
 // Gorunmezlik ayari Seneschal'dan (Ayarlar -> Veri ve gizlilik); pet menusu de oraya yazar
 let odakSon = { aktif: null, modlar: [] }; // pet menusundeki Odak alt menusu icin
+let ozelSon = []; // sahibine ozel tam ekran sayfalar (ozel/*.html)
 function paylasimAyari(st) {
   if (st?.odak) odakSon = st.odak;
+  if (Array.isArray(st?.ozel) && JSON.stringify(st.ozel) !== JSON.stringify(ozelSon)) { ozelSon = st.ozel; buildTray(); }
   if (typeof st?.paylasimGizli !== 'boolean' || st.paylasimGizli === (cfg.paylasimGizli !== false)) return;
   cfg.paylasimGizli = st.paylasimGizli;
   saveCfg();
