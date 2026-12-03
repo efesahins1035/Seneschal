@@ -33,3 +33,5 @@ dist/
 
 # Ic calisma alani: oyun alani kayitlari, raporlar, plan ve gunlukler (GitHub disinda; bkz. ic/README.md)
 ic/
+# Sahibine ozel arayuz (yalniz bu bilgisayarda)
+ozel/

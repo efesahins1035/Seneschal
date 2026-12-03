@@ -5,6 +5,7 @@ import http from 'node:http';
 import { pipeline } from 'node:stream';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { identity, isBorn, nameByOwner } from '../core/identity.js';
 import { log } from '../core/log.js';
@@ -41,6 +42,8 @@ const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', copilot: 'Copilot'
 // context.js ICERIDEN ile ayni: guvenilir ic kaynaklar
 const IC_KAYNAK = new Set(['saat', 'ritim', 'kendim', 'gorunum', 'efe', 'sahip_mesaji']);
 const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
+// Sahibine ozel arayuz dosyalari: git disi (ozel/). Varsa public'ten once bakilir; '/ad' -> ozel/ad.html
+const OZEL = fileURLToPath(new URL('../../ozel/', import.meta.url));
 const WARDROBE = fileURLToPath(new URL('../look/wardrobe.js', import.meta.url));
 // Sesli uyanma modeli (Vosk Turkce kucuk, ~35 MB; git disinda): pet'in uyanma penceresi buradan yukler
 const UYANMA_MODEL = fileURLToPath(new URL('../../.ses/vosk-tr.tar.gz', import.meta.url));
@@ -96,7 +99,19 @@ export function anilarGorunum(rows, now = Date.now()) {
   return rows.map((m) => { const v = vitality(m, now); return { ...m, canlilik: Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000, sonuyor: v < esik }; });
 }
 
-export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
+// Bilgisayarin anlik yuku (Senecharm sistem paneli): iki cagri arasindaki CPU farki, bellek, acik kalma suresi
+let cpuOnce = null;
+export function sistemDurumu() {
+  const c = os.cpus().reduce((t, x) => { const top = Object.values(x.times).reduce((a, b) => a + b, 0); return { bos: t.bos + x.times.idle, top: t.top + top }; }, { bos: 0, top: 0 });
+  const fark = cpuOnce ? { bos: c.bos - cpuOnce.bos, top: c.top - cpuOnce.top } : null;
+  cpuOnce = c;
+  const cpu = fark && fark.top > 0 ? Math.round((1 - fark.bos / fark.top) * 100) : null;
+  const toplam = os.totalmem();
+  return { cpu, bellek: Math.round(((toplam - os.freemem()) / toplam) * 100), bellekGb: Math.round(toplam / 1073741824), cekirdek: os.cpus().length, acik: Math.round(os.uptime()) };
+}
+
+export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL }) {
+  const OZEL_KOK = path.resolve(ozelDir) + path.sep;
   const { bus, gate, mind, settings, status } = app;
   const clients = new Set();
   bus.on('ui', (p) => { const s = `data: ${JSON.stringify(p)}\n\n`; for (const c of clients) c.write(s); });
@@ -175,7 +190,16 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
   const sesYaziVar = () => (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get());
   // Pet'in ihtiyaci olan kucuk durum (tam /api/state gercek veride ~150 KB; olculdu)
   const odakDurum = () => { const o = odak.aktif(app.store); return { aktif: o ? { mod: o.mod, bitis: o.bitis } : null, modlar: odak.modlar().map((m) => m.ad) }; };
-  const petDurum = () => ({ guncelleme: app.guncelleme?.durum().acik !== false, odak: odakDurum(), paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
+  // Sahibine ozel sayfalar (ozel/*.html): pet menusunde tam ekran acilir. Ad = dosya adi, baslik = <title>
+  const ozelSayfalar = () => {
+    try {
+      return fs.readdirSync(OZEL_KOK).filter((f) => f.endsWith('.html')).slice(0, 10).map((f) => {
+        const t = fs.readFileSync(path.join(OZEL_KOK, f), 'utf8').match(/<title>([^<]{1,60})<\/title>/i)?.[1];
+        return { ad: f.slice(0, -5), baslik: (t || f.slice(0, -5)).trim() };
+      });
+    } catch { return []; }
+  };
+  const petDurum = () => ({ ozel: ozelSayfalar(), guncelleme: app.guncelleme?.durum().acik !== false, odak: odakDurum(), paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
   const state = () => {
     const store = app.store;
     return {
@@ -211,6 +235,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       dil: app.settings.get().genel?.dil || 'tr',
       // Sesli uyanma: acik mi, model bu bilgisayarda mi, hangi ada uyanir (pet buna gore dinler)
       uyanma: uyanmaDurum(),
+      senecharm: { acik: Boolean(mind.senecharmAcik?.()), bekleyen: store.db.prepare("SELECT COUNT(*) AS n FROM events WHERE status = 'yeni'").get().n },
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
     };
   };
@@ -252,6 +277,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
     },
     'GET /api/state': () => state(),
     'GET /api/pet': () => petDurum(),
+    'GET /api/sistem': () => sistemDurumu(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
     'GET /api/settings': () => ({ settings: settings.view(), perms: gate.permList(), bildirimKarnesi: (({ iyi, gereksiz, kaynak }) => ({ iyi, gereksiz, kaynak }))(bildirimKarnesi.karne(app.store)), beceriler: Object.values(beceri.hepsi(app.store)).map(({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts }) => ({ ad, aciklama, parametreler, betik, surum, kullanim, sonKullanim, ts })), autostart: { supported: autostart.supported(), on: autostart.isEnabled() }, kilit: { var: app.kilit.var() }, guncelleme: app.guncelleme?.durum() || null, oauth: Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])), defaults: publicDefaults() }),
     // Seneschal'in kendine yazdigi beceriyi sahibi siler (gorunurluk: Ayarlar > Guvenlik)
@@ -432,6 +458,11 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       return { ok: true, id: r.id };
     },
     // Calisan sahip turunu durdurur (mind.durdur); durdurulacak bir sey yoksa durdu:false
+    // Senecharm modu: acik (kalp atisi) / kapali. Acikken arka plan bekler (mind.senecharm)
+    'POST /api/senecharm': async ({ acik } = {}) => {
+      const a = typeof mind.senecharm === 'function' ? mind.senecharm(acik === true) : false;
+      return { ok: true, acik: a, bekleyen: app.store.db.prepare("SELECT COUNT(*) AS n FROM events WHERE status = 'yeni'").get().n };
+    },
     'POST /api/durdur': async () => {
       if (typeof mind.durdur !== 'function') return { ok: false, neden: 'desteklenmiyor' };
       return { ok: true, durdu: Boolean(mind.durdur()) };
@@ -675,7 +706,12 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app }) {
       }
 
       if (req.method === 'GET' && !p.startsWith('/api/')) {
-        const f = path.join(PUBLIC, p === '/' ? 'index.html' : path.normalize(p).replace(/^([/\\])+/, ''));
+        const goreli = path.normalize(p).replace(/^([/\\])+/, '');
+        if (p !== '/') {
+          const o = path.join(OZEL_KOK, path.extname(goreli) ? goreli : `${goreli}.html`);
+          if (o.startsWith(OZEL_KOK) && fs.existsSync(o) && fs.statSync(o).isFile()) return sendFile(res, o, { 'Content-Type': TYPES[path.extname(o)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+        }
+        const f = path.join(PUBLIC, p === '/' ? 'index.html' : goreli);
         if (!f.startsWith(PUBLIC) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return json(res, 404, { error: 'yok' });
         return sendFile(res, f, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
       }

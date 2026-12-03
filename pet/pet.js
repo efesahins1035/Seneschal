@@ -5,6 +5,7 @@ const bubble = document.getElementById('bubble');
 const textEl = document.getElementById('text');
 const api = window.petApi;
 
+let senecharmAcik = false; // ozel tam ekran arayuz acik mi (akistan 'senecharm')
 let detailed = false;
 let sleepy = false; // gece ya da "sus"
 let connected = false;
@@ -202,8 +203,12 @@ api.onEvent((p) => {
     case 'ses-dur':
       sesDur();
       return;
+    case 'senecharm':
+      // Tam ekran ozel arayuz acikken sesli devam onda: pet ayni anda ikinci mikrofon acmasin
+      senecharmAcik = Boolean(p.acik);
+      return;
     case 'dinle-devam':
-      konus({ devam: true });
+      if (!senecharmAcik) konus({ devam: true });
       break;
     case 'conn':
       connected = p.ok;

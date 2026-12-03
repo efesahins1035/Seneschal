@@ -15,6 +15,10 @@ import { isPas, whenText } from './context.js';
 import { sonrakiTekrar } from '../core/zaman.js';
 import { insanCumlesi, icIs } from '../hands/tools.js';
 import { olayGeldi, denetle, gunlukOgren } from './beklenti.js';
+import { pencereOf } from './pencere.js';
+
+// Kalp atisi bu sure gelmezse Senecharm biter (gizli sekmede zamanlayicilar dakikada bire iner)
+const SENECHARM_ZAMAN_ASIMI = 3 * 60e3;
 
 const CMD = {
   sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
@@ -67,6 +71,22 @@ export class Mind {
     this.first.unref?.();
   }
   stop() { this.stopped = true; clearInterval(this.timer); clearTimeout(this.first); clearTimeout(this.soon); }
+
+  // Senecharm: sahibi tam ekran arayuzdeyken arka plan bekler. Gelen olaylar kayitli kalir ('yeni'), ic ses ve
+  // yansitma durur; tehlike beklemez. Arayuz kalp atisi gonderir; gelmezse (sekme kapandi) kendiliginden biter.
+  // Bitince biriken olaylar hemen islenir.
+  senecharmAcik(now = Date.now()) { return Boolean(this.senecharmSon && now - this.senecharmSon < SENECHARM_ZAMAN_ASIMI); }
+  senecharm(acik) {
+    const once = this.senecharmAcik();
+    this.senecharmSon = acik ? Date.now() : 0;
+    const simdi = this.senecharmAcik();
+    if (once !== simdi) {
+      log.info(simdi ? 'Senecharm açıldı: arka plan bekliyor.' : 'Senecharm kapandı: biriken olaylar işleniyor.');
+      this.bus.ui({ type: 'senecharm', acik: simdi });
+      if (!simdi && !this.stopped) Promise.resolve().then(() => this.tick()).catch(() => {});
+    }
+    return simdi;
+  }
 
   // Sahibiyle konusma sirasi: bir seferde tek cevap
   serial(fn) {
@@ -252,7 +272,10 @@ export class Mind {
           try { insan = insanCumlesi(t.name, t.args); } catch { /* */ }
           const step = { ad: t.name, ok: t.ok, ozet: argSummary(t.args), insan, ic: icIs(t.name) };
           adimlar.push(step);
-          this.bus.ui({ type: 'step', ...step });
+          // Arayuze giden adimda gorulebilir icerik de olur (pencere); kayitli adimlara (meta) girmez
+          let pencere = null;
+          try { pencere = t.ok !== false ? pencereOf(t.name, t.args, t.text) : null; } catch { /* */ }
+          this.bus.ui({ type: 'step', ...step, ...(pencere ? { pencere } : {}) });
         },
       });
       if (ac?.signal.aborted) throw ac.signal.reason; // cevap tam biterken yeni mesaj geldi
@@ -355,6 +378,8 @@ export class Mind {
       }
       // Olmayani fark etmek: zamani gecen beklentiler olay olur; gunde bir olay gecmisinden duzen ogrenilir
       try { gunlukOgren(this.store); denetle(this.store, this.bus); } catch (e) { log.warn('Beklenti:', e.message); }
+      // Senecharm acikken arka plan bekler; bekleyenlerde tehlike varsa beklemez
+      if (this.senecharmAcik() && !this.store.db.prepare("SELECT id, ts, source, kind, text FROM events WHERE status = 'yeni' ORDER BY id DESC LIMIT 2000").all().some(isHazard)) return;
       const pending = this.store.pendingEvents(25);
       if (!pending.length) {
         // Biten konusma once ozetlenir (her turda bir tane): sonraki konusmalara ozet olarak tasinir
