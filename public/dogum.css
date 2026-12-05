@@ -95,3 +95,5 @@
 
 /* hidden ozniteligi display kuralini ezsin (model hazir degilken "Model hazir" gorunmesin) */
 .dg-ready[hidden] { display: none !important; }
+.dg-seg button:disabled { opacity: .4; cursor: not-allowed; }
+.dg-kod code { font: 600 22px/1 var(--mono, monospace); letter-spacing: .14em; color: var(--ink); }

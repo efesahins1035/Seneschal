@@ -1,6 +1,7 @@
 'use strict';
 // Doğum ve karşılama: Seneschal henüz doğmadıysa (kimlik.ad yok) sohbetin yerine tam ekran bir katman açılır.
-// Akış: giriş -> (model bağlı değilse) tek adımda bağlama -> doğum anı -> ad + neden -> ilk soru -> cevap -> sohbet.
+// Akış: giriş -> kim düşünsün (model) -> kodu kim yazsın -> telefon -> ad -> doğum anı -> ilk soru -> cevap -> sohbet.
+// Model ve kod adımları her kurulumda görünür; çalışan seçenek seçili gelir, tek tıkla geçilir.
 // Doğma mantığı sunucudadır (POST /api/dogum -> MODE_BIRTH); burası yalnız sahneyi kurar.
 // Bu dosya app.js'ten sonra yüklenir; $, api, esc, md, hideTags, stripThink, toast, load, S, openSettings oradan gelir.
 (() => {
@@ -10,11 +11,14 @@
   const BEKLE_SORU = 75e3; // ad geldikten sonra ilk soru için
   const IKINCI = 4e3; // "Tekrar dene"den sonra hata işaretini bu kadar süre yok say
   const MODELLER = {
-    anthropic: { ad: 'Claude', alan: 'anthropicKey', etiket: 'Claude anahtarı', ipucu: 'sk-ant-…', not: 'console.anthropic.com adresindeki “API Keys” bölümünden alabilirsin.' },
-    openai: { ad: 'OpenAI', alan: 'openaiKey', etiket: 'OpenAI anahtarı', ipucu: 'sk-…', not: 'platform.openai.com adresindeki “API keys” bölümünden alabilirsin.' },
-    gemini: { ad: 'Gemini', alan: 'geminiKey', etiket: 'Gemini anahtarı', ipucu: 'AIza…', not: 'aistudio.google.com adresinden ücretsiz alabilirsin.' },
-    ollama: { ad: 'Yerel (Ollama)', alan: null },
+    ollama: { ad: 'Ollama', alan: null },
+    chatgpt: { ad: 'ChatGPT', giris: true, not: 'ChatGPT aboneliğinle giriş yaparsın.' },
+    copilot: { ad: 'Copilot', giris: true, not: 'GitHub Copilot aboneliğinle giriş yaparsın.' },
+    anthropic: { ad: 'Claude', alan: 'anthropicKey', etiket: 'Claude anahtarı', ipucu: 'sk-ant-…', not: 'console.anthropic.com > API Keys.' },
+    openai: { ad: 'OpenAI', alan: 'openaiKey', etiket: 'OpenAI anahtarı', ipucu: 'sk-…', not: 'platform.openai.com > API keys.' },
+    gemini: { ad: 'Gemini', alan: 'geminiKey', etiket: 'Gemini anahtarı', ipucu: 'AIza…', not: 'aistudio.google.com adresinden ücretsiz.' },
   };
+  const KOD_ARACLARI = [['claude', 'Claude Code'], ['codex', 'Codex'], ['kendi', 'Kendisi']];
   const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
   const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -94,7 +98,7 @@
       b.disabled = true;
       b.textContent = 'Hazırlanıyor…';
       const mm = await modelDurumu();
-      if (mm.ok) kanalAdimi(); else modelAdimi(mm.error);
+      modelAdimi(mm.ok ? '' : mm.error);
     };
     focusFirst('#dgGo');
   }
@@ -105,47 +109,106 @@
     try { return await api('/api/settings/test-model', {}); } catch (e) { return { ok: false, error: e.message }; }
   }
 
-  // ---------- 2. model (yalnız bağlı değilse) ----------
-  function modelAdimi(hata) {
-    let secili = 'anthropic';
+  // ---------- 2. model: her kurulumda sorulur, çalışan seçenek seçili gelir ----------
+  async function modelAdimi(hata = '') {
+    const benim = tur;
+    let ayar = {}; let oa = {}; let m = S?.status?.model || {};
+    try { ayar = (await api('/api/settings')).settings || {}; } catch { /* varsayılan */ }
+    try { oa = (await api('/api/oauth')) || {}; } catch { /* giriş yok */ }
+    if (benim !== tur || !root) return;
+    let simdiki = MODELLER[ayar.llm?.provider] ? ayar.llm.provider : 'ollama';
+    let secili = simdiki;
+    let izle = null;
+    const calisiyor = () => secili === simdiki && m.ok === true;
     const ciz = (err) => {
+      clearTimeout(izle);
+      if (benim !== tur || !root) return;
       const t = MODELLER[secili];
-      step(`<h1 class="dg-h">Düşünebilmesi için bir modele ihtiyacı var.</h1>
-        <p class="dg-p">Bir anahtar yapıştırman yeterli. Bilgisayarında Ollama çalışıyorsa onu da kullanabilir.</p>
+      const d = oa[secili] || {};
+      const bekliyor = t.giris && d.durum === 'bekliyor';
+      let alan;
+      if (calisiyor()) alan = `<div class="dg-ready"><i></i><span>Çalışıyor${m.name ? ` · ${esc(m.name)}` : ''}</span></div>`;
+      else if (t.alan) alan = `<div class="dg-field"><label for="dgKey">${esc(t.etiket)}</label><input id="dgKey" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t.ipucu)}"><span class="dg-p dim" style="font-size:12.5px">${esc(t.not)} Anahtar yalnız bu bilgisayarda kalır.</span></div>`;
+      else if (bekliyor) alan = `<p class="dg-p">Bu adresi aç ve kodu gir: <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url)}</a></p><p class="dg-kod"><code>${esc(d.kod)}</code></p>`;
+      else if (t.giris) alan = `<p class="dg-p dim">${d.durum === 'bagli' ? `Giriş yapıldı${d.email ? ` · ${esc(d.email)}` : ''}.` : esc(t.not)}</p>`;
+      else alan = '<p class="dg-p dim">Ollama kurulu değilse ollama.com adresinden kur.</p>';
+      const dugme = calisiyor() ? 'Devam' : t.alan ? 'Bağla' : t.giris ? (bekliyor ? '' : d.durum === 'bagli' ? 'Bunu kullan' : `${t.ad} ile giriş yap`) : 'Bağla';
+      step(`<h1 class="dg-h">Kim düşünsün?</h1>
+        <p class="dg-p">Sonra Ayarlar'dan değiştirebilirsin.</p>
         <div class="dg-seg" role="group" aria-label="Model sağlayıcısı">${Object.entries(MODELLER).map(([k, v]) => `<button type="button" data-p="${k}" aria-pressed="${k === secili}">${esc(v.ad)}</button>`).join('')}</div>
-        ${t.alan
-    ? `<div class="dg-field"><label for="dgKey">${esc(t.etiket)}</label><input id="dgKey" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t.ipucu)}"><span class="dg-p dim" style="font-size:12.5px">${esc(t.not)} Anahtar yalnız bu bilgisayarda saklanır.</span></div>`
-    : '<p class="dg-p dim">Ollama kuruluysa Seneschal onu kendisi bulur. Kurulu değilse ollama.com üzerinden kurup tekrar dene.</p>'}
+        ${alan}
         <p class="dg-err" id="dgErr" role="alert">${err ? esc(err) : ''}</p>
-        <div class="dg-row"><button class="dg-btn" id="dgBagla" type="button">${t.alan ? 'Bağla' : 'Tekrar dene'}</button></div>
+        <div class="dg-row">${dugme ? `<button class="dg-btn" id="dgBagla" type="button">${esc(dugme)}</button>` : ''}${bekliyor ? '<button class="dg-btn ghost" id="dgVazgec" type="button">Vazgeç</button>' : ''}</div>
         <button class="dg-link" id="dgDaha" type="button">Ayarlarda daha fazlası</button>`);
       body.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { secili = b.dataset.p; ciz(''); }; });
       $('#dgDaha').onclick = () => {
         const dlg = $('#settings');
-        dlg?.addEventListener('close', async () => { if (!root) return; const m = await modelDurumu(); if (m.ok) kanalAdimi(); }, { once: true });
+        dlg?.addEventListener('close', async () => { if (!root) return; const mm = await modelDurumu(); if (mm.ok) kodAdimi(); }, { once: true });
         openSettings('model');
       };
-      const bagla = async () => {
-        const btn = $('#dgBagla'); const errEl = $('#dgErr');
-        const llm = { provider: secili };
-        if (t.alan) {
-          const v = $('#dgKey').value.trim();
-          if (!v) { errEl.textContent = 'Önce anahtarı yapıştır.'; return; }
-          llm[t.alan] = v;
-        }
-        btn.disabled = true; btn.textContent = 'Deneniyor…'; errEl.textContent = '';
-        try {
-          await api('/api/settings', { llm });
-          const m = await api('/api/settings/test-model', {});
-          if (m.ok) return kanalAdimi();
-          ciz(m.error ? `Bağlanamadı: ${m.error}` : 'Model yanıt vermedi. Anahtarı kontrol edip tekrar dene.');
-        } catch (e) { ciz(`Kaydedilemedi: ${e.message}`); }
-      };
-      $('#dgBagla').onclick = bagla;
+      if (dugme) $('#dgBagla').onclick = bagla;
+      if (bekliyor) {
+        $('#dgVazgec').onclick = async () => { try { await api('/api/oauth/vazgec', { p: secili }); oa = (await api('/api/oauth')) || {}; } catch { /* */ } ciz(''); };
+        // Sahibi tarayıcıda onaylayınca giriş kendiliğinden tamamlanır
+        izle = setTimeout(async () => {
+          if (benim !== tur || !root) return;
+          try { oa = (await api('/api/oauth')) || {}; } catch { /* */ }
+          if (oa[secili]?.durum === 'bagli') bagla(); else ciz(oa[secili]?.durum === 'hata' ? (oa[secili].hata || 'Giriş olmadı.') : '');
+        }, 3000);
+      }
       $('#dgKey')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') bagla(); });
-      focusFirst(t.alan ? '#dgKey' : '#dgBagla');
+      focusFirst(t.alan && !calisiyor() ? '#dgKey' : '#dgBagla');
+    };
+    const bagla = async () => {
+      const t = MODELLER[secili];
+      if (calisiyor()) return kodAdimi();
+      const btn = $('#dgBagla'); const errEl = $('#dgErr');
+      if (t.giris && oa[secili]?.durum !== 'bagli') {
+        if (btn) btn.disabled = true;
+        try { await api('/api/oauth/basla', { p: secili }); oa = (await api('/api/oauth')) || {}; ciz(''); } catch (e) { ciz(`Giriş başlamadı: ${e.message}`); }
+        return;
+      }
+      const llm = { provider: secili };
+      if (t.alan) {
+        const v = $('#dgKey').value.trim();
+        if (!v) { errEl.textContent = 'Önce anahtarı yapıştır.'; return; }
+        llm[t.alan] = v;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Deneniyor…'; }
+      errEl.textContent = '';
+      try {
+        await api('/api/settings', { llm });
+        simdiki = secili;
+        m = await api('/api/settings/test-model', {});
+        if (m.ok) return kodAdimi();
+        ciz(m.error ? `Bağlanamadı: ${m.error}` : 'Model yanıt vermedi.');
+      } catch (e) { ciz(`Kaydedilemedi: ${e.message}`); }
     };
     ciz(hata ? `Şu an düşünemiyor: ${hata}` : '');
+  }
+
+  // ---------- 2a. kod: kurulu kodlama aracı ya da kendisi ----------
+  async function kodAdimi(hata = '') {
+    const benim = tur;
+    let k = {};
+    try { k = (await api('/api/kod/araclar')) || {}; } catch { /* araç bulunamadı */ }
+    if (benim !== tur || !root) return;
+    const kurulu = Array.isArray(k.kurulu) ? k.kurulu : [];
+    let secili = k.secili === 'kendi' || kurulu.includes(k.secili) ? k.secili : (kurulu[0] || 'kendi');
+    const ciz = (err) => {
+      step(`<h1 class="dg-h">Kodu kim yazsın?</h1>
+        <p class="dg-p">${kurulu.length ? 'Bilgisayarındaki kodlama aracı bulundu.' : 'Kodlama aracı bulunamadı; kodu kendisi yazar.'}</p>
+        <div class="dg-seg" role="group" aria-label="Kodlama aracı">${KOD_ARACLARI.map(([v, a]) => { const yok = v !== 'kendi' && !kurulu.includes(v); return `<button type="button" data-a="${v}" aria-pressed="${v === secili}"${yok ? ' disabled title="Kurulu değil"' : ''}>${esc(a)}</button>`; }).join('')}</div>
+        <p class="dg-err" id="dgErr" role="alert">${err ? esc(err) : ''}</p>
+        <div class="dg-row"><button class="dg-btn" id="dgKod" type="button">Devam</button></div>`);
+      body.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { if (b.disabled) return; secili = b.dataset.a; ciz(''); }; });
+      $('#dgKod').onclick = async () => {
+        $('#dgKod').disabled = true;
+        try { await api('/api/settings', { kod: { arac: secili } }); kanalAdimi(); } catch (e) { ciz(`Kaydedilemedi: ${e.message}`); }
+      };
+      focusFirst('#dgKod');
+    };
+    ciz(hata);
   }
 
   // Bu platformda olmayanlar (Windows disi): kurulumda bir kez soylenir

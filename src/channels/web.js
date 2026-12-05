@@ -36,6 +36,7 @@ import * as odak from '../mind/odak.js';
 import { olc, ozet as olcumOzet, baglamOzet, gosterge } from '../core/olcum.js';
 import { hesapBilgisi } from './ollama-hesap.js';
 import * as sinirlar from '../core/sinirlar.js';
+import { kurulular as kodKurulular } from '../hands/kod.js';
 
 const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', copilot: 'Copilot', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
 
@@ -285,6 +286,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     'POST /api/autostart': async ({ on }) => ({ ok: true, on: await autostart.setEnabled(Boolean(on)) }),
     'POST /api/settings': async (b) => { settings.update(b || {}); return { ok: true, settings: settings.view() }; },
     'POST /api/settings/test-model': async () => app.checkModel(),
+    // Dogum ekrani: bu bilgisayarda kurulu kodlama araclari ve secili olan
+    'GET /api/kod/araclar': () => ({ kurulu: (app.kodKurulular || kodKurulular)(), secili: settings.get().kod?.arac || '' }),
     // Abonelikle giris: cihaz kodu; sahibi tarayicida kendisi onaylar, sifre buraya hic gelmez
     'GET /api/oauth': () => Object.fromEntries(Object.entries(app.oauth || {}).map(([p, g]) => [p, g.durum()])),
     'POST /api/oauth/basla': async ({ p } = {}) => { const g = app.oauth?.[p]; if (!g) throw new Error('Bilinmeyen sağlayıcı'); return g.basla(); },
