@@ -496,6 +496,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'hafiza.oncekiOzet', type: 'number', min: 0, max: 20, int: true, strict: true, label: 'Hatırlanan önceki konuşma sayısı', desc: 'Yeni konuşmada geçmiş kaç konuşmanın özetini aklında tutsun.' },
         { key: 'hafiza.baglamAnisi', type: 'number', min: 0, max: 40, int: true, strict: true, seviye: GEL, label: 'Cevap verirken bakılan anı sayısı', desc: 'Konuya uyan en çok kaç eski anıyı hatırlasın (0 = hiç).' },
         { key: 'hafiza.yansitmaSaat', type: 'number', min: 0, max: 72, int: true, strict: true, seviye: GEL, label: 'Kendini gözden geçirme aralığı (saat)', desc: 'Bu kadar saatte bir yaşadıklarını düşünüp not çıkarır (0 = kapalı).' },
+        { key: 'hafiza.taramaGun', type: 'number', min: 0, max: 30, int: true, strict: true, seviye: GEL, label: 'Hafıza taraması (kaç günde bir)', desc: 'Hafızasını tarar: kopyaları birleştirir, eskiyeni atar (0 = kapalı).' },
+        { key: 'hafiza.taramaSaat', type: 'number', min: 0, max: 23, int: true, strict: true, seviye: GEL, label: 'Hafıza taraması saati', desc: 'Taramanın yapılacağı saat (0-23).' },
         { key: 'hafiza.olaySaklamaGun', type: 'number', min: 7, max: 365, int: true, strict: true, seviye: GEL, label: 'Eski kayıtları saklama süresi (gün)', desc: 'Bundan eski ham kayıtlar silinir; konuşmalar ve anılar silinmez.' },
       ],
     },

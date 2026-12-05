@@ -22,7 +22,7 @@ export const DEFAULTS = {
   // Asagidakiler 2026-11-13'te ayar oldu (once kodda sabitti). Okuma: src/core/ayar.js ayar('bolum.alan')
   genel: { saatDilimi: 'Europe/Istanbul', ekNot: '', dil: 'tr' },
   bildirim: { sessizBas: '00:00', sessizBit: '07:00', acilSessizde: true, saatteEnFazla: 4, telegram: 'normal', windows: true },
-  hafiza: { gecmisMesaj: 20, baglamAnisi: 12, oncekiOzet: 5, yansitmaSaat: 6, olaySaklamaGun: 30, yariOmurGun: 7, esikCanlilik: 0.15, odakGun: 3 },
+  hafiza: { gecmisMesaj: 20, baglamAnisi: 12, oncekiOzet: 5, yansitmaSaat: 6, taramaGun: 1, taramaSaat: 4, olaySaklamaGun: 30, yariOmurGun: 7, esikCanlilik: 0.15, odakGun: 3 },
   model: { dusunme: 'normal', kodaGec: true, yedek: '', zamanAsimiSn: 180, adimSiniri: 8 },
   algi: { basindaSn: 600, dosyaBeklemeSn: 4, yokSay: ['.crdownload', '.tmp', '.part', '.lnk'] },
   takvim: { hatirlatDakika: 60 },
@@ -61,7 +61,7 @@ export const RULES = {
   'bildirim.telegram': { enum: ['normal', 'acil', 'hic'] },
   'hafiza.gecmisMesaj': { int: [4, 100] }, 'hafiza.baglamAnisi': { int: [0, 40] },
   'hafiza.oncekiOzet': { int: [0, 20] },
-  'hafiza.yansitmaSaat': { int: [0, 72] }, 'hafiza.olaySaklamaGun': { int: [7, 365] },
+  'hafiza.yansitmaSaat': { int: [0, 72] }, 'hafiza.taramaGun': { int: [0, 30] }, 'hafiza.taramaSaat': { int: [0, 23] }, 'hafiza.olaySaklamaGun': { int: [7, 365] },
   'hafiza.yariOmurGun': { int: [1, 365] }, 'hafiza.esikCanlilik': { num: [0, 1] }, 'hafiza.odakGun': { int: [1, 30] },
   'model.dusunme': { enum: ['hizli', 'normal', 'derin'] }, 'model.kodaGec': { bool: true },
   'model.yedek': { enum: ['', 'ollama', 'anthropic', 'openai', 'gemini', 'chatgpt', 'copilot'] },
