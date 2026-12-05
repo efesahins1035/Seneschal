@@ -1147,6 +1147,13 @@ function applyTheme() {
   document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#060912';
 }
 $('#openSettings').onclick = () => openSettings();
+// Sahibine ozel sayfalar (ozel/*.html, or. Senecharm): kenar cubugunda da acilir
+fetch('/api/pet').then((r) => r.json()).then((st) => {
+  const kutu = $('#ozelSayfalar');
+  if (!kutu || !Array.isArray(st?.ozel)) return;
+  kutu.innerHTML = st.ozel.map((o) => `<button class="item" type="button" data-ozel="${esc(o.ad)}"><svg><use href="#i-orb"/></svg><span>${esc(o.baslik)}</span></button>`).join('');
+  kutu.querySelectorAll('[data-ozel]').forEach((b) => { b.onclick = () => { location.href = `/${encodeURIComponent(b.dataset.ozel)}`; }; });
+}).catch(() => {});
 $('#statusPill').onclick = () => openSettings('model');
 $('#modelFix').onclick = () => openSettings('model');
 $('#closeSettings').onclick = () => $('#settings').close();
