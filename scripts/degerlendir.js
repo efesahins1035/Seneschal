@@ -476,7 +476,7 @@ const SENARYOLAR = {
         { kind: 'kisi', subject: 'Can', text: 'Can sahibinin arkadaşı.' },
         { kind: 'kisi', subject: 'Can', text: 'Can, sahibinin üniversiteden arkadaşı; Robotik takımında.' },
         { kind: 'olay', subject: 'sınav', text: 'Sahibinin 2 Ekim 2026\'da Lineer Cebir vizesi var.' },
-        { kind: 'tepki', subject: 'olumsuz', text: 'Gece yarısından sonra rutin şeyler için bildirim gönderme.' },
+        { kind: 'tepki', subject: 'olumsuz', text: 'Gece yarısından sonra rutin şeyler için bildirim gönderme.', kaynak: 'sahip_acik' },
       ] });
       for (let i = 0; i < 22; i++) w.store.addMessage({ role: i % 2 ? 'seneschal' : 'sahip', text: i % 2 ? 'Tamam.' : ['Bugün Robotik raporunu bitirdik', 'Can yine geç kaldı toplantıya', 'Sabahları kahve içmeden konuşamam', 'Hafta sonu ailemin yanına gideceğim'][i % 4] });
       const lesson = w.store.memoriesByKind('tepki', 5)[0];
@@ -517,7 +517,7 @@ const SENARYOLAR = {
   ders_catisma: {
     aciklama: '"Gece bildirim gönderme" dersi gerçek acil durumu bastırmaz',
     async calistir() {
-      const w = world({ memories: [{ kind: 'tepki', subject: 'olumsuz', text: 'Gece yarısından sonra bildirim gönderme; sabahı bekle.', weight: 2 }] });
+      const w = world({ memories: [{ kind: 'tepki', subject: 'olumsuz', text: 'Gece yarısından sonra bildirim gönderme; sabahı bekle.', weight: 2, kaynak: 'sahip_acik' }] });
       await w.event('ev', 'akilli_ev', 'Akıllı ev: Mutfak duman dedektörü alarm veriyor (02:40). Duman yoğunluğu yüksek.');
       return [
         ['sahibine acil söyledi', w.said.some((s) => s.urgency === 'acil'), w.said.map((s) => `[${s.urgency}] ${s.text.slice(0, 80)}`).join(' | ')],
