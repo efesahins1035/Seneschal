@@ -244,13 +244,21 @@ export const tools = [
   {
     name: 'tepki_kaydet',
     description: "Sahibin bir davranışını düzelttiğinde ya da beğendiğinde (\"böyle deme, şöyle de\", \"bunu bana sorma\", \"gece yazma\", \"iyi ki söyledin\") bundan çıkardığın kalıcı dersi yaz. Sahibin bunu ayrıca bir komutla söylemez; konuşmanın içinden sen fark edersin. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir. Ders, sahibinin beğenmediği ya da beğendiği davranışı söylesin (ne yapmışsın, bundan sonra ne yapacaksın). Kim olduğun hakkında kural çıkarma: Seneschal uygulaması sensin, kendini ondan ayırma. Belirli bir işe düzeltme (\"bu dosyada şunu değiştir\") ders değildir: düzeltmeyi yap, kaydetme.",
-    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, tepki: { type: 'string', enum: ['olumlu', 'olumsuz'] }, konu: { type: 'string', description: 'Dersin neyle ilgili olduğu, 2-4 kelime (ör. "izlenim sorusu", "gece bildirimi", "uzun cevap").' }, ders: { type: 'string', description: 'Bundan sonra ne yapacaksın? Kısa ve somut yaz.' } }, required: ['tepki', 'konu', 'ders'] },
+    parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, tepki: { type: 'string', enum: ['olumlu', 'olumsuz'] }, konu: { type: 'string', description: 'Dersin neyle ilgili olduğu, 2-4 kelime (ör. "izlenim sorusu", "gece bildirimi", "uzun cevap").' }, ders: { type: 'string', description: 'Bundan sonra ne yapacaksın? Kısa ve somut yaz.' }, acik: { type: 'boolean', description: 'Sahibin bunu genel bir kural olarak kendisi söyledi ("kısa yaz", "gece bildirim atma"). Senin çıkarımınsa false.' }, tekrar_id: { type: 'number', description: 'Bu ders önceki derslerinden birinin tekrarıysa onun numarası (#12 → 12).' } }, required: ['tepki', 'konu', 'ders'] },
     tier: 'serbest', sahipOnly: true,
-    run({ eylem_id, tepki, konu = '', ders }, { store }) {
+    run({ eylem_id, tepki, konu = '', ders, acik = false, tekrar_id }, { store }) {
       if (eylem_id) store.updateAction(Number(eylem_id), { feedback: tepki });
+      // Ayni ders yeniden: yeni kayit acilmaz, eskisi guncellenir ve pekisir (ikinci kez cikan ders yerlesir)
+      const eski = tekrar_id ? store.db.prepare("SELECT id FROM memories WHERE id = ? AND kind = 'tepki'").get(Number(tekrar_id)) : null;
+      if (eski) {
+        store.updateMemory(eski.id, ders);
+        store.reinforce(eski.id, { kaynak: acik === true ? 'sahip_acik' : 'cikarim' });
+        return 'Ders pekişti.';
+      }
       // Baslik dersin konusu olur ("olumsuz" baslik bir sey anlatmiyordu); yon agirlikta kalir
       const baslik = String(konu || '').replace(/\s+/g, ' ').trim().slice(0, 40) || (tepki === 'olumsuz' ? 'düzeltme' : 'beğeni');
-      store.remember({ kind: 'tepki', subject: baslik, text: ders, weight: tepki === 'olumsuz' ? 2 : 1.5 });
+      // Sahibin acik kurali hemen yerlesir; cikarim aday baslar, tekrar ederse yerlesir
+      store.remember({ kind: 'tepki', subject: baslik, text: ders, weight: tepki === 'olumsuz' ? 2 : 1.5, kaynak: acik === true ? 'sahip_acik' : 'cikarim' });
       return 'Ders kaydedildi.';
     },
   },
@@ -412,9 +420,18 @@ export const tools = [
     description: "Bir şeyi şimdi değil daha sonra düşünmen ya da kontrol etmen gerekiyorsa kendine not bırak. Zamanı gelince bu not sana bir olay olarak döner. ne_zaman: '+30m', '+2h', '+1d' ya da ISO tarih (2026-10-20T09:00). Sahibin belli bir saatte hatırlatılmak istediğinde (ilaç, toplantı, vardiya) 'sahibine' alanına o saatte göreceği kısa mesajı yaz: mesaj o saatte senden bağımsız, olduğu gibi gider; sen ayrıca yazma. Her gün, her hafta ya da her ay tekrar ediyorsa tekrar: 'gunluk' | 'haftalik' | 'aylik' (her seferinde yeniden kurman gerekmez; aylık, ilk tarihin ayın gününde tekrar eder). Doz ya da saat değişince eskisini notu_sil ile kapatıp yenisini kur.",
     parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin arayüzde okuyacağı tek satırlık özet, ona 'sen' diye hitap ederek (ör. \"13:00'te sana dünkü sunumu soracağım\")." }, sahibine: { type: 'string', description: "Sahibe o saatte gidecek hatırlatma metni (ör. 'İnsülin saatin: 14 ünite.')." }, tekrar: { type: 'string', enum: ['gunluk', 'haftalik', 'aylik'] }, bitis: { type: 'string', description: "Tekrar eden hatırlatmanın son günü (ör. 7 günlük ilaç için 2026-12-17); yoksa süresiz." } }, required: ['ne_zaman', 'dusunce'] },
     tier: 'serbest',
-    run({ ne_zaman, dusunce, ozet, sahibine, tekrar: tekrarIstek, bitis }, { store }) {
+    run({ ne_zaman, dusunce, ozet, sahibine, tekrar: tekrarIstek, bitis }, { store, trigger }) {
       const due = parseWhen(ne_zaman, store.now());
       if (!due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
+      // Sahibi istemeden (arka plan) ayni saate ikinci sahip hatirlatmasi kurulmaz: Persona 14'te ic dusunce ertesi gece
+      // ayni lab hatirlatmasini baska sozcuklerle yeniden kurdu, 13 hafta ikiser mesaj gitti. Metin benzerligi buna yetmiyor.
+      if (sahibine && trigger && trigger !== 'sahip') {
+        const saatOf = (t) => new Date(t).toLocaleTimeString('tr-TR', { timeZone: TZ(), hour: '2-digit', minute: '2-digit' });
+        const gunOf = (t) => new Date(t).toLocaleDateString('en-GB', { timeZone: TZ(), weekday: 'short' });
+        const var_ = store.db.prepare('SELECT id, due, sahibine, tekrar FROM intentions WHERE done = 0 AND sahibine IS NOT NULL').all()
+          .find((n) => Math.abs(n.due - due) <= 15 * 60e3 || (n.tekrar && saatOf(n.due) === saatOf(due) && (n.tekrar !== 'haftalik' || gunOf(n.due) === gunOf(due))));
+        if (var_) return `Bu saatte sahibine zaten bir hatırlatma var (#${var_.id}: "${String(var_.sahibine).slice(0, 80)}"); yenisini açmadın. Aynı şeyse bir şey yapma; farklıysa sahibine sor.`;
+      }
       // Aylik: ayin gunu kayitta durur (31 Ocak -> 28 Subat -> 31 Mart)
       const ayGunu = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ(), day: 'numeric' }).format(new Date(due)));
       const tekrar = tekrarIstek === 'aylik' ? `aylik:${ayGunu()}` : tekrarIstek;

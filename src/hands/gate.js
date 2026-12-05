@@ -48,6 +48,8 @@ function limitOf(name) {
 
 // Bekleyen bir onayin omru: bundan eski onay hicbir kanaldan uygulanmaz
 export const ONAY_OMRU_MS = 24 * 3600e3;
+// Komut araclari "çıkış N" ile baslar; sifir disi kod basarisizliktir
+export const basarisiz = (metin) => /^çıkış [1-9]\d*\b/.test(String(metin || ''));
 
 export class Gate {
   constructor({ store, say, permsFile = null }) {
@@ -218,6 +220,11 @@ export class Gate {
       // ... ya da sahibine gosterilecek bir kart ({ text, widget }): cevap mesajina baglanir
       const widget = out && typeof out === 'object' && out.widget ? out.widget : null;
       const text = String((images || widget ? out.text : out) ?? 'tamam');
+      // Komut sifirdan farkli kodla bittiyse yapilmis sayilmaz (Persona 14: bulunamayan Chrome "yapildi" kaydi oldu)
+      if (basarisiz(text)) {
+        if (tool.log !== false) this.store.addAction({ ...base, status: 'hata', result: text.slice(0, 2000) });
+        return { ok: false, text: `Başarısız: ${text}` };
+      }
       if (tool.log !== false) this.store.addAction({ ...base, status: 'yapildi', result: text.slice(0, 2000) });
       return { ok: true, text, ...(images ? { images } : {}), ...(widget ? { widget } : {}) };
     } catch (e) {
@@ -281,6 +288,10 @@ export class Gate {
     this.store.updateAction(id, { status: 'yapiliyor', feedback: 'olumlu' });
     try {
       const out = String(await tool.run(a.args, { store: this.store, say: this.say, gate: this }));
+      if (basarisiz(out)) {
+        this.store.updateAction(id, { status: 'hata', result: out.slice(0, 2000) });
+        return son(false, 'hata', `#${id} onaylandı, çalıştırıldı ama başarısız oldu: ${out}`);
+      }
       this.store.updateAction(id, { status: 'yapildi', result: out.slice(0, 2000) });
       return son(true, 'onaylandi', `#${id} sahibinin onayıyla yapıldı: ${out}`);
     } catch (e) {

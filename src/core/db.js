@@ -247,9 +247,15 @@ export class Store {
     const hemen = HEMEN_YERLESIK.includes(kaynak);
     let dup = this.db.prepare('SELECT id, text FROM memories WHERE kind = ? AND subject = ? AND text = ?').get(kind, subject, text);
     if (!dup) {
-      const adaylar = this.db.prepare('SELECT id, text FROM memories WHERE kind = ? AND subject = ? ORDER BY id DESC LIMIT 200').all(kind, subject);
+      // Tepki dersi baska baslikla da gelebilir ("cevap uzunlugu" / "uzun cevaplar"): butun derslerde, ayni konuda daha gevsek esik
+      const adaylar = kind === 'tepki'
+        ? this.db.prepare("SELECT id, text, subject FROM memories WHERE kind = 'tepki' ORDER BY id DESC LIMIT 200").all()
+        : this.db.prepare('SELECT id, text FROM memories WHERE kind = ? AND subject = ? ORDER BY id DESC LIMIT 200').all(kind, subject);
       let en = 0;
-      for (const c of adaylar) { const sk = benzerlik(c.text, text); if (sk >= 0.6 && sk > en) { en = sk; dup = c; } }
+      for (const c of adaylar) {
+        const esik = kind === 'tepki' ? (c.subject === subject || benzerlik(c.subject, subject) >= 0.5 ? 0.3 : 0.45) : 0.6;
+        const sk = benzerlik(c.text, text); if (sk >= esik && sk > en) { en = sk; dup = c; }
+      }
     }
     if (dup) {
       // metin farkliysa (olumsuzluk/zitlik dahil) eski metin kalmaz: yeni bilgi kazanir
