@@ -20,8 +20,8 @@ import { identity } from './core/identity.js';
 import { Gate } from './hands/gate.js';
 import { Mind } from './mind/index.js';
 import { createSay } from './channels/index.js';
-import { elevenReady, elevenSpeech, pcmToWav, countEleven, elevenTranscribe } from './channels/eleven.js';
-import { sesTerimleri } from './channels/ses-terimleri.js';
+import { elevenReady, elevenSpeech, pcmToWav, countEleven } from './channels/eleven.js';
+import { yaziyaCevir } from './channels/yazi-motoru.js';
 import { speakAloud, stopSpeaking } from './hands/system.js';
 import { Telegram } from './channels/telegram.js';
 import { WhatsApp } from './channels/whatsapp.js';
@@ -268,7 +268,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     if (!token) return;
     telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram'), onCallback: telegramKarar, onGordum: (id) => { ulasma.gordum(id, 'telegram'); bus.ui({ type: 'refresh' }); }, onTepki: (id, tepki) => app.mesajTepki(id, tepki),
       // Sesli mesaj yaziya (ElevenLabs anahtari varsa; Ayarlar > Ses > Okuma)
-      transcribe: (file) => { const v = settings.get(); return v.voice.elevenKey && v.ses.yaziyaCevir ? elevenTranscribe({ key: v.voice.elevenKey, file, keyterms: sesTerimleri(app.store) }) : null; } });
+      transcribe: (file) => (settings.get().ses.yaziyaCevir ? yaziyaCevir({ settings, store: app.store, file }) : null) });
     telegram.onStatus = (s) => { status.telegram = s; bus.ui({ type: 'status', status }); };
     telegram.start();
     gate.services.telegram = telegram;

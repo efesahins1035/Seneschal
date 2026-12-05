@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const SRC = fs.readFileSync(new URL('../public/dogum.js', import.meta.url), 'utf8');
 const YARDIM = fs.readFileSync(new URL('../public/yardim.js', import.meta.url), 'utf8');
 
-function harness({ zamanAsimiSn = 180, polls = 1, kod = { kurulu: ['claude'], secili: '' }, oauth = {}, llm = { provider: 'ollama' }, modelOk = true }) {
+function harness({ zamanAsimiSn = 180, polls = 1, kod = { kurulu: ['claude'], secili: '' }, oauth = {}, llm = { provider: 'ollama' }, modelOk = true, whisperDurum = { hazir: true } }) {
   const cache = new Map();
   class El {
     constructor() { this.innerHTML = ''; this.value = ''; this.style = {}; this.dataset = {}; this.inert = false; this.className = ''; this.classList = { add() {}, remove() {} }; }
@@ -33,6 +33,7 @@ function harness({ zamanAsimiSn = 180, polls = 1, kod = { kurulu: ['claude'], se
     calls.push([u, b]);
     if (u === '/api/kod/araclar') return kod;
     if (u === '/api/oauth') return oauth;
+    if (u === '/api/whisper') return whisperDurum;
     if (u === '/api/settings' && !b) return { settings: { model: { zamanAsimiSn }, llm } };
     if (u === '/api/settings/test-model') return { ok: true };
     if (u === '/api/dogum') return b ? { ok: true } : (() => { poll++; stats.clock += 30e3; const soru = poll > polls; return { ok: true, dogdu: false, surer: !soru }; })();
@@ -152,4 +153,17 @@ test('karsilama: ChatGPT secili ama giris yoksa dugme girisi baslatir, kodu gost
   oauth.chatgpt = { durum: 'bagli', email: '' };
   assert.ok(await until(() => /Kodu kim yazsın/.test(h.body.innerHTML)), 'giriş bitince ilerledi');
   assert.ok(h.calls.some(([u, b]) => u === '/api/settings' && b?.llm?.provider === 'chatgpt'));
+});
+
+test('karsilama: yerel ceviri hazir degilse "Sesli konusacak misin?" sorulur; Evet modeli indirmeye baslar', async () => {
+  const h = harness({ whisperDurum: { modeller: { turbo: { mb: 574 }, small: { mb: 190 } } } });
+  await modelEkrani(h);
+  await h.get('#dgBagla').onclick();
+  assert.ok(await until(() => /Kodu kim yazsın/.test(h.body.innerHTML)));
+  await h.get('#dgKod').onclick();
+  assert.ok(await until(() => /Sesli konuşacak mısın/.test(h.body.innerHTML)), 'ses adımı');
+  assert.match(h.body.innerHTML, /574 MB/);
+  await h.get('#dgSesTurbo').onclick();
+  assert.ok(h.calls.some(([u, b]) => u === '/api/whisper/indir' && b?.model === 'turbo'));
+  assert.ok(await until(() => h.get('#dgAtla')?.onclick), 'telefon adımına geçti');
 });

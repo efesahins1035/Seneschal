@@ -26,7 +26,7 @@ import * as beklenti from '../mind/beklenti.js';
 import * as iliski from '../memory/iliski.js';
 import * as beceri from '../hands/beceri.js';
 import * as bildirimKarnesi from '../mind/bildirim-karnesi.js';
-import { elevenReady, elevenSpeech, countEleven, elevenTranscribe } from './eleven.js';
+import { elevenReady, elevenSpeech, countEleven } from './eleven.js';
 import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
 import { stopSpeaking, caliciAyarla } from '../hands/system.js';
 import '../../public/ad-esle.js';
@@ -37,7 +37,8 @@ import { olc, ozet as olcumOzet, baglamOzet, gosterge } from '../core/olcum.js';
 import { hesapBilgisi } from './ollama-hesap.js';
 import * as sinirlar from '../core/sinirlar.js';
 import { kurulular as kodKurulular } from '../hands/kod.js';
-import { sesTerimleri } from './ses-terimleri.js';
+import { yaziyaCevir, motor as yaziMotoru, WHISPER_KOK } from './yazi-motoru.js';
+import * as whisper from './whisper.js';
 
 const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', copilot: 'Copilot', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
 
@@ -187,9 +188,11 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     susZamanlayici.unref?.();
   };
 
+  let whisperIndirme = null; // { suruyor, model, alinan, toplam, hata }
+  const whisperDurum = () => ({ ...whisper.durum(WHISPER_KOK, app.settings.get().ses?.whisperModel || 'turbo'), indirme: whisperIndirme, modeller: Object.fromEntries(Object.entries(whisper.MODELLER).map(([k, m]) => [k, { ad: m.ad, mb: Math.round(m.boyut / 1e6) }])) });
   let indirme = null; // uyanma modeli indiriliyor mu: { suruyor, alinan, toplam, hata }
   const uyanmaDurum = () => ({ acik: Boolean(app.settings.get().ses?.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(app.store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme });
-  const sesYaziVar = () => (({ voice, ses } = {}) => Boolean(voice?.elevenKey && ses?.yaziyaCevir))(app.settings.get());
+  const sesYaziVar = () => (({ ses } = {}) => Boolean(ses?.yaziyaCevir && yaziMotoru(app.settings.get())))(app.settings.get());
   // Pet'in ihtiyaci olan kucuk durum (tam /api/state gercek veride ~150 KB; olculdu)
   const odakDurum = () => { const o = odak.aktif(app.store); return { aktif: o ? { mod: o.mod, bitis: o.bitis } : null, modlar: odak.modlar().map((m) => m.ad) }; };
   // Sahibine ozel sayfalar (ozel/*.html): pet menusunde tam ekran acilir. Ad = dosya adi, baslik = <title>
@@ -368,13 +371,13 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     // basliyorsa ad atilip kalan sesli mesaj olur. Yalniz ad soylendiyse { uyandi: true, text: '' }: pet dinlemeye gecer.
     'POST /api/ses': async ({ data, mime, gonder, uyanma, kanal } = {}) => {
       const v = settings.get();
-      if (!v.voice.elevenKey) throw Object.assign(new Error('Sesi yazıya çevirmek için ElevenLabs anahtarı gerekli (Ayarlar → Ses → ElevenLabs)'), { code: 409 });
-      if (!v.ses.yaziyaCevir) throw Object.assign(new Error('Yazıya çevirme kapalı (Ayarlar → Ses → ElevenLabs → Konuştuklarımı yazıya çevirsin)'), { code: 409 });
+      if (!yaziMotoru(v)) throw Object.assign(new Error('Sesi yazıya çevirmek için yerel çeviri (Ayarlar → Ses) ya da ElevenLabs anahtarı gerekli'), { code: 409 });
+      if (!v.ses.yaziyaCevir) throw Object.assign(new Error('Yazıya çevirme kapalı (Ayarlar → Ses → Konuştuklarımı yazıya çevirsin)'), { code: 409 });
       const buf = Buffer.from(String(data || ''), 'base64');
       if (buf.length < 200) return { ok: true, text: '' };
       const ext = /ogg/.test(mime) ? 'ogg' : /mp4|m4a/.test(mime) ? 'm4a' : /wav/.test(mime) ? 'wav' : 'webm';
       const t0 = Date.now();
-      const text = String((await elevenTranscribe({ key: v.voice.elevenKey, data: buf, name: `ses.${ext}`, keyterms: sesTerimleri(app.store) })) || '').trim().slice(0, 4000);
+      const text = String((await yaziyaCevir({ settings, store: app.store, data: buf, name: `ses.${ext}` })) || '').trim().slice(0, 4000);
       olc('ses.yazi', Date.now() - t0);
       const olcum = { t0, yaziBitti: Date.now() };
       if (uyanma) {
@@ -427,6 +430,19 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       if (durum === 'basladi') b.basladi();
       else { clearTimeout(b.t); calBekleyen.delete(Number(id)); if (durum === 'bitti') b.resolve(true); else b.reject(new Error('Çalıcı çalamadı')); }
       return { ok: true };
+    },
+    // Yerel yaziya cevirme (whisper.cpp): durum ve indirme (sahibinin istegi; resmi kaynak, SHA-256 dogrulamali)
+    'GET /api/whisper': () => whisperDurum(),
+    'POST /api/whisper/indir': async ({ model } = {}) => {
+      if (!whisper.MODELLER[model]) throw Object.assign(new Error('Bilinmeyen model'), { code: 400 });
+      if (whisperIndirme?.suruyor) return { ok: true, suruyor: true };
+      whisperIndirme = { suruyor: true, model, alinan: 0, toplam: 0, hata: null };
+      let son = 0;
+      whisper.indir({ kok: WHISPER_KOK, model, ilerleme: (alinan, toplam) => { whisperIndirme = { ...whisperIndirme, alinan, toplam }; if (Date.now() - son > 1500) { son = Date.now(); bus.ui({ type: 'refresh' }); } } })
+        .then(() => { whisperIndirme = null; settings.update({ ses: { whisperModel: model } }); log.info(`Yerel yazıya çevirme hazır (${model})`); })
+        .catch((e) => { whisperIndirme = { suruyor: false, model, alinan: 0, toplam: 0, hata: e.message }; log.warn('Yerel yazıya çevirme:', e.message); })
+        .finally(() => bus.ui({ type: 'refresh' }));
+      return { ok: true, suruyor: true };
     },
     // Uyanma modelini indir (sahibinin tiklamasi; ~35 MB, resmi kaynak). Arka planda; ilerleme state.uyanma.indirme
     'POST /api/uyanma/indir': async () => {

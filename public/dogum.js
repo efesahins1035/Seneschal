@@ -204,11 +204,34 @@
       body.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { if (b.disabled) return; secili = b.dataset.a; ciz(''); }; });
       $('#dgKod').onclick = async () => {
         $('#dgKod').disabled = true;
-        try { await api('/api/settings', { kod: { arac: secili } }); kanalAdimi(); } catch (e) { ciz(`Kaydedilemedi: ${e.message}`); }
+        try { await api('/api/settings', { kod: { arac: secili } }); sesAdimi(); } catch (e) { ciz(`Kaydedilemedi: ${e.message}`); }
       };
       focusFirst('#dgKod');
     };
     ciz(hata);
+  }
+
+  // ---------- 2b. ses: konuşulanı bu bilgisayarda yazıya çevirmek için model (isteğe bağlı) ----------
+  async function sesAdimi() {
+    if (S?.platform && !S.platform.windows) return kanalAdimi(); // yerel çeviri şimdilik yalnız Windows'ta
+    const benim = tur;
+    let w = {};
+    try { w = (await api('/api/whisper')) || {}; } catch { /* yok */ }
+    if (benim !== tur || !root) return;
+    if (w.hazir || w.indirme?.suruyor) return kanalAdimi();
+    const mb = (k, v) => w.modeller?.[k]?.mb || v;
+    step(`<h1 class="dg-h">Sesli konuşacak mısın?</h1>
+      <p class="dg-p">Konuştuğun bu bilgisayarda yazıya çevrilir; ses dışarı çıkmaz.</p>
+      <div class="dg-row"><button class="dg-btn" id="dgSesTurbo" type="button">Evet</button><button class="dg-btn ghost" id="dgSesHafif" type="button">Evet, hafif</button><button class="dg-btn ghost" id="dgSesYok" type="button">Hayır</button></div>
+      <p class="dg-p dim" style="font-size:12.5px">Evet: ${mb('turbo', 575)} MB, daha doğru. Hafif: ${mb('small', 190)} MB, daha hızlı. Arka planda iner.</p>
+      <p class="dg-err" id="dgErr" role="alert"></p>`);
+    const sec = async (model) => {
+      try { await api('/api/whisper/indir', { model }); kanalAdimi(); } catch (e) { $('#dgErr').textContent = `Başlamadı: ${e.message}`; }
+    };
+    $('#dgSesTurbo').onclick = () => sec('turbo');
+    $('#dgSesHafif').onclick = () => sec('small');
+    $('#dgSesYok').onclick = () => kanalAdimi();
+    focusFirst('#dgSesTurbo');
   }
 
   // Bu platformda olmayanlar (Windows disi): kurulumda bir kez soylenir
