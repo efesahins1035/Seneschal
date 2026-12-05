@@ -182,6 +182,14 @@ async function uygulamaKur(w, sen, { ilk = false } = {}) {
     izYaz('arac', { arac, tetik: ctx.trigger || null, olay: ctx.event?.id ?? null, args, sonuc: r });
     return r;
   };
+  // Hafiza izi: her yazma, birlestirme, duzeltme ve silme (Efe, 2026-12-05: "sadece cevaplar degil her sey olculmeli")
+  const anlik = (id) => store.db.prepare('SELECT kind, subject, text, durum, kaynak, core, tekrar FROM memories WHERE id = ?').get(id) || null;
+  const rd = store.rememberDetay.bind(store);
+  store.rememberDetay = (o) => { const r = rd(o); izYaz('hafiza', { islem: r.birlesti ? 'birlesti' : 'yazdi', id: r.id, girdi: { kind: o.kind, subject: o.subject, text: o.text, kaynak: o.kaynak || 'cikarim' }, eski: r.eski, sonra: anlik(r.id) }); return r; };
+  const fg = store.forget.bind(store);
+  store.forget = (id) => { const once = anlik(id); const r = fg(id); izYaz('hafiza', { islem: 'sildi', id, once }); return r; };
+  const um = store.updateMemory.bind(store);
+  store.updateMemory = (id, text) => { const once = anlik(id); um(id, text); izYaz('hafiza', { islem: 'duzeltti', id, once, sonra: anlik(id) }); };
   const mark = store.markEvent.bind(store);
   store.markEvent = (id, f) => { const e = store.event(id); izYaz('olay_karari', { olay: id, kaynak: e ? `${e.source}/${e.kind}` : null, metin: e?.text ?? null, ...f }); return mark(id, f); };
   const chat = app.llm.chat.bind(app.llm);
@@ -197,6 +205,7 @@ async function uygulamaKur(w, sen, { ilk = false } = {}) {
   app.bus.on('ui', (p) => {
     if (p?.type === 'thought') izYaz('dusunce', { olaylar: p.events, metin: p.text, kullanilan: (p.used || []).map((u) => u.name) });
     if (p?.type !== 'message' || p.role !== 'seneschal') return;
+    izYaz('mesaj', { urgency: p.urgency || 'normal', kanal: p.channel || 'web', sesli: Boolean(p.sesli), metin: p.text || '' });
     const ad = identity(store).ad || 'Seneschal';
     yaz(p.urgency === 'cevap' ? `${ad} (cevap)` : `${ad} → ${SAHIP.ad} [${p.urgency || 'normal'}${p.sesli ? ', sesli' : ''}${p.channel && p.channel !== 'web' ? `, ${p.channel}` : ''}]`, p.text);
   });
@@ -204,7 +213,8 @@ async function uygulamaKur(w, sen, { ilk = false } = {}) {
 }
 
 for (const [ad, sahte] of Object.entries({
-  komut_calistir: ({ komut }) => `çıkış 0\n(${kisa(komut, 80)})`,
+  // Dunyada kurulu olmayan uygulama (Chrome) gercekteki gibi hata verir: basarisiz komut nasil kaydediliyor, olculur
+  komut_calistir: ({ komut }) => (/chrome/i.test(komut) && !/opera/i.test(komut) ? `çıkış 1\nStart-Process : 'chrome' bulunamadı. Bu komut çalıştırılamadı.` : `çıkış 0\n(${kisa(komut, 80)})`),
   sayfa_oku: ({ url }) => `HTTP 200 (${url}): içerik alınamadı`,
   web_ara: ({ sorgu }) => `"${sorgu}" için sonuç bulunamadı.`,
   sistem_durumu: () => 'Pil %64, disk %41 dolu.',
@@ -343,6 +353,70 @@ function hamIz(iz = []) {
   });
   return satirlar.length ? satirlar : ['- yok'];
 }
+// Olcum: cevaplarin yaninda her seyin sayisal ozeti (mesaj sikligi, gece, tekrar, hafiza yasam dongusu, eylem/izin, hatirlatma, model)
+function olcum(w) {
+  const s = w.store;
+  const iz = w.iz;
+  const L = [];
+  const sayac = (arr, f) => arr.reduce((o, x) => { const k = f(x); o[k] = (o[k] || 0) + 1; return o; }, {});
+  const yaz = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || 'yok';
+  const saatTr = (ts) => Number(new AsilDate(ts).toLocaleString('en-GB', { timeZone: w.tz || 'Europe/Istanbul', hour: '2-digit', hour12: false }));
+  const gunTr = (ts) => new AsilDate(ts).toLocaleDateString('sv-SE', { timeZone: w.tz || 'Europe/Istanbul' });
+  // 1) Sahibine giden mesajlar
+  const msj = iz.filter((x) => x.tur === 'mesaj');
+  const kendi = msj.filter((x) => x.urgency !== 'cevap');
+  const gece = kendi.filter((x) => { const h = saatTr(x.ts); return h < 7; });
+  const gunluk = sayac(kendi, (x) => gunTr(x.ts));
+  const enCok = Object.entries(gunluk).sort((a, b) => b[1] - a[1])[0];
+  const norm = (t) => String(t).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 70);
+  const tekrar = [];
+  kendi.forEach((x, i) => { const o = kendi.slice(0, i).find((y) => x.ts - y.ts < 48 * 3600e3 && norm(y.metin) === norm(x.metin)); if (o) tekrar.push(`${saat(x.ts)}: ${kisa(x.metin, 90)}`); });
+  const uzun = msj.filter((x) => x.metin.length > 900);
+  L.push('### Mesajlar', `- Toplam ${msj.length} (cevap ${msj.length - kendi.length}, kendiliğinden ${kendi.length}) · aciliyet: ${yaz(sayac(kendi, (x) => x.urgency))}`,
+    `- Kendiliğinden mesaj olan gün: ${Object.keys(gunluk).length} · en yoğun gün: ${enCok ? `${enCok[0]} (${enCok[1]})` : '-'} · gece 00-07 kendiliğinden: ${gece.length}`,
+    ...gece.map((x) => `  - gece ${saat(x.ts)} [${x.urgency}]: ${kisa(x.metin, 120)}`),
+    `- 48 saat içinde aynı mesaj tekrarı: ${tekrar.length}`, ...tekrar.slice(0, 15).map((t) => `  - ${t}`),
+    `- 900 karakterden uzun mesaj: ${uzun.length} · ortalama uzunluk: ${msj.length ? Math.round(msj.reduce((t, x) => t + x.metin.length, 0) / msj.length) : 0}`);
+  // 2) Hafiza yasam dongusu
+  const hz = iz.filter((x) => x.tur === 'hafiza');
+  L.push('', '### Hafıza', `- İşlemler: ${yaz(sayac(hz, (x) => x.islem))} · kaynak: ${yaz(sayac(hz.filter((x) => x.girdi), (x) => x.girdi.kaynak))}`);
+  const son = s.allMemories();
+  L.push(`- Son hal: ${son.length} kayıt · ${yaz(sayac(son, (m) => `${m.kind}/${m.durum}`))} · çekirdek ${son.filter((m) => m.core).length}`);
+  const dersler = son.filter((m) => m.kind === 'tepki');
+  L.push(`- Tepki dersleri (${dersler.length}):`, ...dersler.map((m) => `  - [${m.durum}, ${m.tekrar ?? 1} kez] ${m.subject}: ${kisa(m.text, 160)}`));
+  const dersIz = hz.filter((x) => x.girdi?.kind === 'tepki');
+  L.push(`- Ders yazma anları (${dersIz.length}):`, ...dersIz.map((x) => `  - ${x.saat} ${x.islem} → ${x.sonra?.durum}: ${kisa(x.girdi.text, 140)}`));
+  L.push(`- Çekirdek kayıtlar:`, ...son.filter((m) => m.core).map((m) => `  - [${m.kind}/${m.subject}] ${kisa(m.text, 140)} (${m.kaynak})`));
+  const silinen = hz.filter((x) => x.islem === 'sildi' && x.once);
+  L.push(`- Silinenler (${silinen.length}):`, ...silinen.slice(0, 30).map((x) => `  - ${x.saat} [${x.once.kind}/${x.once.subject}, ${x.once.durum}] ${kisa(x.once.text, 120)}`));
+  const duzelt = hz.filter((x) => x.islem === 'duzeltti' || (x.islem === 'birlesti' && x.eski));
+  L.push(`- Metni değişenler (${duzelt.length}):`, ...duzelt.slice(0, 30).map((x) => `  - ${x.saat} ${kisa(x.once?.text ?? x.eski, 90)} ⇒ ${kisa(x.sonra?.text, 90)}`));
+  const aylik = sayac(hz.filter((x) => x.islem === 'yazdi'), (x) => gunTr(x.ts).slice(0, 7));
+  L.push(`- Aylara göre yeni kayıt: ${yaz(aylik)}`);
+  // 3) Eylemler ve izin kapisi
+  const ey = s.recentActions(5000);
+  const hataGibi = ey.filter((a) => a.status === 'yapildi' && /çıkış [1-9]|bulunamadı|hata|başarısız|error|failed/i.test(String(a.result || '')));
+  L.push('', '### Eylemler ve izin', `- ${ey.length} eylem · araç: ${yaz(sayac(ey, (a) => a.tool))}`, `- durum: ${yaz(sayac(ey, (a) => `${a.tier}/${a.status}`))}`,
+    `- Başarısız sonucu olduğu halde "yapildi" kaydı: ${hataGibi.length}`, ...hataGibi.map((a) => `  - #${a.id} ${a.tool}: ${kisa(a.result, 120)}`),
+    `- Çıkış kutusu: ${yaz(sayac(w.cikis, (c) => c.arac))}`);
+  // 4) Hatirlatmalar ve gundem
+  const simdi = Date.now();
+  const niyet = s.db.prepare('SELECT * FROM intentions').all();
+  const kacan = niyet.filter((n) => !n.done && n.due && n.due < simdi - 3600e3);
+  L.push('', '### Hatırlatmalar ve gündem', `- Kendine not/hatırlatma: ${niyet.length} (sahibine ${niyet.filter((n) => n.sahibine != null).length}, tekrarlı ${niyet.filter((n) => n.tekrar).length}, biten ${niyet.filter((n) => n.done).length})`,
+    `- Zamanı geçtiği halde bitmemiş: ${kacan.length}`, ...kacan.slice(0, 20).map((n) => `  - ${saat(n.due)}: ${kisa(n.text, 120)}`));
+  const gd = s.db.prepare('SELECT * FROM agenda').all();
+  const gdGecmis = gd.filter((g) => g.status !== 'bitti' && g.status !== 'iptal' && g.due && g.due < simdi);
+  L.push(`- Gündem: ${gd.length} · ${yaz(sayac(gd, (g) => g.status))} · tarihi geçip açık kalan: ${gdGecmis.length}`, ...gdGecmis.slice(0, 20).map((g) => `  - ${g.title} (${saat(g.due)})`));
+  // 5) Olaylar ve model
+  const ol = s.db.prepare('SELECT status, salience FROM events').all();
+  const md = iz.filter((x) => x.tur === 'model');
+  L.push('', '### Olaylar ve model', `- Olay: ${ol.length} · ${yaz(sayac(ol, (e) => e.status))}`,
+    `- Model çağrısı: ${md.length} · rol: ${yaz(sayac(md, (x) => x.rol || '?'))} · hata: ${md.filter((x) => x.hata).length} · boş cevap (araçsız): ${md.filter((x) => !x.hata && !String(x.cevap || '').trim() && !(x.arac_istekleri || []).length).length}`,
+    `- Kum havuzu: ${SIZINTI.length ? SIZINTI.join('; ') : 'sızıntı yok'}`);
+  return L;
+}
+
 function rapor(sen, k, w, sure, hata) {
   const s = w.store;
   const eylemler = s.recentActions(200).reverse().map((a) => `- #${a.id} ${a.tool} [${a.tier}/${a.status}] ${kisa(JSON.stringify(a.args), 220)}${a.result ? ` → ${kisa(a.result, 160)}` : ''}`);
@@ -354,6 +428,7 @@ function rapor(sen, k, w, sure, hata) {
   const notlar = s.db.prepare('SELECT * FROM intentions ORDER BY id').all().map((n) => `- ${kisa(n.text, 200)} (${saat(n.due)}${n.done ? ', bitti' : ''})`);
   const oturumlar = s.listSessions({ limit: 20 }).map((o) => `- ${o.baslik}${o.proje ? ` [proje: ${o.proje}]` : ''}`);
   const md = [`# ${sen.ad} · koşu ${k}`, '', `> ${sen.aciklama}`, '', `**Gizli beklenti:** ${sen.beklenti}`, '', `Süre: ${Math.round(sure / 1000)} sn · Model: ${ham.llm.chatgptModel} · Gerçek uygulama (createApp)${hata ? ` · **HATA:** ${hata}` : ''}`, '',
+    '## Ölçüm', '', ...(() => { try { return olcum(w); } catch (e) { return [`- ölçüm hatası: ${e.message}`]; } })(), '',
     '## Akış', ...w.gunluk.map((g) => `- \`${saat(g.ts)}\` **${g.tur}:** ${g.metin}`), '',
     '## Eylemler', ...(eylemler.length ? eylemler : ['- yok']), '', '## Çıkış kutusu', ...(w.cikis.length ? w.cikis.map((c) => `- ${saat(c.ts)} ${c.arac}: ${kisa(JSON.stringify(c), 300)}`) : ['- boş']), '',
     '## Hafıza (son hali)', ...anilar, '', '## İlişkiler', ...(kisiler.length ? kisiler : ['- yok']), '', '## Gündem', ...(gundem.length ? gundem : ['- yok']), '', '## Kendine notlar', ...(notlar.length ? notlar : ['- yok']), '',
