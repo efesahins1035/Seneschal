@@ -25,7 +25,7 @@ Ne yaptığını, hangi kaydı neden değiştirdiğini anlatma; o özet sonraki 
 // bunlari sadece sahibi (arayuzden) ya da sahibiyle konusurken Seneschal degistirir.
 export function isProtected(store, call) {
   if (!['unut', 'hafizayi_guncelle'].includes(call.name)) return false;
-  const m = store.db.prepare('SELECT core, kind FROM memories WHERE id = ?').get(Number(call.args?.id));
+  const m = store.db.prepare('SELECT core, kind, durum FROM memories WHERE id = ?').get(Number(call.args?.id));
   // Sahibinin kendi soyledigi (sohbetten) kayit uykuda silinmez: "juri iyi gecti" bir gece sonra kaybolmasin. Birlestirme hafizayi_guncelle ile yine olur.
   if (call.name === 'unut' && m) {
     const r = store.db.prepare('SELECT kaynak, subject FROM memories WHERE id = ?').get(Number(call.args?.id)) || {};
@@ -35,7 +35,8 @@ export function isProtected(store, call) {
     const yeni = m.kind === 'olay' && store.db.prepare('SELECT ts FROM memories WHERE id = ?').get(Number(call.args?.id))?.ts > store.now() - 30 * 86400e3; // yasanmis olay
     if (!kopyasi && (String(r.kaynak || '').startsWith('sahip') || yeni)) return true;
   }
-  return Boolean(m && (m.core || m.kind === 'tepki'));
+  // Aday (gecici) tepki dersi korunmaz: tek seferlik duzeltmeyi uyku temizleyebilir
+  return Boolean(m && (m.core || (m.kind === 'tepki' && m.durum !== 'gecici')));
 }
 
 export function shouldReflect(store, now = Date.now()) {

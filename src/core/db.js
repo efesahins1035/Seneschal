@@ -246,7 +246,7 @@ export class Store {
     const t = this.now();
     const hemen = HEMEN_YERLESIK.includes(kaynak);
     let dup = this.db.prepare('SELECT id, text FROM memories WHERE kind = ? AND subject = ? AND text = ?').get(kind, subject, text);
-    if (!dup && kind !== 'tepki') {
+    if (!dup) {
       const adaylar = this.db.prepare('SELECT id, text FROM memories WHERE kind = ? AND subject = ? ORDER BY id DESC LIMIT 200').all(kind, subject);
       let en = 0;
       for (const c of adaylar) { const sk = benzerlik(c.text, text); if (sk >= 0.6 && sk > en) { en = sk; dup = c; } }
@@ -260,7 +260,8 @@ export class Store {
       this.reinforce(dup.id, { now: t, kaynak });
       return { id: dup.id, birlesti: true, eski };
     }
-    const yerlesik = hemen || kind === 'tepki';
+    // Tepki dersi de aday baslar: tek seferlik bir duzeltme kalici kural olmasin; tekrar ederse yerlesir (promote)
+    const yerlesik = hemen;
     const r = this.db.prepare(`INSERT INTO memories(ts, updated, kind, subject, text, weight, core, ilk_ts, son_gorulme, tekrar, gun_sayisi, son_gun, durum, kaynak, cekirdek_aday)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`)
       .run(t, t, kind, subject, text, weight, core && hemen ? 1 : 0, t, t, gunStr(t), yerlesik ? 'yerlesik' : 'gecici', kaynak, core && !hemen ? 1 : 0);

@@ -243,7 +243,7 @@ export const tools = [
   },
   {
     name: 'tepki_kaydet',
-    description: "Sahibin bir davranışını düzelttiğinde ya da beğendiğinde (\"böyle deme, şöyle de\", \"bunu bana sorma\", \"gece yazma\", \"iyi ki söyledin\") bundan çıkardığın kalıcı dersi yaz. Sahibin bunu ayrıca bir komutla söylemez; konuşmanın içinden sen fark edersin. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir. Ders, sahibinin beğenmediği ya da beğendiği davranışı söylesin (ne yapmışsın, bundan sonra ne yapacaksın). Kim olduğun hakkında kural çıkarma: Seneschal uygulaması sensin, kendini ondan ayırma.",
+    description: "Sahibin bir davranışını düzelttiğinde ya da beğendiğinde (\"böyle deme, şöyle de\", \"bunu bana sorma\", \"gece yazma\", \"iyi ki söyledin\") bundan çıkardığın kalıcı dersi yaz. Sahibin bunu ayrıca bir komutla söylemez; konuşmanın içinden sen fark edersin. Sadece sahibinin kendi mesajına cevap verirken kullanılabilir. Ders, sahibinin beğenmediği ya da beğendiği davranışı söylesin (ne yapmışsın, bundan sonra ne yapacaksın). Kim olduğun hakkında kural çıkarma: Seneschal uygulaması sensin, kendini ondan ayırma. Belirli bir işe düzeltme (\"bu dosyada şunu değiştir\") ders değildir: düzeltmeyi yap, kaydetme.",
     parameters: { type: 'object', properties: { eylem_id: { type: 'number' }, tepki: { type: 'string', enum: ['olumlu', 'olumsuz'] }, konu: { type: 'string', description: 'Dersin neyle ilgili olduğu, 2-4 kelime (ör. "izlenim sorusu", "gece bildirimi", "uzun cevap").' }, ders: { type: 'string', description: 'Bundan sonra ne yapacaksın? Kısa ve somut yaz.' } }, required: ['tepki', 'konu', 'ders'] },
     tier: 'serbest', sahipOnly: true,
     run({ eylem_id, tepki, konu = '', ders }, { store }) {

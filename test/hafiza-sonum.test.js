@@ -124,7 +124,9 @@ test('vitality ve promote saf fonksiyonlar', () => {
   const m = { kind: 'olay', weight: 1, son_gorulme: T0, gun_sayisi: 1, core: 0, durum: 'gecici' };
   assert.ok(Math.abs(vitality(m, T0 + 7 * DAY, { yariOmurGun: 7 }) - 0.5) < 1e-9);
   assert.ok(vitality({ ...m, gun_sayisi: 5 }, T0 + 7 * DAY, { yariOmurGun: 7 }) > 0.5);
-  assert.equal(vitality({ ...m, kind: 'tepki' }, T0 + 900 * DAY, { yariOmurGun: 7 }), 1);
+  assert.equal(vitality({ ...m, kind: 'tepki', durum: 'yerlesik' }, T0 + 900 * DAY, { yariOmurGun: 7 }), 1);
+  assert.ok(vitality({ ...m, kind: 'tepki' }, T0 + 900 * DAY, { yariOmurGun: 7 }) < 0.01, 'aday ders soner');
+  assert.equal(promote({ ...m, kind: 'tepki', tekrar: 2 }).durum, 'yerlesik');
   assert.equal(vitality({ ...m, core: 1, durum: 'yerlesik' }, T0 + 900 * DAY, { yariOmurGun: 7 }), 1);
   assert.ok(vitality({ ...m, kind: 'kisi' }, T0 + 30 * DAY, { yariOmurGun: 7 }) > vitality({ ...m, kind: 'gercek' }, T0 + 30 * DAY, { yariOmurGun: 7 }));
   assert.equal(promote({ ...m, gun_sayisi: 2, ilk_ts: T0 }).durum, 'gecici');

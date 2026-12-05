@@ -16,7 +16,7 @@ export function seedMemory(store) {
 import { ayar } from '../core/ayar.js';
 
 const GUN = 86400e3;
-const UZUN_OMUR = { gercek: 30, tercih: 30, aliskanlik: 30, kisi: 90, iliski: 90 }; // olay/gecici ilgi: ayar('hafiza.yariOmurGun')
+const UZUN_OMUR = { gercek: 30, tercih: 30, aliskanlik: 30, kisi: 90, iliski: 90, tepki: 30 }; // olay/gecici ilgi: ayar('hafiza.yariOmurGun')
 const HEMEN_YERLESIK = ['sahip_acik', 'sistem'];
 
 // ---- saf fonksiyonlar: insan hafizasi gibi (tazelik sonumu + tekrar/gun yayilimi pekistirir) ----
@@ -24,8 +24,8 @@ export function vitality(m, now = Date.now(), { yariOmurGun = ayar('hafiza.yariO
   const w = Number(m.weight ?? 1);
   const onem = Number.isFinite(w) ? Math.max(0, w) : 1;
   const pekisme = 1 + 0.5 * Math.log(Math.max(1, Number(m.gun_sayisi ?? 1)));
-  // tepki dersleri ve yerlesik cekirdek bilgiler sonmez
-  if (m.kind === 'tepki' || (m.core && m.durum !== 'gecici')) return onem * pekisme;
+  // yerlesik tepki dersleri ve yerlesik cekirdek bilgiler sonmez; aday ders tercih gibi soner
+  if ((m.kind === 'tepki' || m.core) && m.durum !== 'gecici') return onem * pekisme;
   const yarim = UZUN_OMUR[m.kind] ?? yariOmurGun;
   const gec = Math.max(0, now - (m.son_gorulme ?? m.updated ?? m.ts ?? now)) / GUN;
   return onem * Math.pow(0.5, gec / yarim) * pekisme;
@@ -36,6 +36,7 @@ export function promote(m, { odakGun = ayar('hafiza.odakGun') } = {}) {
   let durum = m.durum === 'yerlesik' ? 'yerlesik' : 'gecici';
   if (durum === 'gecici') {
     if (HEMEN_YERLESIK.includes(m.kaynak)) durum = 'yerlesik';
+    else if (m.kind === 'tepki' && (m.tekrar ?? 1) >= 2) durum = 'yerlesik'; // ayni ders ikinci kez cikti
     else if ((m.gun_sayisi ?? 1) >= odakGun && ((m.son_gorulme ?? 0) - (m.ilk_ts ?? 0)) >= 2 * GUN) durum = 'yerlesik';
   }
   const core = m.core || (durum === 'yerlesik' && m.cekirdek_aday) ? 1 : 0;
@@ -94,7 +95,7 @@ export function memoryContext(store, query, { limit = ayar('hafiza.baglamAnisi')
     .filter((m) => !seen.has(m.id))
     .map((m) => ({ m, v: vitality(m, now) })).sort((a, b) => b.v - a.v).slice(0, Math.min(3, limit - related.length)).map((x) => x.m) : [];
   recent.forEach((m) => seen.add(m.id));
-  const lessons = store.memoriesByKind('tepki', 8).filter((m) => !seen.has(m.id));
+  const lessons = store.memoriesByKind('tepki', 8).filter((m) => !seen.has(m.id) && !bayat(m));
   const parts = [];
   parts.push(`Temel bilgiler:\n${core.map(f).join('\n') || '-'}`);
   if (related.length) parts.push(`Bu durumla ilgili hatırladıkların:\n${related.map(f).join('\n')}`);

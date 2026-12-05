@@ -447,6 +447,7 @@ test('iç düşünce: temel bilgileri ve tepki derslerini silemez', async () => 
   const { store, gate, llm } = setup();
   const core = store.coreMemories()[0];
   const lesson = store.remember({ kind: 'tepki', subject: 'olumsuz', text: 'Gece 1den sonra bildirim gönderme.' });
+  store.remember({ kind: 'tepki', subject: 'olumsuz', text: 'Gece 1den sonra bildirim gönderme.' }); // tekrar etti: yerlesik
   const plain = store.remember({ kind: 'gercek', subject: 'x', text: 'eski bilgi' });
   llm.calls.length = 0;
   const { reflect } = await import('../src/mind/reflect.js');
