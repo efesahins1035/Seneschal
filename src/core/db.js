@@ -550,13 +550,15 @@ export class Store {
   }
   // Kanalin (telegram...) kendi sohbeti: o kanalin en son guncellenen, arsivde olmayan oturumu; yoksa ya da son mesaji
   // araSaat'ten eskiyse yenisi. 'oturum_aktif' (panelin acik sohbeti) DEGISMEZ.
-  channelSession(kanal) {
+  // olustur: false -> yalniz bakar (gecerli oturum yoksa null; okumak yeni oturum acmaz)
+  channelSession(kanal, { olustur = true } = {}) {
     const t = this.now();
     const o = this.db.prepare('SELECT * FROM oturumlar WHERE kanal = ? AND arsiv = 0 ORDER BY updated DESC, id DESC LIMIT 1').get(kanal);
     if (o) {
       const last = this.db.prepare('SELECT MAX(ts) AS ts FROM messages WHERE oturum = ?').get(o.id).ts;
       if (last == null || t - last < sessionGap()) return o;
     }
+    if (!olustur) return null;
     const id = Number(this.db.prepare('INSERT INTO oturumlar(ts, updated, kanal) VALUES (?, ?, ?)').run(t, t, kanal).lastInsertRowid);
     return this.getSession(id);
   }
@@ -683,7 +685,7 @@ export class Store {
   }
 }
 
-const KANAL_ADI = { telegram: 'Telegram', whatsapp: 'WhatsApp', ses: 'Ses' }; // panel disi sahip kanallari (panel/web: NULL)
+const KANAL_ADI = { telegram: 'Telegram', whatsapp: 'WhatsApp', ses: 'Ses', senecharm: 'Senecharm' }; // panel disi sahip kanallari (panel/web: NULL)
 const sessionGap = () => ayar('oturum.araSaat') * 3600e3; // cagri aninda okunur
 
 // Aranabilir listeler: tablo, metin sutunlari, durum ve kaynak sutunu (yoksa null), zaman sutunu, siralama

@@ -105,8 +105,9 @@ export class Mind {
   // ekler: sohbete eklenen gorseller (data/gelen/sohbet altina goreli yollar)
   // sesli: sahibi bunu bilgisayarda sesli soyledi (pet/panel mikrofonu); cevap hoparlorden okunur
   // olcum: sesli turun zamanlari ({ t0, yaziBitti }; core/olcum.js), cevaba kadar tasinir
-  hear(text, channel = 'web', { ekler = [], sesli = false, olcum = null } = {}) {
-    const msg = this.store.addMessage({ role: 'sahip', text, channel });
+  // oturum: mesaj aktif panel sohbeti yerine bu sohbete yazilir (or. Senecharm'in kendi sohbeti); cevap da oraya gider
+  hear(text, channel = 'web', { ekler = [], sesli = false, olcum = null, oturum = null } = {}) {
+    const msg = this.store.addMessage({ role: 'sahip', text, channel, oturum });
     if (ekler.length) this.store.setMessageMeta(msg.id, { ekler });
     if (sesli) this.store.setMessageMeta(msg.id, { sesli: true });
     this.bus.ui({ type: 'message', role: 'sahip', text, channel, ekler, oturum: msg.oturum ?? null, ...(sesli ? { sesli: true } : {}) });

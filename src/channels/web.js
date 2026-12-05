@@ -201,7 +201,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     } catch { return []; }
   };
   const petDurum = () => ({ ozel: ozelSayfalar(), guncelleme: app.guncelleme?.durum().acik !== false, odak: odakDurum(), paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
-  const state = () => {
+  // Kendi sohbeti olan sahip arayuzleri (Senecharm): mesajlari panelin acik sohbetine degil kendi sohbetine gider
+  const AYRI_SOHBET = new Set(['senecharm']);
+  const ayriSohbet = (kanal) => (AYRI_SOHBET.has(kanal) ? app.store.channelSession(kanal).id : null);
+  const state = (kanal) => {
     const store = app.store;
     return {
       version: app.version,
@@ -211,7 +214,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       model: app.llm.name,
       dirs: app.watchedDirs(),
       oturum: (({ id, baslik, kanal } = {}) => ({ id: id ?? null, baslik: baslik || null, kanal: kanal || null }))(store.activeSession() || {}),
-      messages: store.recentMessages(100),
+      messages: AYRI_SOHBET.has(kanal) ? ((o) => (o ? store.sessionMessages(o.id, 100) : []))(store.channelSession(kanal, { olustur: false })) : store.recentMessages(100),
       actions: store.recentActions(60).map(eylemGorunum),
       events: store.recentEvents(80),
       intentions: store.openIntentions().map((i) => ({ ...i, ozet: i.ozet || kisaOzet(i.text) })),
@@ -276,7 +279,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       const k = identity(store);
       return { ok: true, dogdu: isBorn(store), ad: k.ad, neden: k.neden || '', surer: Boolean(dogumTuru && dogumTuru.store === store), hata: store.get('cevapsiz', []).some((m) => dogumMu(m.text)) };
     },
-    'GET /api/state': () => state(),
+    'GET /api/state': ({ kanal } = {}) => state(kanal),
     'GET /api/pet': () => petDurum(),
     'GET /api/sistem': () => sistemDurumu(),
     'GET /api/health': () => ({ ok: true, version: app.version, uptime: Math.round((Date.now() - status.startedAt) / 1000), model: status.model, telegram: status.telegram }),
@@ -351,10 +354,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       bus.ui({ type: 'refresh' });
       return { ok };
     },
-    'POST /api/say': async ({ text, gorseller }) => {
+    'POST /api/say': async ({ text, gorseller, kanal }) => {
       const ekler = saveImages(app.dataDir, gorseller);
       if ((!text || !String(text).trim()) && !ekler.length) throw Object.assign(new Error('boş'), { code: 400 });
-      mind.hear(String(text || '').trim().slice(0, 8000) || '(görsel)', 'web', { ekler });
+      mind.hear(String(text || '').trim().slice(0, 8000) || '(görsel)', 'web', { ekler, oturum: ayriSohbet(kanal) });
       return { ok: true, ekler };
     },
     'POST /api/ekran': async (b) => ({ ok: gate.services.screen?.deliver(b) || false }),
@@ -362,7 +365,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     // sesli soyledigi mesaj olur, cevabi hoparlorden gelir. Kayit diske yazilmaz; cevirmeden sonra atilir.
     // uyanma: kayit petin yerel "adini duydum" adayindan geldi. Yazi adla baslamiyorsa hicbir sey yapilmaz (atilir);
     // basliyorsa ad atilip kalan sesli mesaj olur. Yalniz ad soylendiyse { uyandi: true, text: '' }: pet dinlemeye gecer.
-    'POST /api/ses': async ({ data, mime, gonder, uyanma } = {}) => {
+    'POST /api/ses': async ({ data, mime, gonder, uyanma, kanal } = {}) => {
       const v = settings.get();
       if (!v.voice.elevenKey) throw Object.assign(new Error('Sesi yazıya çevirmek için ElevenLabs anahtarı gerekli (Ayarlar → Ses → ElevenLabs)'), { code: 409 });
       if (!v.ses.yaziyaCevir) throw Object.assign(new Error('Yazıya çevirme kapalı (Ayarlar → Ses → ElevenLabs → Konuştuklarımı yazıya çevirsin)'), { code: 409 });
@@ -377,10 +380,11 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
         const ad = identity(app.store).ad;
         const d = ad && text ? globalThis.AdEsle.dogrula(text, ad) : { ok: false, komut: '' };
         if (!d.ok) return { ok: true, uyandi: false, text: '' };
-        if (d.komut && gonder) mind.hear(d.komut, 'web', { sesli: true, olcum });
+        // Petin "adini duydum"u Senecharm acikken onun sohbetine gider
+        if (d.komut && gonder) mind.hear(d.komut, 'web', { sesli: true, olcum, oturum: ayriSohbet(kanal || (mind.senecharmAcik?.() ? 'senecharm' : null)) });
         return { ok: true, uyandi: true, text: d.komut };
       }
-      if (text && gonder) mind.hear(text, 'web', { sesli: true, olcum });
+      if (text && gonder) mind.hear(text, 'web', { sesli: true, olcum, oturum: ayriSohbet(kanal) });
       return { ok: true, text };
     },
     // Sahibi konusmaya baslayinca calan ses susar (soz kesme)
