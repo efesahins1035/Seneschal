@@ -64,6 +64,8 @@ test('/api/ses: ElevenLabs yoksa 409; varsa yazıya çevirir, gonder ile sesli m
   const port = 22000 + Math.floor(Math.random() * 1000);
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
+  // Makinede yerel Whisper kurulu olabilir; bu test ElevenLabs yolunu sinar
+  app.settings.update({ ses: { yaziMotoru: 'elevenlabs' } });
   const asil = globalThis.fetch;
   let giden = null;
   globalThis.fetch = async (u, o) => {
