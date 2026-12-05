@@ -4,7 +4,7 @@
 (function (root) {
   // Saf karar (test/kayit.test.js): kayit surerken her olcumde ne yapilacagi.
   // t: baslangictan beri ms; sonSes: son konusma duyulan an (ms, hic yoksa null)
-  function karar(t, sonSes, { sessizMs = 1300, ilkBekleMs = 7000, enUzunMs = 30000 } = {}) {
+  function karar(t, sonSes, { sessizMs = 1700, ilkBekleMs = 7000, enUzunMs = 30000 } = {}) {
     if (t >= enUzunMs) return 'bitir';
     if (sonSes == null) return t >= ilkBekleMs ? 'iptal' : 'devam';
     return t - sonSes >= sessizMs ? 'bitir' : 'devam';
@@ -28,9 +28,11 @@
 
   // Doner: { durdur(), sonuc: Promise<{ blob, mime, konustu, ms }> }. durdur() kaydi o anda bitirir (sonuc yine gelir).
   async function dinle({ onSeviye = null, ...secenek } = {}) {
-    const akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // Gurultu bastirma kapali: konusmayi da kirpiyordu (kelime sonlari, ozel adlar); Scribe gurultuyu kendisi kaldiriyor.
+    // Yanki giderme acik kalir (hoparlorden gelen cevap kayda girmesin), tek kanal.
+    const akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
     const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((m) => window.MediaRecorder?.isTypeSupported?.(m)) || '';
-    const kayit = new MediaRecorder(akis, mime ? { mimeType: mime } : undefined);
+    const kayit = new MediaRecorder(akis, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 96000 });
     const ctx = new AudioContext();
     // Kullanici hareketi olmadan (pet: genel kisayol) baglam askida baslayabilir; askidaysa olcum hep sifir olur
     if (ctx.state === 'suspended') await ctx.resume().catch(() => {});

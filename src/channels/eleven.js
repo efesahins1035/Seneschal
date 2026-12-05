@@ -1,6 +1,7 @@
 // ElevenLabs seslendirme: Seneschal'in sesi. Yalnizca soylenecek metin gider; anahtar hata metinlerine sizmaz.
 // Ayar yoksa ya da istek basarisizsa cagiran taraf yerel sese (tarayici / Windows) duser.
 import { speakable } from '../hands/system.js';
+import { log } from '../core/log.js';
 import { ayar } from '../core/ayar.js';
 import { VOICE_TAG_RE, stripVoiceTags } from './voice-tags.js';
 export { VOICE_TAG_RE, stripVoiceTags };
@@ -106,16 +107,29 @@ export function countEleven(store, chars, now = store.now()) {
 
 // Konusmadan yaziya (ElevenLabs Scribe): sahibinin Telegram sesli mesajlari yaziya cevrilir.
 // Ayni anahtar; ses dosyasi ElevenLabs'e gider (yalniz sahibin kendi mesaji). Basarisizsa null: cagiran eski yola duser.
-export async function elevenTranscribe({ key, file, data = null, name = 'ses.ogg', language = 'tr', model = 'scribe_v2', fetchImpl = fetch, timeoutMs = 60000 }) {
+// keyterms: bilinen adlar (asistanin, sahibinin, tanidiklarin, uygulamalarin); Scribe onlara yonelir (%20 ek ucret).
+// Yeni model ya da keyterms reddedilirse (400/404/422) bir kez eski yoldan (scribe_v2, keyterms yok) denenir: yaziya cevirme bozulmaz.
+export async function elevenTranscribe({ key, file, data = null, name = 'ses.ogg', language = 'tr', model = 'scribe_v3', keyterms = [], fetchImpl = fetch, timeoutMs = 60000 }) {
   if (!key) return null;
   const fs = await import('node:fs/promises');
   const buf = data || await fs.readFile(file);
   if (buf.length > 25 * 1024 * 1024) return null;
-  const form = new FormData();
-  form.append('file', new Blob([buf]), name);
-  form.append('model_id', model);
-  if (language) form.append('language_code', language);
-  const r = await fetchImpl('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': key }, body: form, signal: AbortSignal.timeout(timeoutMs) });
+  const istek = (m, terimler) => {
+    const form = new FormData();
+    form.append('file', new Blob([buf]), name);
+    form.append('model_id', m);
+    if (language) form.append('language_code', language);
+    form.append('tag_audio_events', 'false');
+    for (const t of terimler) form.append('keyterms', t);
+    return fetchImpl('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': key }, body: form, signal: AbortSignal.timeout(timeoutMs) });
+  };
+  const terimler = (keyterms || []).slice(0, 100);
+  let r = await istek(model, terimler);
+  if (!r.ok && [400, 404, 422].includes(r.status) && (model !== 'scribe_v2' || terimler.length)) {
+    let neden = ''; try { neden = String((await r.text?.()) || '').slice(0, 200); } catch { /* */ }
+    log.warn(`Yazıya çevirme: ${model} + ${terimler.length} terim reddedildi (HTTP ${r.status}${neden ? `: ${neden}` : ''}); scribe_v2 ile denendi.`);
+    r = await istek('scribe_v2', []);
+  }
   if (!r.ok) throw new Error(`ElevenLabs yazıya çevirme: HTTP ${r.status}`);
   const j = await r.json();
   const text = String(j.text ?? j.transcripts?.map((t) => t.text).join(' ') ?? '').trim();

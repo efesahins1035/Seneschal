@@ -15,7 +15,8 @@ test('kayıt kararı: konuşma yoksa bir süre bekler sonra iptal; susunca biter
   assert.equal(karar(1000, null), 'devam');
   assert.equal(karar(7000, null), 'iptal', 'hiç konuşmadı');
   assert.equal(karar(3000, 2500), 'devam', 'yeni sustu');
-  assert.equal(karar(3900, 2500), 'bitir', '1,3 sn sessizlik');
+  assert.equal(karar(3900, 2500), 'devam', 'kısa duraklama kaydı kesmez');
+  assert.equal(karar(4300, 2500), 'bitir', '1,7 sn sessizlik');
   assert.equal(karar(30000, 29990), 'bitir', 'en uzun süre');
   assert.equal(karar(2000, 1000, { sessizMs: 500 }), 'bitir');
 });

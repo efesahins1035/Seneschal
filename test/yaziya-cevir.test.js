@@ -13,11 +13,41 @@ test('yazıya çevirme: Scribe isteği (anahtar, model, dil); metin döner', asy
   assert.equal(t, "Yarın 10'da toplantı var");
   assert.equal(istek.url, 'https://api.elevenlabs.io/v1/speech-to-text');
   assert.equal(istek.o.headers['xi-api-key'], 'sk_x');
-  assert.equal(istek.o.body.get('model_id'), 'scribe_v2');
+  assert.equal(istek.o.body.get('model_id'), 'scribe_v3');
   assert.equal(istek.o.body.get('language_code'), 'tr');
+  assert.equal(istek.o.body.get('tag_audio_events'), 'false');
   assert.equal(await elevenTranscribe({ key: '', data: Buffer.from('x'), fetchImpl }), null, 'anahtar yoksa null');
   await assert.rejects(elevenTranscribe({ key: 'k', data: Buffer.from('x'), fetchImpl: async () => ({ ok: false, status: 401 }) }), /HTTP 401/);
   assert.equal(await elevenTranscribe({ key: 'k', data: Buffer.from('x'), fetchImpl: async () => ({ ok: true, json: async () => ({ transcripts: [{ text: 'bir' }, { text: 'iki' }] }) }) }), 'bir iki');
+});
+
+test('yazıya çevirme: bilinen adlar keyterms olarak gider; reddedilirse eski yoldan bir kez daha denenir', async () => {
+  const istekler = [];
+  const fetchImpl = async (url, o) => {
+    istekler.push({ model: o.body.get('model_id'), terimler: o.body.getAll('keyterms') });
+    return istekler.length === 1 ? { ok: false, status: 422 } : { ok: true, json: async () => ({ text: 'Merhaba Loris' }) };
+  };
+  const t = await elevenTranscribe({ key: 'k', data: Buffer.from('x'), keyterms: ['Loris', 'Atlas'], fetchImpl });
+  assert.equal(t, 'Merhaba Loris');
+  assert.deepEqual(istekler, [{ model: 'scribe_v3', terimler: ['Loris', 'Atlas'] }, { model: 'scribe_v2', terimler: [] }]);
+  // Yetki hatasi yedek yola dusmez
+  let n = 0;
+  await assert.rejects(elevenTranscribe({ key: 'k', data: Buffer.from('x'), keyterms: ['Loris'], fetchImpl: async () => { n++; return { ok: false, status: 401 }; } }), /HTTP 401/);
+  assert.equal(n, 1);
+});
+
+test('ses terimleri: asistanin ve sahibinin adi, tanidiklar, genel uygulama adlari; tekrar ve yasak karakter yok', async () => {
+  const { sesTerimleri } = await import('../src/channels/ses-terimleri.js');
+  const store = {
+    get: (k) => (k === 'kimlik' ? { ad: 'Atlas', sahip: { ad: 'Deniz' } } : null),
+    db: { prepare: () => ({ all: () => [{ ad: 'Ayşe Yılmaz' }, { ad: 'atlas' }, { ad: 'a{b}' }, { ad: 'x'.repeat(60) }] }) },
+  };
+  const t = sesTerimleri(store);
+  assert.deepEqual(t.slice(0, 4), ['Atlas', 'Deniz', 'Ayşe Yılmaz', 'ab']);
+  assert.ok(t.includes('Telegram'));
+  assert.ok(!t.some((x) => x.length > 50));
+  assert.ok(t.length <= 90);
+  assert.deepEqual(sesTerimleri({ get: () => null, db: { prepare: () => { throw new Error('yok'); } } }).slice(0, 1), ['Seneschal']);
 });
 
 const dirs = [];

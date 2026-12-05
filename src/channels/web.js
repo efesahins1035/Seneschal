@@ -37,6 +37,7 @@ import { olc, ozet as olcumOzet, baglamOzet, gosterge } from '../core/olcum.js';
 import { hesapBilgisi } from './ollama-hesap.js';
 import * as sinirlar from '../core/sinirlar.js';
 import { kurulular as kodKurulular } from '../hands/kod.js';
+import { sesTerimleri } from './ses-terimleri.js';
 
 const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', copilot: 'Copilot', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
 
@@ -373,7 +374,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       if (buf.length < 200) return { ok: true, text: '' };
       const ext = /ogg/.test(mime) ? 'ogg' : /mp4|m4a/.test(mime) ? 'm4a' : /wav/.test(mime) ? 'wav' : 'webm';
       const t0 = Date.now();
-      const text = String((await elevenTranscribe({ key: v.voice.elevenKey, data: buf, name: `ses.${ext}` })) || '').trim().slice(0, 4000);
+      const text = String((await elevenTranscribe({ key: v.voice.elevenKey, data: buf, name: `ses.${ext}`, keyterms: sesTerimleri(app.store) })) || '').trim().slice(0, 4000);
       olc('ses.yazi', Date.now() - t0);
       const olcum = { t0, yaziBitti: Date.now() };
       if (uyanma) {
