@@ -1,4 +1,4 @@
-// Oyun alani (docs/TESTING.md) bulgularinin kod duzeyindeki duzeltmeleri.
+// Uzun simulasyon bulgularinin kod duzeyindeki duzeltmeleri.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/core/db.js';
@@ -301,7 +301,7 @@ test('Persona 5: ayni akraba ikinci kayit olmaz; grup adi kisi kimligi olmaz; PA
 test('Persona 5: PDF okuyucu ASCII85 ve gomulu yazi tipli (ToUnicode) PDF\'leri okur', async () => {
   const { pdfText } = await import('../src/hands/tools.js');
   const fs = await import('node:fs');
-  for (const f of ['tahlil_ascii85.pdf', 'tahlil_gomulu_font.pdf']) assert.match(pdfText(fs.readFileSync(`scripts/oyun/ek/${f}`)), /HbA1c: %8\.9/);
+  for (const f of ['tahlil_ascii85.pdf', 'tahlil_gomulu_font.pdf']) assert.match(pdfText(fs.readFileSync(`test/yardim/${f}`)), /HbA1c: %8\.9/);
   // Word/e-Devlet gibi: metin glif kodlariyla (<0001>), anlam ToUnicode CMap'te
   const cmap = '/CIDInit /ProcSet findresource begin\nbegincmap\n2 beginbfchar\n<0001> <0130>\n<0002> <015F>\nendbfchar\n1 beginbfrange\n<0003> <0005> <0061>\nendbfrange\nendcmap';
   const icerik = 'BT /F1 12 Tf 10 10 Td <000100030002> Tj ET';

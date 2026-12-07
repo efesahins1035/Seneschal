@@ -102,7 +102,6 @@ See [SECURITY.md](SECURITY.md) for the trust model and how to report a vulnerabi
 - `npm run check`: `node --check` on every .js file (runs before `npm test`).
 - `npm test`: unit and integration tests with a fake model; never touches a real model.
 - `npm run degerlendir`: measures reasoning with a **real model** on scenarios (a joke message, a long silence, an email injection, a night-time emergency…) in a fake home folder.
-- `node scripts/oyun.js`: the playground, which runs the real app through fictional personas' weeks and months ([docs/TESTING.md](docs/TESTING.md)).
 - `npm start`: run it; `SENESCHAL_DATA` and `PORT` select a separate data folder and port.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.

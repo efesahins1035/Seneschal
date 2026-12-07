@@ -6,7 +6,7 @@
 
 - [ ] `npm test` passes
 - [ ] New or changed behaviour has a test
-- [ ] Playground or `npm run degerlendir` run (if the change depends on the model's judgment)
+- [ ] `npm run degerlendir` run (if the change depends on the model's judgment)
 
 ## Action limits
 

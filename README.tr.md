@@ -127,7 +127,7 @@ src/
   ward/       sohbette kurulan ekranların tarifi, doğrulaması ve sunucu tarafı çalıştırması
 public/       web arayüzü (panel, ayarlar, oturumlar, filtreler, doğum ekranı)
 pet/          Electron masaüstü peti ve panel penceresi
-scripts/      check.js (sözdizimi), degerlendir.js (gerçek model değerlendirmesi), oyun.js ve oyun/ (oyun alanı), sifirla.js
+scripts/      check.js (sözdizimi), degerlendir.js (gerçek model değerlendirmesi), sifirla.js
 test/         sahte modelle birim ve bütünleşik testler
 docs/         belgeler
 ```

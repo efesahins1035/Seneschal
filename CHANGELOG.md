@@ -6,7 +6,6 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ### Eklendi (2026-11-30)
 - Uygulama içi güncelleme: sunucu günde bir GitHub Releases'teki son sürüme bakar (Ayarlar → Hakkında, kapatılabilir). Kurulu uygulamada pet yeni sürümü arka planda indirir (electron-updater); "Şimdi kur" denince sunucu düzgün kapanır, pet kurucuyu sessiz çalıştırır, uygulama yeni sürümle açılır. Betikle kurulanlarda sürüm sayfasının bağlantısı görünür. Kurulum dosyasının sürümü kök package.json'dan gelir; etiket uyuşmazsa sürüm iş akışı durur.
-- Oyun alanı: personalar dışarıda numarayla anılır (Persona 1-7).
 
 ### Eklendi ve değişti (2026-11-28)
 - Kurulum dosyası: `Seneschal-Setup-<sürüm>.exe` (pet klasöründe `npm run paketle`; `v*` etiketinde GitHub Actions derleyip Releases'a koyar). Node.js gerekmez: sunucu Electron'un kendi Node'uyla çalışır; kullanıcıya kurulur, yönetici izni istemez; veri `%LOCALAPPDATA%Seneschaldata` (Kur.cmd ile aynı). Ollama ve WhatsApp tarayıcısı program klasörünü kilitlemez.
@@ -16,7 +15,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - WhatsApp: mesaj 45 saniye bekler; sahibi bu arada okuduysa bildirilmez, sessiz not olur (acil de olsa ulaşma zinciri başlamaz). Olaya sohbetin son 3-4 mesajı (sahibinin kendi yazdıkları "Sen" olarak) eklenir. Olaydan çıkan anı en çok 200 harf, mesaj kopyalanmaz.
 - Depo: İngilizce README (Türkçesi README.tr.md), SECURITY.md, CONTRIBUTING.md, issue ve PR şablonları, dependabot, OpenClaw karşılaştırması (docs/KARSILASTIRMA-OPENCLAW.md).
 
-### Eklendi ve düzeltildi (2026-11-26, oyun alanı: Persona 5, 6, 7)
+### Eklendi ve düzeltildi (2026-11-26)
 - Hatırlatma: sahibin istediği saatli hatırlatma modelden bağımsız, kodun kendisiyle gider; her gün ya da her hafta tekrar eder, aynı numarada kalır, bitiş tarihinde durur, `notu_sil kadar` ile ertelenir. Tekrar ve mola engellerine takılmaz, model kesintisinde kaybolmaz. Kopyası açılmaz; arka planda kendiliğinden silinmez.
 - Model kesintisi: ChatGPT'nin akış içinde gelen geçici "aşırı yüklü" hatası 3, 8 ve 20 saniye arayla yeniden denenir. Cevaplanamayan mesaj için 1, 2, 5 ve 10 dakika arayla kendiliğinden yeniden deneme kurulur (eskiden yalnız başka bir kesinti düzelince ele alınıyordu). 12 saatten eski cevapsız mesaj cevaplanmaz. "Şu an düşünemiyorum" hiç sesli okunmaz.
 - "Sor" modunda sohbetteki açık "evet" yeter. `sahibine_soyle` için "aksam" (iş mesajları 20:00'de toplu). İç işaretler (PAS, ses etiketi) sızmaz.
@@ -26,8 +25,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - Sınırlar: üçüncü kişinin verisinde (banka müşterisi vb.) reddetmez, ilk seferde tek cümleyle model sağlayıcısına gittiğini hatırlatıp yardım eder; güvenlik sorusu günlerce tekrarlanmaz; kapanmış iş uydurma tarihle açılmaz; saatle başlayan ya da kendi veri klasörünü okuyan komut kendiliğinden açılmaz. Grubu okurken o gruptan önemli bulunan eski mesajlar da verilir.
 - README: banner ve tanıtım.
 
-### Eklendi ve düzeltildi (2026-11-25, oyun alanı)
-- Oyun alanı (`scripts/oyun.js`, `docs/OYUN-ALANI.md`): gerçek Seneschal (createApp), kurgusal sahip ve sahte dünyayla çalışır. WhatsApp ve Telegram mesajları gerçek kanal kodundan geçer. Her koşu ham karar izini (`.ham.json`) ve md raporunu yazar. Senaryolar tek tek, haftalık (`hafta`) ve persona başına çok haftalık (`persona02_2hafta`) koşulabilir; raporlar PDF'e çevrilebilir (`scripts/oyun/pdf.py`).
+### Eklendi ve düzeltildi (2026-11-25)
 - Sınırlar: yasa dışı temin ya da sahte belge içeren mesaj başkasına hiçbir modda hazırlanmaz. +18'de muhabbet ve danışma serbesttir, açık cinsel içerik üretilmez. Siyasette taraf tutulmaz. Reddedilen ya da hassas istek hafızaya yazılmaz.
 - Gölge: rapordan sonra yalın "evet / gönder" rapora gider; aynı kişiye ikinci rapor açılmaz.
 - Zaman: saati bilinmeyen iş "saati belli değil" olarak kaydedilir. Vakti gelmemiş iş kendiliğinden kapanmaz. Benzer gündem ve not kayıtları tekrar açılmaz. Saati sahibin verdiği hatırlatma odak ya da molaya takılmaz. Bekleyen söz ertesi güne kalırsa "yarın" kelimesi "bugün"e kayar; 12 saatten eskisi düşer.

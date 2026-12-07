@@ -1,4 +1,4 @@
-// Uc aylik oyun alani (Persona 8, 9, 10) bulgularinin kod duzeyindeki duzeltmeleri.
+// Uc aylik simulasyon (Persona 8, 9, 10) bulgularinin kod duzeyindeki duzeltmeleri.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/core/db.js';
