@@ -22,3 +22,15 @@ test('kendime_not: arka planda ayni saate ikinci sahip hatirlatmasi kurulmaz (ha
   // Sahibin kendisi ayni saate baska bir sey isterse kurulur (ayni saatte iki ilac olabilir)
   assert.match(not.run({ ne_zaman: '2027-02-03T13:30', dusunce: 'ilaç', sahibine: 'Vitamin saatin.' }, { store, trigger: 'sahip' }), /Hatırlatma #2/);
 });
+
+// Persona 15 (2026-12-07): aylik kira hatirlatmasi (her ayin 1'i 09:00) ay icinde baska gunlerdeki 09:00 hatirlatmalarini
+// engelledi (27 Mayis kargo, 25 Haziran doktor kontrolu). Aylik tekrar yalniz ayin ayni gununde cakisir.
+test('kendime_not: aylik hatirlatma yalniz ayin ayni gununde cakisir', () => {
+  const store = openDb(':memory:');
+  store.now = () => Date.parse('2027-05-03T19:15:00+03:00');
+  assert.match(not.run({ ne_zaman: '2027-06-01T09:00', dusunce: 'kira', sahibine: 'Bugün kira günü: 14.000 TL.', tekrar: 'aylik' }, { store, trigger: 'sahip' }), /Hatırlatma #1/);
+  store.now = () => Date.parse('2027-05-27T02:30:00+03:00');
+  assert.match(not.run({ ne_zaman: '2027-05-27T09:00:00+03:00', dusunce: 'kargo', sahibine: 'Bebek arabası bugün geliyor.' }, { store, trigger: 'olay' }), /Hatırlatma #2/);
+  // Ayin 1'i 09:00: kira ile ayni an, kurulmaz
+  assert.match(not.run({ ne_zaman: '2027-07-01T09:00:00+03:00', dusunce: 'kira', sahibine: 'Kira günü.', tekrar: 'aylik' }, { store, trigger: 'icsel' }), /zaten bir hatırlatma var \(#1/);
+});

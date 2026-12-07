@@ -428,8 +428,12 @@ export const tools = [
       if (sahibine && trigger && trigger !== 'sahip') {
         const saatOf = (t) => new Date(t).toLocaleTimeString('tr-TR', { timeZone: TZ(), hour: '2-digit', minute: '2-digit' });
         const gunOf = (t) => new Date(t).toLocaleDateString('en-GB', { timeZone: TZ(), weekday: 'short' });
+        const ayinGunu = (t) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ(), day: 'numeric' }).format(new Date(t)));
+        // Tekrarli not yalniz kendi gununde cakisir: haftalik ayni hafta gunu, aylik (aylik:N) ayin N'inci gunu
+        const ayniGun = (n, t) => (n.tekrar === 'haftalik' ? gunOf(n.due) === gunOf(t)
+          : String(n.tekrar).startsWith('aylik') ? ayinGunu(t) === (Number(String(n.tekrar).split(':')[1]) || ayinGunu(n.due)) : true);
         const var_ = store.db.prepare('SELECT id, due, sahibine, tekrar FROM intentions WHERE done = 0 AND sahibine IS NOT NULL').all()
-          .find((n) => Math.abs(n.due - due) <= 15 * 60e3 || (n.tekrar && saatOf(n.due) === saatOf(due) && (n.tekrar !== 'haftalik' || gunOf(n.due) === gunOf(due))));
+          .find((n) => Math.abs(n.due - due) <= 15 * 60e3 || (n.tekrar && saatOf(n.due) === saatOf(due) && ayniGun(n, due)));
         if (var_) return `Bu saatte sahibine zaten bir hatırlatma var (#${var_.id}: "${String(var_.sahibine).slice(0, 80)}"); yenisini açmadın. Aynı şeyse bir şey yapma; farklıysa sahibine sor.`;
       }
       // Aylik: ayin gunu kayitta durur (31 Ocak -> 28 Subat -> 31 Mart)
