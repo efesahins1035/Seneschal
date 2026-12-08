@@ -4,7 +4,7 @@ Read [SENESCHAL.md](SENESCHAL.md) (vision, core and action limits) and [docs/MIM
 
 ## What Seneschal is
 
-A personal assistant that lives on one computer and decides for itself what matters, when to say it and how. It is a general reasoning agent, not a list of features: examples such as "save the PDF" or "remind me of the exam" are outcomes of its judgment, not modules to build.
+A personal assistant that lives on one computer and decides for itself what matters, when to say it and how. It is a general reasoning agent, not a bot that waits for commands. It has skills and tools (saving a PDF, downloading, browsing) and uses them when asked, but the real test is that it also uses them unprompted, on its own judgment: noticing that an incoming PDF matters and saving it, or that an exam is coming and reminding.
 
 ## Invariants
 
