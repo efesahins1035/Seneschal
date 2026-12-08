@@ -17,6 +17,8 @@ const DEFAULT_PERMS = {
   // "su dosyayi oku, su adrese gonder" diye kandirabilir. Sahibinin mesajina cevapta serbesttir.
   sayfa_oku: 'sor',
   web_ara: 'sor',
+  // Kendi tarayicisi: kendiliginden sayfa acmak sorulur; tiklamak ve yazmak (form, dugme) her turda sorulur
+  tarayici: 'sor',
   // Sahibinin ekledigi MCP sunucularinin araclari (hands/mcp.js): ne yaptiklari sunucuya bagli, once sorulur
   mcp_cagir: 'sor',
   // Kendini genisletme: yeni beceri sahibinin onayiyla kaydolur; kayitli beceriyi calistirmak da once sorulur
@@ -32,6 +34,7 @@ export const PERM_TOOLS = [
   ['eposta_gonder', 'Senin adına e-posta göndermek'],
   ['sayfa_oku', 'Kendi kararıyla web sayfası açmak (sen sormadan)'],
   ['web_ara', 'Kendi kararıyla internette aramak (sen sormadan)'],
+  ['tarayici', 'Kendi tarayıcısında tıklamak, yazmak (ve sormadan sayfa açmak)'],
   ['mcp_cagir', 'Bağladığın MCP sunucularının araçlarını kullanmak'],
   ['beceri_yaz', 'Kendine yeni beceri (betik) yazıp kaydetmek'],
   ['beceri_calistir', 'Yazdığı becerileri çalıştırmak'],
@@ -382,11 +385,22 @@ function golgeMetni(name, a, risk) {
   return `Gölge: ${describe(name, a)}${a.neden ? `\nNeden: ${a.neden}` : ''}\n(Yapmadım.)`;
 }
 
+// Tarayici eyleminin sahibine soylenen hali
+function tarayiciNe(a) {
+  const hedef = a.metin && a.eylem !== 'yaz' ? `"${a.metin}"` : a.secici ? `(${a.secici})` : '';
+  if (a.eylem === 'tikla') return `Tarayıcımda şuna tıklamak istiyorum: ${hedef}`;
+  if (a.eylem === 'yaz') return `Tarayıcımda ${a.secici} alanına şunu yazmak istiyorum: "${String(a.metin ?? '').slice(0, 200)}"${a.tus ? ` ve ${a.tus}` : ''}`;
+  if (a.eylem === 'ara') return `Tarayıcımda şunu aramak istiyorum: "${a.sorgu}"`;
+  if (a.url) return `Tarayıcımda şu sayfayı açmak istiyorum: ${a.url}`;
+  return `Tarayıcımda şunu yapmak istiyorum: ${a.eylem} ${hedef}`.trim();
+}
+
 function describe(name, a) {
   if (name === 'baskasina_mesaj') return `${a.kisi} kişisine${a.kanal ? ` (${a.kanal})` : ''} şunu yazardım: "${a.mesaj}"`;
   if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${kisaKomut(a.komut)}`;
   if (name === 'sayfa_oku') return `Şu sayfayı açmak istiyorum: ${a.url}`;
   if (name === 'web_ara') return `İnternette şunu aramak istiyorum: "${a.sorgu}"`;
+  if (name === 'tarayici') return tarayiciNe(a);
   if (name === 'beceri_calistir') return `${a.ad} becerimi şu değerlerle çalıştırmak istiyorum: ${JSON.stringify(a.degerler || {}).slice(0, 600)}`;
   if (name === 'mcp_cagir') return `${a.sunucu} sunucusunun ${a.arac} aracını şu parametrelerle kullanmak istiyorum: ${JSON.stringify(a.args || {}).slice(0, 600)}`;
   if (name === 'eposta_gonder') return `${a.kime} adresine şu e-postayı gönderirdim:

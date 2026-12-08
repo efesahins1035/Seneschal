@@ -5,7 +5,7 @@
 // Grubu olmayan arac cekirdektir (hafiza, sahibine soylemek, gundem, not, beklenti, kim_bu...)
 export const GRUPLAR = {
   dosya: ['klasor_listele', 'dosya_oku', 'notlarda_ara', 'dosyala'],
-  web: ['web_ara', 'sayfa_oku'],
+  web: ['web_ara', 'sayfa_oku', 'tarayici'],
   bilgisayar: ['komut_calistir', 'sistem_durumu', 'ekrana_bak'],
   kod: ['kod_yaz'],
   eposta: ['eposta_oku', 'eposta_gonder'],
@@ -24,7 +24,7 @@ export const grubuOf = (ad) => GRUBU.get(ad) || null;
 // Sahibinin yazdigindan ipucu (Turkce kokler; buyuk/kucuk ve sapka harf onemsiz). Genis tutulur.
 const IPUCU = {
   dosya: /dosya|klas[oö]r|indir|belge|pdf|docx|xlsx|masa[uü]st|not(lar|um|lar[ıi]m)|obsidian|kaydet|ta[sş][ıi]|yerle[sş]tir/i,
-  web: /internet|web|site|ara(r m[ıi]s[ıi]n|[sş]t[ıi]r)|google|haber|fiyat|nedir|ne demek|link|http|hava durumu|kur(u)? ne|son durum|kim(dir)?\b/i,
+  web: /internet|web|site|taray[ıi]c[ıi]|sayfa|ekran g[oö]r[uü]nt[uü]s[uü]|kayna[kğ][ıi]n[ıi]|ara[sş]t[ıi]r|ara(r m[ıi]s[ıi]n|[sş]t[ıi]r)|google|haber|fiyat|nedir|ne demek|link|http|hava durumu|kur(u)? ne|son durum|kim(dir)?\b/i,
   bilgisayar: /bilgisayar|komut|[çc]al[ıi][sş]t[ıi]r|powershell|terminal|ekran(a|[ıi]m)|pil|disk|bellek|ram|i[sş]lemci|program|uygulama|y[uü]kle|kapat|s[ıi]f[ıi]rla|sistem/i,
   eposta: /e-?posta|mail|gmail|outlook|gelen kutu|hocaya yaz|cevap yaz/i,
   takvim: /takvim|ders|s[ıi]nav|vize|final|yar[ıi]n|bug[uü]n|hafta|toplant[ıi]|randevu|program[ıi]m|ne var|saat ka[çc]|pazartesi|sal[ıi]|[çc]ar[sş]amba|per[sş]embe|cuma|cumartesi|pazar/i,

@@ -24,7 +24,8 @@ import { elevenReady, elevenSpeech, pcmToWav, countEleven } from './channels/ele
 import { yaziyaCevir } from './channels/yazi-motoru.js';
 import { speakAloud, stopSpeaking } from './hands/system.js';
 import { Telegram } from './channels/telegram.js';
-import { WhatsApp } from './channels/whatsapp.js';
+import { WhatsApp, findBrowser } from './channels/whatsapp.js';
+import { Tarayici, profilYolu } from './hands/tarayici.js';
 import { startWeb } from './channels/web.js';
 import { watchFiles, defaultDirs } from './senses/files.js';
 import { startClock } from './senses/clock.js';
@@ -192,6 +193,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     },
   };
   gate.services.screen = new ScreenBridge(bus);
+  // Kendi tarayicisi: ilk kullanimda acilir, 10 dk bos kalinca kapanir
+  gate.services.tarayici = new Tarayici({ profil: profilYolu(dataDir), exe: () => findBrowser(env) });
   gate.services.look = { changed: () => bus.ui({ type: 'look', ...lookView(app.store) }) };
 
   let watcher = null;
@@ -517,6 +520,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       await adim('ritim', () => rhythm?.stop());
       await adim('telegram', () => telegram?.stop());
       await adim('whatsapp', () => whatsapp?.stop());
+      await adim('tarayıcı', () => gate.services.tarayici?.kapat(), 3000);
       await adim('e-posta', () => email.stop());
       await adim('bildirimler', () => notes?.stop());
       await adim('takvim', () => calendar.stop());

@@ -1,0 +1,102 @@
+// Seneschal'in kendi tarayicisi (hands/tarayici.js): gercek Chromium yerine sahte tarayici; ag yok.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Tarayici, guvenliUrl } from '../src/hands/tarayici.js';
+import { tools } from '../src/hands/tools.js';
+
+const arac = tools.find((t) => t.name === 'tarayici');
+
+// Sahte DOM: evaluate cagrisi bu belgeyle calisir
+function belge({ metin = '', linkler = [], alanlar = {}, sonuclar = [] } = {}) {
+  const a = (l) => ({ innerText: l.t, href: l.h, title: '', closest: () => a(l), click() { this.tiklandi = true; } });
+  const anchors = linkler.map(a);
+  return {
+    body: { innerText: metin, querySelectorAll: (s) => (s === 'a[href]' ? anchors : []) },
+    querySelector: (s) => alanlar[s] || null,
+    querySelectorAll: (s) => {
+      if (s === 'a[href]') return anchors;
+      if (s === '.result') return sonuclar.map((r) => ({ querySelector: (q) => (q === 'a.result__a' ? { href: r.h, innerText: r.t } : q === '.result__snippet' ? { innerText: r.s } : null) }));
+      return anchors;
+    },
+  };
+}
+
+function sahte(dom) {
+  const kayit = { git: [], yazilan: [], istek: null };
+  const sayfa = {
+    url: () => kayit.git.at(-1) || 'about:blank',
+    title: async () => 'Örnek Sayfa',
+    isClosed: () => false,
+    on: (ad, f) => { if (ad === 'request') kayit.istek = f; },
+    setRequestInterception: async () => {},
+    goto: async (u) => { kayit.git.push(u); return { status: () => 200 }; },
+    evaluate: async (fn, ...args) => { globalThis.document = dom(); globalThis.window = { innerHeight: 900, scrollBy() {} }; try { return fn(...args); } finally { delete globalThis.document; delete globalThis.window; } },
+    content: async () => '<html><body>kaynak</body></html>',
+    screenshot: async () => 'UE5H',
+    type: async (s, m) => { kayit.yazilan.push([s, m]); },
+    keyboard: { press: async () => {} },
+    goBack: async () => {},
+  };
+  const browser = { newPage: async () => sayfa, on() {}, target: () => ({ createCDPSession: async () => ({ send: async () => {} }) }), close: async () => { kayit.kapandi = true; } };
+  return { kayit, t: new Tarayici({ baslat: async () => browser, bostaMs: 60e3 }) };
+}
+
+test('guvenliUrl: yerel ag ve bu bilgisayar acilmaz', () => {
+  for (const u of ['http://127.0.0.1:7900/api', 'http://localhost/', 'http://192.168.1.1', 'http://10.0.0.5', 'http://172.20.1.1', 'http://[::1]/', 'http://2130706433/', 'file:///C:/x', 'chrome://settings', 'http://panel.localhost/']) {
+    assert.equal(guvenliUrl(u), false, u);
+  }
+  for (const u of ['https://example.org/a', 'http://8.8.8.8/', 'data:text/plain,x', 'about:blank']) assert.equal(guvenliUrl(u), true, u);
+});
+
+test('ac: metin ve baglantilar gelir; yerel adres tarayici acilmadan reddedilir', async () => {
+  const { t, kayit } = sahte(() => belge({ metin: 'Merhaba dünya', linkler: [{ t: 'Devamı', h: 'https://example.org/b' }] }));
+  await assert.rejects(t.ac('http://127.0.0.1:7900/'), /Yerel ağ/);
+  assert.equal(kayit.git.length, 0);
+  const r = await t.ac('https://example.org/a');
+  assert.match(r, /Sayfa: Örnek Sayfa — https:\/\/example\.org\/a/);
+  assert.match(r, /Merhaba dünya/);
+  assert.match(r, /Devamı → https:\/\/example\.org\/b/);
+});
+
+test('sayfanin icinden yerel aga istek kesilir', async () => {
+  const { t, kayit } = sahte(() => belge());
+  await t.ac('https://example.org/a');
+  const sonuc = [];
+  const istek = (u) => ({ url: () => u, continue: async () => sonuc.push(['devam', u]), abort: async () => sonuc.push(['kes', u]) });
+  kayit.istek(istek('http://127.0.0.1:7900/api/onay'));
+  kayit.istek(istek('https://cdn.example.org/x.js'));
+  assert.deepEqual(sonuc.map((s) => s[0]), ['kes', 'devam']);
+});
+
+test('izle yalniz baglanti acar; yaz sifre alanina yazmaz', async () => {
+  const { t, kayit } = sahte(() => belge({ linkler: [{ t: 'Fiyatlar', h: 'https://example.org/fiyat' }], alanlar: { '#sifre': { type: 'password' }, '#ara': { type: 'search' } } }));
+  await t.ac('https://example.org/');
+  await t.izle({ metin: 'fiyat' });
+  assert.equal(kayit.git.at(-1), 'https://example.org/fiyat');
+  await assert.rejects(t.yaz({ secici: '#sifre', metin: 'x' }), /Şifre ya da kart/);
+  await t.yaz({ secici: '#ara', metin: 'hava durumu' });
+  assert.deepEqual(kayit.yazilan, [['#ara', 'hava durumu']]);
+});
+
+test('goruntu gorsel doner', async () => {
+  const { t } = sahte(() => belge());
+  const g = await t.goruntu();
+  assert.deepEqual(g.images, [{ mime: 'image/png', data: 'UE5H' }]);
+});
+
+test('arac: okumak sahibin turunda serbest, kendiliginden sorulur; tiklamak ve yazmak hep sorulur', () => {
+  assert.equal(arac.tier({ eylem: 'ac' }, { trigger: 'sahip' }), 'serbest');
+  assert.equal(arac.tier({ eylem: 'ac' }, { trigger: 'olay' }), 'sorarak');
+  assert.equal(arac.tier({ eylem: 'tikla' }, { trigger: 'sahip' }), 'sorarak');
+  assert.equal(arac.tier({ eylem: 'yaz' }, { trigger: 'sahip' }), 'sorarak');
+  assert.equal(arac.dis, 'web');
+});
+
+test('bos kalinca kapanir', async () => {
+  const { t, kayit } = sahte(() => belge());
+  t.bostaMs = 20;
+  await t.ac('https://example.org/');
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(kayit.kapandi, true);
+  assert.equal(t.browser, null);
+});
