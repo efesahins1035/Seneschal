@@ -187,7 +187,9 @@ export class Mind {
       // Golge raporun hemen ardindan yalin "evet / gonder": sahibi gercekten yapilmasini istiyor ("yap #id" gibi)
       const karar = hedef?.status === 'golge' && /^(evet|olur|onay|onayla|yap|gönder|gonder)$/i.test(String(yalin)) ? 'yap' : kararOf(k[1]);
       const out = await this.gate.decide(Number(k[3]), karar);
-      note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}. Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
+      // Persona 15: e-posta onayla gercekten gitti ("Gönderildi"), model adres tuhaf diye "dogrulayamiyorum" dedi ve 4 kez hatirlatti
+      const yapildi = /onayıyla yapıldı/.test(String(out)) ? ' Bu eylem gerçekten yapıldı; sonucu olduğu gibi söyle, "yapılmadı" ya da "doğrulayamıyorum" deme. Bir kuşkun varsa yapıldığını söyledikten sonra ekle.' : '';
+      note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}.${yapildi} Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
     }
     return this.answer(text, channel, messageId, note, { oturum });
   }

@@ -107,3 +107,14 @@ test('bitti denen isin acik ikiz kaydi da kapanir', () => {
   assert.equal(durum(b), 'bitti');
   assert.equal(durum(c), 'acik');
 });
+
+// Persona 15 (2026-12-08): arac muayenesi gun asiri hatirlatildi, uc gun sinirindan kacip 18 gunde 10 mesaj oldu
+test('acik is iki haftada en cok uc kez kendiliginden anilir', async () => {
+  const { store, gate, say } = kur();
+  const gun = 86400e3;
+  for (const [g, t] of [[12, 'Araç muayenesinin kesin tarihini ve randevusunu kontrol et.'], [8, 'Araç muayenesinin kesin tarihi ve randevusu hâlâ net değil.'], [4, 'Araç muayenesinin kesin tarihini ve randevusunu netleştir.']]) {
+    store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - g * gun, t);
+  }
+  const r = await arac('sahibine_soyle').run({ mesaj: 'Araç muayenesinin kesin tarihini ve randevusunu hâlâ netleştirmedin.' }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'gun_basi' } });
+  assert.match(r, /son iki haftada üç kez/);
+});

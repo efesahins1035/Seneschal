@@ -327,6 +327,10 @@ export const tools = [
           const ucGun = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 80").all(gate.store.now() - 72 * 3600e3).map((m) => m.text)
             .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
           if (ucGun.filter((t) => benzerMi(t, 0.4)).length >= 2) return 'Söylenmedi: bu konuyu son üç günde iki kez açtın. Sahibin biliyor; yeni bir gelişme ya da son gün değilse yeniden söyleme.';
+          // Gun asiri dirdir uc gun sinirindan kacar (Persona 15: arac muayenesi 18 gunde 10 mesaj): iki haftada en cok uc kez
+          const ikiHafta = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 300").all(gate.store.now() - 14 * 86400e3).map((m) => m.text)
+            .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
+          if (ikiHafta.filter((t) => benzerMi(t, 0.4)).length >= 3) return 'Söylenmedi: bu konuyu son iki haftada üç kez açtın. Sahibin biliyor; o bir şey söyleyene ya da gerçekten yeni bir gelişme olana kadar bırak.';
           // Kurulu bir hatirlatmayi onceden duyurmak ("bugun 09:00'da hatirlatman var") ya da sonradan yoklamak ("aradin mi",
           // "gec geldi") hatirlatmanin kendisini cogaltir (Persona 13: gunluk anne aramasi icin ~40 ek mesaj). Saat farki
           // burada yeni bilgi sayilmaz: hatirlatmanin saati zaten bilinir.

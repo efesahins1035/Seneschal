@@ -336,3 +336,13 @@ test('aynı turda ikinci izin sorusu açılmaz; ok:false döner, kayıt ve niyet
   await gate.execute('komut_calistir', { komut: 'dir', neden: 'y' }, { trigger: 'olay' });
   assert.equal(said.filter((s) => s.kind === 'onay').length, 2);
 });
+
+// Persona 15 (2026-12-08): onayla giden e-postayi model "dogrulayamiyorum" diye inkar etti; yapilan eylemin notu bunu acikca soyler
+test('onaylanan eylem yapildiysa modele "gercekten yapildi" notu gider', async () => {
+  const k = await bekleyenKur(1);
+  k.gate.decide = async (id) => `#${id} sahibinin onayıyla yapıldı: Gönderildi.`;
+  const gelen = [];
+  k.mind.llm = { name: 's', async chat(o) { gelen.push(JSON.stringify(o)); return { content: 'Gönderdim.', toolCalls: [] }; } };
+  await k.mind.hear('evet');
+  assert.ok(gelen.some((g) => g.includes('gerçekten yapıldı')));
+});
