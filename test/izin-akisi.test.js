@@ -35,7 +35,7 @@ test('izin metni: neden önde, tam komut kod bloğunda, "#N" yok', async () => {
   await gate.execute('komut_calistir', { komut: UZUN, neden: 'Büyük PDF dosyalarını bulmak için' }, { trigger: 'olay' });
   const t = said[0].text;
   assert.ok(!t.includes('#'), t);
-  assert.match(t, /^❓ İzin istiyorum: Büyük PDF dosyalarını bulmak için\n```/);
+  assert.match(t, /^İzin istiyorum: Büyük PDF dosyalarını bulmak için\n```/);
   assert.ok(t.includes('Out-String'), 'komutun sonu da görünür');
   assert.ok(t.includes('Get-ChildItem'));
   assert.equal(said[0].kind, 'onay');
@@ -93,7 +93,7 @@ test('say: kod bloklu izin metni Telegram\'a HTML <pre> olarak gider (kaçışl�
   const store = openDb(':memory:');
   const gidenler = [];
   const say = createSay({ store, bus: { ui() {} }, telegram: { send: (t, o) => { gidenler.push({ t, o }); return Promise.resolve(); } }, notify: async () => {} });
-  await say('❓ İzin istiyorum: x <y>\n```\ndir | more & <b>\n```\nNeden soruyorum: z', { urgency: 'normal', kind: 'onay', actionId: 3 });
+  await say('İzin istiyorum: x <y>\n```\ndir | more & <b>\n```\nNeden soruyorum: z', { urgency: 'normal', kind: 'onay', actionId: 3 });
   assert.equal(gidenler[0].o.html, true);
   assert.match(gidenler[0].t, /<pre>dir \| more &amp; &lt;b&gt;<\/pre>/);
   assert.ok(gidenler[0].t.includes('x &lt;y&gt;'));

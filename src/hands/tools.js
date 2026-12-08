@@ -19,7 +19,7 @@ import { whenText, calItemText as itemText, disIcerik } from '../mind/context.js
 import { dayRange, calendarItems, calendarText } from '../senses/calendar.js';
 import { validateWard, permissions } from '../ward/schema.js';
 import { TZ, tarihYalnizMi, saatsizYap, geceMi, sonrakiTekrar, tekrarAdi } from '../core/zaman.js';
-import { trFold } from '../core/db.js';
+import { trFold, dusenAyrintilar } from '../core/db.js';
 // Gun yalniz verildiyse saat uydurulmaz (bkz. core/zaman.js saatsizYap)
 const zamanCoz = (s, now) => parseWhen(tarihYalnizMi(s) ? saatsizYap(s) : s, now);
 import * as beklenti from '../mind/beklenti.js';
@@ -192,11 +192,18 @@ export const tools = [
     description: 'Hafızadaki bir bilgiyi düzelt ya da güncelle (id ile).',
     parameters: { type: 'object', properties: { id: { type: 'number' }, bilgi: { type: 'string' } }, required: ['id', 'bilgi'] },
     tier: 'serbest',
-    run({ id, bilgi }, { store }) {
+    run({ id, bilgi }, { store, trigger }) {
       // Yanlis numara baska bir kaydin ustune yazmasin (Selim: KDV bilgisi "Ege Otel teslimi" kaydini ezdi):
       // yeni metin eski kaydin konusuyla hic ortusmuyorsa guncellenmez, yeni kayit acilir
       const eski = store.db.prepare('SELECT subject, text FROM memories WHERE id = ?').get(Number(id));
       if (!eski) return `#${id} bulunamadı.`;
+      // Persona 15: arka plan ayni kaydi 84 kez "duzeltti" (48'i ayni metin), iki kez kirpti; ev sahibinin adi kayboldu.
+      // Ayni metin yazilmaz; sahip turu disinda eski metnin ozel adini ya da sayisini dusuren duzeltme yapilmaz.
+      if (trFold(String(bilgi)).replace(/\s+/g, ' ').trim() === trFold(String(eski.text)).replace(/\s+/g, ' ').trim()) return `#${id} zaten böyle yazıyor; değişiklik yok.`;
+      if (trigger !== 'sahip') {
+        const dusen = dusenAyrintilar(eski.text, bilgi);
+        if (dusen.length) return `Güncellenmedi: yeni metin şu ayrıntıları düşürüyor: ${dusen.join(', ')}. Hafızayı kısaltmak için ayrıntı silme; bir parça gerçekten değiştiyse yalnız onu değiştir, eskidiyse sahibin söylediğinde düzelt.`;
+      }
       const kok = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
       const yeni = kok(bilgi);
       const ortak = (a) => [...a].filter((w) => yeni.has(w)).length;
@@ -519,6 +526,14 @@ export const tools = [
           // Ayni isin tekrar eden bir sonraki donemi (aylik KDV: 26 Ocak -> 26 Subat) acilabilir: yalniz eski tarihe yakin (20 gun) yeni tarih engellenir
           .find((g) => ortak(g.title) >= 0.5 && (!due || Math.abs(due - g.due) < 20 * 86400e3));
         if (kapanmis) return `Açmadın: "${kapanmis.title}" (#${kapanmis.id}) tarihi geçip kapanmış bir iş. Sahibin yeniden söylemedikçe yeni tarih uydurup açma.`;
+        // Takvimde ayni is baska gundeyse tarih takvimden alinir (Persona 15: 19 Mayis'ta "yarin 10:30 kontrol" dedi, 21 Mayis'ta
+        // bunu yeniden okuyup takvimde 20 Mayis olan kontrolu 22 Mayis diye gundeme ekledi; yanlis hatirlatma gitti)
+        if (due) {
+          const gun = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ() });
+          const takvimde = (store.get('takvim', null)?.items || []).filter((i) => Math.abs(i.start - due) < 14 * 86400e3)
+            .find((i) => ortak(i.title) >= 0.5 && gun(i.start) !== gun(due));
+          if (takvimde) return `Açmadın: takvimde "${takvimde.title}" ${whenText(takvimde.start)}; yazdığın tarih (${whenText(due)}) farklı. Tarihi takvimden al; günü geçtiyse yeniden açma.`;
+        }
       }
       const id = store.addAgenda({ title: baslik, due, note: not || null, ozet });
       return `Gündeme eklendi (#${id})${due ? `: ${whenText(due)}` : ''}.`;

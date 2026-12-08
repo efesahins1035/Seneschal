@@ -56,3 +56,14 @@ test('gate: sahip turunda onay isteyen aracta say oturum alir; kendiliginden tur
   await w3.gate.execute('komut_calistir', { komut: 'del x.txt' }, { trigger: 'sahip', oturum: 4 });
   assert.equal(w3.said.find((s) => s.kind === 'rapor').oturum, 4);
 });
+
+// Persona 15 (2026-12-08): "emoji kullanma" diyen sahibe izin ve golge mesajlari ❓ ve 👤 ile gitti; sablon kendisi emoji koymaz
+test('gate: izin ve golge sablonunda emoji yok', async () => {
+  const w = dunya();
+  w.gate.setPerm('komut_calistir', 'sor');
+  await w.gate.execute('komut_calistir', { komut: 'del x.txt' }, { trigger: 'sahip', oturum: 1 });
+  const w2 = dunya();
+  w2.gate.setPerm('komut_calistir', 'golge');
+  await w2.gate.execute('komut_calistir', { komut: 'del x.txt' }, { trigger: 'sahip', oturum: 1 });
+  for (const s of [...w.said, ...w2.said]) assert.doesNotMatch(String(s.t), /\p{Extended_Pictographic}/u);
+});

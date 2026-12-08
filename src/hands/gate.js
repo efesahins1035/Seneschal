@@ -365,21 +365,21 @@ function komutMetni(bas, a, risk, son = '') {
 }
 
 function izinMetni(name, a, risk) {
-  if (name === 'komut_calistir') return komutMetni('❓ İzin istiyorum: ', a, risk);
+  if (name === 'komut_calistir') return komutMetni('İzin istiyorum: ', a, risk);
   // Yeni beceri: betigin tamami gorunur; onay = bu betigin kaydedilmesi
-  if (name === 'beceri_yaz') return komutMetni(`❓ Kendime yeni bir beceri yazdım: ${a.ad}. ${a.aciklama || ''}${(a.parametreler || []).length ? ` Parametreler: ${a.parametreler.map((p) => p?.ad ?? p).join(', ')}.` : ''}
+  if (name === 'beceri_yaz') return komutMetni(`Kendime yeni bir beceri yazdım: ${a.ad}. ${a.aciklama || ''}${(a.parametreler || []).length ? ` Parametreler: ${a.parametreler.map((p) => p?.ad ?? p).join(', ')}.` : ''}
 Neden: `, { komut: a.betik, neden: a.neden }, risk, 'Onaylarsan kaydederim; çalıştırmadan önce yine sorarım.');
-  if (name === 'mcp_kur') return komutMetni(`❓ Kendime yeni bir entegrasyon kurmak istiyorum: ${a.ad}.${a.aciklama ? ` ${a.aciklama}` : ''}
+  if (name === 'mcp_kur') return komutMetni(`Kendime yeni bir entegrasyon kurmak istiyorum: ${a.ad}.${a.aciklama ? ` ${a.aciklama}` : ''}
 Neden: `, { komut: a.komut, neden: a.neden }, risk, 'Onaylarsan MCP listene eklerim ve bağlarım; araçlarını kullanırken yine sorarım.');
   const r = riskSatiri(risk);
-  return `❓ İzin istiyorum: ${a.neden ? `${a.neden}\n` : ''}${describe(name, a)}${r ? `\n${r}` : ''}`;
+  return `İzin istiyorum: ${a.neden ? `${a.neden}\n` : ''}${describe(name, a)}${r ? `\n${r}` : ''}`;
 }
 
 function golgeMetni(name, a, risk) {
-  if (name === 'komut_calistir') return komutMetni('👤 Gölge: ', a, risk, '(Yapmadım.)');
-  if (name === 'beceri_yaz') return komutMetni(`👤 Gölge: kendime şu beceriyi yazardım: ${a.ad}. `, { komut: a.betik, neden: a.neden }, risk, '(Kaydetmedim.)');
-  if (name === 'mcp_kur') return komutMetni(`👤 Gölge: kendime şu entegrasyonu kurardım: ${a.ad}. `, { komut: a.komut, neden: a.neden }, risk, '(Kurmadım.)');
-  return `👤 Gölge: ${describe(name, a)}${a.neden ? `\nNeden: ${a.neden}` : ''}\n(Yapmadım.)`;
+  if (name === 'komut_calistir') return komutMetni('Gölge: ', a, risk, '(Yapmadım.)');
+  if (name === 'beceri_yaz') return komutMetni(`Gölge: kendime şu beceriyi yazardım: ${a.ad}. `, { komut: a.betik, neden: a.neden }, risk, '(Kaydetmedim.)');
+  if (name === 'mcp_kur') return komutMetni(`Gölge: kendime şu entegrasyonu kurardım: ${a.ad}. `, { komut: a.komut, neden: a.neden }, risk, '(Kurmadım.)');
+  return `Gölge: ${describe(name, a)}${a.neden ? `\nNeden: ${a.neden}` : ''}\n(Yapmadım.)`;
 }
 
 function describe(name, a) {

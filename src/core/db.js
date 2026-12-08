@@ -203,6 +203,23 @@ export function projeBul(metin, adlar) {
 
 // I/İ/ı/i hepsi i; kalan harfler Turkce kurala gore kucultulur
 export const trFold = (s) => String(s).toLocaleLowerCase('tr').replace(/ı/g, 'i');
+// Bir metnin kaybedilmemesi gereken ayrintilari: sayilar ve cumle ortasindaki ozel adlar (Sema Hanım, 18.500, Odunpazarı).
+// Ekler atilir (Odunpazarı’nın → odunpazarı); yeni metinde kokuyle gecmeyenler "duser". Persona 15: arka plan
+// hafiza duzeltmesi ev sahibinin adini ve kirayi kirpti.
+export function dusenAyrintilar(eski, yeni) {
+  const y = trFold(String(yeni || ''));
+  const yRakam = String(yeni || '').replace(/[.,\s]/g, '');
+  const out = [];
+  for (const cumle of String(eski || '').split(/(?<=[.!?;:])\s+/)) {
+    cumle.split(/\s+/).forEach((k, i) => {
+      const kok = k.split(/[’'`]/)[0].replace(/[^\p{L}\p{N}.,]/gu, '').replace(/[.,]+$/, '');
+      if (!kok || /^(19|20)\d\d$/.test(kok)) return; // yil tek basina ayrinti sayilmaz (gun ve ay kalir)
+      if (/^\d[\d.,]*$/.test(kok)) { if (!yRakam.includes(kok.replace(/[.,]/g, ''))) out.push(kok); return; }
+      if (i > 0 && /^\p{Lu}/u.test(kok) && kok.length >= 3 && !y.includes(trFold(kok).slice(0, Math.max(3, kok.length - 2)))) out.push(kok);
+    });
+  }
+  return [...new Set(out)];
+}
 
 const J = (v) => (v == null ? null : JSON.stringify(v));
 const P = (s) => { try { return s == null ? null : JSON.parse(s); } catch { return s; } };
@@ -259,7 +276,9 @@ export class Store {
     }
     if (dup) {
       // metin farkliysa (olumsuzluk/zitlik dahil) eski metin kalmaz: yeni bilgi kazanir
-      const eski = dup.text !== text ? dup.text : null;
+      // Sahip disindan (olay, ic dusunce) gelen birlesme eski metnin ozel adini ya da sayisini dusuremez: eski metin kalir
+      const koru = !String(kaynak).startsWith('sahip') && dup.text !== text && dusenAyrintilar(dup.text, text).length > 0;
+      const eski = dup.text !== text && !koru ? dup.text : null;
       if (eski !== null) this.db.prepare('UPDATE memories SET text = ?, updated = ? WHERE id = ?').run(text, t, dup.id);
       this.db.prepare('UPDATE memories SET weight = MIN(3, MAX(weight, ?) + 0.2) WHERE id = ?').run(weight, dup.id);
       if (core) this.db.prepare(hemen ? 'UPDATE memories SET core = 1 WHERE id = ?' : 'UPDATE memories SET cekirdek_aday = 1 WHERE id = ?').run(dup.id);

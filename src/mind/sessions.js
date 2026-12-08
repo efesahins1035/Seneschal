@@ -58,10 +58,15 @@ const line = (m) => `${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-dig
 
 const SYSTEM = `Sahibinle aranda geçen bir konuşmayı kendine not olarak özetliyorsun. 1-3 kısa cümle, birinci tekil şahıs ("konuştuk", "söz verdim").
 Neler konuşuldu, ne karar verildi, ne söz verdin, açık kalan ne var. Selamlaşma ve küçük lafları atla. Uydurma; sadece konuşmada olan.
+Özet günler sonra okunur: "bugün, yarın, haftaya" yazma, tarihi yaz (ör. "20 Mayıs 10:30'daki kontrol").
 Sadece özeti yaz.`;
 
+// Ozetlenecek satirlar gun adiyla: konusmada gecen "yarin" ozette dogru tarihe cevrilebilsin (Persona 15: 19 Mayis'taki
+// "yarin 10:30 kontrol" 21 Mayis'ta yeniden okunup 22 Mayis sanildi)
+const gunluSatir = (m) => `${new Date(m.ts).toLocaleString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: TZ() })} ${line(m).replace(/^\S+ /, '')}`;
+
 export async function summarize({ llm, store, seg }) {
-  const res = await llm.chat({ system: SYSTEM, deep: false, messages: [{ role: 'user', content: seg.map(line).join('\n').slice(0, 12000) }] });
+  const res = await llm.chat({ system: SYSTEM, deep: false, messages: [{ role: 'user', content: seg.map(gunluSatir).join('\n').slice(0, 12000) }] });
   const ozet = res.content.trim().replace(/^["“]|["”]$/g, '').slice(0, 600) || `${seg.length} mesajlık bir konuşma.`;
   store.db.prepare('INSERT INTO konusmalar(start, "end", n, ozet) VALUES (?, ?, ?, ?)').run(seg[0].ts, seg.at(-1).ts, seg.length, ozet);
   return ozet;
