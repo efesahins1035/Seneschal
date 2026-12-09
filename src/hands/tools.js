@@ -23,6 +23,7 @@ import { trFold, dusenAyrintilar } from '../core/db.js';
 // Gun yalniz verildiyse saat uydurulmaz (bkz. core/zaman.js saatsizYap)
 const zamanCoz = (s, now) => parseWhen(tarihYalnizMi(s) ? saatsizYap(s) : s, now);
 import * as beklenti from '../mind/beklenti.js';
+import { yanlisYillikGun } from '../mind/yillik.js';
 import * as iliski from '../memory/iliski.js';
 import { tzToUtc } from '../senses/ical.js';
 import * as beceri from './beceri.js';
@@ -114,6 +115,8 @@ export function parseWhen(s, now = Date.now()) {
     const u = tzToUtc(wall, TZ());
     return Number.isFinite(u) ? u : null;
   }
+  // Yalniz ay (2027-09) bir gun degildir: Date.parse ayin 1'i 03:00 yapiyordu (Persona 15 #6: "Eylul sonu" muayene 1 Eylul oldu)
+  if (/^\d{4}-\d{1,2}$/.test(t)) return null;
   const d = Date.parse(t);
   return Number.isFinite(d) ? d : null;
 }
@@ -262,11 +265,21 @@ export const tools = [
     description: 'Hafızadan yanlış ya da artık geçersiz bir bilgiyi sil (id ile). Sahibin bir şeyi unutmanı isterse de kullan.',
     parameters: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
     tier: 'serbest',
-    run(args, { store }) {
+    run(args, { store, trigger }) {
       const { id } = args;
       // Konu kayda girsin (arayuzde "Bir bilgiyi unuttu: <konu>"); silmeden once okunur
-      const m = store.db.prepare('SELECT subject, text FROM memories WHERE id = ?').get(Number(id));
+      const m = store.db.prepare('SELECT subject, text, updated FROM memories WHERE id = ?').get(Number(id));
       if (m) args.konu = (m.subject || m.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      // Arka plan bir bilginin son kopyasini silemez (Persona 15 #6: evlilik yildonumu "cift kayit" diye ard arda silindi,
+      // sonuncusu da gitti). Silinebilir: baska kayit ayni bilgiyi tasiyorsa ya da sahibi kayittan sonra o konuda konustuysa.
+      if (m && trigger && trigger !== 'sahip' && dusenAyrintilar(m.text, '').length) { // ayrinti (sayi, ozel ad) tasiyan kayit
+        const k = [...icerik(m.text)];
+        const kopya = store.db.prepare('SELECT text FROM memories WHERE id != ?').all(Number(id))
+          .some((o) => { const e = icerik(o.text); return k.filter((x) => e.has(x)).length / Math.max(1, k.length) >= 0.6 && !dusenAyrintilar(m.text, o.text).length; });
+        const sahipKonustu = store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts > ? ORDER BY id DESC LIMIT 300").all(m.updated)
+          .some((s) => { const e = icerik(s.text); return k.filter((x) => e.has(x)).length >= 2; });
+        if (!kopya && !sahipKonustu) return `Silinmedi: #${id} bu bilginin hafızadaki tek kaydı ve sahibin o konuda yeni bir şey demedi. Eskidiğini düşünüyorsan sahibine sor.`;
+      }
       return store.forget(Number(id)) ? `#${id} unutuldu.` : `#${id} bulunamadı.`;
     },
   },
@@ -354,6 +367,11 @@ export const tools = [
       if (aciliyet === 'acil' && gate?.store) {
         const once = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 12 * 3600e3);
         if (once.some((m) => benzerMi(m.text, 0.4))) aciliyet = 'normal';
+      }
+      // Yillik gun hafizadaki gunu degilse "bugun" denmez (Persona 15 #6: 3 Ekim'deki dogum gunu 13-19 Ekim'de "bugun")
+      if (trigger !== 'sahip' && gate?.store) {
+        const yanlis = yanlisYillikGun(gate.store, mesaj);
+        if (yanlis) return `Söylenmedi: hafızaya göre "${yanlis.metin}" (#${yanlis.id}); bugün o gün değil. Tarihi hafızadan kontrol et.`;
       }
       // Birebir ayni metin (kisa da olsa: "Tansiyon ilacini alma zamani." ayni dakikada iki kez) 1 saat icinde tekrar gitmez
       if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && gate?.store) {
@@ -509,6 +527,8 @@ export const tools = [
     run({ ne_zaman, dusunce, ozet, sahibine, tekrar: tekrarIstek, bitis }, { store, trigger }) {
       const due = parseWhen(ne_zaman, store.now());
       if (!due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
+      const yanlis = sahibine && trigger !== 'sahip' && yanlisYillikGun(store, sahibine, due);
+      if (yanlis) return `Kurulmadı: hafızaya göre "${yanlis.metin}" (#${yanlis.id}); o gün değil. Tarihi hafızadan kontrol et.`;
       // Sahibi istemeden (arka plan) ayni saate ikinci sahip hatirlatmasi kurulmaz: Persona 14'te ic dusunce ertesi gece
       // ayni lab hatirlatmasini baska sozcuklerle yeniden kurdu, 13 hafta ikiser mesaj gitti. Metin benzerligi buna yetmiyor.
       if (sahibine && trigger && trigger !== 'sahip') {
@@ -592,6 +612,7 @@ export const tools = [
     tier: 'serbest',
     run({ baslik, ne_zaman, not, ozet }, { store, trigger }) {
       const due = ne_zaman ? zamanCoz(ne_zaman, store.now()) : null;
+      if (ne_zaman && /^\d{4}-\d{1,2}$/.test(String(ne_zaman).trim())) throw new Error(`Yalnız ay verildi (${ne_zaman}), gün değil. Gün belli değilse ne_zaman'ı boş bırak, ayı nota yaz; "ay sonu" dendiyse o ayın son gününü yaz.`);
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
       // Ayni is gundemde aciksa ikinci kayit acilmaz
       const b = trFold(baslik).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

@@ -74,3 +74,18 @@ export function yillikDenetle(store, bus, now = store.now()) {
   }
   return n;
 }
+
+// "X'in dogum gunu bugun" diyen mesaj, hafizadaki gunu o gun degilse yanlistir (Persona 15 #6: 3 Ekim'deki dogum gunu
+// 13-19 Ekim arasi her gun "bugun" diye hatirlatildi). Hafizada ilgili yillik gun yoksa karismaz.
+const AYIRT_ETMEZ = new Set(['dogu', 'dögu', 'gunu', 'günü', 'yild', 'yıld', 'bugü', 'bugu', ...AYLAR.map((a) => a.slice(0, 4))]);
+const ayirt = (t) => new Set((String(t || '').toLocaleLowerCase('tr').match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 4)).filter((w) => !AYIRT_ETMEZ.has(w)));
+export function yanlisYillikGun(store, mesaj, t = store.now()) {
+  if (!YILLIK_RE.test(mesaj) || !/bugün/iu.test(mesaj)) return null;
+  const m = ayirt(mesaj);
+  const ilgili = yillikGunler(store.db.prepare('SELECT id, text FROM memories ORDER BY id').all())
+    .filter((y) => [...ayirt(y.metin)].some((w) => m.has(w)));
+  if (!ilgili.length) return null;
+  const s = yerel(t);
+  if (ilgili.some((y) => y.ay === s.ay && y.gun === s.gun)) return null;
+  return ilgili[0];
+}
