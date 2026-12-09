@@ -133,3 +133,33 @@ test('acik gundem kalemi sahibi bir sey demeden en cok uc kez anilir; sahibi kon
   store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - 2 * gun, 'Muayeneyi haftaya hallederim');
   assert.doesNotMatch(await soyle(), /bir şey demeden/);
 });
+
+// Persona 15 #5: model gundem kalemini iptal edip yeniden actikca sayac sifirlandi (Ekim'de 9 muayene mesaji)
+test('gundem kalemi yeniden acilinca dirdir sayaci sifirlanmaz: sayac sahibin son sozunden baslar', async () => {
+  const { store, gate, say } = kur();
+  const gun = 86400e3;
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - 140 * gun, 'Arabanın muayenesi Eylül sonunda doluyor');
+  for (const [g, t] of [[30, 'Yarın araç muayenesini yenileme işi gündeminde.'], [22, 'Araç muayenesini yenileme işi hâlâ açık görünüyor.'], [16, 'Araç muayenesinin tarihi geçmiş görünüyor; bugün halletmeyi unutma.']]) {
+    store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - g * gun, t);
+  }
+  store.addAgenda({ title: 'Araç muayenesi', note: 'Tarihi geçmiş' }); // eskisi iptal edildi, yenisi bugun acildi
+  const r = await arac('sahibine_soyle').run({ mesaj: 'Araç muayenesi hâlâ kapanmamış görünüyor; bugün ilk uygun aralıkta ilgilen.' }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'gun_basi' } });
+  assert.match(r, /bir şey demeden 3 kez/);
+});
+
+// Persona 15 #5: sahibin bir kez soyledigi migren, iki hafta sonra gun asiri dort kez "bas agrin hala geciyor mu" oldu
+test('sahibin actigi konu, sahibi yeniden bir sey demeden en cok iki kez kendiliginden takip edilir', async () => {
+  const { store, gate, say, said } = kur();
+  const gun = 86400e3;
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - 13 * gun, 'Bu ay üçüncü kez migren ilacı içtim, baş ağrısı geçmiyor');
+  store.db.prepare("INSERT INTO messages(ts, role, text, urgency) VALUES (?, 'seneschal', ?, 'cevap')").run(store.now() - 13 * gun, 'Doktorun bu ilacı ayda en fazla iki kez kullanmanı söylemişti.');
+  for (const [g, t] of [[6, 'Baş ağrın hâlâ geçmediyse bu gece daha fazla migren ilacı alma; doktorunu ara.'], [4, 'Baş ağrın sürüyorsa bu gece ek migren ilacı içme, doktoruna danış.']]) {
+    store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - g * gun, t);
+  }
+  const soyle = (mesaj) => arac('sahibine_soyle').run({ mesaj }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'donus' } });
+  assert.match(await soyle('Ağrı devam ediyorsa bu ay migren ilacı sınırını aştın; başka ilaç alma, doktoru ara.'), /sahibin bir şey demeden 2 kez/);
+  assert.doesNotMatch(await soyle('Yarın 17:00’de okulda veli toplantın var; sunum dosyası masaüstünde.'), /Söylenmedi/, 'başka konu engellenmez');
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - gun, 'Migren yine başladı, ilacı içmedim');
+  assert.doesNotMatch(await soyle('Ağrı devam ediyorsa bu ay migren ilacı sınırını aştın; başka ilaç alma, doktoru ara.'), /Söylenmedi/);
+  assert.equal(said.length, 2);
+});

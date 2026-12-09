@@ -60,3 +60,47 @@ test('hafizayi_guncelle: sahibinin soyledigi yeni ayrinti eskisinin yerine geceb
   assert.match(guncelle.run({ id, bilgi: 'Kira 18.500 TL, her ayın 10’unda Sema Hanım’a ödeniyor.' }, { store, trigger: 'icsel' }), /güncellendi/);
   assert.match(guncelle.run({ id, bilgi: 'Kira 18.500 TL.' }, { store, trigger: 'icsel' }), /düşürüyor: 10.*Sema/);
 });
+
+// Persona 15 #5: "06:00’da" ile "06:00" ayni saat; iki nokta yuzunden "0600 dusuyor" denip guncelleme reddedildi
+test('dusenAyrintilar: saat ekli ve eksiz ayni sayilir', () => {
+  assert.deepEqual(dusenAyrintilar('Haftada dört gün sabah 06:00’da koşuya çıkıyor.', 'Haftada dört gün 06:00 koşusunu bıraktı.'), []);
+  assert.deepEqual(dusenAyrintilar('Ders 08:40’ta.', 'Ders 09:40’ta.'), ['08:40'.replace(':', '')]);
+});
+
+// Persona 15 #5: sahibi "doktor kosuyu biraktirdi, artik yuzuyorum" dedi; arka plan kosu kaydini duzeltemedi (06:00 dustu diye)
+test('hafizayi_guncelle: sahibin kayittan sonra soyledigi degisiklik, yeni ayrinti sayi ya da ad olmasa da yazilir', () => {
+  const store = openDb(':memory:');
+  const t0 = Date.parse('2027-05-05T07:10:00+03:00');
+  store.now = () => t0;
+  const id = store.remember({ kind: 'aliskanlik', subject: 'Sabah koşusu', text: 'Haftada dört gün sabah 06:00’da koşuya çıkıyor.', kaynak: 'sahip_sohbet' });
+  store.now = () => t0 + 40 * 86400e3;
+  const yeni = 'Diz sakatlığı nedeniyle koşuyu bıraktı; haftada üç gün yüzmeye gidiyor.';
+  assert.match(guncelle.run({ id, bilgi: yeni }, { store, trigger: 'icsel' }), /düşürüyor/, 'sahip bir şey demeden kırpma yok');
+  store.addMessage({ role: 'sahip', text: 'Dizim sakatlandı, doktor koşuyu bıraktırdı. Artık haftada üç gün yüzmeye gidiyorum' });
+  assert.match(guncelle.run({ id, bilgi: yeni }, { store, trigger: 'icsel' }), /güncellendi/);
+});
+
+// Persona 15 #5: "Ada ile Defne arasinda kaldik" kaydi, sahibi "Ada oldu, kesinlesti" deyince alti kez duzeltilemedi
+test('hafizayi_guncelle: secenek kesinlesince eleneni dusurmek sahibin degisikligidir', () => {
+  const store = openDb(':memory:');
+  const t0 = Date.parse('2027-05-07T18:30:00+03:00');
+  store.now = () => t0;
+  const id = store.remember({ kind: 'olay', subject: 'Bebeğin adı', text: 'Emre ve Gizem bebeklerine isim olarak Ada ile Defne arasında kaldılar.', kaynak: 'sahip_sohbet' });
+  store.now = () => t0 + 31 * 86400e3;
+  store.addMessage({ role: 'sahip', text: 'Bebeğin adı Ada oldu, kesinleşti' });
+  assert.match(guncelle.run({ id, bilgi: 'Emre ve Gizem’in bebeğinin adı Ada olarak kesinleşti.' }, { store, trigger: 'icsel' }), /güncellendi/);
+});
+
+// Persona 15 #5: Temmuz'da soylenen kira Ekim'de "kaynaksiz sayi" sayildi (yalniz son 30 gun bakiliyordu); hafiza eski evde kaldi
+test('hafizayi_guncelle: kaynak, kayit acildigindan beri sahibin soyledikleridir; icinde bulunulan yil kaynaksiz sayilmaz', () => {
+  const store = openDb(':memory:');
+  const t0 = Date.parse('2027-05-03T19:15:00+03:00');
+  store.now = () => t0;
+  const id = store.remember({ kind: 'gercek', subject: 'Ev ve kira', text: 'Kira her ayın 1’inde, 14.000 TL; ev sahibi Recep Bey.', kaynak: 'sahip_sohbet' });
+  store.now = () => t0 + 64 * 86400e3;
+  store.addMessage({ role: 'sahip', text: 'Yeni evi tuttuk: Vişnelik Mahallesi. Kira 18.500 TL, her ayın 10’unda, ev sahibi Sema Hanım.' });
+  assert.match(guncelle.run({ id, bilgi: 'Ev sahibi Sema Hanım; kira 18.500 TL, her ayın 10’unda; 2027 yazında taşındı.' }, { store, trigger: 'icsel' }), /güncellendi/);
+  store.now = () => t0 + 165 * 86400e3;
+  assert.match(guncelle.run({ id, bilgi: 'Ev sahibi Sema Hanım; Vişnelik’teki evin kirası 18.500 TL, her ayın 10’unda.' }, { store, trigger: 'icsel' }), /güncellendi/);
+  assert.match(guncelle.run({ id, bilgi: 'Ev sahibi Sema Hanım; Vişnelik’teki evin kirası 19.000 TL, her ayın 10’unda.' }, { store, trigger: 'icsel' }), /kaynağı olmayan sayı/);
+});

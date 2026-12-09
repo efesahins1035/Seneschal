@@ -146,6 +146,20 @@ export function gundemCapasi(store, mesaj) {
   return adaylar.sort((a, b) => b.kokler.length - a.kokler.length)[0] || null;
 }
 
+// Sahibin konusu: giden mesajin, sahibin son 60 gunde yazdigi hangi mesajin konusunu surdurdugu (ortak icerik kokleri)
+const SIRADAN = new Set(['bugun', 'yarin', 'simdi', 'sonra', 'kadar', 'daha', 'gibi', 'bunu', 'buna', 'olan', 'olarak', 'hala', 'uygun', 'gerek', 'lazim', 'senin', 'benim', 'sana', 'bana', 'zaman', 'saat', 'hemen', 'gece', 'sabah', 'aksam', 'hafta', 'icin', 'ama', 'iyi', 'olur', 'olsun', 'var', 'yok', 'diye', 'gore', 'veya', 'ya', 'cok', 'biraz', 'ilk', 'son', 'yine', 'tekra', 'devam', 'durum', 'gorun', 'acik', 'kontr', 'unutm', 'halle', 'etmen', 'yapma', 'baska'].map((w) => w.slice(0, 5)));
+const icerik = (t) => new Set([...kokler(t)].filter((k) => !SIRADAN.has(k)));
+export function sahipKonusu(store, mesaj, gunSayi = 60) {
+  const m = icerik(mesaj);
+  const sahip = store.db.prepare("SELECT ts, text FROM messages WHERE role = 'sahip' AND ts >= ? ORDER BY id DESC LIMIT 400").all(store.now() - gunSayi * 86400e3);
+  for (const s of sahip) {
+    const k = [...icerik(s.text)];
+    const o = k.filter((x) => m.has(x)).length;
+    if (o >= 2 && o / k.length >= 0.3) return { ts: s.ts, text: s.text, kokler: k };
+  }
+  return null;
+}
+
 export const tools = [
   // ---------------- kimlik ----------------
   {
@@ -204,25 +218,32 @@ export const tools = [
     run({ id, bilgi }, { store, trigger, event }) {
       // Yanlis numara baska bir kaydin ustune yazmasin (Selim: KDV bilgisi "Ege Otel teslimi" kaydini ezdi):
       // yeni metin eski kaydin konusuyla hic ortusmuyorsa guncellenmez, yeni kayit acilir
-      const eski = store.db.prepare('SELECT subject, text FROM memories WHERE id = ?').get(Number(id));
+      const eski = store.db.prepare('SELECT subject, text, ts, updated FROM memories WHERE id = ?').get(Number(id));
       if (!eski) return `#${id} bulunamadı.`;
       // Persona 15: arka plan ayni kaydi 84 kez "duzeltti" (48'i ayni metin), iki kez kirpti; ev sahibinin adi kayboldu.
       // Ayni metin yazilmaz; sahip turu disinda eski metnin ozel adini ya da sayisini dusuren duzeltme yapilmaz.
       if (trFold(String(bilgi)).replace(/\s+/g, ' ').trim() === trFold(String(eski.text)).replace(/\s+/g, ' ').trim()) return `#${id} zaten böyle yazıyor; değişiklik yok.`;
       if (trigger !== 'sahip') {
         // Persona 15: arka plan "Ada adi kesinlesti" kaydina "bu 8 Haziran'da soylendi" ekledi (7'siydi); kaynakta olmayan sayi eklenmez
-        // Kaynak: eski kayit, tetikleyen olay ve sahibinin son 30 gunde soyledikleri
-        const sahip = store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts >= ? ORDER BY id DESC LIMIT 300").all(store.now() - 30 * 86400e3).map((m) => m.text).join('\n');
+        // Kaynak: eski kayit, tetikleyen olay ve sahibinin kayit acildigindan (en az son 30 gunden) beri soyledikleri
+        // (Persona 15 #5: Temmuz'da soylenen kira Ekim'de kaynaksiz sayildi, hafiza eski evde kaldi)
+        const sahip = store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts >= ? ORDER BY id DESC LIMIT 1000").all(Math.min(eski.ts, store.now() - 30 * 86400e3)).map((m) => m.text).join('\n');
         const sayilar = (t) => new Set((String(t || '').match(/\d[\d.,]*\d|\d/g) || []).map((x) => x.replace(/[.,]/g, '')));
         const kaynak = sayilar(`${eski.text} ${event?.text || ''} ${JSON.stringify(event?.data || {})} ${sahip}`);
-        const eklenen = [...sayilar(bilgi)].filter((x) => !kaynak.has(x));
+        const yil = new Date(store.now()).getFullYear(); // icinde bulunulan yil (±1) tahmin sayilmaz
+        const eklenen = [...sayilar(bilgi)].filter((x) => !kaynak.has(x) && !(x.length === 4 && Math.abs(Number(x) - yil) <= 1));
         if (eklenen.length) return `Güncellenmedi: yeni metinde kaynağı olmayan sayı ya da tarih var (${eklenen.join(', ')}). Arka planda tarih ya da sayı tahmin etme; bilmiyorsan yazma.`;
         // Ayrinti dusmesi kirpmadir; ama sahibin soyledigi yeni bir ayrinti eskisinin yerine geciyorsa gercek degisikliktir
         // (Persona 15 #4: tasininca "14.000 TL, Recep Bey" yerine "18.500 TL, Sema Hanim" yazilamadi)
         const dusen = dusenAyrintilar(eski.text, bilgi);
         const yeniAyrinti = dusenAyrintilar(bilgi, eski.text);
         const sahipten = yeniAyrinti.filter((d) => dusenAyrintilar(`x ${d}`, sahip).length === 0); // "x": tek kelime cumle basi sayilmasin
-        if (dusen.length && !sahipten.length) return `Güncellenmedi: yeni metin şu ayrıntıları düşürüyor: ${dusen.join(', ')}. Hafızayı kısaltmak için ayrıntı silme; bir parça gerçekten değiştiyse yalnız onu değiştir, eskidiyse sahibin söylediğinde düzelt.`;
+        // Yeni ayrinti sayi ya da ad olmayabilir (Persona 15 #5: "kosuyu birakti, yuzmeye gidiyor"): yeni metnin eski kayitta
+        // olmayan kokleri, kayit son yazildiktan sonra sahibin soyledigi tek bir mesajda geciyorsa degisiklik sahibindir
+        const yeniKok = [...icerik(bilgi)].filter((k) => !kokler(eski.text).has(k));
+        const sahipSoyledi = yeniKok.length >= 2 && store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts > ? ORDER BY id DESC LIMIT 100").all(eski.updated)
+          .some((m) => { const k = kokler(m.text); return yeniKok.filter((x) => k.has(x)).length / yeniKok.length >= 0.6; });
+        if (dusen.length && !sahipten.length && !sahipSoyledi) return `Güncellenmedi: yeni metin şu ayrıntıları düşürüyor: ${dusen.join(', ')}. Hafızayı kısaltmak için ayrıntı silme; bir parça gerçekten değiştiyse yalnız onu değiştir, eskidiyse sahibin söylediğinde düzelt.`;
       }
       const kok = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
       const yeni = kok(bilgi);
@@ -367,12 +388,23 @@ export const tools = [
           // Konu metinden degil acik gundem kaleminden taninir: sahibi o konuda bir sey demeden en cok uc kez (son gunu haric).
           const kalem = gundemCapasi(gate.store, mesaj);
           if (kalem) {
-            const sahipDedi = gate.store.db.prepare("SELECT ts, text FROM messages WHERE role = 'sahip' AND ts >= ? ORDER BY id DESC LIMIT 500").all(kalem.ts)
-              .find((m) => kalem.kokler.some((k) => kokler(m.text).has(k)))?.ts || kalem.ts;
+            // Sayac kalemin acildigi andan degil sahibin konudaki son sozunden baslar: model kalemi iptal edip yeniden acinca
+            // sifirlanmasin (Persona 15 #5: Ekim'de dort kez yeniden acildi, 9 mesaj)
+            const sahipDedi = gate.store.db.prepare("SELECT ts, text FROM messages WHERE role = 'sahip' ORDER BY id DESC LIMIT 2000").all()
+              .find((m) => kalem.kokler.some((k) => kokler(m.text).has(k)))?.ts ?? kalem.ts;
             const soylenen = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts > ? AND COALESCE(urgency, '') != 'cevap' ORDER BY id DESC LIMIT 300").all(sahipDedi)
               .filter((m) => capaUyar(kalem, m.text)).length;
             const sonGun = kalem.due && new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(kalem.due) === new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(gate.store.now());
             if (soylenen >= 3 && !sonGun) return `Söylenmedi: "${kalem.title}" konusunu sahibin bir şey demeden ${soylenen} kez açtın. Sahibin biliyor; o bu konuda bir şey söyleyene kadar bırak (gündemde duruyor).`;
+          }
+          // Sahibin bir kez soyledigi konu (Persona 15 #5: migren, iki hafta sonra dort kez "bas agrin hala geciyor mu"):
+          // sahibi yeniden bir sey demeden en cok iki kendiliginden takip. Gundem kaleminin son gunu haric.
+          const konu = sahipKonusu(gate.store, mesaj);
+          const kalemSonGun = kalem?.due && new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(kalem.due) === new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(gate.store.now());
+          if (konu && !kalemSonGun) {
+            const takip = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts > ? AND COALESCE(urgency, '') != 'cevap' ORDER BY id DESC LIMIT 300").all(konu.ts)
+              .filter((m) => { const e = icerik(m.text); const o = konu.kokler.filter((x) => e.has(x)).length; return o >= 2 && o / konu.kokler.length >= 0.3; }).length;
+            if (takip >= 2) return `Söylenmedi: sahibinin "${konu.text.slice(0, 60)}" dediği konuyu sahibin bir şey demeden ${takip} kez açtın. Sahibin biliyor; o yeniden bir şey söyleyene kadar bırak.`;
           }
           // Kurulu bir hatirlatmayi onceden duyurmak ("bugun 09:00'da hatirlatman var") ya da sonradan yoklamak ("aradin mi",
           // "gec geldi") hatirlatmanin kendisini cogaltir (Persona 13: gunluk anne aramasi icin ~40 ek mesaj). Saat farki

@@ -208,7 +208,7 @@ export const trFold = (s) => String(s).toLocaleLowerCase('tr').replace(/ı/g, 'i
 // hafiza duzeltmesi ev sahibinin adini ve kirayi kirpti.
 export function dusenAyrintilar(eski, yeni) {
   const y = trFold(String(yeni || ''));
-  const yRakam = String(yeni || '').replace(/[.,\s]/g, '');
+  const yRakam = String(yeni || '').replace(/[.,:\s]/g, ''); // 06:00 ile 06:00’da ayni saat
   const out = [];
   for (const cumle of String(eski || '').split(/(?<=[.!?;:])\s+/)) {
     cumle.split(/\s+/).forEach((k, i) => {
