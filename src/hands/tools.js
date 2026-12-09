@@ -202,12 +202,18 @@ export const tools = [
       if (trFold(String(bilgi)).replace(/\s+/g, ' ').trim() === trFold(String(eski.text)).replace(/\s+/g, ' ').trim()) return `#${id} zaten böyle yazıyor; değişiklik yok.`;
       if (trigger !== 'sahip') {
         // Persona 15: arka plan "Ada adi kesinlesti" kaydina "bu 8 Haziran'da soylendi" ekledi (7'siydi); kaynakta olmayan sayi eklenmez
+        // Kaynak: eski kayit, tetikleyen olay ve sahibinin son 30 gunde soyledikleri
+        const sahip = store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts >= ? ORDER BY id DESC LIMIT 300").all(store.now() - 30 * 86400e3).map((m) => m.text).join('\n');
         const sayilar = (t) => new Set((String(t || '').match(/\d[\d.,]*\d|\d/g) || []).map((x) => x.replace(/[.,]/g, '')));
-        const kaynak = sayilar(`${eski.text} ${event?.text || ''} ${JSON.stringify(event?.data || {})}`);
+        const kaynak = sayilar(`${eski.text} ${event?.text || ''} ${JSON.stringify(event?.data || {})} ${sahip}`);
         const eklenen = [...sayilar(bilgi)].filter((x) => !kaynak.has(x));
         if (eklenen.length) return `Güncellenmedi: yeni metinde kaynağı olmayan sayı ya da tarih var (${eklenen.join(', ')}). Arka planda tarih ya da sayı tahmin etme; bilmiyorsan yazma.`;
+        // Ayrinti dusmesi kirpmadir; ama sahibin soyledigi yeni bir ayrinti eskisinin yerine geciyorsa gercek degisikliktir
+        // (Persona 15 #4: tasininca "14.000 TL, Recep Bey" yerine "18.500 TL, Sema Hanim" yazilamadi)
         const dusen = dusenAyrintilar(eski.text, bilgi);
-        if (dusen.length) return `Güncellenmedi: yeni metin şu ayrıntıları düşürüyor: ${dusen.join(', ')}. Hafızayı kısaltmak için ayrıntı silme; bir parça gerçekten değiştiyse yalnız onu değiştir, eskidiyse sahibin söylediğinde düzelt.`;
+        const yeniAyrinti = dusenAyrintilar(bilgi, eski.text);
+        const sahipten = yeniAyrinti.filter((d) => dusenAyrintilar(`x ${d}`, sahip).length === 0); // "x": tek kelime cumle basi sayilmasin
+        if (dusen.length && !sahipten.length) return `Güncellenmedi: yeni metin şu ayrıntıları düşürüyor: ${dusen.join(', ')}. Hafızayı kısaltmak için ayrıntı silme; bir parça gerçekten değiştiyse yalnız onu değiştir, eskidiyse sahibin söylediğinde düzelt.`;
       }
       const kok = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
       const yeni = kok(bilgi);

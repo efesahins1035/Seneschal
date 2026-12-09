@@ -50,3 +50,13 @@ test('hafizayi_guncelle: arka plan kaynagi olmayan tarih ekleyemez', () => {
   assert.match(guncelle.run({ id, bilgi: 'Bebeğin adı Ada olarak kesinleşti; bu 8 Haziran 2027’de söylendi.' }, { store, trigger: 'icsel' }), /kaynağı olmayan.*8/);
   assert.match(guncelle.run({ id, bilgi: 'Bebeğin adı Ada olarak 7 Haziran’da kesinleşti.' }, { store, trigger: 'sahip' }), /güncellendi/);
 });
+
+// Persona 15 #4: tasininca arka plan "14.000 TL, Recep Bey" yerine sahibinin soyledigi "18.500 TL, Sema Hanim"i yazamadi (19 ret)
+test('hafizayi_guncelle: sahibinin soyledigi yeni ayrinti eskisinin yerine gecebilir; kaynaksiz kirpma yine reddedilir', () => {
+  const store = openDb(':memory:');
+  const id = store.remember({ kind: 'gercek', subject: 'Ev', text: 'Kira 14.000 TL, her ayın 1’inde Recep Bey’e ödeniyor.', kaynak: 'sahip_sohbet' });
+  assert.match(guncelle.run({ id, bilgi: 'Kira 18.500 TL, her ayın 10’unda Sema Hanım’a ödeniyor.' }, { store, trigger: 'icsel' }), /Güncellenmedi/);
+  store.addMessage({ role: 'sahip', text: "Yeni evi tuttuk. Kira 18.500 TL, her ayın 10'unda, ev sahibi Sema Hanım." });
+  assert.match(guncelle.run({ id, bilgi: 'Kira 18.500 TL, her ayın 10’unda Sema Hanım’a ödeniyor.' }, { store, trigger: 'icsel' }), /güncellendi/);
+  assert.match(guncelle.run({ id, bilgi: 'Kira 18.500 TL.' }, { store, trigger: 'icsel' }), /düşürüyor: 10.*Sema/);
+});

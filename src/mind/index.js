@@ -15,6 +15,7 @@ import { isPas, whenText } from './context.js';
 import { sonrakiTekrar } from '../core/zaman.js';
 import { insanCumlesi, icIs } from '../hands/tools.js';
 import { olayGeldi, denetle, gunlukOgren } from './beklenti.js';
+import { yillikDenetle } from './yillik.js';
 import { pencereOf } from './pencere.js';
 
 // Kalp atisi bu sure gelmezse Senecharm biter (gizli sekmede zamanlayicilar dakikada bire iner)
@@ -381,6 +382,7 @@ export class Mind {
       }
       // Olmayani fark etmek: zamani gecen beklentiler olay olur; gunde bir olay gecmisinden duzen ogrenilir
       try { gunlukOgren(this.store); denetle(this.store, this.bus); } catch (e) { log.warn('Beklenti:', e.message); }
+      try { yillikDenetle(this.store, this.bus); } catch (e) { log.warn('Yıllık günler:', e.message); }
       // Senecharm acikken arka plan bekler; bekleyenlerde tehlike varsa beklemez
       // Kod isinin sonucu da beklemez (sahibi onu bekliyor)
       if (this.senecharmAcik() && !this.store.db.prepare("SELECT id, ts, source, kind, text FROM events WHERE status = 'yeni' ORDER BY id DESC LIMIT 2000").all().some((e) => isHazard(e) || e.source === 'kod')) return;

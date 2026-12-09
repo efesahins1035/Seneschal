@@ -1,0 +1,76 @@
+// Yillik gunler: hafizadaki dogum gunu, yildonumu gibi her yil tekrar eden tarihler.
+// Persona 15 #4: uc ozel gun yalniz hafizaya yazildi, gundeme eklenmedi; hicbiri hatirlatilmadi.
+// Kod yalniz fark eder (iki gun kala ve gunu gelince bir olay); soyleyip soylememeye zihin karar verir.
+import { TZ } from '../core/zaman.js';
+
+const AYLAR = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+const AY_RE = new RegExp(`\\b(\\d{1,2})\\s+(${AYLAR.join('|')})`, 'iu');
+const YILLIK_RE = /doğum gün|yıldönüm|yıl dönüm|anma gün|ölüm yıldönüm|evlilik/iu;
+const ONCE = 2;          // kac gun kala haber
+const SAAT = 8;          // sabah bu saatten once olay uretilmez
+
+const yerel = (t) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  return { yil: Number(p.year), ay: Number(p.month), gun: Number(p.day), saat: Number(p.hour) };
+};
+const gunNo = (y, a, g) => Math.round(Date.UTC(y, a - 1, g) / 86400e3);
+
+// Hafiza metinlerinden yillik tarihler: her cumle parcasi ayri (bir kayitta birden cok gun olabilir)
+export function yillikGunler(metinler) {
+  const out = [];
+  for (const m of metinler) {
+    for (const cumle of String(m.text || '').split(/[;\n]|\.(?=\s|$)/)) {
+      // Cumlede birden cok tarih olabilir: her tarih, onceki tarihten sonra baslayan parcasiyla birlikte
+      const kucuk = cumle.toLocaleLowerCase('tr');
+      const re = new RegExp(AY_RE.source, 'giu');
+      let bas = 0;
+      for (const t of kucuk.matchAll(re)) {
+        const son = t.index + t[0].length;
+        const parca = cumle.slice(bas, son).replace(/^[\s,]+/, '').trim();
+        bas = son;
+        if (!YILLIK_RE.test(parca) || /\b(19|20)\d\d\b/.test(cumle.slice(son, son + 6))) continue; // yilli tarih tek seferlik
+        const gun = Number(t[1]);
+        const ay = AYLAR.indexOf(t[2]) + 1;
+        if (gun < 1 || gun > 31 || ay < 1) continue;
+        out.push({ id: m.id, metin: parca, ay, gun });
+      }
+    }
+  }
+  return out;
+}
+
+// Iki gun kala ve gunu gelince birer kez olay; ayni gun hem hafizada iki kez yaziliysa bir kez
+export function yillikDenetle(store, bus, now = store.now()) {
+  const s = yerel(now);
+  if (s.saat < SAAT) return 0;
+  const bugun = gunNo(s.yil, s.ay, s.gun);
+  const metinler = store.db.prepare('SELECT id, text FROM memories ORDER BY id').all();
+  const gonderilen = store.get('yillik_gonderilen', {}) || {};
+  // Ayni gune dusenler tek olayda (ayni dogum gunu iki kayitta yazili olabilir)
+  const gruplar = new Map();
+  for (const y of yillikGunler(metinler)) {
+    let hedef = gunNo(s.yil, y.ay, y.gun);
+    if (hedef < bugun) hedef = gunNo(s.yil + 1, y.ay, y.gun);
+    const kalan = hedef - bugun;
+    if (kalan > ONCE) continue;
+    const anahtar = `${hedef}-${kalan === 0 ? 'bugun' : 'yakin'}`;
+    if (gonderilen[anahtar]) continue;
+    const g = gruplar.get(anahtar) || { kalan, y, satirlar: new Map() };
+    const k = y.metin.toLocaleLowerCase('tr').replace(/[’'`]/g, '').replace(/\s+/g, ' ');
+    if (![...g.satirlar.keys()].some((x) => x.includes(k) || k.includes(x))) g.satirlar.set(k, `"${y.metin}" (hafıza #${y.id})`);
+    gruplar.set(anahtar, g);
+  }
+  let n = 0;
+  for (const [anahtar, { kalan, y, satirlar }] of gruplar) {
+    gonderilen[anahtar] = now;
+    n++;
+    const ne = kalan === 0 ? 'bugün' : kalan === 1 ? 'yarın' : `${kalan} gün sonra`;
+    bus.publish({ source: 'yillik', kind: kalan === 0 ? 'bugun' : 'yaklasiyor', text: `Yıllık gün ${ne}: ${[...satirlar.values()].join('; ')}. Sahibine söylemeye değer mi, nasıl söyleneceğine sen karar ver.`, data: { ay: y.ay, gun: y.gun, kalan } });
+  }
+  if (n) {
+    const yil = 400 * 86400e3;
+    store.set('yillik_gonderilen', Object.fromEntries(Object.entries(gonderilen).filter(([, t]) => t > now - yil)));
+  }
+  return n;
+}
