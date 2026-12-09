@@ -44,6 +44,8 @@ export const DEFAULTS = {
   mcp: { sunucular: [], anahtarlar: '' },
   // Sahibinin not kasasi (Obsidian/Markdown klasoru): salt okunur aranir (hands/notlar.js)
   notlar: { klasor: '' },
+  // Internet aramasi: Brave Search API anahtari varsa o kullanilir (arama sayfalari otomatik istegi engelliyor)
+  web: { braveKey: '' },
   // Kod isi (hands/kod.js): hangi kodlama araci ('' = kurulu olan ilki; 'kendi' = devretmez) ve izinli klasorler
   kod: { arac: '', alanlar: [] },
   // Konu kapisi (core/kapi.js): kendi kullanim izlerinde bu konular hic girmez
@@ -103,11 +105,11 @@ export function checkRule(k, v) {
   return v;
 }
 
-const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey', 'arama.token', 'mcp.anahtarlar', 'llm.ollamaKey', 'oauth.chatgpt', 'oauth.copilot'];
+const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey', 'arama.token', 'web.braveKey', 'mcp.anahtarlar', 'llm.ollamaKey', 'oauth.chatgpt', 'oauth.copilot'];
 const ENV = {
   'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
   'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.openaiKey': 'OPENAI_API_KEY', 'llm.geminiKey': 'GEMINI_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
-  'telegram.token': 'TELEGRAM_BOT_TOKEN', 'voice.elevenKey': 'ELEVENLABS_API_KEY', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES', museMinutes: 'MUSE_MINUTES',
+  'telegram.token': 'TELEGRAM_BOT_TOKEN', 'voice.elevenKey': 'ELEVENLABS_API_KEY', 'web.braveKey': 'BRAVE_API_KEY', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES', museMinutes: 'MUSE_MINUTES',
 };
 
 // Arayuzun "varsayilana don" icin bildigi varsayilanlar: gizli alanlar yok (anahtarlar ve sifreler hic sifirlanmaz)

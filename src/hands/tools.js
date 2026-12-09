@@ -797,6 +797,19 @@ export const tools = [
     parameters: { type: 'object', properties: { sorgu: { type: 'string' } }, required: ['sorgu'] },
     dis: 'web', tier: (_a, ctx) => (ctx?.trigger === 'sahip' ? 'serbest' : 'sorarak'), // olay yuzunden internete cikmak sorulur
     async run({ sorgu }) {
+      // Arama API'si (anahtar Ayarlar > Calisma alani): resmi yol; arama sayfalari otomatik istegi engelliyor
+      const anahtar = String(ayar('web.braveKey') || '').trim();
+      if (anahtar) {
+        const res = await fetch(`https://api.search.brave.com/res/v1/web/search?${new URLSearchParams({ q: sorgu, count: '8', search_lang: 'tr', country: 'TR' })}`, {
+          headers: { Accept: 'application/json', 'X-Subscription-Token': anahtar }, signal: AbortSignal.timeout(20000),
+        });
+        if (res.status === 401 || res.status === 403) return 'Arama yapılamadı: arama anahtarı geçersiz. Sonuç olmadığı anlamına gelmez; sahibine söyle.';
+        if (res.status === 429) return 'Arama yapılamadı: arama kotası doldu. Sonuç olmadığı anlamına gelmez.';
+        if (!res.ok) return `Arama yapılamadı (HTTP ${res.status}). Sonuç olmadığı anlamına gelmez.`;
+        const j = await res.json();
+        const sonuc = (j?.web?.results || []).slice(0, 8).map((r) => `- ${htmlToText(r.title || '')}\n  ${r.url}\n  ${htmlToText(r.description || '').slice(0, 240)}`);
+        return sonuc.join('\n') || 'Sonuç yok.';
+      }
       const res = await fetch('https://html.duckduckgo.com/html/', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
         body: new URLSearchParams({ q: sorgu, kl: 'tr-tr' }), signal: AbortSignal.timeout(20000),
@@ -814,7 +827,10 @@ export const tools = [
         const sn = block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/(a|div)>/);
         out.push(`- ${htmlToText(a[2])}\n  ${url}\n  ${htmlToText(sn?.[1] || '').slice(0, 240)}`);
       }
-      return out.join('\n') || 'Sonuç yok.';
+      if (out.length) return out.join('\n');
+      // Engel sayfasi "sonuc yok" diye okunmaz: model bunu "boyle bir sey yok" sanip yanlis sonuca variyordu
+      if (!res.ok || /anomaly|captcha|email us|unusual traffic/i.test(html)) return "Arama yapılamadı: arama sayfası otomatik isteği reddetti. Sonuç olmadığı anlamına gelmez. Bildiğin bir adres varsa tarayici ya da sayfa_oku ile doğrudan aç; arama sık gerekiyorsa sahibine Ayarlar > Çalışma alanı'ndan arama anahtarı eklemesini söyle.";
+      return 'Sonuç yok.';
     },
   },
   {
