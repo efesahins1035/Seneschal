@@ -118,3 +118,18 @@ test('acik is iki haftada en cok uc kez kendiliginden anilir', async () => {
   const r = await arac('sahibine_soyle').run({ mesaj: 'Araç muayenesinin kesin tarihini ve randevusunu hâlâ netleştirmedin.' }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'gun_basi' } });
   assert.match(r, /son iki haftada üç kez/);
 });
+
+// Persona 15 #4: muayene 6 haftada 9 mesaj; farkli cumleler benzerlige takilmadi, 14 gun kayinca dirdir yeniden basladi
+test('acik gundem kalemi sahibi bir sey demeden en cok uc kez anilir; sahibi konusunca sayac sifirlanir', async () => {
+  const { store, gate, say } = kur();
+  const gun = 86400e3;
+  store.addAgenda({ title: 'Araç muayenesini yenile', note: 'Eylül sonu' });
+  store.db.prepare('UPDATE agenda SET ts = ?').run(store.now() - 60 * gun);
+  for (const [g, t] of [[40, 'Araç muayenesinin süresi Eylül sonunda doluyor; randevuyu bu hafta netleştir.'], [25, 'Gündeminde iki açık konu var: araç muayenesi hâlâ yenilenmemiş görünüyor; borç da duruyor.'], [18, 'Bugün ilk molanda araç muayenesi randevusunu netleştir; yarın veli toplantın var.']]) {
+    store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - g * gun, t);
+  }
+  const soyle = () => arac('sahibine_soyle').run({ mesaj: 'Araç muayenesi hâlâ geçmiş durumda; ilk uygun molada randevuyu ayarlaman gerekiyor.' }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'gun_basi' } });
+  assert.match(await soyle(), /"Araç muayenesini yenile" konusunu sahibin bir şey demeden 3 kez/);
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - 2 * gun, 'Muayeneyi haftaya hallederim');
+  assert.doesNotMatch(await soyle(), /bir şey demeden/);
+});

@@ -137,6 +137,15 @@ export function ownerDecision(text, karar, id) {
   if (karar === 'hayir') return neg;
   return !neg && words.some((w) => POS_TOKEN.test(w));
 }
+// Gundem capasi: bir mesajin hangi acik gundem kalemiyle ilgili oldugu (baslik koklerinin en az yarisi, en az iki; tek kokse o)
+const kokler = (t) => new Set((trFold(String(t || '')).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
+const capaUyar = (kalem, metin) => { const m = kokler(metin); const o = kalem.kokler.filter((k) => m.has(k)).length; return o >= Math.min(2, kalem.kokler.length) && o / kalem.kokler.length >= 0.5; };
+export function gundemCapasi(store, mesaj) {
+  const acik = store.db.prepare("SELECT id, ts, title, due FROM agenda WHERE status = 'acik' ORDER BY id DESC LIMIT 100").all();
+  const adaylar = acik.map((g) => ({ ...g, kokler: [...kokler(g.title)] })).filter((g) => g.kokler.length && capaUyar(g, mesaj));
+  return adaylar.sort((a, b) => b.kokler.length - a.kokler.length)[0] || null;
+}
+
 export const tools = [
   // ---------------- kimlik ----------------
   {
@@ -354,6 +363,17 @@ export const tools = [
           const ikiHafta = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 300").all(gate.store.now() - 14 * 86400e3).map((m) => m.text)
             .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
           if (ikiHafta.filter((t) => benzerMi(t, 0.4)).length >= 3) return 'Söylenmedi: bu konuyu son iki haftada üç kez açtın. Sahibin biliyor; o bir şey söyleyene ya da gerçekten yeni bir gelişme olana kadar bırak.';
+          // Persona 15 #4: muayene 6 haftada 9 mesaj; cumleler farkli oldugu icin benzerlik kacirdi, 14 gun kayinca yeniden basladi.
+          // Konu metinden degil acik gundem kaleminden taninir: sahibi o konuda bir sey demeden en cok uc kez (son gunu haric).
+          const kalem = gundemCapasi(gate.store, mesaj);
+          if (kalem) {
+            const sahipDedi = gate.store.db.prepare("SELECT ts, text FROM messages WHERE role = 'sahip' AND ts >= ? ORDER BY id DESC LIMIT 500").all(kalem.ts)
+              .find((m) => kalem.kokler.some((k) => kokler(m.text).has(k)))?.ts || kalem.ts;
+            const soylenen = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts > ? AND COALESCE(urgency, '') != 'cevap' ORDER BY id DESC LIMIT 300").all(sahipDedi)
+              .filter((m) => capaUyar(kalem, m.text)).length;
+            const sonGun = kalem.due && new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(kalem.due) === new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(gate.store.now());
+            if (soylenen >= 3 && !sonGun) return `Söylenmedi: "${kalem.title}" konusunu sahibin bir şey demeden ${soylenen} kez açtın. Sahibin biliyor; o bu konuda bir şey söyleyene kadar bırak (gündemde duruyor).`;
+          }
           // Kurulu bir hatirlatmayi onceden duyurmak ("bugun 09:00'da hatirlatman var") ya da sonradan yoklamak ("aradin mi",
           // "gec geldi") hatirlatmanin kendisini cogaltir (Persona 13: gunluk anne aramasi icin ~40 ek mesaj). Saat farki
           // burada yeni bilgi sayilmaz: hatirlatmanin saati zaten bilinir.
