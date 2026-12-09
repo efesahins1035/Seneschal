@@ -146,7 +146,7 @@ export function denetle(store, bus, now = store.now()) {
       if (kacan === 1) bus.publish({ source: 'beklenti', kind: 'duzen_bozuldu', text: `Bir düzen bozuldu (#${b.id}): ${b.ne}. Bu sefer zamanında olmadı (beklenen: ${zamanMetni(b.son)}). Bu kendi fark ettiğin bir düzen; sahibine söylemeye değer mi, yoksa sadece not mu, sen karar ver. Önemsizse ya da artık geçerli değilse beklenti_guncelle ile iptal et.`, data: { beklenti: b.id, tur: b.tur } });
     } else {
       d.prepare("UPDATE beklentiler SET durum = 'gelmedi', updated = ? WHERE id = ?").run(now, b.id);
-      bus.publish({ source: 'beklenti', kind: 'gelmedi', text: `Beklenen olmadı (#${b.id}): ${b.ne}. ${zamanMetni(b.son)} itibarıyla gelmesi gerekiyordu, gelmedi. Ne yapılacağına sen karar ver (sahibine haber, hatırlatma, ya da sadece not). Beklemeye değerse bekle ile yeni bir süre aç.`, data: { beklenti: b.id, tur: b.tur } });
+      bus.publish({ source: 'beklenti', kind: 'gelmedi', text: `Beklenen olmadı (#${b.id}): ${b.ne}. ${zamanMetni(b.son)} itibarıyla gelmesi gerekiyordu; o zamana kadar bir haber ya da işaret gelmedi. Olmadığı kesin değil: sahibine söylersen "haber gelmedi" de, "olmadı" deme. Ne yapılacağına sen karar ver (sahibine haber, hatırlatma, ya da sadece not). Beklemeye değerse bekle ile yeni bir süre aç.`, data: { beklenti: b.id, tur: b.tur } });
     }
   }
   return gecen.length;

@@ -58,6 +58,8 @@ test('beklenti: süresi dolan söz "gelmedi" olayı doğurur, bir kez', () => {
   assert.equal(olaylar[0].source, 'beklenti');
   assert.equal(olaylar[0].kind, 'gelmedi');
   assert.match(olaylar[0].text, /Beklenen olmadı \(#\d+\): Hoca PDF atacak/);
+  // Persona 15: bilinmeyen 'olmadi' diye kesinlesmesin ("bebek arabasi teslim edilmedi")
+  assert.match(olaylar[0].text, /bir haber ya da işaret gelmedi\. Olmadığı kesin değil/);
   assert.equal(B.getir(store, id).durum, 'gelmedi');
   // Kendi ürettiği olay başka bir beklentiyi karşılamaz
   const id2 = B.ekle(store, { ne: 'x', son: store.now() + GUN, anahtar: 'hoca' });

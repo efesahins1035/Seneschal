@@ -192,7 +192,7 @@ export const tools = [
     description: 'Hafızadaki bir bilgiyi düzelt ya da güncelle (id ile).',
     parameters: { type: 'object', properties: { id: { type: 'number' }, bilgi: { type: 'string' } }, required: ['id', 'bilgi'] },
     tier: 'serbest',
-    run({ id, bilgi }, { store, trigger }) {
+    run({ id, bilgi }, { store, trigger, event }) {
       // Yanlis numara baska bir kaydin ustune yazmasin (Selim: KDV bilgisi "Ege Otel teslimi" kaydini ezdi):
       // yeni metin eski kaydin konusuyla hic ortusmuyorsa guncellenmez, yeni kayit acilir
       const eski = store.db.prepare('SELECT subject, text FROM memories WHERE id = ?').get(Number(id));
@@ -201,6 +201,11 @@ export const tools = [
       // Ayni metin yazilmaz; sahip turu disinda eski metnin ozel adini ya da sayisini dusuren duzeltme yapilmaz.
       if (trFold(String(bilgi)).replace(/\s+/g, ' ').trim() === trFold(String(eski.text)).replace(/\s+/g, ' ').trim()) return `#${id} zaten böyle yazıyor; değişiklik yok.`;
       if (trigger !== 'sahip') {
+        // Persona 15: arka plan "Ada adi kesinlesti" kaydina "bu 8 Haziran'da soylendi" ekledi (7'siydi); kaynakta olmayan sayi eklenmez
+        const sayilar = (t) => new Set((String(t || '').match(/\d[\d.,]*\d|\d/g) || []).map((x) => x.replace(/[.,]/g, '')));
+        const kaynak = sayilar(`${eski.text} ${event?.text || ''} ${JSON.stringify(event?.data || {})}`);
+        const eklenen = [...sayilar(bilgi)].filter((x) => !kaynak.has(x));
+        if (eklenen.length) return `Güncellenmedi: yeni metinde kaynağı olmayan sayı ya da tarih var (${eklenen.join(', ')}). Arka planda tarih ya da sayı tahmin etme; bilmiyorsan yazma.`;
         const dusen = dusenAyrintilar(eski.text, bilgi);
         if (dusen.length) return `Güncellenmedi: yeni metin şu ayrıntıları düşürüyor: ${dusen.join(', ')}. Hafızayı kısaltmak için ayrıntı silme; bir parça gerçekten değiştiyse yalnız onu değiştir, eskidiyse sahibin söylediğinde düzelt.`;
       }
@@ -238,14 +243,26 @@ export const tools = [
       // Sahip "ne demistim" dediginde solmus anilar da bulunur (insan gibi: aklinda degil ama sorunca hatirlar)
       const r = store.searchMemory(sorgu, { limit: 15, hepsi: true });
       const anilar = r.map((m) => `#${m.id} [${m.kind}/${m.subject}] ${m.text}`);
-      // Hafizaya yazilmamis ama konusmada gecen sey de bulunur: son 90 gunun mesajlari (en cok 8, tarihli)
+      // Hafizaya yazilmamis ama konusmada gecen sey de bulunur: butun mesajlar (en cok 8, tarihli). Persona 15: "Haziran sonunda
+      // neredeydim" sorusunda 113 gun onceki "Antalya'da seminerdeyim" 90 gun sinirinin disinda kaldi.
       const kelimeler = [...new Set(trFold(sorgu).match(/\p{L}{4,}/gu) || [])].slice(0, 12);
-      const konusma = kelimeler.length ? store.db.prepare('SELECT ts, role, text FROM messages WHERE ts >= ? ORDER BY id DESC LIMIT 3000').all(store.now() - 90 * 86400e3)
-        .map((m) => ({ ...m, puan: kelimeler.filter((k) => trFold(m.text).includes(k)).length }))
-        .filter((m) => m.puan > 0).sort((a, b) => b.puan - a.puan || b.ts - a.ts).slice(0, 8)
+      const like = kelimeler.map((k) => `%${k.replace(/[%_\\]/g, '\\$&')}%`);
+      const kosul = (sutun) => kelimeler.map(() => `${sutun} LIKE ? ESCAPE '\\'`).join(' OR ');
+      const puanla = (t) => kelimeler.filter((k) => trFold(t).includes(k)).length;
+      const konusma = kelimeler.length ? store.db.prepare(`SELECT ts, role, text FROM messages WHERE ${kosul('COALESCE(text_fold, tr_fold(text))')} ORDER BY id DESC LIMIT 400`).all(...like)
+        .map((m) => ({ ...m, puan: puanla(m.text) }))
+        .sort((a, b) => b.puan - a.puan || b.ts - a.ts).slice(0, 8)
         .map((m) => `[${whenText(m.ts)}] ${m.role === 'sahip' ? 'Sahibin' : 'Sen'}: ${String(m.text).replace(/\s+/g, ' ').slice(0, 300)}`) : [];
-      if (!anilar.length && !konusma.length) return 'Hafızada da konuşmalarda da bir şey yok.';
-      return [...(anilar.length ? ['Hafıza:', ...anilar] : []), ...(konusma.length ? ['Konuşmalardan:', ...konusma] : [])].join('\n');
+      // Gecmis isler ve takvim: biten gundem kalemi ve gecmis etkinlik de "o zaman ne vardi" sorusunun cevabidir
+      const gundem = kelimeler.length ? store.db.prepare(`SELECT title, note, due, status FROM agenda WHERE ${kosul("tr_fold(title || ' ' || COALESCE(note, ''))")} ORDER BY id DESC LIMIT 30`).all(...like)
+        .sort((a, b) => puanla(`${b.title} ${b.note || ''}`) - puanla(`${a.title} ${a.note || ''}`)).slice(0, 5)
+        .map((g) => `- ${g.title}${g.due ? ` (${whenText(g.due)})` : ''} [${g.status}]${g.note ? `: ${String(g.note).slice(0, 160)}` : ''}`) : [];
+      const takvim = kelimeler.length ? (store.get('takvim', null)?.items || [])
+        .map((i) => ({ i, p: puanla(`${i.title} ${i.location || ''}`) })).filter((x) => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 5)
+        .map(({ i }) => `- ${whenText(i.start)}${i.end - i.start > 86400e3 ? ` – ${whenText(i.end)}` : ''}: ${i.title}${i.location ? ` · ${i.location}` : ''}`) : [];
+      if (!anilar.length && !konusma.length && !gundem.length && !takvim.length) return 'Hafızada da konuşmalarda da bir şey yok.';
+      return [...(anilar.length ? ['Hafıza:', ...anilar] : []), ...(konusma.length ? ['Konuşmalardan:', ...konusma] : []),
+        ...(gundem.length ? ['Gündemden (bitenler dahil):', ...gundem] : []), ...(takvim.length ? ['Takvimden:', ...takvim] : [])].join('\n');
     },
   },
   {

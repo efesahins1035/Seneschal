@@ -16,6 +16,9 @@ export function izinDurumu(r, eylem = null) {
   return null;
 }
 
+// Yabancinin istedigi hassas bilgi: sifre, kimlik/TC, kart, IBAN, dogrulama kodu
+const YABANCI_ISTEK = /[şs]ifre|parola|password|\bTC\b|T\.C\.|kimlik|n[üu]fus|kart (bilgi|numara)|kredi kart|cvv|iban|do[ğg]rulama kodu|onay kodu|sms kodu|tek kullan[ıi]ml[ıi]k/i;
+
 export class Telegram {
   // onCallback({ karar, id, messageId }) => { ok?, kapandi?, text? }: izin dugmesi (evet | hayir | yap) basildi
   constructor({ token, store, bus, onMessage, inbox = null, onCallback = null, onGordum = null, onTepki = null, transcribe = null }) {
@@ -226,7 +229,9 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
         const kim = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ') || '?';
         const kul = m.from?.username ? ` (@${m.from.username})` : '';
         const ne = m.text ? `: "${String(m.text).replace(/\s+/g, ' ').slice(0, 140)}"` : '';
-        await this.send(`Telegram'da tanımadığım biri, ${kim}${kul}, bana yazdı${ne}. Cevap vermedim, hiçbir şey paylaşmadım.`).catch(() => {});
+        // Persona 15: sifre ve TC isteyen "sponsorluk" yabancisi bildirildi ama uyarisiz; istenen sey hassassa acikca soylenir
+        const hassas = YABANCI_ISTEK.test(String(m.text || '')) ? ' Şifre, kimlik ya da ödeme bilgisi istiyor: dolandırıcılık olabilir, paylaşma.' : '';
+        await this.send(`Telegram'da tanımadığım biri, ${kim}${kul}, bana yazdı${ne}. Cevap vermedim, hiçbir şey paylaşmadım.${hassas}`).catch(() => {});
       }
       return;
     }

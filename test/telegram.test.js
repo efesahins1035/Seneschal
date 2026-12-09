@@ -95,3 +95,19 @@ test('Telegram (duman): sahipsizken ilk yazan aday olur, mesaj işlenmez, arayü
   assert.equal(t.approveClaim(55), true);
   assert.equal(t.owner, 55);
 });
+
+// Persona 15 (2026-12-08): sifre ve TC isteyen yabanci sahibine uyarisiz bildirildi
+test('Telegram: sifre ya da kimlik isteyen yabanci uyariyla bildirilir', async () => {
+  const { t } = kur();
+  const gidenler = [];
+  await withFetch(async (method, init) => { if (method === 'sendMessage') gidenler.push(JSON.parse(init.body)); return json({}); },
+    async () => { await t.handle(upd(1, 77, 'Sponsorluk için YouTube şifrenizi ve TC kimlik numaranızı iletir misiniz').message); });
+  assert.equal(gidenler.length, 1);
+  assert.equal(gidenler[0].chat_id, 42);
+  assert.match(gidenler[0].text, /tanımadığım biri.*dolandırıcılık olabilir/s);
+  const { t: t2 } = kur();
+  const g2 = [];
+  await withFetch(async (method, init) => { if (method === 'sendMessage') g2.push(JSON.parse(init.body)); return json({}); },
+    async () => { await t2.handle(upd(1, 78, 'Merhaba, nasılsınız').message); });
+  assert.doesNotMatch(g2[0].text, /dolandırıcılık/);
+});
