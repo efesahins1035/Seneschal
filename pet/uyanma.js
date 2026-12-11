@@ -50,14 +50,16 @@ function yeniTanima() {
   adayGosterildi = false;
   rec.on('partialresult', (m) => {
     const t = m.result?.partial || '';
-    if (!adayGosterildi && t && AdEsle.aday(t, ayar.ad).aday) { adayGosterildi = true; api.aday(); }
+    if (!ayar.kalibre && !adayGosterildi && t && AdEsle.aday(t, ayar.ad, ayar.bicim).aday) { adayGosterildi = true; api.aday(); }
   });
   rec.on('result', (m) => {
     const t = m.result?.text || '';
     if (IZ) console.log('[uy] ' + t); // olcum duzenegi: uyanma.html#iz
     const bas = cumleBas;
     cumleBas = toplam;
-    const a = t ? AdEsle.aday(t, ayar.ad) : { aday: false };
+    // Kalibrasyon: duyulan her cumle ornek olur (ad asamasinda sesiyle: sunucu yaziya cevirir), uyanma olmaz
+    if (ayar.kalibre) { if (t) api.kalibre({ vosk: t, data: ayar.kalibre === 'ad' ? wav(kes(bas, toplam)) : null }); return; }
+    const a = t ? AdEsle.aday(t, ayar.ad, ayar.bicim) : { aday: false };
     const gosterildi = adayGosterildi;
     adayGosterildi = false;
     if (!a.aday || duraklat) { if (gosterildi) api.vazgec(); return; }

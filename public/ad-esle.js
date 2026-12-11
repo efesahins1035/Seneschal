@@ -80,9 +80,27 @@
 
   // Genis (yerel tanima): unlu agirlikli uzaklik, kisa adda 2,5, uzunda adin %60'i. Yanlis aday yalniz bir
   // dogrulama cagrisina mal olur (test/uyanma.test.js'te gunluk cumle baslangiclariyla olculur).
-  function aday(metin, ad) {
+  // Kalibrasyonda ogrenilen bicimler (sahibinin sesinden: "yo r i s", "yoris"): cumlenin basi bunlardan biriyse
+  // { kalan, kelime } (kelime: adin kapladigi kelime sayisi), degilse null. Bosluklar yok sayilir.
+  function bicimEsle(metin, bicimler) {
+    const t = norm(metin).split(' ').filter(Boolean);
+    for (const b of bicimler || []) {
+      const bj = norm(b).replace(/\s/g, '');
+      if (bj.length < 2) continue;
+      for (let k = 1; k <= Math.min(6, t.length); k++) {
+        const j = t.slice(0, k).join('');
+        if (j === bj) return { kalan: t.slice(k).join(' '), kelime: k };
+        if (j.length >= bj.length) break;
+      }
+    }
+    return null;
+  }
+
+  function aday(metin, ad, bicimler) {
     const n = norm(ad).replace(/\s/g, '').length;
     if (!n) return { aday: false, sadeceAd: false };
+    const kb = bicimEsle(metin, bicimler);
+    if (kb) return { aday: true, sadeceAd: !kb.kalan };
     const b = bas(metin, ad, levSes);
     // Yerel tanima ilk unsuzu hep dogru yakaladi (nuri, nivea, (pey)niri, nora): tutmali; kelime cok kisa olmamali
     const ok = Boolean(b.ilkYakin && b.boy >= n - 1 && b.mesafe <= Math.max(2.5, n * 0.6));
@@ -90,9 +108,12 @@
   }
 
   // Siki (iyi yazi: ElevenLabs): kisa adda 1, uzunda 2 harf fark. komut: addan sonrasi, ozgun yazimiyla
-  function dogrula(metin, ad) {
+  function dogrula(metin, ad, yazilar) {
     const n = norm(ad).replace(/\s/g, '').length;
     if (!n) return { ok: false, komut: '' };
+    // Kalibrasyonda yazıya çevirmenin adı yazdığı biçimler ("Doris", "Loriş")
+    const kb = bicimEsle(metin, yazilar);
+    if (kb) return { ok: true, komut: String(metin || '').trim().split(/\s+/).slice(kb.kelime).join(' ').replace(/^[\s,.!?;:—-]+/, '').trim() };
     const b = bas(metin, ad);
     // Kisa adda yalniz bir harf degisimi ("Nora"), eksik/fazla harf degil ("Nur hanim" adin kendisi degil)
     const uygun = n <= 5 ? b.mesafe === 0 || (b.mesafe === 1 && b.boyFarki === 0) : b.mesafe <= 2;
@@ -133,5 +154,16 @@
     }
   }
 
-  root.AdEsle = { norm, lev, levSes, uzaklik, aday, dogrula, Kapi };
+  // Kalibrasyon sonucu: adlar [{ vosk, yazi }] (sahibi yalniz adini soyledi), cumleler [vosk] (adsiz cumleler).
+  // bicim: yerel tanimanin adi yazdigi bicimler; adsiz cumlelerin basinda da cikan ya da zaten aday olan atilir.
+  // yazi: yaziya cevirmenin bicimleri; zaten dogrulanan atilir. En cok 12'ser.
+  function kalibreSonuc({ adlar = [], cumleler = [] } = {}, ad = '') {
+    const tek = (xs) => [...new Set(xs.map((x) => norm(x)).filter((x) => x.replace(/\s/g, '').length >= 2))];
+    const cumledeVar = (b) => cumleler.some((c) => bicimEsle(c, [b]));
+    const bicim = tek(adlar.map((a) => a.vosk || '')).filter((b) => !cumledeVar(b) && !aday(b, ad).aday).slice(0, 12);
+    const yazi = tek(adlar.map((a) => (a.yazi || '').split(/\s+/).slice(0, 3).join(' '))).filter((y) => !dogrula(y, ad).ok && !cumledeVar(y)).slice(0, 12);
+    return { bicim, yazi };
+  }
+
+  root.AdEsle = { norm, lev, levSes, uzaklik, aday, dogrula, bicimEsle, kalibreSonuc, Kapi };
 })(typeof window !== 'undefined' ? window : globalThis);

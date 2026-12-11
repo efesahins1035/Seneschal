@@ -32,7 +32,7 @@ export const DEFAULTS = {
   guncelleme: { denetle: true },
   // Calisma modlari: her satir "Ad: bu modda ne onemli" (mind/odak.js)
   odak: { modlar: [] },
-  ses: { sinirKarakter: 600, dakikadaUretim: 20, yaziyaCevir: true, sesliCevap: true, sohbetDevam: true, uyanma: false, saatteSesli: 4, yaziMotoru: 'otomatik', whisperModel: 'turbo' },
+  ses: { sinirKarakter: 600, dakikadaUretim: 20, yaziyaCevir: true, sesliCevap: true, sohbetDevam: true, uyanma: false, uyanmaBicim: [], uyanmaYazi: [], saatteSesli: 4, yaziMotoru: 'otomatik', whisperModel: 'turbo' },
   kanal: { dosyaSinirMb: 25, epostaKb: 300 },
   yetki: { mesajGunluk: 3, epostaGunluk: 5 },
   // Kademeli ulasma (SENESCHAL.md 4.1/3): acil mesaj gorulmezse sirayla; 0 dk = o adim kapali; kisi bos = son adim yok
@@ -71,7 +71,7 @@ export const RULES = {
   'model.zamanAsimiSn': { int: [30, 600] }, 'model.adimSiniri': { int: [2, 24] },
   'algi.basindaSn': { int: [60, 3600] }, 'algi.dosyaBeklemeSn': { int: [1, 30] }, 'algi.yokSay': { list: 30 }, 'odak.modlar': { list: 10 },
   'takvim.hatirlatDakika': { int: [5, 1440] },
-  'ses.sinirKarakter': { int: [100, 2000] }, 'ses.yaziyaCevir': { bool: true }, 'ses.yaziMotoru': { enum: ['otomatik', 'whisper', 'elevenlabs'] }, 'ses.whisperModel': { enum: ['turbo', 'small'] }, 'ses.sesliCevap': { bool: true }, 'ses.sohbetDevam': { bool: true }, 'ses.uyanma': { bool: true }, 'gizlilik.paylasimGizli': { bool: true }, 'guncelleme.denetle': { bool: true }, 'ses.saatteSesli': { int: [0, 20] }, 'ses.dakikadaUretim': { int: [1, 60] },
+  'ses.sinirKarakter': { int: [100, 2000] }, 'ses.yaziyaCevir': { bool: true }, 'ses.yaziMotoru': { enum: ['otomatik', 'whisper', 'elevenlabs'] }, 'ses.whisperModel': { enum: ['turbo', 'small'] }, 'ses.sesliCevap': { bool: true }, 'ses.sohbetDevam': { bool: true }, 'ses.uyanma': { bool: true }, 'ses.uyanmaBicim': { list: 12 }, 'ses.uyanmaYazi': { list: 12 }, 'gizlilik.paylasimGizli': { bool: true }, 'guncelleme.denetle': { bool: true }, 'ses.saatteSesli': { int: [0, 20] }, 'ses.dakikadaUretim': { int: [1, 60] },
   'kanal.dosyaSinirMb': { int: [1, 200] }, 'kanal.epostaKb': { int: [50, 5000] },
   'yetki.mesajGunluk': { int: [0, 20] }, 'yetki.epostaGunluk': { int: [0, 20] },
   'ulasma.acik': { bool: true }, 'ulasma.telegramDk': { int: [0, 120] }, 'ulasma.sesDk': { int: [0, 240] },

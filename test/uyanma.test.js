@@ -23,6 +23,10 @@ test('yerel aday: yerel tanımanın yazdığı biçimler (gerçek Vosk çıktıl
   // Turkce olmayan ad: yerel tanima l'yi y diye, adi harf harf yazar (gercek Vosk ciktilari, Loris)
   for (const t of ['yo r i s y o r i s', 'yoris saat kaç', 'loris']) assert.equal(aday(t, 'Loris').aday, true, t);
   for (const t of ['öyledir', 'gördünüz', 'ruhum hazır']) assert.equal(aday(t, 'Loris').aday, false, t);
+  // Kalibrasyonla ogrenilen bicim: bosluklar yok sayilir, kalan komut olur
+  assert.deepEqual(aday('lol saat kaç', 'Loris', ['lol']), { aday: true, sadeceAd: false });
+  assert.deepEqual(aday('l o l', 'Loris', ['lol']), { aday: true, sadeceAd: true });
+  assert.equal(aday('lolipop', 'Loris', ['lol']).aday, false, 'kelimenin parçası değil');
 });
 
 test('sıkı doğrulama: ad (ya da bir harf değişmiş hali) ile başlamalı; komut ayrılır', () => {
@@ -68,6 +72,27 @@ test('/api/ses uyanma: adla başlamayan yazı atılır; adla başlayan komut ses
     assert.deepEqual(await post({ data: ses, gonder: true, uyanma: true }), { ok: true, uyandi: true, text: 'yarın ne var?' });
     assert.equal(sahip().at(-1).text, 'yarın ne var?');
     assert.equal(sahip().at(-1).meta.sesli, true);
+
+    // Adımı öğret: pet duyduklarini gonderir; bitince ogrenilen bicimler uyanmada ve dogrulamada kullanilir
+    const kal = async (b) => (await asil(`http://127.0.0.1:${port}/api/uyanma/kalibre${b ? '' : ''}`, b ? { method: 'POST', headers: { 'x-seneschal': '1' }, body: JSON.stringify(b) } : {})).json();
+    const ornek = async (b) => (await asil(`http://127.0.0.1:${port}/api/uyanma/kalibre/ornek`, { method: 'POST', headers: { 'x-seneschal': '1' }, body: JSON.stringify(b) })).json();
+    assert.deepEqual(await ornek({ vosk: 'peyniri' }), { ok: false }, 'kalibrasyon yokken örnek alınmaz');
+    assert.equal((await kal({ islem: 'basla' })).durum.asama, 'ad');
+    assert.equal((await (await asil(`http://127.0.0.1:${port}/api/pet`)).json()).uyanma.kalibre, 'ad', 'pet kalibrasyonda dinler');
+    yazi = 'Mira.';
+    await ornek({ vosk: 'mi ra', data: ses });
+    yazi = 'Nüra.';
+    await ornek({ vosk: 'ben', data: ses });
+    assert.deepEqual((await kal()).durum.adlar, [{ vosk: 'mi ra', yazi: 'Mira.' }, { vosk: 'ben', yazi: 'Nüra.' }]);
+    await kal({ islem: 'cumle' });
+    await ornek({ vosk: 'ben bugün eve gidiyorum' });
+    const son = await kal({ islem: 'bitir' });
+    assert.deepEqual(son.bicim, ['mi ra'], 'adsız cümlede de çıkan biçim (ben) atılır');
+    assert.deepEqual(son.yazi, ['mira']);
+    assert.equal((await kal()).durum, null, 'örnekler atılır');
+    assert.deepEqual((await (await asil(`http://127.0.0.1:${port}/api/pet`)).json()).uyanma.bicim, ['mi ra']);
+    yazi = 'Mira, ışığı aç.';
+    assert.deepEqual(await post({ data: ses, gonder: true, uyanma: true }), { ok: true, uyandi: true, text: 'ışığı aç.' }, 'öğrenilen yazı biçimi doğrulanır');
     const model = await asil(`http://127.0.0.1:${port}/ses/vosk-tr.tar.gz`, { method: 'HEAD' }).catch(() => null);
     assert.ok(model, 'model ucu cevap verir');
   } finally {

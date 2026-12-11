@@ -193,7 +193,12 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
   let whisperIndirme = null; // { suruyor, model, alinan, toplam, hata }
   const whisperDurum = () => ({ ...whisper.durum(WHISPER_KOK, app.settings.get().ses?.whisperModel || 'turbo'), indirme: whisperIndirme, modeller: Object.fromEntries(Object.entries(whisper.MODELLER).map(([k, m]) => [k, { ad: m.ad, mb: Math.round(m.boyut / 1e6) }])) });
   let indirme = null; // uyanma modeli indiriliyor mu: { suruyor, alinan, toplam, hata }
-  const uyanmaDurum = () => ({ acik: Boolean(app.settings.get().ses?.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(app.store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme });
+  // Kalibrasyon ("Adımı öğret"): sahibi adini birkac kez, sonra adsiz cumleler soyler; pet duyduklarini gonderir.
+  // Yalniz bellekte; bitince ogrenilen bicimler ayara yazilir (ses.uyanmaBicim, ses.uyanmaYazi), ornekler atilir.
+  let kal = null; // { asama: 'ad' | 'cumle', adlar: [{ vosk, yazi }], cumleler: [vosk], t }
+  const KAL_SURE = 10 * 60 * 1000;
+  const kalDurum = () => { if (kal && Date.now() - kal.t > KAL_SURE) kal = null; return kal ? { asama: kal.asama, adlar: kal.adlar, cumleler: kal.cumleler } : null; };
+  const uyanmaDurum = () => { const v = app.settings.get().ses || {}; return { acik: Boolean(v.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(app.store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme, kalibre: kalDurum()?.asama || null, bicim: v.uyanmaBicim || [], ogrenilen: (v.uyanmaBicim || []).length + (v.uyanmaYazi || []).length }; };
   const sesYaziVar = () => (({ ses } = {}) => Boolean(ses?.yaziyaCevir && yaziMotoru(app.settings.get())))(app.settings.get());
   // Pet'in ihtiyaci olan kucuk durum (tam /api/state gercek veride ~150 KB; olculdu)
   const odakDurum = () => { const o = odak.aktif(app.store); return { aktif: o ? { mod: o.mod, bitis: o.bitis } : null, modlar: odak.modlar().map((m) => m.ad) }; };
@@ -388,7 +393,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       const olcum = { t0, yaziBitti: Date.now() };
       if (uyanma) {
         const ad = identity(app.store).ad;
-        const d = ad && text ? globalThis.AdEsle.dogrula(text, ad) : { ok: false, komut: '' };
+        const d = ad && text ? globalThis.AdEsle.dogrula(text, ad, v.ses.uyanmaYazi) : { ok: false, komut: '' };
         if (!d.ok) return { ok: true, uyandi: false, text: '' };
         // Petin "adini duydum"u Senecharm acikken onun sohbetine gider
         if (d.komut && gonder) mind.hear(d.komut, 'web', { sesli: true, olcum, oturum: ayriSohbet(kanal || (mind.senecharmAcik?.() ? 'senecharm' : null)) });
@@ -471,6 +476,42 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
         .catch((e) => { indirme = { suruyor: false, alinan: 0, toplam: 0, hata: e.message }; log.warn('Uyanma modeli:', e.message); })
         .finally(() => bus.ui({ type: 'refresh' }));
       return { ok: true, suruyor: true };
+    },
+    // Adımı öğret: { islem: 'basla' | 'cumle' | 'bitir' | 'vazgec' }. Durum GET ile izlenir (panel kisa aralikla sorar)
+    'GET /api/uyanma/kalibre': () => ({ ok: true, durum: kalDurum(), ogrenilen: uyanmaDurum().ogrenilen }),
+    'POST /api/uyanma/kalibre': async ({ islem } = {}) => {
+      if (islem === 'basla') {
+        kal = { asama: 'ad', adlar: [], cumleler: [], t: Date.now() };
+      } else if (islem === 'cumle' && kal) { kal.asama = 'cumle'; kal.t = Date.now(); }
+      else if (islem === 'bitir' && kal) {
+        const ad = identity(app.store).ad || '';
+        const { bicim, yazi } = globalThis.AdEsle.kalibreSonuc(kal, ad);
+        settings.update({ ses: { uyanmaBicim: bicim, uyanmaYazi: yazi } });
+        log.info(`Uyanma kalibrasyonu: ${kal.adlar.length} ad, ${kal.cumleler.length} cümle; ${bicim.length + yazi.length} biçim`);
+        kal = null;
+        bus.ui({ type: 'refresh' });
+        return { ok: true, bicim, yazi };
+      } else if (islem === 'vazgec') kal = null;
+      else throw Object.assign(new Error('Geçersiz işlem'), { code: 400 });
+      bus.ui({ type: 'refresh' });
+      return { ok: true, durum: kalDurum() };
+    },
+    // Petin uyanma penceresi kalibrasyonda duydugunu gonderir: { vosk, data? } (ad asamasinda ses de: yaziya cevrilir)
+    'POST /api/uyanma/kalibre/ornek': async ({ vosk, data } = {}) => {
+      const k = kalDurum() && kal;
+      if (!k) return { ok: false };
+      const metin = String(vosk || '').slice(0, 200);
+      if (!metin.trim()) return { ok: true };
+      k.t = Date.now();
+      if (k.asama === 'cumle') { if (k.cumleler.length < 20) k.cumleler.push(metin); return { ok: true }; }
+      if (k.adlar.length >= 20) return { ok: true };
+      const ornek = { vosk: metin, yazi: '' };
+      k.adlar.push(ornek);
+      const buf = Buffer.from(String(data || ''), 'base64');
+      if (buf.length >= 200 && yaziMotoru(settings.get())) {
+        try { ornek.yazi = String((await yaziyaCevir({ settings, store: app.store, data: buf, name: 'ses.wav' })) || '').trim().slice(0, 200); } catch (e) { log.warn('Kalibrasyon yazısı:', e.message); }
+      }
+      return { ok: true };
     },
     'POST /api/muse': async () => { const r = await app.mind.museNow(); return { ok: true, text: r?.text || '' }; },
     // Sus: on (eski) ya da dakika. dakika:null ya da on:false kapatir; dakika yok/0 suresiz; dakika>0 o kadar susar ve kendiliginden acilir

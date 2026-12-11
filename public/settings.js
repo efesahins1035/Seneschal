@@ -527,6 +527,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { key: 'ses.yaziyaCevir', type: 'toggle', label: 'Konuştuklarımı yazıya çevirsin', desc: 'Ses kaydı ElevenLabs’e gider, saklanmaz.', show: (c) => Boolean(c.voice.elevenKey?.set) },
         { type: 'custom', id: 'uyanma-indir', label: 'Adımı duyunca dinlemesi için ses modeli', desc: () => { const d = S?.uyanma?.indirme; return d?.suruyor ? `İniyor… ${d.toplam ? Math.round((d.alinan / d.toplam) * 100) : Math.round(d.alinan / 1e6)}${d.toplam ? '%' : ' MB'}` : d?.hata ? `Olmadı: ${d.hata}` : 'Türkçe konuşma tanıma modeli (~35 MB) bu bilgisayara iner; ses bu bilgisayarda çözülür.'; }, show: (c) => Boolean(c.voice.elevenKey?.set && S?.uyanma && !S.uyanma.hazir), render: () => `<button class="btn" data-act="uyanmaIndir"${S?.uyanma?.indirme?.suruyor ? ' disabled' : ''}>İndir</button>` },
         { key: 'ses.uyanma', type: 'toggle', label: 'Adımı duyunca dinlesin (“Hey …”)', desc: 'Adını duyunca dinler. Ses bu bilgisayarda çözülür; yalnız adınla başlayan cümle ElevenLabs’e gider.', show: (c) => Boolean(c.voice.elevenKey?.set && S?.uyanma?.hazir) },
+        { type: 'custom', id: 'uyanma-ogret', label: 'Adımı öğret', desc: () => (S?.uyanma?.ogrenilen ? `Senin sesinden ${S.uyanma.ogrenilen} biçim öğrendi.` : 'Adını birkaç kez söylersin; seni nasıl duyduğunu öğrenir.'), show: (c) => Boolean(c.voice.elevenKey?.set && S?.uyanma?.hazir), render: () => '<button class="btn" data-act="uyanmaOgret">Başla</button>' },
         { key: 'ses.saatteSesli', type: 'number', min: 0, max: 20, int: true, strict: true, seviye: GEL, label: 'Kendiliğinden sesli söyleme (saatte en fazla)', desc: 'Fazlası yazılı gider (0 = hiç; acil hariç).' },
         { key: 'ses.sohbetDevam', type: 'toggle', label: 'Soru sorunca cevabımı dinlesin', desc: 'Soru sorunca cevabını birkaç saniye dinler.', show: (c) => Boolean(c.voice.elevenKey?.set) },
         { key: 'ses.sesliCevap', type: 'toggle', label: 'Sesli konuşunca sesli cevap versin', desc: 'Telegram\'da sesli mesajla.', show: (c) => Boolean(c.voice.elevenKey?.set && c.voice.elevenVoice) },
@@ -1152,6 +1153,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       try { await api('/api/baglanti/kaldir', { id: b.dataset.id }); toast('Kaldırıldı'); await reopen(); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); }
     },
     aramaDene: async (b) => { b.disabled = true; await flushNow(); try { const r = await api('/api/arama/dene', {}); toast(r.ok ? 'Arıyorum…' : `Olmadı: ${r.hata}`, !r.ok); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } b.disabled = false; },
+    uyanmaOgret: () => kalibreAc(),
     uyanmaIndir: async (b) => { b.disabled = true; try { await api('/api/uyanma/indir', {}); toast('Ses modeli iniyor'); } catch (e) { b.disabled = false; toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } },
     elevenTest: async (b) => { b.disabled = true; await flushNow(); try { await playEleven('Merhaba, artık bu sesle konuşacağım.'); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } b.disabled = false; },
     autostart: async (b) => { const on = !b.classList.contains('on'); const r = await api('/api/autostart', { on }); ST.CFG.autostart.on = r.on; toast(r.on ? 'Windows açılınca başlayacak' : 'Otomatik başlatma kapandı'); renderBody(); },
@@ -1227,6 +1229,44 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     },
   };
   async function setLook(b) { LOOK = await api('/api/gorunum', b); lookDraft = null; renderBody(); }
+  // Adımı öğret: pet mikrofonu dinler, duyduklarini sunucuya yazar; bu pencere kisa aralikla durumu sorar
+  async function kalibreAc() {
+    const ad = S?.uyanma?.ad || 'adım';
+    const d = document.createElement('dialog');
+    d.className = 'onay-dlg';
+    d.innerHTML = `<div class="onay"><h3>Adını öğret</h3><div class="onay-govde" id="kalMetin"></div><ul id="kalListe" style="margin:8px 0 0;padding-left:18px;max-height:180px;overflow:auto"></ul><div class="acts"><button type="button" class="btn" data-k="vazgec">Vazgeç</button><button type="button" class="btn primary" data-k="ileri"></button></div></div>`;
+    document.body.append(d);
+    let zaman = null;
+    let asama = 'ad';
+    const kapat = async (vazgec) => { clearInterval(zaman); if (vazgec) await api('/api/uyanma/kalibre', { islem: 'vazgec' }).catch(() => {}); d.close(); d.remove(); };
+    const ciz = (durum) => {
+      asama = durum?.asama || asama;
+      const liste = asama === 'ad' ? (durum?.adlar || []).map((a) => a.vosk + (a.yazi ? ` → ${a.yazi}` : '')) : (durum?.cumleler || []);
+      d.querySelector('#kalMetin').textContent = asama === 'ad' ? `“${ad}” de, 5-6 kez, arada birer saniye bekleyerek. Bir kez de biraz uzaktan.` : 'Şimdi adın geçmeyen 3-4 cümle söyle; ne olursa.';
+      d.querySelector('#kalListe').innerHTML = liste.length ? liste.map((x) => `<li>${esc(x)}</li>`).join('') : '<li style="list-style:none;opacity:.6">Dinliyor…</li>';
+      const ileri = d.querySelector('[data-k="ileri"]');
+      ileri.textContent = asama === 'ad' ? 'Devam' : 'Bitir';
+      ileri.disabled = !liste.length;
+    };
+    d.addEventListener('cancel', (e) => { e.preventDefault(); kapat(true); });
+    d.addEventListener('click', async (e) => {
+      const k = e.target.closest('[data-k]')?.dataset.k;
+      if (k === 'vazgec') return kapat(true);
+      if (k !== 'ileri') return;
+      try {
+        if (asama === 'ad') { ciz((await api('/api/uyanma/kalibre', { islem: 'cumle' })).durum); return; }
+        const r = await api('/api/uyanma/kalibre', { islem: 'bitir' });
+        await kapat(false);
+        toast(r.bicim.length + r.yazi.length ? `${r.bicim.length + r.yazi.length} biçim öğrendi` : 'Yeni bir şey öğrenmedi; zaten tanıyordu');
+        refreshStatus();
+      } catch (er) { toast(`Olmadı: ${Yardim.hataMetni(er)}`, true); }
+    });
+    try { ciz((await api('/api/uyanma/kalibre', { islem: 'basla' })).durum); } catch (er) { d.remove(); toast(`Olmadı: ${Yardim.hataMetni(er)}`, true); return; }
+    d.showModal();
+    zaman = setInterval(async () => {
+      try { const r = await api('/api/uyanma/kalibre'); if (!r.durum) return kapat(false); ciz(r.durum); } catch { /* sonra */ }
+    }, 800);
+  }
   function refreshRow(key) {
     const row = document.getElementById(`setting-field-${key}`);
     if (row) row.outerHTML = renderField(FIELDS.get(key), ST.CUR);

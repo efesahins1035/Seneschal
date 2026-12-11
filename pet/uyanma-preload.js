@@ -9,4 +9,5 @@ contextBridge.exposeInMainWorld('uyanmaApi', {
   sadeceAd: () => ipcRenderer.send('uyanma-sadece-ad'),
   ses: (data) => ipcRenderer.send('uyanma-ses', data),
   durum: (d) => ipcRenderer.send('uyanma-durum', d),
+  kalibre: (d) => ipcRenderer.send('uyanma-kalibre', d),
 });

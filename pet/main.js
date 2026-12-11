@@ -514,9 +514,10 @@ function paylasimAyari(st) {
 function uyanmaKur(st) {
   paylasimAyari(st);
   const u = st?.uyanma || {};
-  const iste = Boolean(u.acik && u.hazir && u.ad && st.sesYazi);
+  // Kalibrasyonda ("Adımı öğret") uyanma kapali olsa da dinler; duyulan yalniz sunucuya ornek olarak gider
+  const iste = Boolean(u.hazir && u.ad && ((u.acik && st.sesYazi) || u.kalibre));
   if (!iste) return uyanmaKapat();
-  const ayar = { ad: u.ad, model: `${BASE}${u.model}` };
+  const ayar = { ad: u.ad, model: `${BASE}${u.model}`, bicim: u.bicim || [], kalibre: u.kalibre || null };
   if (!uyanmaVar()) {
     sonDuraklat = null; // yeni pencere duraklatilmis baslar: durum mutlaka gonderilsin
     uyanma = new BrowserWindow({ show: false, width: 200, height: 100, skipTaskbar: true, focusable: false,
@@ -567,6 +568,7 @@ ipcMain.on('uyanma-aday', () => { stopWalk(); send({ type: 'uyaniyor', on: true 
 ipcMain.on('uyanma-vazgec', () => send({ type: 'uyaniyor', on: false }));
 // Yalniz ad soylendi: bulut yok, pet dinlemeye gecer (konusmazsa sessizce kapanir)
 ipcMain.on('uyanma-sadece-ad', () => { send({ type: 'uyaniyor', on: false }); post('/api/ses/dur', {}); send({ type: 'zil' }); send({ type: 'peek', text: 'Efendim?', force: true }); send({ type: 'dinle-devam' }); });
+ipcMain.on('uyanma-kalibre', (_e, d) => { post('/api/uyanma/kalibre/ornek', { vosk: String(d?.vosk || ''), data: d?.data || null }); });
 ipcMain.on('uyanma-ses', async (_e, data) => {
   try {
     const r = await fetch(`${BASE}/api/ses`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify({ data, mime: 'audio/wav', gonder: true, uyanma: true }), signal: AbortSignal.timeout(70000) });
