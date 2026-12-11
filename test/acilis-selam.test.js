@@ -28,6 +28,20 @@ test('acilis selami: eski sohbet yerine yeni bos sohbette, sesli cevap olarak', 
   assert.equal(giden[0][1].sesli, true);
 });
 
+test('acilis selami: onceki acilistan yalniz selam kalan sohbet silinir; sahibi yazdiysa kalir', async () => {
+  const store = kimlikli();
+  const llm = { chat: async () => ({ content: 'Selam.' }) };
+  const say = async (t, o) => store.addMessage({ role: 'seneschal', text: t, channel: 'web', urgency: 'cevap', oturum: o.oturum });
+  await acilisSelami({ store, llm, say });
+  const ilk = store.activeSession().id;
+  await acilisSelami({ store, llm, say });
+  assert.equal(store.getSession(ilk), null, 'yalniz selamli sohbet silindi');
+  const ikinci = store.activeSession().id;
+  store.addMessage({ role: 'sahip', text: 'naber', channel: 'web', oturum: ikinci });
+  await acilisSelami({ store, llm, say });
+  assert.ok(store.getSession(ikinci), 'sahibin yazdigi sohbet kaldi');
+});
+
 test('acilis selami: model ulasilamazsa saate gore duz selam; dogmamissa hic yok', async () => {
   const store = kimlikli();
   const giden = [];

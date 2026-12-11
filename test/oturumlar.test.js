@@ -321,12 +321,14 @@ test('K5: arşivleme/seçme döngüleri boş oturum biriktirmez', () => {
   assert.equal(n, 1, 'yalnız a kaldı');
 });
 
-test('U1: 3 saatten eski aktif oturumda sahibin mesajı yeni oturum açar; Seneschal kendi mesajı açmaz', () => {
+// 2026-12-11: eskiden kendiliginden mesaj yeni oturum acmiyordu; 6 gun sonraki durtme eski sohbete yazildi ve
+// sahibin cevabi oraya yapisti. Artik acar (cevap acmaz; bkz. asagidaki test)
+test('U1: 3 saatten eski aktif oturumda sahibin mesajı yeni oturum açar; kendiliğinden mesaj da açar', () => {
   const w = world();
   w.msg('sahip', 'ilk'); const A = w.store.activeSession().id;
   w.at(4 * H);
   w.msg('seneschal', 'proaktif not');
-  assert.equal(w.store.activeSession().id, A, 'Seneschal yeni oturum açmaz');
+  assert.notEqual(w.store.activeSession().id, A, 'kendiliğinden mesaj yeni oturumda');
   w.at(8 * H);
   const m = w.msg('sahip', 'yeni gün', 'web'); // panel (telegram artık kendi oturumunu açar)
   const B = w.store.activeSession().id;
@@ -357,4 +359,22 @@ test('P-60: seçilmiş eski oturumda bağlama en fazla 60 mesaj girer', () => {
   const ms = currentSession(w.store).messages;
   assert.equal(ms.length, 60);
   assert.equal(ms.at(-1).text, 'm99');
+});
+
+// Efe'nin kurulumu (2026-12-11): 6 gun sonraki kendiliginden durtme eski sohbete yazildi, sahibin cevabi da oraya yapisti
+test('kendiliginden mesaj uzun aradan sonra yeni sohbet acar; cevap ve secili sohbet acmaz', () => {
+  const store = openDb(':memory:');
+  let now = T0;
+  store.now = () => now;
+  const eski = store.addMessage({ role: 'sahip', text: 'merhaba', channel: 'web' }).oturum;
+  now += 6 * D;
+  const durtme = store.addMessage({ role: 'seneschal', text: 'hatırlatma', channel: 'mesaj', urgency: 'normal' }).oturum;
+  assert.notEqual(durtme, eski, 'durtme yeni sohbette');
+  now += 2 * 60e3;
+  assert.equal(store.addMessage({ role: 'sahip', text: 'tamam', channel: 'web' }).oturum, durtme, 'cevap durtmenin sohbetinde');
+  now += 5 * H;
+  assert.equal(store.addMessage({ role: 'seneschal', text: 'geç cevap', channel: 'web', urgency: 'cevap' }).oturum, durtme, 'cevap acmaz');
+  store.selectSession(eski);
+  now += 60e3;
+  assert.equal(store.addMessage({ role: 'seneschal', text: 'not', channel: 'mesaj', urgency: 'normal' }).oturum, eski, 'sahibin sectigi sohbet bolunmez');
 });

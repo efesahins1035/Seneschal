@@ -534,7 +534,9 @@ export class Store {
     let sid = oturum != null && this.getSession(oturum) ? Number(oturum) : null;
     // Sahip, panel disi bir kanaldan (Telegram, WhatsApp, ses) yazdiysa o kanalin kendi sohbeti; aktif panel oturumu degismez
     if (sid == null && role === 'sahip' && KANAL_ADI[channel]) sid = this.channelSession(channel).id;
-    if (sid == null) { if (role === 'sahip') this.#autoOpen(t); sid = this.#ensureActive().id; }
+    // Kendiliginden mesaj da (cevap degil) uzun aradan sonra yeni konusma acar: 6 gun sonraki durtme eski sohbete
+    // yazilip sahibin cevabi da oraya yapismisti (Efe'nin kurulumu, 2026-12-11)
+    if (sid == null) { if (role === 'sahip' || (role === 'seneschal' && urgency !== 'cevap')) this.#autoOpen(t); sid = this.#ensureActive().id; }
     const r = this.db.prepare('INSERT INTO messages(ts, role, text, text_fold, channel, urgency, oturum) VALUES (?, ?, ?, ?, ?, ?, ?)').run(t, role, text, trFold(text ?? ''), channel, urgency, sid);
     this.db.prepare('UPDATE oturumlar SET updated = ? WHERE id = ?').run(t, sid);
     if (role === 'sahip') {

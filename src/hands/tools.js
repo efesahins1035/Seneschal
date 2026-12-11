@@ -747,7 +747,9 @@ export const tools = [
     name: 'sohbet_projesi',
     description: "Bu sohbetin ait olduğu projeyi koy: süren bir iş, ders, proje ya da başvuru (ör. 'Borsa', 'Teknofest', 'Lojik Tasarım'). Bilinen projelerden biriyse aynı adı yaz; yoksa kısa bir ad ver (1-3 kelime). Selamlaşma ya da tek seferlik soru bir proje değildir; koyma. Konu başka bir işe kaydıysa yeniden koy. proje boş: projeden çıkar.",
     parameters: { type: 'object', properties: { proje: { type: 'string' } }, required: ['proje'] },
-    tier: 'serbest', log: false,
+    // Yalniz sahibiyle konusurken: olay yuzunden dusunurken acik sohbet baska bir konudur (Persona 15: bir hatirlatma
+    // olayi sahibin acik sohbetini "Taşınma" projesine koydu)
+    tier: 'serbest', sahipOnly: true, log: false,
     run({ proje }, { store, oturum = null }) {
       const o = oturum != null ? store.getSession(oturum) : store.activeSession();
       if (!o) return 'Açık bir sohbet yok.';

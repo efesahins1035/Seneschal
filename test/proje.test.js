@@ -54,3 +54,18 @@ test('proje araci yalniz sahibiyle konusurken gider', () => {
   assert.ok(ad(secAraclar(tools, { trigger: 'sahip', metin: 'merhaba' })).includes('sohbet_projesi'));
   assert.ok(!ad(secAraclar(tools, { trigger: 'olay', olaylar: [{ source: 'whatsapp' }] })).includes('sohbet_projesi'));
 });
+
+// Persona 15: olay yuzunden dusunurken sohbet_projesi sahibin acik sohbetini "Taşınma"ya koydu
+test('sohbet_projesi yalniz sahibin turunda: olay turunda calismaz, acik sohbetin projesi degismez', async () => {
+  const { Gate } = await import('../src/hands/gate.js');
+  const store = openDb(':memory:');
+  const o = store.addMessage({ role: 'sahip', text: 'ödev için yardım', channel: 'web' }).oturum;
+  const gate = new Gate({ store, say: async () => {} });
+  assert.equal(tools.find((t) => t.name === 'sohbet_projesi').sahipOnly, true);
+  const r = await gate.execute('sohbet_projesi', { proje: 'Taşınma' }, { trigger: 'olay' });
+  assert.equal(r.ok, false);
+  assert.equal(store.getSession(o).proje, null);
+  const s = await gate.execute('sohbet_projesi', { proje: 'Ödev' }, { trigger: 'sahip' });
+  assert.equal(s.ok, true);
+  assert.equal(store.getSession(o).proje, 'Ödev');
+});

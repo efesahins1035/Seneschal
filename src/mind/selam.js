@@ -12,10 +12,24 @@ export function yedekSelam(sahip, ts = Date.now()) {
   return sahip ? `${s} ${sahip}.` : `${s}.`;
 }
 
+// Onceki acilisin sohbetinde yalniz selam kaldiysa (sahibi hic yazmadi, adlandirmadi, sabitlemedi) silinir (Efe, 2026-12-11)
+export function onceykiSelamiSil(store) {
+  const id = store.get('acilis_oturum', null);
+  if (id == null) return false;
+  store.set('acilis_oturum', null);
+  const o = store.getSession(id);
+  if (!o || o.sabit || (o.baslik && o.baslik_kaynak === 'sahip')) return false;
+  const { n, sahip } = store.db.prepare("SELECT COUNT(*) n, SUM(role <> 'seneschal') sahip FROM messages WHERE oturum = ?").get(o.id);
+  if (n > 1 || sahip) return false;
+  return store.deleteSession(o.id);
+}
+
 export async function acilisSelami({ store, llm, say, log }) {
   const k = identity(store);
   if (!k?.ad) return null;
+  onceykiSelamiSil(store);
   const oturum = store.newSession();
+  store.set('acilis_oturum', oturum.id);
   const sahip = k.sahip?.ad || '';
   let metin = '';
   try {
