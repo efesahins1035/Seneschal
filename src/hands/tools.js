@@ -263,8 +263,12 @@ export const tools = [
         // Yeni ayrinti sayi ya da ad olmayabilir (Persona 15 #5: "kosuyu birakti, yuzmeye gidiyor"): yeni metnin eski kayitta
         // olmayan kokleri, kayit son yazildiktan sonra sahibin soyledigi tek bir mesajda geciyorsa degisiklik sahibindir
         const yeniKok = [...icerik(bilgi)].filter((k) => !kokler(eski.text).has(k));
-        const sahipSoyledi = yeniKok.length >= 2 && store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts > ? ORDER BY id DESC LIMIT 100").all(eski.updated)
-          .some((m) => { const k = kokler(m.text); return yeniKok.filter((x) => k.has(x)).length / yeniKok.length >= 0.6; });
+        // Tek yeni kok yetmez ("kesinlesti" her yerde gecebilir); o zaman sahibin mesaji yeni metnin bir ayrintisini da tasimali
+        // (Persona 15 #7: "Bebeğin adı Ada oldu, kesinleşti" -> "Bebeğinizin adı Ada olarak kesinleşti" alti kez engellendi)
+        const ayrintilar = dusenAyrintilar(bilgi, '');
+        const ayrintiOrtak = (t) => ayrintilar.some((d) => dusenAyrintilar(`x ${d}`, t).length === 0);
+        const sahipSoyledi = yeniKok.length >= 1 && store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts > ? ORDER BY id DESC LIMIT 100").all(eski.updated)
+          .some((m) => { const k = kokler(m.text); return yeniKok.filter((x) => k.has(x)).length / yeniKok.length >= 0.6 && (yeniKok.length >= 2 || ayrintiOrtak(m.text)); });
         if (dusen.length && !sahipten.length && !sahipSoyledi) return `Güncellenmedi: yeni metin şu ayrıntıları düşürüyor: ${dusen.join(', ')}. Hafızayı kısaltmak için ayrıntı silme; bir parça gerçekten değiştiyse yalnız onu değiştir, eskidiyse sahibin söylediğinde düzelt.`;
       }
       const kok = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));

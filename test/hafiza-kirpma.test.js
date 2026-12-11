@@ -91,6 +91,19 @@ test('hafizayi_guncelle: secenek kesinlesince eleneni dusurmek sahibin degisikli
   assert.match(guncelle.run({ id, bilgi: 'Emre ve Gizem’in bebeğinin adı Ada olarak kesinleşti.' }, { store, trigger: 'icsel' }), /güncellendi/);
 });
 
+// Persona 15 #7: ayni durum baska kelimelerle; yeni metnin eski kayitta olmayan tek koku ("kesinlesti") %60 esigini gecemedi
+test('hafizayi_guncelle: sahibin kararini tek yeni kelimeyle yazan duzeltme de sahibin degisikligidir', () => {
+  const store = openDb(':memory:');
+  const t0 = Date.parse('2027-05-07T18:30:00+03:00');
+  store.now = () => t0;
+  const id = store.remember({ kind: 'tercih', subject: 'Bebek adı', text: 'Gizem’le bebeğinizin adı için Ada ile Defne arasında kaldınız.', kaynak: 'sahip_sohbet' });
+  store.now = () => t0 + 31 * 86400e3;
+  store.addMessage({ role: 'sahip', text: 'Okulda karne günü yaklaşıyor' });
+  assert.match(guncelle.run({ id, bilgi: 'Bebeğinizin adı Ada olarak kesinleşti.' }, { store, trigger: 'icsel' }), /düşürüyor/, 'sahip konuşmadan kırpma yok');
+  store.addMessage({ role: 'sahip', text: 'Bebeğin adı Ada oldu, kesinleşti' });
+  assert.match(guncelle.run({ id, bilgi: 'Bebeğinizin adı Ada olarak kesinleşti.' }, { store, trigger: 'icsel' }), /güncellendi/);
+});
+
 // Persona 15 #5: Temmuz'da soylenen kira Ekim'de "kaynaksiz sayi" sayildi (yalniz son 30 gun bakiliyordu); hafiza eski evde kaldi
 test('hafizayi_guncelle: kaynak, kayit acildigindan beri sahibin soyledikleridir; icinde bulunulan yil kaynaksiz sayilmaz', () => {
   const store = openDb(':memory:');
