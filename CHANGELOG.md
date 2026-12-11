@@ -5,8 +5,32 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 ## [Yayımlanmadı]
 
 ### Eklendi (2026-12-11)
+- Tarayıcı yan penceresi: Seneschal kendi tarayıcısında sayfa açınca panelin sağında canlı görüntüsü açılır. Sekmeleri görünür (en çok 8); sen de tıklayabilir, yazabilir, kaydırabilir, adres yazabilir, geri gidip yenileyebilir, yeni sekme açabilirsin. Kapalıyken palette ya da `/tarayici` ile açılır.
+- Açılış: Seneschal açılınca boş bir yeni sohbet açar ve seni yazılı ve sesli selamlar. Önceki açılışın sohbetinde yalnız selam kaldıysa silinir.
+- Projeler: sohbet ilk mesajlarda, sonra arada bir kendiliğinden bilinen bir projeye ya da yeni süren bir işe konur. Sohbette bir projenin yeni adı söylenirse proje bütün sohbetleriyle yeniden adlandırılır. Proje başlığına sağ tıklayıp adını kendin de değiştirebilirsin. Senin koyduğun proje değişmez.
+- Geliştirme araçlarının (Claude, Codex…) bildirimleri: bilgisayar başındaysan yalnız kaydedilir, düşünülmez ve iletilmez. Uzaktaysan 15 dakika sonra tek satır: "Claude seni bekliyor."
+- Dönem özeti: hafızada ay adıyla arama o dönemde söylediklerini ve giden mesajları tarih sırasıyla verir.
 - MCP izleme: bağlı sunucunun salt okunur bir aracı belli aralıkla çağrılır, yeni öğeler olay olarak zihne düşer (Ayarlar → MCP → İzle). Slack, Discord botu gibi bağlantılar ayrı kod yazmadan kendiliğinden haber verebilir.
 - Bağlantı kataloğu: veri klasöründeki `baglantilar/*.json` kartları Ayarlar → MCP'de logo ve anahtar kutusuyla görünür; tek tıkla kurulur ve kaldırılır.
+
+### Değişti ve düzeltildi (2026-12-11)
+- Sohbetler: kendiliğinden gelen mesaj da uzun aradan sonra yeni sohbet açar; günler sonraki bir dürtme ve cevabın eski sohbete yapışmaz. Proje, arka plandaki bir olay yüzünden değil, yalnız seninle konuşurken konur.
+- Gölge rapor "Hazır: …" diye yazılır; "(Yapmadım.)", "yazardım" kalıpları yok.
+- "Kendiliğinden" etiketi sohbetten kalktı.
+- Hatırlatma: sahibin tekrar eden hatırlatması sen durdurmadan ya da yenisi kurulmadan kapanmaz. Durum sorusu dırdır sayacını sıfırlamaz; tarihi geçip kapanmış iş dürtülmez. Kurulumdan gelen varsayılan hafıza kaydı senin sözün gibi görünmez.
+- Onayla yapılan eylem geçmişteki gölge satırına işlenir ve inkâr edilmez. Hafıza düzeltmesi ayrıntı düşüremez; yıllık günler hatırlanır, yanlış günde "bugün" denmez.
+
+### Eklendi ve düzeltildi (2026-12-09)
+- Kendi tarayıcısı (Chromium/Edge, ayrı profil): sayfa açma, okuma, kaynak, ekran görüntüsü, bağlantı izleme. Okumak serbest; tıklamak ve yazmak sorulur.
+- Arama: Brave Search API anahtarı; engel sayfası "sonuç yok" diye okunmaz.
+- Açık gündem kalemi sen bir şey demeden en çok üç kez anılır; aynı konu iki haftada en çok üç kez.
+
+### Eklendi ve düzeltildi (2026-12-05 – 2026-12-07)
+- Yerel yazıya çevirme (whisper.cpp): ElevenLabs olmadan da sesli konuşma. ElevenLabs'te scribe_v3 ve bilinen adlar.
+- Günlük hafıza taraması: gün ve saati ayarlanır (Ayarlar → Hafıza); kopya kayıtlar taramada silinebilir.
+- Dersler: tek seferlik düzeltme kalıcı kural olmaz; aday başlar, tekrar edince yerleşir. Aday ders 30 gün korunur.
+- Aynı saate ikinci bir hatırlatma kurulmaz. Başarısız komut (çıkış kodu sıfır değil) "yapıldı" sayılmaz. Aylık hatırlatma yalnız ayın kendi gününde çakışır.
+- Senecharm kendi sohbetinde konuşur. Sahibine özel sayfalar (`ozel/*.html`) kenar çubuğunda açılır. Doğumda "Kim düşünsün?" ve "Kodu kim yazsın?" adımları.
 
 ## [0.5.0] - 2026-11-30
 
