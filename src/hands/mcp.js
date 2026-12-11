@@ -108,8 +108,13 @@ export class McpSunucu {
   async cagir(ad, args = {}) {
     if (!this.durum.ok) throw new Error(`${this.ad} bağlı değil${this.durum.hata ? `: ${this.durum.hata}` : ''}`);
     if (!this.arac(ad)) throw new Error(`${this.ad} sunucusunda "${ad}" diye bir araç yok. Önce mcp_araclari ile bak.`);
-    const r = await this.istek('tools/call', { name: ad, arguments: args && typeof args === 'object' ? args : {} });
-    return sonucMetni(r);
+    return sonucMetni(await this.cagirHam(ad, args));
+  }
+  // Ham tools/call sonucu (izleme duyusu yapili icerigi okur; senses/mcp-izle.js)
+  async cagirHam(ad, args = {}) {
+    if (!this.durum.ok) throw new Error(`${this.ad} bağlı değil${this.durum.hata ? `: ${this.durum.hata}` : ''}`);
+    if (!this.arac(ad)) throw new Error(`${this.ad} sunucusunda "${ad}" diye bir araç yok. Önce mcp_araclari ile bak.`);
+    return this.istek('tools/call', { name: ad, arguments: args && typeof args === 'object' ? args : {} });
   }
 
   istek(method, params) {

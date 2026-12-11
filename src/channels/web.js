@@ -39,6 +39,7 @@ import * as sinirlar from '../core/sinirlar.js';
 import { kurulular as kodKurulular } from '../hands/kod.js';
 import { yaziyaCevir, motor as yaziMotoru, WHISPER_KOK } from './yazi-motoru.js';
 import * as whisper from './whisper.js';
+import { katalogOku, kuruluMu, kurulumYamasi, kaldirmaYamasi, logoYolu } from '../hands/mcp-katalog.js';
 
 const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', copilot: 'Copilot', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
 
@@ -233,6 +234,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       memories: anilarGorunum(store.allMemories()),
       // Seneschal'in kendi kurdugu MCP sunuculari (mcp_kur): arayuzde isaretlenir
       mcpKendi: Object.keys(store.get('mcp_kendi', {}) || {}),
+      // Baglanti katalogu (veri klasorundeki baglantilar/*.json): kart, kurulu mu, istenen anahtar adlari
+      baglantilar: (() => { const { kartlar, hatalar } = katalogOku(app.dataDir); const m = app.settings.get().mcp; return { kartlar: kartlar.map((k) => ({ ...k, kurulu: kuruluMu(k, m) })), hatalar }; })(),
       sayilar: { beklenti: beklenti.bekleyenler(store, 500).length, iliski: iliski.sayi(store) },
       gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(),
       ulasma: (app.ulasma?.acik() || []).map((z) => ({ id: z.id, mesajId: z.mesajId, adim: z.adim, gecmis: z.gecmis })),
@@ -606,6 +609,19 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     },
     'GET /api/whatsapp/chats': () => app.whatsappChats(),
     'POST /api/arama/dene': async () => app.aramaDene(),
+    // Katalogdan baglanti kur/kaldir: yalniz sahibinin eli (zihin katalogdan kendi kurmaz)
+    'POST /api/baglanti/kur': ({ id, degerler } = {}) => {
+      const kart = katalogOku(app.dataDir).kartlar.find((k) => k.id === String(id || ''));
+      if (!kart) throw new Error('Böyle bir bağlantı kartı yok');
+      app.settings.update(kurulumYamasi(kart, degerler && typeof degerler === 'object' ? degerler : {}, app.settings.get().mcp));
+      return { ok: true };
+    },
+    'POST /api/baglanti/kaldir': ({ id } = {}) => {
+      const kart = katalogOku(app.dataDir).kartlar.find((k) => k.id === String(id || ''));
+      if (!kart) throw new Error('Böyle bir bağlantı kartı yok');
+      app.settings.update(kaldirmaYamasi(kart, app.settings.get().mcp));
+      return { ok: true };
+    },
     'POST /api/mesaj/tepki': ({ id, tepki } = {}) => { const r = app.mesajTepki(Number(id), String(tepki || '')); return { ok: true, tepki: r.tepki }; },
     'POST /api/ulasma/gordum': ({ id } = {}) => { const n = app.ulasma?.gordum(id ?? null, 'panel') || 0; bus.ui({ type: 'refresh' }); return { ok: true, kapanan: n }; },
     'GET /api/ulasma': () => ({ zincirler: app.ulasma?.hepsi() || [] }),
@@ -718,6 +734,14 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
         const dosya = p.endsWith('core.js') ? THREE_CORE : THREE_JS;
         if (!fs.existsSync(dosya)) return json(res, 404, { error: 'yok' });
         return sendFile(res, dosya, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+      }
+      // Baglanti kartinin logosu: yalniz baglantilar/ klasorunden; SVG betik calistiramasin diye kati CSP
+      if (req.method === 'GET' && p === '/api/baglanti/logo') {
+        const kart = katalogOku(app.dataDir).kartlar.find((k) => k.id === url.searchParams.get('id'));
+        const f = logoYolu(app.dataDir, kart);
+        if (!f) return json(res, 404, { error: 'yok' });
+        const tur = { '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }[path.extname(f).toLowerCase()];
+        return sendFile(res, f, { 'Content-Type': tur, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
       }
       // Sohbete eklenen gorseller: sadece data/gelen/sohbet altindan
       if (req.method === 'GET' && p === '/api/ek') {

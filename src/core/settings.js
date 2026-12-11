@@ -41,7 +41,8 @@ export const DEFAULTS = {
   arama: { sid: '', token: '', from: '', to: '', icerik: false, gunluk: 3 },
   // MCP sunuculari: her satir "ad: komut arg1 arg2" (hands/mcp.js). Sahibi ekler ya da zihin mcp_kur ile onerir.
   // anahtarlar (gizli): "ad.DEGISKEN=deger;ad2.D2=..." -> yalniz o sunucunun ortamina
-  mcp: { sunucular: [], anahtarlar: '' },
+  // izle: "sunucu.arac" ya da "sunucu.arac {json}" satirlari; salt okunur arac izleme araliginda cagrilir, yeni ogeler olay olur (senses/mcp-izle.js)
+  mcp: { sunucular: [], anahtarlar: '', izle: [], izleDakika: 5 },
   // Sahibinin not kasasi (Obsidian/Markdown klasoru): salt okunur aranir (hands/notlar.js)
   notlar: { klasor: '' },
   // Internet aramasi: Brave Search API anahtari varsa o kullanilir (arama sayfalari otomatik istegi engelliyor)
@@ -216,6 +217,8 @@ export class Settings extends EventEmitter {
         if (val && !/^\+[1-9]\d{6,14}$/.test(val)) throw new Error('Numara ülke koduyla, + ile başlamalı (ör. +905551112233)');
       }
       if (k === 'arama.sid') { val = String(v ?? '').trim(); if (val && !/^AC[0-9a-f]{32}$/i.test(val)) throw new Error('Account SID "AC" ile başlar ve 34 karakterdir'); }
+      if (k === 'mcp.izle') val = (Array.isArray(v) ? v : String(v).split(/\r?\n/)).map((x) => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 10);
+      if (k === 'mcp.izleDakika') val = Math.max(1, Math.min(120, Number(v) || 5));
       if (k === 'mcp.sunucular') val = (Array.isArray(v) ? v : String(v).split(/\r?\n/)).map((x) => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 10);
       if (k === 'watchDirs') val = (Array.isArray(v) ? v : String(v).split(/[;\n]/)).map((s) => String(s).trim()).filter(Boolean);
       if (k === 'pulseMinutes') val = Math.max(0, Math.min(24 * 60, Number(v) || 0));

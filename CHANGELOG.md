@@ -2,6 +2,12 @@
 
 Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tarihler commit tarihleridir.
 
+## [Yayımlanmadı]
+
+### Eklendi (2026-12-11)
+- MCP izleme: bağlı sunucunun salt okunur bir aracı belli aralıkla çağrılır, yeni öğeler olay olarak zihne düşer (Ayarlar → MCP → İzle). Slack, Discord botu gibi bağlantılar ayrı kod yazmadan kendiliğinden haber verebilir.
+- Bağlantı kataloğu: veri klasöründeki `baglantilar/*.json` kartları Ayarlar → MCP'de logo ve anahtar kutusuyla görünür; tek tıkla kurulur ve kaldırılır.
+
 ## [0.5.0] - 2026-11-30
 
 ### Eklendi (2026-11-30)

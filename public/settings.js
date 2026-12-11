@@ -131,6 +131,12 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     if (!list.length) return '';
     return `<h3 style="margin-top:22px" id="setting-field-beceriler">Kendine yazdığı beceriler</h3><div class="card">${list.map((b) => `<div class="row-s sf stack" id="setting-field-beceri-${esc(b.ad)}"><div class="lbl"><b>${esc(b.ad)}</b><small>${esc(b.aciklama)} · sürüm ${b.surum} · ${b.kullanim || 0} kez kullandı${b.parametreler?.length ? ` · parametreler: ${esc(b.parametreler.map((p) => p.ad).join(', '))}` : ''}</small><details><summary>Betiği gör</summary><pre class="kod tam">${esc(b.betik)}</pre></details></div><div class="sf-ctl"><button type="button" class="btn danger" data-becerisil="${esc(b.ad)}">Sil</button></div></div>`).join('')}</div>`;
   };
+  // Baglanti katalogu kartlari: kurulu olan "Kaldır", olmayan anahtar kutulari + "Kur"
+  const baglantiKartlari = () => {
+    const { kartlar = [], hatalar = [] } = S?.baglantilar || {};
+    const kart = (k) => `<div class="row-s sf stack" data-bkart="${esc(k.id)}"><div class="lbl"><b>${k.logo ? `<img src="/api/baglanti/logo?id=${encodeURIComponent(k.id)}" alt="" width="18" height="18" style="vertical-align:-3px;margin-right:6px;border-radius:4px">` : ''}${esc(k.ad)}</b>${k.aciklama ? `<small>${esc(k.aciklama)}</small>` : ''}${!k.kurulu ? k.anahtarlar.map((a) => `<input class="inp" type="password" autocomplete="off" data-bdeg="${esc(a.degisken)}" placeholder="${esc(a.etiket)}${a.ipucu ? ` · ${esc(a.ipucu)}` : ''}">`).join('') : ''}</div><div class="sf-ctl">${k.kurulu ? `<button type="button" class="btn danger" data-act="baglantiKaldir" data-id="${esc(k.id)}">Kaldır</button>` : `<button type="button" class="btn" data-act="baglantiKur" data-id="${esc(k.id)}">Kur</button>`}</div></div>`;
+    return `${kartlar.map(kart).join('')}${hatalar.map((h) => `<div class="sf-warn">${esc(h)}</div>`).join('')}`;
+  };
   const statusbar = (ok, okText, errText, extra = '', retry = false) => `<div class="statusbar"><i class="dot ${ok === true ? 'ok' : ok === false ? 'err' : ''}"></i><span>${esc(ok === true ? okText : ok === false ? errText : 'Henüz bağlanmadı')}</span>${extra}${retry && ok === false ? '<button class="btn" type="button" data-act="restartCh">Yeniden bağlan</button>' : ''}</div>`;
 
   // Satir: sol baslik + gri aciklama, sag kontrol (genis editorler altta tam genislik). id: setting-field-<id>
@@ -638,11 +644,15 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         if (!list.length) return '<ol class="steps"><li>Kullanmak istediğin MCP sunucusunun başlatma komutunu bul (genelde <code>npx -y paket-adı</code>).</li><li>Aşağıya her satıra bir sunucu yaz: <code>ad: komut argümanlar</code>.</li><li>Kaydedince bağlanır; araçlarını kendisi görür.</li></ol>';
         const kendi = new Set(S?.mcpKendi || []);
         const ad = (m) => `${m.ad}${kendi.has(m.ad) ? ' (kendisi kurdu)' : ''}`;
-        return list.map((m) => statusbar(m.ok, `${ad(m)} · bağlı · ${m.arac} araç`, `${ad(m)} · ${m.hata || 'bağlanıyor…'}`, '', true)).join('');
+        const izle = (S?.status?.mcpIzle || []).map((z) => statusbar(z.ok, `İzleniyor · ${z.kimlik}`, `${z.kimlik} · ${z.hata || ''}`));
+        return [...list.map((m) => statusbar(m.ok, `${ad(m)} · bağlı · ${m.arac} araç`, `${ad(m)} · ${m.hata || 'bağlanıyor…'}`, '', true)), ...izle].join('');
       },
       foot: () => 'Sunucu senin yetkinle çalışır; yalnız güvendiğin kaynaktan ekle.',
       fields: [
         { key: 'mcp.anahtarlar', type: 'secret', label: 'Anahtarlar', desc: 'ad.DEĞİŞKEN=değer, ; ile ayır. Yalnız o sunucuya gider, şifreli saklanır.', placeholder: 'github.GITHUB_PERSONAL_ACCESS_TOKEN=ghp_…' },
+        { type: 'custom', id: 'baglanti-katalog', wide: true, label: 'Hazır bağlantılar', desc: 'Veri klasöründeki baglantilar/ kartları; anahtarı gir, kur.', show: () => Boolean(S?.baglantilar?.kartlar?.length || S?.baglantilar?.hatalar?.length), render: () => baglantiKartlari() },
+        { key: 'mcp.izle', type: 'list', multiline: true, rows: 2, label: 'İzle', desc: 'Her satıra sunucu.araç (salt okunur olmalı); yeni gelenleri kendisi görür.', placeholder: 'slack.okunmamislar' },
+        { key: 'mcp.izleDakika', type: 'number', min: 1, max: 120, int: true, strict: true, label: 'İzleme aralığı (dakika)' },
         { key: 'mcp.sunucular', type: 'list', multiline: true, rows: 4, label: 'Sunucular', desc: 'Her satıra bir sunucu: ad: komut ya da ad: https://adres (en çok 10).', placeholder: 'dosyalar: npx -y @modelcontextprotocol/server-filesystem "C:\\Users\\Ben\\Belgeler"' },
       ],
     },
@@ -1131,6 +1141,16 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     },
     calSync: async (b) => { b.disabled = true; await flushNow(); const r = await api('/api/calendar/sync', {}).catch((e) => ({ ok: false, error: e.message })); toast(r.ok ? `${r.count ?? 0} etkinlik` : String(r.error || 'Eşitlenemedi'), !r.ok); await reopen(); },
     speak: () => { setSpeak(!speak); renderBody(); },
+    baglantiKur: async (b) => {
+      const kutu = b.closest('[data-bkart]');
+      const degerler = Object.fromEntries([...kutu.querySelectorAll('[data-bdeg]')].map((i) => [i.dataset.bdeg, i.value]));
+      b.disabled = true;
+      try { await api('/api/baglanti/kur', { id: b.dataset.id, degerler }); toast('Kuruldu; bağlanıyor'); await reopen(); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); }
+    },
+    baglantiKaldir: async (b) => {
+      b.disabled = true;
+      try { await api('/api/baglanti/kaldir', { id: b.dataset.id }); toast('Kaldırıldı'); await reopen(); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); }
+    },
     aramaDene: async (b) => { b.disabled = true; await flushNow(); try { const r = await api('/api/arama/dene', {}); toast(r.ok ? 'Arıyorum…' : `Olmadı: ${r.hata}`, !r.ok); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } b.disabled = false; },
     uyanmaIndir: async (b) => { b.disabled = true; try { await api('/api/uyanma/indir', {}); toast('Ses modeli iniyor'); } catch (e) { b.disabled = false; toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } },
     elevenTest: async (b) => { b.disabled = true; await flushNow(); try { await playEleven('Merhaba, artık bu sesle konuşacağım.'); } catch (e) { toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); } b.disabled = false; },

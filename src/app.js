@@ -45,6 +45,7 @@ import * as ayna from './memory/ayna.js';
 import { Ulasma } from './channels/ulasma.js';
 import { Arama } from './channels/arama.js';
 import { Mcp, satirlariCoz } from './hands/mcp.js';
+import { McpIzleme } from './senses/mcp-izle.js';
 import { anahtarlariCoz } from './hands/mcp-anahtar.js';
 import { olc } from './core/olcum.js';
 import { yokkenOzeti } from './mind/yokken.js';
@@ -78,7 +79,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   copilotDeposu({ oku: () => settings.get().oauth?.copilot || '', yaz: (v) => settings.update({ 'oauth.copilot': v }) });
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
-  const status = { mcp: [], model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
+  const status = { mcp: [], mcpIzle: [], model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
   let telegram = null;
   let whatsapp = null;
   let waRetry = null;
@@ -137,6 +138,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // Coken sunucu kendiliginden yeniden baglanir; durum arayuze gider
   const mcp = new Mcp({ surum: VERSION, onDegisti: (d) => { status.mcp = d; bus.ui({ type: 'status', status }); } });
   gate.services = { email, calendar, kapi, mcp, settings };
+  // Bagli MCP sunucularinin salt okunur araclarini izler: yeni ogeler olay olur (sus acikken durur)
+  const mcpIzle = new McpIzleme({ bus, store: { get: (k, d) => store.get(k, d), set: (k, v) => store.set(k, v) }, mcp, liste: () => settings.get().mcp.izle, dakika: () => settings.get().mcp.izleDakika, susuk: () => gate.muted, onStatus: (d) => { status.mcpIzle = d; bus.ui({ type: 'status', status }); } });
   // Sahibinin su anki hali (zihin kanal secerken bakar): basinda mi, ortam (sunum/toplanti)
   // odak: ayni uygulamada en az 20 dk (mind/mola.js); "molada soyle" sozleri bunu bekler
   let odakDurum = null;
@@ -341,6 +344,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     bus.ui({ type: 'status', status });
     status.mcp = await mcp.kur(tanim);
     bus.ui({ type: 'status', status });
+    mcpIzle.start();
   }
   app.restartMcp = startMcp;
 
@@ -524,6 +528,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       await adim('e-posta', () => email.stop());
       await adim('bildirimler', () => notes?.stop());
       await adim('takvim', () => calendar.stop());
+      await adim('mcp izleme', () => mcpIzle.stop());
       await adim('mcp', () => mcp.durdur());
     } finally {
       try { store.db.close(); } catch { /* zaten kapali */ }

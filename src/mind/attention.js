@@ -19,7 +19,7 @@ export const THINK_THRESHOLD = 5;
 
 // Baska bir insandan gelen mesaj (whatsapp, eposta, telegram: sahibin kendi mesajlari dikkatten gecmez) ya da tarih iceren olay:
 // model atlarsa bile dusunmeye gider. Dosya, sistem ve rutin olaylar atlanirsa not edilir.
-const DIS_KISI = new Set(['whatsapp', 'eposta', 'email', 'telegram']);
+const DIS_KISI = new Set(['whatsapp', 'eposta', 'email', 'telegram', 'mcp']);
 const AYLAR = 'ocak|şubat|subat|mart|nisan|mayıs|mayis|haziran|temmuz|ağustos|agustos|eylül|eylul|ekim|kasım|kasim|aralık|aralik';
 const TARIH = new RegExp(`(?<![\\p{L}\\p{N}])(\\d{1,2}[./]\\d{1,2}([./]\\d{2,4})?|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}\\s+(${AYLAR})|yarın|yarin|pazartesi|salı|sali|çarşamba|carsamba|perşembe|persembe|cumartesi|cuma|pazar)(?![\\p{L}\\p{N}])`, 'iu');
 // E-postanin ilk elemesi yalniz konuya bakmasin (Persona 9: ekli .zip ve odeme isteyen sahte is teklifi, konu satiri masum
