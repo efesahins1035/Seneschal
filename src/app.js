@@ -197,7 +197,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   };
   gate.services.screen = new ScreenBridge(bus);
   // Kendi tarayicisi: ilk kullanimda acilir, 10 dk bos kalinca kapanir
-  gate.services.tarayici = new Tarayici({ profil: profilYolu(dataDir), exe: () => findBrowser(env) });
+  gate.services.tarayici = new Tarayici({ profil: profilYolu(dataDir), exe: () => findBrowser(env), bildir: (d) => bus.ui({ type: 'tarayici', ...d }) });
   gate.services.look = { changed: () => bus.ui({ type: 'look', ...lookView(app.store) }) };
 
   let watcher = null;

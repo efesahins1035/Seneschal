@@ -31,7 +31,9 @@ const kisalt = (s, n) => { s = String(s ?? ''); return s.length > n ? `${s.slice
 
 export class Tarayici {
   // profil: ayri kullanici klasoru; exe: () => tarayici yolu; baslat: test icin (varsayilan puppeteer-core.launch)
-  constructor({ profil, exe, baslat = null, bostaMs = BOSTA_KAPAT_MS } = {}) {
+  // bildir: sayfa degisince ({acik, url, baslik}) panelin yan penceresi icin (Efe, 2026-12-11: "yan pencereler Claude gibi")
+  constructor({ profil, exe, baslat = null, bostaMs = BOSTA_KAPAT_MS, bildir = null } = {}) {
+    this.bildir = bildir;
     this.profil = profil;
     this.exe = exe;
     this.baslat = baslat;
@@ -64,7 +66,21 @@ export class Tarayici {
     return p;
   }
 
-  async #baslik(p) { return `Sayfa: ${await p.title().catch(() => '')} — ${p.url()}`; }
+  async #baslik(p) { this.#degisti(); return `Sayfa: ${await p.title().catch(() => '')} — ${p.url()}`; }
+
+  // Yan pencere: tarayiciyi ACMADAN durum ve anlik goruntu (bosta sayacini da uzatmaz)
+  #acikSayfa() { return this.sayfa && !this.sayfa.isClosed?.() ? this.sayfa : null; }
+  async durum() {
+    const p = this.#acikSayfa();
+    if (!p) return { acik: false, url: '', baslik: '' };
+    return { acik: true, url: p.url(), baslik: await p.title().catch(() => '') };
+  }
+  async anlik() {
+    const p = this.#acikSayfa();
+    if (!p) return null;
+    try { return await p.screenshot({ type: 'jpeg', quality: 60, encoding: 'binary' }); } catch { return null; }
+  }
+  #degisti() { if (this.bildir) this.durum().then((d) => this.bildir(d)).catch(() => {}); }
 
   async git(url) {
     if (!/^https?:\/\//i.test(String(url))) throw new Error('Yalnız http(s) adresi açılır.');
@@ -167,6 +183,7 @@ export class Tarayici {
     this.browser = null;
     this.sayfa = null;
     try { await b?.close(); } catch { /* zaten kapali */ }
+    if (b) this.bildir?.({ acik: false, url: '', baslik: '' });
   }
 }
 

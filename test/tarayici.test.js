@@ -41,6 +41,22 @@ function sahte(dom) {
   return { kayit, t: new Tarayici({ baslat: async () => browser, bostaMs: 60e3 }) };
 }
 
+// Yan pencere (2026-12-11): durum ve anlik goruntu tarayiciyi acmaz; sayfa acilip kapaninca panele haber gider
+test('yan pencere: kapaliyken durum ve goruntu tarayiciyi acmaz; acilip kapaninca bildirir', async () => {
+  const { t } = sahte(() => belge({ metin: 'x' }));
+  const gelen = [];
+  t.bildir = (d) => gelen.push(d);
+  assert.deepEqual(await t.durum(), { acik: false, url: '', baslik: '' });
+  assert.equal(await t.anlik(), null);
+  assert.equal(t.browser, null, 'tarayici acilmadi');
+  await t.ac('https://example.org/a');
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(gelen.at(-1), { acik: true, url: 'https://example.org/a', baslik: 'Örnek Sayfa' });
+  assert.ok(await t.anlik());
+  await t.kapat();
+  assert.deepEqual(gelen.at(-1), { acik: false, url: '', baslik: '' });
+});
+
 test('guvenliUrl: yerel ag ve bu bilgisayar acilmaz', () => {
   for (const u of ['http://127.0.0.1:7900/api', 'http://localhost/', 'http://192.168.1.1', 'http://10.0.0.5', 'http://172.20.1.1', 'http://[::1]/', 'http://2130706433/', 'file:///C:/x', 'chrome://settings', 'http://panel.localhost/']) {
     assert.equal(guvenliUrl(u), false, u);

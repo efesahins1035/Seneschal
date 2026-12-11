@@ -1308,12 +1308,51 @@ async function surumKontrol() {
   } catch { /* sunucu henuz hazir degil */ }
 }
 try { const tk = sessionStorage.getItem('seneschal-taslak'); if (tk && $('#t') && !$('#t').value) { $('#t').value = tk; } sessionStorage.removeItem('seneschal-taslak'); } catch { /* depolama kapali */ }
+// Yan pencere (Efe, 2026-12-11: "yan pencereler Claude gibi"): Seneschal kendi tarayicisini kullanirken canli goruntu.
+// Tarayici acilinca pencere kendiliginden acilir; sahibi kapatirsa tarayici yeniden acilana kadar yalniz dugme kalir.
+const YP = { durum: { acik: false }, kapatti: false, zaman: null };
+function ypCiz() {
+  const d = YP.durum;
+  const goster = d.acik && !YP.kapatti;
+  const acikMi = !$('#yanPencere').hidden;
+  if (goster && !acikMi) { $('#yanPencere').hidden = false; document.body.classList.add('yp-acik'); }
+  $('#ypAc').hidden = !(d.acik && YP.kapatti);
+  $('#ypDurum').classList.toggle('on', Boolean(d.acik));
+  $('#ypBaslik').textContent = d.baslik || 'Tarayıcı';
+  $('#ypUrl').textContent = d.url || '';
+  $('#ypBos').hidden = Boolean(d.acik || $('#ypGoruntu').getAttribute('src'));
+  if (!d.acik) $('#ypBos').textContent = 'Tarayıcı kapalı.';
+  clearInterval(YP.zaman);
+  if (d.acik && !$('#yanPencere').hidden) { ypYenile(); YP.zaman = setInterval(ypYenile, 1000); }
+}
+async function ypYenile() {
+  try {
+    const r = await fetch('/api/tarayici/goruntu', { cache: 'no-store' });
+    if (r.status !== 200) return;
+    const url = URL.createObjectURL(await r.blob());
+    const img = $('#ypGoruntu');
+    const eski = img.getAttribute('src');
+    img.src = url;
+    $('#ypBos').hidden = true;
+    if (eski) URL.revokeObjectURL(eski);
+  } catch { /* sunucu kapali */ }
+}
+function ypGuncelle(d) {
+  if (d.acik && !YP.durum.acik) YP.kapatti = false; // tarayici yeniden acildi: pencere yine gorunur
+  YP.durum = d;
+  ypCiz();
+}
+$('#ypKapat').onclick = () => { YP.kapatti = true; $('#yanPencere').hidden = true; document.body.classList.remove('yp-acik'); ypCiz(); };
+$('#ypAc').onclick = () => { YP.kapatti = false; ypCiz(); };
+fetch('/api/tarayici', { cache: 'no-store' }).then((r) => r.json()).then((d) => { if (d?.acik) { YP.durum = d; YP.kapatti = true; ypCiz(); } }) // sayfa yenilenince zorla acilmaz, dugme kalir.catch(() => {});
+
 function stream() {
   const es = new EventSource('/api/stream');
   es.onopen = () => { surumKontrol(); load(); };
   es.onmessage = (e) => {
     let p;
     try { p = JSON.parse(e.data); } catch (err) { console.error('Akış verisi okunamadı', err); return; }
+    if (p.type === 'tarayici') { ypGuncelle(p); return; }
     if (p.type === 'thinking') {
       if (p.on) { if (p.mode === 'cevap' && !thinking.cevap) { liveThink = ''; liveSteps = []; openThoughts.delete('live:kapali'); } thinking[p.mode] = true; } else if (p.mode && p.mode !== 'cevap') { thinking[p.mode] = false; } else { thinking.cevap = false; if (!p.mode) thinking = { cevap: false, olay: false, ic: false }; partial = ''; liveThink = ''; liveSteps = []; }
       if (S && view === 'sohbet') renderTyping();
