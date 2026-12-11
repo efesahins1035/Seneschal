@@ -111,6 +111,22 @@ const clip = (s, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const firstSentence = (s) => String(s || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s/)[0];
 
 // ---------- Seneschal'in sesi: sunucu hazir WAV'i yollar, pet calar (PowerShell acilisi yok, ~500 ms kazanc) ----------
+// Adini duyunca kisa, yumusak iki nota (Efe, 2026-12-11: "duydugunu bir sekilde belli etmesi lazim"). Pet ekranda
+// gorunmese de duyulur; ses dosyasi yok, tarayicinin kendi sesiyle uretilir.
+let cingilCtx = null;
+function cingil() {
+  try {
+    cingilCtx ||= new AudioContext();
+    const t = cingilCtx.currentTime;
+    [[660, 0], [990, 0.09]].forEach(([hz, d]) => {
+      const o = cingilCtx.createOscillator(); const g = cingilCtx.createGain();
+      o.type = 'sine'; o.frequency.value = hz;
+      g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.12, t + d + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.18);
+      o.connect(g).connect(cingilCtx.destination); o.start(t + d); o.stop(t + d + 0.2);
+    });
+  } catch { /* ses cihazi yok */ }
+}
+
 let calan = null;
 function sesDur() {
   if (!calan) return;
@@ -193,6 +209,7 @@ api.onEvent((p) => {
       pet.classList.toggle('kulak', Boolean(p.on));
       return;
     case 'uyaniyor':
+      if (p.on && !uyaniyor) cingil();
       uyaniyor = Boolean(p.on);
       if (uyaniyor) say('', { dots: true, ms: 0, force: true });
       else if (textEl.querySelector('.dots')) hush();

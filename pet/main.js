@@ -537,15 +537,15 @@ ipcMain.on('uyanma-durum', (_e, d) => {
 ipcMain.on('uyanma-aday', () => { stopWalk(); send({ type: 'uyaniyor', on: true }); });
 ipcMain.on('uyanma-vazgec', () => send({ type: 'uyaniyor', on: false }));
 // Yalniz ad soylendi: bulut yok, pet dinlemeye gecer (konusmazsa sessizce kapanir)
-ipcMain.on('uyanma-sadece-ad', () => { send({ type: 'uyaniyor', on: false }); post('/api/ses/dur', {}); send({ type: 'dinle-devam' }); });
+ipcMain.on('uyanma-sadece-ad', () => { send({ type: 'uyaniyor', on: false }); post('/api/ses/dur', {}); send({ type: 'peek', text: 'Efendim?', force: true }); send({ type: 'dinle-devam' }); });
 ipcMain.on('uyanma-ses', async (_e, data) => {
   try {
     const r = await fetch(`${BASE}/api/ses`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify({ data, mime: 'audio/wav', gonder: true, uyanma: true }), signal: AbortSignal.timeout(70000) });
     const j = await r.json().catch(() => ({}));
     send({ type: 'uyaniyor', on: false });
     if (!r.ok || !j.uyandi) return; // adla baslamiyormus: sessizce birak
-    if (!j.text) send({ type: 'dinle-devam' }); // "Hey Nüra" dedi, devamini bekliyor
-    else send({ type: 'peek', text: 'Duydum.', force: true });
+    // "Hey Nüra" dedi, devamini bekliyor. Cumleyle geldiyse ayrica "Duydum." yok: zil caldi, cevap geliyor
+    if (!j.text) { send({ type: 'peek', text: 'Efendim?', force: true }); send({ type: 'dinle-devam' }); }
   } catch { send({ type: 'uyaniyor', on: false }); }
 });
 // Tepsiden ac/kapat (ayar Seneschal'da: Ayarlar -> Ses)
