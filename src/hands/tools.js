@@ -4,7 +4,6 @@
 //   sorarak  -> baskasina dokunur ya da sistemi degistirir; yetki kapisindan gecer
 //   asla     -> kendi karariyla asla (acil servis/polis)
 // outward: true ise "sus" freni bu yetenegi durdurur.
-import { yapmadimAyikla } from '../mind/cikolata.js';
 import { alanIcinde } from './kod.js';
 import fs from 'node:fs/promises';
 import fss from 'node:fs';
@@ -380,10 +379,7 @@ export const tools = [
     async run({ mesaj: hamMesaj, aciliyet = 'normal', yol = 'yaz', ne_zaman: neZaman = 'simdi' }, { say, oturum, event, trigger, gate }) {
       // Ic isaretler sahibine gitmez: "PAS" (yapacak bir sey yok) ve yazili mesajin basindaki ses tonu etiketi ("[softly]")
       if (/^\s*PAS\s*\.?\s*$/i.test(String(hamMesaj || ''))) return 'Gönderilmedi: PAS bir iç işarettir; söylenecek bir şey yoksa hiçbir araç çağırma.';
-      const mesaj0 = yol === 'sesli' ? String(hamMesaj) : String(hamMesaj).replace(/^\s*(\[[a-z][a-z ]{1,20}\]\s*)+/i, '');
-      // Sorulmadan "dokunmadim / gondermedim" ilani atilir; yalniz ondan ibaretse hic gitmez (mind/cikolata.js)
-      const mesaj = yapmadimAyikla(mesaj0, { sahipMetni: trigger === 'sahip' ? event?.text || '' : '' });
-      if (!mesaj.trim()) return 'Gönderilmedi: yalnız yapmadığın bir şeyi anlatıyordu; sorulmadıkça bunu söylemezsin.';
+      const mesaj = yol === 'sesli' ? String(hamMesaj) : String(hamMesaj).replace(/^\s*(\[[a-z][a-z ]{1,20}\]\s*)+/i, '');
       // Sahibin WhatsApp'ta zaten okudugu mesaj: haberi var, bildirim ve ulasma zinciri yok; sessiz not olur
       if (trigger !== 'sahip' && event?.source === 'whatsapp' && event?.data?.goruldu) aciliyet = 'sessiz';
       // Sahip turunda mesaj sorunun sorulduğu oturuma gider; kendiliğinden turda oturum yok (aktif oturum)
