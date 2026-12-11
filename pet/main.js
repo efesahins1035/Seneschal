@@ -22,8 +22,19 @@ try {
 const PORT = Number(process.env.PORT || 7900);
 const BASE = `http://127.0.0.1:${PORT}`;
 // Ic sesin tamami okunabilsin diye pencere uzun: saydam kisim tiklamayi alttaki pencereye gecirir
-const W = 300;
-const H = 420;
+// Pet ekrana oranli: taban boyut ~1080p ekran icin; buyuk ekranda pencere ve icerik birlikte buyur (Efe, 2026-12-11)
+const TABAN_W = 300;
+const TABAN_H = 420;
+const BOYUT = { kucuk: 0.8, orta: 1, buyuk: 1.3 };
+let W = TABAN_W;
+let H = TABAN_H;
+let oran = 1;
+function oranHesapla() {
+  const h = screen.getPrimaryDisplay().workAreaSize.height;
+  oran = Math.min(3, Math.max(0.8, Math.round((h / 1040) * (BOYUT[cfg.boyut] || 1) * 20) / 20));
+  W = Math.round(TABAN_W * oran);
+  H = Math.round(TABAN_H * oran);
+}
 const HOTKEY = 'Control+Alt+S';
 const KONUS = 'Control+Alt+Space'; // bas-konus: pet dinler, susunca durur
 
@@ -43,6 +54,7 @@ const live = { thinking: false, sus: false, sleepy: false, connected: false };
 function loadCfg() {
   cfgFile = path.join(app.getPath('userData'), 'pet.json');
   try { cfg = { ...cfg, ...JSON.parse(fs.readFileSync(cfgFile, 'utf8')) }; } catch { /* ilk acilis */ }
+  oranHesapla();
   // Pencere boyutu degistiyse kayitli konumu uyarla: pet (pencerenin alt ortasi) ayni yerde kalsin
   if (cfg.x != null && (cfg.w !== W || cfg.h !== H)) {
     cfg.x -= (W - (cfg.w || 260)) / 2;
@@ -177,6 +189,19 @@ function openPanel() {
 function moveTo(x, y) {
   if (win && !win.isDestroyed()) win.setBounds({ x: Math.round(x), y: Math.round(y), width: W, height: H });
 }
+// Boyut degisince pet (pencerenin alt ortasi) yerinde kalir
+function boyutAyarla(b) {
+  if (!alive()) return;
+  cfg.boyut = b;
+  const [x, y] = win.getPosition();
+  const ow = W; const oh = H;
+  oranHesapla();
+  cfg.w = W; cfg.h = H;
+  win.setMinimumSize(W, H); win.setMaximumSize(W, H);
+  moveTo(x - (W - ow) / 2, y - (H - oh));
+  win.webContents.setZoomFactor(oran);
+  saveCfg(); buildTray();
+}
 const workArea = () => screen.getDisplayMatching(win.getBounds()).workArea;
 
 function corner() {
@@ -207,6 +232,7 @@ function createWindow() {
   win.on('hide', () => petFare());
   win.on('show', () => { petFare(); if (alive()) win.moveTop(); });
   win.on('closed', () => { win = null; });
+  win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(oran));
   win.loadFile(path.join(__dirname, 'pet.html'));
   // Saydam pencerede ready-to-show bazen gelmiyor: pet acilista gorunmez kalmasin
   setTimeout(() => { if (alive() && !win.isVisible() && !gizlendi) win.showInactive(); }, 4000);
@@ -430,6 +456,7 @@ function menuTemplate() {
     { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
     { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
     { label: 'Ekran paylaşımında ve kayıtta görünmesin', type: 'checkbox', checked: cfg.paylasimGizli !== false, click: (m) => { cfg.paylasimGizli = m.checked; saveCfg(); korumaUygula(); post('/api/settings', { gizlilik: { paylasimGizli: m.checked } }); } },
+    { label: 'Boyut', submenu: [['kucuk', 'Küçük'], ['orta', 'Orta'], ['buyuk', 'Büyük']].map(([b, ad]) => ({ label: ad, type: 'radio', checked: (cfg.boyut || 'orta') === b, click: () => boyutAyarla(b) })) },
     { label: 'Köşeye dön', click: () => { stopWalk(); moveTo(...corner()); pauseUntil = Date.now() + 30000; saveCfg(); } },
     { type: 'separator' },
     { label: alive() && win.isVisible() ? `Gizle (${HOTKEY.replace('Control', 'Ctrl')})` : 'Göster', click: toggle },
