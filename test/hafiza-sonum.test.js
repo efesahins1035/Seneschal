@@ -313,3 +313,13 @@ test('P7: vitality weight geçersiz/negatif ise NaN ya da negatif dönmez', () =
     assert.ok(Number.isFinite(v) && v >= 0, String(w));
   }
 });
+
+// Persona 15 #8: tohum kayit ("once sahibine sorulur") "Hakkimda bildiklerin" cevabinda sahibin istegi diye sunuldu
+test('tohum kayit sahibin sozu gibi gorunmez: kurulumdan gelen varsayilan diye isaretlenir', () => {
+  const store = openDb(':memory:');
+  seedMemory(store);
+  const metin = memoryContext(store);
+  assert.match(metin, /önce sahibine sorulur\. \(kurulumdan gelen varsayılan; sahibin söylemedi\)/);
+  const id = store.remember({ kind: 'tercih', subject: 'emoji', text: 'Mesajlarda emoji istemiyor.', kaynak: 'sahip_acik' });
+  assert.doesNotMatch(fmtMemory(store.allMemories().find((m) => m.id === id), store.now()), /kurulumdan/);
+});

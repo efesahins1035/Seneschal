@@ -65,6 +65,9 @@ function sureText(ms) {
 // '#12 [gercek/X] metin (10 gün önce, bir kez · geçici)' | '(3 haftadır, 5 farklı gün · yerleşik)'
 export function fmtMemory(m, now = Date.now()) {
   const base = `#${m.id} [${m.kind}${m.subject ? `/${m.subject}` : ''}] ${m.text}`;
+  // Tohum kayit sahibinden gelmedi: "senin istedigin" diye ona atfedilmesin (Persona 15 #8: "Hakkimda bildiklerin"
+  // cevabinda sistem varsayilani "onaysiz is yapmamami istiyorsun" diye sahibine mal edildi)
+  if (m.kaynak === 'sistem') return `${base} (kurulumdan gelen varsayılan; sahibin söylemedi)`;
   if (!m.durum) return base; // eski bicimli satir
   const gun = m.gun_sayisi ?? 1;
   const tekrar = m.tekrar ?? 1;
