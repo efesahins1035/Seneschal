@@ -46,15 +46,56 @@ test('yan pencere: kapaliyken durum ve goruntu tarayiciyi acmaz; acilip kapaninc
   const { t } = sahte(() => belge({ metin: 'x' }));
   const gelen = [];
   t.bildir = (d) => gelen.push(d);
-  assert.deepEqual(await t.durum(), { acik: false, url: '', baslik: '' });
+  assert.deepEqual(await t.durum(), { acik: false, url: '', baslik: '', aktif: null, sekmeler: [] });
   assert.equal(await t.anlik(), null);
   assert.equal(t.browser, null, 'tarayici acilmadi');
   await t.ac('https://example.org/a');
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(gelen.at(-1), { acik: true, url: 'https://example.org/a', baslik: 'Örnek Sayfa' });
+  assert.deepEqual({ ...gelen.at(-1), sekmeler: undefined }, { acik: true, url: 'https://example.org/a', baslik: 'Örnek Sayfa', aktif: 1, sekmeler: undefined });
   assert.ok(await t.anlik());
   await t.kapat();
-  assert.deepEqual(gelen.at(-1), { acik: false, url: '', baslik: '' });
+  assert.equal(gelen.at(-1).acik, false);
+});
+
+// Sekmeler (2026-12-11): her sayfa ayri nesne; kapanan sekme listeden duser, son sekme kapaninca tarayici kapanir
+function sekmeli() {
+  const sayfalar = [];
+  const yeni = () => {
+    let u = 'about:blank'; let kapali = false; const dinle = {};
+    const p = {
+      url: () => u, title: async () => `Başlık ${u.split('/').pop()}`, isClosed: () => kapali,
+      on: (ad, f) => { dinle[ad] = f; }, setRequestInterception: async () => {},
+      goto: async (x) => { u = x; return { status: () => 200 }; },
+      evaluate: async () => ({ metin: 'metin', linkler: [] }),
+      screenshot: async () => Buffer.from(u), close: async () => { kapali = true; dinle.close?.(); },
+    };
+    sayfalar.push(p); return p;
+  };
+  const browser = { newPage: async () => yeni(), on() {}, target: () => ({ createCDPSession: async () => ({ send: async () => {} }) }), close: async () => {} };
+  return new Tarayici({ baslat: async () => browser, bostaMs: 60e3 });
+}
+
+test('sekmeler: yeni sekmede acar, listeler, gecer, kapatir; goruntu secilen sekmeden', async () => {
+  const t = sekmeli();
+  await t.ac('https://ornek.test/a');
+  await t.ac('https://ornek.test/b', { yeni: true });
+  let d = await t.durum();
+  assert.deepEqual(d.sekmeler.map((s) => s.url), ['https://ornek.test/a', 'https://ornek.test/b']);
+  assert.equal(d.aktif, 2);
+  assert.equal(String(await t.anlik(1)), 'https://ornek.test/a');
+  assert.match(await t.sekmeListesi(), /#2 \(etkin\)/);
+  await t.sekmeSec(1);
+  assert.equal((await t.durum()).aktif, 1);
+  await t.ac('https://ornek.test/c'); // yeni_sekme yok: etkin sekmede
+  d = await t.durum();
+  assert.deepEqual(d.sekmeler.map((s) => s.url), ['https://ornek.test/c', 'https://ornek.test/b']);
+  assert.equal(await t.sekmeKapat(1), true);
+  d = await t.durum();
+  assert.deepEqual(d.sekmeler.map((s) => s.id), [2]);
+  assert.equal(d.aktif, 2, 'etkin sekme kapaninca kalana gecer');
+  await t.sekmeKapat(2);
+  assert.equal((await t.durum()).acik, false);
+  assert.equal(t.browser, null, 'son sekme kapaninca tarayici kapandi');
 });
 
 test('guvenliUrl: yerel ag ve bu bilgisayar acilmaz', () => {

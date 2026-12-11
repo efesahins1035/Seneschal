@@ -7,6 +7,7 @@ import fs from 'node:fs';
 
 const BOSTA_KAPAT_MS = 10 * 60e3;
 const SAYFA_MS = 30000;
+const SEKME_EN_COK = 8;
 
 // Yerel ve ozel ag: Seneschal'in paneli (127.0.0.1) ve evdeki cihazlar sayfadan ya da modelden acilmaz
 export function guvenliUrl(u) {
@@ -39,22 +40,26 @@ export class Tarayici {
     this.baslat = baslat;
     this.bostaMs = bostaMs;
     this.browser = null;
-    this.sayfa = null;
+    this.sayfa = null; // etkin sekme
+    this.sekmeler = new Map(); // id -> sayfa (Efe, 2026-12-11: yan pencerede sekmeler, Claude gibi)
+    this.aktif = null;
+    this.sira = 0;
     this.zaman = null;
   }
 
-  async #ac() {
+  // yeni: yeni sekmede ac (en cok SEKME_EN_COK; en eskisi kapanir)
+  async #ac({ yeni = false } = {}) {
     clearTimeout(this.zaman);
     this.zaman = setTimeout(() => { this.kapat().catch(() => {}); }, this.bostaMs);
     this.zaman.unref?.();
-    if (this.sayfa && !this.sayfa.isClosed?.()) return this.sayfa;
+    if (!yeni && this.sayfa && !this.sayfa.isClosed?.()) return this.sayfa;
     if (!this.browser) {
       const exe = this.exe?.();
       if (!this.baslat && !exe) throw new Error('Tarayıcı bulunamadı (Chrome ya da Edge yok).');
       if (this.profil) fs.mkdirSync(this.profil, { recursive: true });
       const opt = { executablePath: exe, headless: true, userDataDir: this.profil, args: ['--no-first-run', '--no-default-browser-check', '--disable-gpu', '--lang=tr-TR'], defaultViewport: { width: 1280, height: 900 } };
       this.browser = this.baslat ? await this.baslat(opt) : await (await import('puppeteer-core')).default.launch(opt);
-      this.browser.on?.('disconnected', () => { this.browser = null; this.sayfa = null; });
+      this.browser.on?.('disconnected', () => { this.browser = null; this.sayfa = null; this.sekmeler.clear(); this.aktif = null; });
       // Indirme yok: sayfa dosya indiremez (indirme ayri bir istek ve izin konusudur)
       try { const s = await this.browser.target().createCDPSession(); await s.send('Browser.setDownloadBehavior', { behavior: 'deny' }); } catch { /* eski surum */ }
     }
@@ -62,37 +67,70 @@ export class Tarayici {
     await p.setRequestInterception(true);
     p.on('request', (r) => (guvenliUrl(r.url()) ? r.continue() : r.abort('blockedbyclient')).catch?.(() => {}));
     p.on('dialog', (d) => d.dismiss().catch(() => {})); // alert/confirm sayfayi kilitlemesin
+    const id = ++this.sira;
+    this.sekmeler.set(id, p);
+    p.on('close', () => this.#sekmeGitti(id));
+    while (this.sekmeler.size > SEKME_EN_COK) { const [eski] = this.sekmeler.keys(); await this.sekmeKapat(eski); }
+    this.aktif = id;
     this.sayfa = p;
     return p;
+  }
+
+  #sekmeGitti(id) {
+    if (!this.sekmeler.delete(id)) return;
+    if (this.aktif === id) { const son = [...this.sekmeler.keys()].at(-1) ?? null; this.aktif = son; this.sayfa = son ? this.sekmeler.get(son) : null; }
+    this.#degisti();
+  }
+  async sekmeKapat(id) {
+    const p = this.sekmeler.get(Number(id));
+    if (!p) return false;
+    this.#sekmeGitti(Number(id));
+    try { await p.close(); } catch { /* zaten kapali */ }
+    if (!this.sekmeler.size) await this.kapat();
+    return true;
+  }
+  async sekmeSec(id) {
+    const p = this.sekmeler.get(Number(id));
+    if (!p) throw new Error(`#${id} diye bir sekme yok.`);
+    this.aktif = Number(id); this.sayfa = p;
+    return `${await this.#baslik(p)}\n\n${await this.oku()}`;
   }
 
   async #baslik(p) { this.#degisti(); return `Sayfa: ${await p.title().catch(() => '')} — ${p.url()}`; }
 
   // Yan pencere: tarayiciyi ACMADAN durum ve anlik goruntu (bosta sayacini da uzatmaz)
-  #acikSayfa() { return this.sayfa && !this.sayfa.isClosed?.() ? this.sayfa : null; }
   async durum() {
-    const p = this.#acikSayfa();
-    if (!p) return { acik: false, url: '', baslik: '' };
-    return { acik: true, url: p.url(), baslik: await p.title().catch(() => '') };
+    const sekmeler = [];
+    for (const [id, p] of this.sekmeler) if (!p.isClosed?.()) sekmeler.push({ id, url: p.url(), baslik: await p.title().catch(() => '') });
+    if (!sekmeler.length) return { acik: false, url: '', baslik: '', aktif: null, sekmeler: [] };
+    const a = sekmeler.find((s) => s.id === this.aktif) || sekmeler.at(-1);
+    return { acik: true, url: a.url, baslik: a.baslik, aktif: a.id, sekmeler };
   }
-  async anlik() {
-    const p = this.#acikSayfa();
-    if (!p) return null;
+  // sekme verilmezse etkin sekme
+  async anlik(sekme = null) {
+    const p = this.sekmeler.get(Number(sekme ?? this.aktif));
+    if (!p || p.isClosed?.()) return null;
     try { return await p.screenshot({ type: 'jpeg', quality: 60, encoding: 'binary' }); } catch { return null; }
+  }
+  // Model icin sekme listesi
+  async sekmeListesi() {
+    const d = await this.durum();
+    if (!d.acik) return 'Açık sekme yok.';
+    return d.sekmeler.map((s) => `#${s.id}${s.id === d.aktif ? ' (etkin)' : ''} ${s.baslik || '(başlıksız)'} — ${s.url}`).join('\n');
   }
   #degisti() { if (this.bildir) this.durum().then((d) => this.bildir(d)).catch(() => {}); }
 
-  async git(url) {
+  async git(url, { yeni = false } = {}) {
     if (!/^https?:\/\//i.test(String(url))) throw new Error('Yalnız http(s) adresi açılır.');
     if (!guvenliUrl(url)) throw new Error('Yerel ağ ya da bu bilgisayardaki adresler açılmaz.');
-    const p = await this.#ac();
+    const p = await this.#ac({ yeni });
     const r = await p.goto(url, { waitUntil: 'domcontentloaded', timeout: SAYFA_MS });
     await p.waitForNetworkIdle?.({ idleTime: 500, timeout: 5000 }).catch(() => {});
     return { durum: r?.status?.() ?? null };
   }
 
-  async ac(url) {
-    const { durum } = await this.git(url);
+  async ac(url, { yeni = false } = {}) {
+    const { durum } = await this.git(url, { yeni });
     return `${await this.#baslik(this.sayfa)}${durum && durum >= 400 ? ` (HTTP ${durum})` : ''}\n\n${await this.oku()}`;
   }
 
@@ -182,8 +220,10 @@ export class Tarayici {
     const b = this.browser;
     this.browser = null;
     this.sayfa = null;
+    this.sekmeler.clear();
+    this.aktif = null;
     try { await b?.close(); } catch { /* zaten kapali */ }
-    if (b) this.bildir?.({ acik: false, url: '', baslik: '' });
+    if (b) this.bildir?.({ acik: false, url: '', baslik: '', aktif: null, sekmeler: [] });
   }
 }
 

@@ -436,7 +436,9 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     },
     // Yerel yaziya cevirme (whisper.cpp): durum ve indirme (sahibinin istegi; resmi kaynak, SHA-256 dogrulamali)
     'GET /api/whisper': () => whisperDurum(),
-    'GET /api/tarayici': async () => (await app.gate.services.tarayici?.durum?.()) || { acik: false, url: '', baslik: '' },
+    'GET /api/tarayici': async () => (await app.gate.services.tarayici?.durum?.()) || { acik: false, url: '', baslik: '', aktif: null, sekmeler: [] },
+    // Sahibi yan pencereden bir sekmeyi kapatir
+    'POST /api/tarayici/sekme-kapat': async ({ sekme } = {}) => ({ ok: Boolean(await app.gate.services.tarayici?.sekmeKapat?.(sekme)) }),
     'POST /api/whisper/indir': async ({ model } = {}) => {
       if (!whisper.MODELLER[model]) throw Object.assign(new Error('Bilinmeyen model'), { code: 400 });
       if (whisperIndirme?.suruyor) return { ok: true, suruyor: true };
@@ -684,7 +686,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       }
       // Yan pencere: kendi tarayicisinin anlik goruntusu (tarayici kapaliysa 204; tarayiciyi acmaz)
       if (req.method === 'GET' && p === '/api/tarayici/goruntu') {
-        const img = await app.gate.services.tarayici?.anlik?.();
+        const img = await app.gate.services.tarayici?.anlik?.(url.searchParams.get('sekme') || null);
         if (!img) { res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end(); }
         res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         return res.end(Buffer.from(img));

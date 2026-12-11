@@ -336,12 +336,16 @@ dialog[open] { animation: rise .18s ease-out; }
 body.yp-acik { grid-template-columns: 248px minmax(0, 1fr) clamp(340px, 40vw, 760px); }
 #yanPencere { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; border-left: 1px solid var(--line); background: var(--bg); }
 #yanPencere[hidden] { display: none; }
-.yp-bas { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.yp-bas { display: flex; align-items: center; gap: 8px; padding: 8px 10px 4px 12px; }
 .yp-durum { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
 .yp-durum.on { background: #3fb950; }
-.yp-yazi { min-width: 0; flex: 1; }
-.yp-baslik { font-size: var(--fs-sm, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.yp-url { font-size: var(--fs-xs, 12px); color: var(--muted, #8b93a6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yp-sekmeler { display: flex; gap: 4px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.yp-sekme { display: flex; align-items: center; gap: 4px; max-width: 180px; min-width: 0; flex: 0 1 auto; padding: 3px 4px 3px 10px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted, #8b93a6); font: inherit; font-size: var(--fs-xs, 12px); cursor: pointer; }
+.yp-sekme[aria-selected="true"] { border-color: var(--line); color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.yp-sekme .ad { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yp-sekme .x { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; flex: none; opacity: .6; }
+.yp-sekme .x:hover { opacity: 1; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.yp-url { padding: 4px 14px 6px; font-size: var(--fs-xs, 12px); color: var(--muted, #8b93a6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--line); }
 .yp-govde { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; padding: 10px; }
 .yp-govde img { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
 .yp-govde img:not([src]) { display: none; }

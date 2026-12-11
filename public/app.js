@@ -1310,7 +1310,12 @@ async function surumKontrol() {
 try { const tk = sessionStorage.getItem('seneschal-taslak'); if (tk && $('#t') && !$('#t').value) { $('#t').value = tk; } sessionStorage.removeItem('seneschal-taslak'); } catch { /* depolama kapali */ }
 // Yan pencere (Efe, 2026-12-11: "yan pencereler Claude gibi"): Seneschal kendi tarayicisini kullanirken canli goruntu.
 // Tarayici acilinca pencere kendiliginden acilir; sahibi kapatirsa tarayici yeniden acilana kadar yalniz dugme kalir.
-const YP = { durum: { acik: false }, kapatti: false, zaman: null };
+// Sekmeler: Seneschal yeni sekme acinca ya da sekme degistirince gorunum onu izler; sahibi bir sekmeye tiklarsa o sekmeyi izler.
+const YP = { durum: { acik: false, sekmeler: [] }, kapatti: false, zaman: null, izlenen: null };
+function ypSekme() {
+  const s = YP.durum.sekmeler || [];
+  return s.find((x) => x.id === YP.izlenen) || s.find((x) => x.id === YP.durum.aktif) || s.at(-1) || null;
+}
 function ypCiz() {
   const d = YP.durum;
   const goster = d.acik && !YP.kapatti;
@@ -1318,16 +1323,24 @@ function ypCiz() {
   if (goster && !acikMi) { $('#yanPencere').hidden = false; document.body.classList.add('yp-acik'); }
   $('#ypAc').hidden = !(d.acik && YP.kapatti);
   $('#ypDurum').classList.toggle('on', Boolean(d.acik));
-  $('#ypBaslik').textContent = d.baslik || 'Tarayıcı';
-  $('#ypUrl').textContent = d.url || '';
+  const sec = ypSekme();
+  $('#ypSekmeler').innerHTML = (d.sekmeler || []).map((s) => `<button type="button" class="yp-sekme" role="tab" data-id="${s.id}" aria-selected="${s.id === sec?.id}" title="${esc(s.url)}"><span class="ad">${esc(s.baslik || s.url || 'Yeni sekme')}</span><span class="x" data-kapat="${s.id}" aria-label="Sekmeyi kapat">×</span></button>`).join('') || '<span class="yp-sekme" aria-selected="false">Tarayıcı</span>';
+  $('#ypUrl').textContent = sec?.url || '';
   $('#ypBos').hidden = Boolean(d.acik || $('#ypGoruntu').getAttribute('src'));
   if (!d.acik) $('#ypBos').textContent = 'Tarayıcı kapalı.';
   clearInterval(YP.zaman);
   if (d.acik && !$('#yanPencere').hidden) { ypYenile(); YP.zaman = setInterval(ypYenile, 1000); }
 }
+$('#ypSekmeler').onclick = async (e) => {
+  const x = e.target.closest('[data-kapat]');
+  if (x) { e.stopPropagation(); await api('/api/tarayici/sekme-kapat', { sekme: Number(x.dataset.kapat) }).catch(() => {}); return; }
+  const b = e.target.closest('.yp-sekme[data-id]');
+  if (b) { YP.izlenen = Number(b.dataset.id); ypCiz(); }
+};
 async function ypYenile() {
   try {
-    const r = await fetch('/api/tarayici/goruntu', { cache: 'no-store' });
+    const sec = ypSekme();
+    const r = await fetch(`/api/tarayici/goruntu${sec ? `?sekme=${sec.id}` : ''}`, { cache: 'no-store' });
     if (r.status !== 200) return;
     const url = URL.createObjectURL(await r.blob());
     const img = $('#ypGoruntu');
@@ -1339,6 +1352,9 @@ async function ypYenile() {
 }
 function ypGuncelle(d) {
   if (d.acik && !YP.durum.acik) YP.kapatti = false; // tarayici yeniden acildi: pencere yine gorunur
+  // Seneschal sekme degistirdi ya da yeni sekme acti: gorunum onu izler
+  if (d.aktif !== YP.durum.aktif || !(d.sekmeler || []).some((s) => s.id === YP.izlenen)) YP.izlenen = null;
+  if (!d.sekmeler) d.sekmeler = d.acik ? [{ id: d.aktif ?? 0, url: d.url, baslik: d.baslik }] : [];
   YP.durum = d;
   ypCiz();
 }
