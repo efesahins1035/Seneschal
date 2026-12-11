@@ -704,6 +704,18 @@ export class Store {
     this.set('oturum_aktif', id);
     this.set('oturum_secildi_ts', 0);
   }
+  // Izin/golge mesajina eylemin sonradan aldigi sonucu ekler. Persona 15 #7: onayla giden e-postanin "Gölge: ...gönderirdim"
+  // satiri gecmiste oldugu gibi kaldi; model ona bakip gunlerce "gonderildigini goremiyorum" dedi.
+  eylemSonucuIsle(actionId, ek) {
+    const ms = this.db.prepare("SELECT id, text, meta FROM messages WHERE role = 'seneschal' AND meta LIKE ? ORDER BY id DESC LIMIT 5").all(`%"actionId":${Number(actionId)}%`)
+      .filter((m) => Number(P(m.meta)?.actionId) === Number(actionId));
+    for (const m of ms) {
+      if (String(m.text).includes(ek)) continue;
+      const text = `${m.text}\n${ek}`;
+      this.db.prepare('UPDATE messages SET text = ?, text_fold = ? WHERE id = ?').run(text, trFold(text), m.id);
+    }
+    return ms.length;
+  }
   // Sahibinin mesajina verilen cevabin dusuncesi ve adimlari (arayuzde "Dusundu" kutusu)
   setMessageMeta(id, meta) {
     const old = P(this.db.prepare('SELECT meta FROM messages WHERE id = ?').get(id)?.meta) || {};

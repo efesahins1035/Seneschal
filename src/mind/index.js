@@ -31,6 +31,15 @@ const CMD = {
   yalinHayir: /^\s*(hayır|hayir|yapma|iptal|vazgeç|vazgec)([\s,]+(kalsın|kalsin|yapma|lütfen|lutfen|et))?[\s.!]*$/iu,
 };
 
+// Onayla gercekten yapilan eylemi model "yapilmadi / gonderilmedi / yap de" diye inkar ederse cevap yapilanla degisir.
+// Persona 15 #7: e-posta gitti, sistem notu acikti; model yine "henuz gonderilmedi, yap demen gerekiyor" dedi.
+const INKAR = /(?<![\p{L}])(gönderilmedi|yapılmadı|gitmedi|gönderemedim|yapamadım|doğrulayamıyorum)(?![\p{L}])|["“]yap["”]\s+(demen|dersen|de(?![\p{L}]))/iu;
+export function inkarDuzelt(metin, yapilan) {
+  if (!yapilan || !INKAR.test(String(metin))) return metin;
+  const sonuc = String(yapilan).replace(/^.*?onayıyla yapıldı:\s*/s, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  return sonuc ? `Tamam, yapıldı: ${sonuc}` : 'Tamam, yapıldı.';
+}
+
 // Karar kelimesi -> gate.decide karari. yap: gercekten yap | evet: izin sorusunda yap | digerleri: yapma
 function kararOf(word) {
   const w = word.toLocaleLowerCase('tr');
@@ -178,6 +187,7 @@ export class Mind {
       return reply('Buradayım.');
     }
     let note = '';
+    let yapilan = null;
     const yalin = this.yalinKarar(text);
     // Yalin "evet/hayir" yalniz hemen onceki Seneschal mesaji o iznin sorusuysa izne uygulanir; yoksa normal sohbettir
     const hedef = yalin ? this.yalinHedef(messageId) : null;
@@ -191,8 +201,9 @@ export class Mind {
       // Persona 15: e-posta onayla gercekten gitti ("Gönderildi"), model adres tuhaf diye "dogrulayamiyorum" dedi ve 4 kez hatirlatti
       const yapildi = /onayıyla yapıldı/.test(String(out)) ? ' Bu eylem gerçekten yapıldı; sonucu olduğu gibi söyle, "yapılmadı" ya da "doğrulayamıyorum" deme. Bir kuşkun varsa yapıldığını söyledikten sonra ekle.' : '';
       note = `\n\n[Sistem: Sahibinin kararı uygulandı → ${out}.${yapildi} Bu tepkiden genel bir ders çıkıyorsa tepki_kaydet ile yaz; sonra kısaca cevap ver.]`;
+      if (yapildi) yapilan = String(out);
     }
-    return this.answer(text, channel, messageId, note, { oturum });
+    return this.answer(text, channel, messageId, note, { oturum, yapilan });
   }
 
   // Cevap bekleyen izin sorulari (golge raporlar degil: yalin "evet" onlara uygulanmaz)
@@ -239,7 +250,7 @@ export class Mind {
   }
 
   // batch verilirse cevap araya girmeyle kesilebilir (bkz. hear)
-  async answer(text, channel, messageId, note, { retry = false, metaId = null, oturum = null, batch = null, kesikAdimlar = [], ekler = [], sesli = false, olcum = null } = {}) {
+  async answer(text, channel, messageId, note, { retry = false, metaId = null, oturum = null, batch = null, kesikAdimlar = [], ekler = [], sesli = false, olcum = null, yapilan = null } = {}) {
     oturum ??= this.oturumOf(messageId);
     const ac = batch ? new AbortController() : null;
     if (ac) this.current = { ac };
@@ -289,7 +300,7 @@ export class Mind {
       try { if (typeof this.store.reinforceFromText === 'function') this.store.reinforceFromText(text, { now: this.store.now(), kaynak: 'sahip_sohbet', limit: 3 }); } catch (e) { log.warn(`Anı güçlendirme: ${e.message}`); }
       const sn = Math.round((Date.now() - t0) / 1000);
       if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
-      return await reply(r.text || '👍', r.widgets || []);
+      return await reply(inkarDuzelt(r.text || '👍', yapilan), r.widgets || []);
     } catch (e) {
       if (ac?.signal.aborted && ac.signal.reason?.durdur) {
         // Sahibi "Durdur" dedi: yarim cevap atilir, mesajlar yeniden cevaplanmaz

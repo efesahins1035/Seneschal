@@ -346,3 +346,31 @@ test('onaylanan eylem yapildiysa modele "gercekten yapildi" notu gider', async (
   await k.mind.hear('evet');
   assert.ok(gelen.some((g) => g.includes('gerçekten yapıldı')));
 });
+
+// Persona 15 #7: onayla giden e-postanin "Gölge: ...gönderirdim" satiri gecmiste eski haliyle kaldi; model notu gormesine ragmen
+// "henuz gonderilmedi, yap demen gerekiyor" dedi ve gunlerce "gonderildigini goremiyorum" diye hatirlatti.
+test('golge rapor yalin "evet" ile yapilinca rapor mesajina sonuc islenir', async () => {
+  const k = kur();
+  k.store.addMessage({ role: 'sahip', text: 'nakliyeyi araştır' });
+  const id = k.store.addAction({ tool: 'web_ara', args: { sorgu: 'nakliye' }, tier: 'sorarak', status: 'golge' });
+  await k.say('Gölge: şunu arardım', { kind: 'rapor', actionId: id });
+  await k.say('Hazır, istersen yaparım.');
+  await k.mind.hear('evet');
+  assert.equal(k.store.action(id).status, 'yapildi');
+  const rapor = k.store.db.prepare("SELECT text FROM messages WHERE meta LIKE ?").get(`%"actionId":${id}%`);
+  assert.match(rapor.text, /Sonra sahibinin onayıyla yapıldı/);
+});
+
+test('yapilan eylemi inkar eden cevap yapilanla degisir; inkar yoksa cevap aynen kalir', async () => {
+  const k = await bekleyenKur(1);
+  k.gate.decide = async (id) => `#${id} sahibinin onayıyla yapıldı: Gönderildi.`;
+  k.mind.llm = { name: 's', async chat() { return { content: 'Bu e-posta henüz gönderilmedi; göndermem için “yap” demen gerekiyor.', toolCalls: [] }; } };
+  await k.mind.hear('evet');
+  const son = k.said.at(-1).text;
+  assert.equal(son, 'Tamam, yapıldı: Gönderildi.');
+  const k2 = await bekleyenKur(1);
+  k2.gate.decide = async (id) => `#${id} sahibinin onayıyla yapıldı: Gönderildi.`;
+  k2.mind.llm = { name: 's', async chat() { return { content: 'Gönderdim, rezervasyonu teyit etmelerini istedim.', toolCalls: [] }; } };
+  await k2.mind.hear('evet');
+  assert.equal(k2.said.at(-1).text, 'Gönderdim, rezervasyonu teyit etmelerini istedim.');
+});

@@ -146,8 +146,13 @@ const capaUyar = (kalem, metin) => { const m = kokler(metin); const o = kalem.ko
 export function gundemCapasi(store, mesaj) {
   const acik = store.db.prepare("SELECT id, ts, title, due FROM agenda WHERE status = 'acik' ORDER BY id DESC LIMIT 100").all();
   const adaylar = acik.map((g) => ({ ...g, kokler: [...kokler(g.title)] })).filter((g) => g.kokler.length && capaUyar(g, mesaj));
-  return adaylar.sort((a, b) => b.kokler.length - a.kokler.length)[0] || null;
+  const en = adaylar.sort((a, b) => b.kokler.length - a.kokler.length)[0];
+  // Ayni is icin birden cok kalem olabilir (Persona 15 #7: "Araç muayenesini yenile" + "Arabanın muayenesini yenile"); sayac
+  // yalniz birine bakinca oteki kaleme uyan eski mesajlari gormedi. esler: mesajin uydugu butun kalemler
+  return en ? { ...en, esler: adaylar } : null;
 }
+// Mesaj kalemlerden herhangi birine uyuyor mu (ayni isin kopya kalemleri tek sayilir)
+const capaUyarHerhangi = (kalem, metin) => (kalem.esler || [kalem]).some((g) => capaUyar(g, metin));
 
 // Sahibin konusu: giden mesajin, sahibin son 60 gunde yazdigi hangi mesajin konusunu surdurdugu (ortak icerik kokleri)
 const SIRADAN = new Set(['bugun', 'yarin', 'simdi', 'sonra', 'kadar', 'daha', 'gibi', 'bunu', 'buna', 'olan', 'olarak', 'hala', 'uygun', 'gerek', 'lazim', 'senin', 'benim', 'sana', 'bana', 'zaman', 'saat', 'hemen', 'gece', 'sabah', 'aksam', 'hafta', 'icin', 'ama', 'iyi', 'olur', 'olsun', 'var', 'yok', 'diye', 'gore', 'veya', 'ya', 'cok', 'biraz', 'ilk', 'son', 'yine', 'tekra', 'devam', 'durum', 'gorun', 'acik', 'kontr', 'unutm', 'halle', 'etmen', 'yapma', 'baska'].map((w) => w.slice(0, 5)));
@@ -433,10 +438,12 @@ export const tools = [
           if (kalem) {
             // Sayac kalemin acildigi andan degil sahibin konudaki son sozunden baslar: model kalemi iptal edip yeniden acinca
             // sifirlanmasin (Persona 15 #5: Ekim'de dort kez yeniden acildi, 9 mesaj)
+            // Kopya kalemlerin ortak kokleri ("muayene"): "bebek arabasi" gibi tek kalemin yan koku sayaci sifirlamaz
+            const ortakKok = kalem.kokler.filter((k) => (kalem.esler || [kalem]).every((g) => g.kokler.includes(k)));
             const sahipDedi = gate.store.db.prepare("SELECT ts, text FROM messages WHERE role = 'sahip' ORDER BY id DESC LIMIT 2000").all()
-              .find((m) => kalem.kokler.some((k) => kokler(m.text).has(k)))?.ts ?? kalem.ts;
+              .find((m) => { const mk = kokler(m.text); return ortakKok.some((k) => mk.has(k)); })?.ts ?? kalem.ts;
             const soylenen = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts > ? AND COALESCE(urgency, '') != 'cevap' ORDER BY id DESC LIMIT 300").all(sahipDedi)
-              .filter((m) => capaUyar(kalem, m.text)).length;
+              .filter((m) => capaUyarHerhangi(kalem, m.text)).length;
             const sonGun = kalem.due && new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(kalem.due) === new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(gate.store.now());
             if (soylenen >= 3 && !sonGun) return `Söylenmedi: "${kalem.title}" konusunu sahibin bir şey demeden ${soylenen} kez açtın. Sahibin biliyor; o bu konuda bir şey söyleyene kadar bırak (gündemde duruyor).`;
           }
@@ -644,6 +651,18 @@ export const tools = [
       const ayni = store.db.prepare("SELECT id, title FROM agenda WHERE status = 'acik'").all()
         .find((g) => { const t = trFold(g.title).replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return t !== b && b.length >= 6 && (t.includes(b) || b.includes(t)); }); // tam ayni baslik: addAgenda birlestirir (not ve tarih guncellenir)
       if (ayni) return `Gündemde zaten var (#${ayni.id} ${ayni.title}); yenisini açmadın. Değişiklik varsa gundem_guncelle kullan.`;
+      // Ayni gune ayni is baska kelimelerle (Persona 15 #7: ayni turda "Araç muayenesini yenile" + "Arabanın muayenesini yenile";
+      // kopya kalem dirdir sayacini boldu, model aylarca kopyayi iptal etmeye calisti): baslik koklerinin yarisi ve en az ikisi ortaksa ayni is
+      if (due) {
+        const gun = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ() });
+        const yeniKalem = { kokler: [...kokler(baslik)] };
+        // En uzun kelime cogu zaman isin kendisidir ("muayenesini", "sigortasını"): o ortak degilse ayni is sayilmaz
+        const anaKok = (t) => ((trFold(t).match(/\p{L}{4,}/gu) || []).sort((a, b) => b.length - a.length)[0] || '').slice(0, 5);
+        const kopya = yeniKalem.kokler.length >= 2 && store.db.prepare("SELECT id, title, due FROM agenda WHERE status = 'acik' AND due IS NOT NULL").all()
+          .find((g) => gun(g.due) === gun(due) && capaUyar(yeniKalem, g.title) && capaUyar({ kokler: [...kokler(g.title)] }, baslik)
+            && kokler(g.title).has(anaKok(baslik)) && kokler(baslik).has(anaKok(g.title)));
+        if (kopya) return `Gündemde zaten var (#${kopya.id} ${kopya.title}, ${whenText(kopya.due)}); yenisini açmadın. Değişiklik varsa gundem_guncelle kullan.`;
+      }
       // Tarihi gecip kapanmis is olaydan ya da kendi kendine yeni tarihle yeniden acilmaz (Zeynep: gezi formu 11'inde kapandi, 20'sinde "21'ine" diye geri geldi)
       if (trigger !== 'sahip') {
         const ortak = (t) => { const a = new Set(trFold(t).match(/\p{L}{4,}/gu) || []); const c = trFold(baslik).match(/\p{L}{4,}/gu) || []; return c.length ? c.filter((w) => a.has(w)).length / c.length : 0; };

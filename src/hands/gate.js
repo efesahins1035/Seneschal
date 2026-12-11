@@ -6,6 +6,7 @@ import { hasVoiceTags, stripVoiceTags } from '../channels/voice-tags.js';
 import { ayar } from '../core/ayar.js';
 import { aralikta } from '../core/zaman.js';
 import { karne, oneriVarMi } from './guven.js';
+import { whenText } from '../mind/context.js';
 
 // 'sorarak' kademesindeki yetenekler icin mod: golge (sadece raporla) | sor (sahibine sor, onayla yap) | izinli
 const DEFAULT_PERMS = {
@@ -293,9 +294,11 @@ export class Gate {
       const out = String(await tool.run(a.args, { store: this.store, say: this.say, gate: this }));
       if (basarisiz(out)) {
         this.store.updateAction(id, { status: 'hata', result: out.slice(0, 2000) });
+        this.sonucIsle(id, `→ Sonra sahibinin onayıyla denendi ama başarısız oldu (${whenText(this.store.now())}).`);
         return son(false, 'hata', `#${id} onaylandı, çalıştırıldı ama başarısız oldu: ${out}`);
       }
       this.store.updateAction(id, { status: 'yapildi', result: out.slice(0, 2000) });
+      this.sonucIsle(id, `→ Sonra sahibinin onayıyla yapıldı (${whenText(this.store.now())}): ${out.replace(/\s+/g, ' ').slice(0, 120)}`);
       return son(true, 'onaylandi', `#${id} sahibinin onayıyla yapıldı: ${out}`);
     } catch (e) {
       this.store.updateAction(id, { status: 'hata', result: e.message });
@@ -305,6 +308,11 @@ export class Gate {
 
   // Geriye uyumlu: yalniz metin (web, zihin ve arac bunu bekler)
   async decide(id, karar) { return (await this.karar(id, karar)).metin; }
+
+  // Eylemin sonucu izin/golge mesajina islenir; eski store'da metot yoksa ya da hata olursa sessizce atlanir
+  sonucIsle(id, ek) {
+    try { if (typeof this.store.eylemSonucuIsle === 'function') this.store.eylemSonucuIsle(id, ek); } catch { /* islenemezse gecmis eski haliyle kalir */ }
+  }
 }
 
 // Komutun tek satirlik kisa ozeti: bosluklar toplanir, boru hatti ve uzunluk '…' ile kesilir

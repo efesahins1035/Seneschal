@@ -163,3 +163,29 @@ test('sahibin actigi konu, sahibi yeniden bir sey demeden en cok iki kez kendili
   assert.doesNotMatch(await soyle('Ağrı devam ediyorsa bu ay migren ilacı sınırını aştın; başka ilaç alma, doktoru ara.'), /Söylenmedi/);
   assert.equal(said.length, 2);
 });
+
+// Persona 15 #7: ayni turda iki kopya kalem ("Araç muayenesini yenile" + "Arabanın muayenesini yenile"); sayac yalniz birine
+// bakti, oteki kaleme uyan eski mesajlari saymadi ve muayene 7 kez anildi
+test('ayni isin kopya gundem kalemleri dirdir sayacini bolmez', async () => {
+  const { store, gate, say } = kur();
+  const gun = 86400e3;
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - 120 * gun, 'Arabanın muayenesi Eylül sonunda doluyor');
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - 100 * gun, 'Bebek arabası geldi mi acaba');
+  store.addAgenda({ title: 'Araç muayenesini yenile', due: store.now() + 4 * gun });
+  store.addAgenda({ title: 'Arabanın muayenesini yenile', due: store.now() + 4 * gun });
+  store.db.prepare('UPDATE agenda SET ts = ?').run(store.now() - 120 * gun);
+  for (const [g, t] of [[90, 'Gündeminde başka yakın iş yok; araç muayenesi Eylül sonunda.'], [9, 'Araç muayenesinin Eylül sonunda doluyor; randevu işini ayarla.'], [6, 'Araç muayenesinin Eylül sonunda doluyor; randevuyu ayarlaman gerekiyor.']]) {
+    store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - g * gun, t);
+  }
+  const r = await arac('sahibine_soyle').run({ mesaj: 'Araç muayenesinin Eylül sonuna kadar yenilenmesi gerekiyor; randevu almadıysan bugün bakman iyi olur.' }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'gun_basi' } });
+  assert.match(r, /bir şey demeden 3 kez/);
+});
+
+test('ayni gune ayni is baska kelimelerle ikinci kez gundeme acilmaz; baska is acilir', async () => {
+  const { store } = kur();
+  const ekle = (baslik, ne_zaman = '2027-09-30') => arac('gundem_ekle').run({ baslik, ne_zaman }, { store, trigger: 'sahip' });
+  assert.match(ekle('Araç muayenesini yenile'), /Gündeme eklendi/);
+  assert.match(ekle('Arabanın muayenesini yenile'), /zaten var \(#1/);
+  assert.match(ekle('Araç sigortasını yenile'), /Gündeme eklendi/);
+  assert.match(ekle('Arabanın muayenesini yenile', '2028-09-30'), /Gündeme eklendi/);
+});
