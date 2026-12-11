@@ -15,8 +15,11 @@ test('acilis selami: eski sohbet yerine yeni bos sohbette, sesli cevap olarak', 
   const eski = store.newSession();
   store.addMessage({ role: 'sahip', text: 'dünkü konu', channel: 'web', oturum: eski.id });
   const giden = [];
-  const metin = await acilisSelami({ store, llm: { chat: async () => ({ content: '"Merhaba Sahip, hoş geldin."\nfazla satır' }) }, say: async (t, o) => giden.push([t, o]) });
+  let istem = '';
+  const metin = await acilisSelami({ store, llm: { chat: async (r) => { istem = r.messages[0].content; return { content: '"Merhaba Sahip, hoş geldin."\nfazla satır' }; } }, say: async (t, o) => giden.push([t, o]) });
   assert.equal(metin, 'Merhaba Sahip, hoş geldin.');
+  // Saat yazi olarak gider ("[object Object]" degil): 19:04'te "Günaydın" dedi
+  assert.match(istem, /saat \d{2}:\d{2}\.$/);
   const aktif = store.activeSession();
   assert.notEqual(aktif.id, eski.id, 'yeni sohbet acildi');
   assert.equal(giden.length, 1);
