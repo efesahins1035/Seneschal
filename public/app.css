@@ -345,9 +345,13 @@ body.yp-acik { grid-template-columns: 248px minmax(0, 1fr) clamp(340px, 40vw, 76
 .yp-sekme .ad { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .yp-sekme .x { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 4px; flex: none; opacity: .6; }
 .yp-sekme .x:hover { opacity: 1; background: color-mix(in srgb, var(--ink) 12%, transparent); }
-.yp-url { padding: 4px 14px 6px; font-size: var(--fs-xs, 12px); color: var(--muted, #8b93a6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--line); }
-.yp-govde { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; padding: 10px; }
-.yp-govde img { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+.yp-nav { display: flex; align-items: center; gap: 4px; padding: 4px 10px 8px; border-bottom: 1px solid var(--line); }
+.yp-nav .icon-btn { width: 26px; height: 26px; flex: none; }
+.yp-url { flex: 1; min-width: 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-xs, 12px); }
+.yp-url:focus { outline: none; border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
+.yp-govde { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: start center; padding: 10px; outline: none; }
+.yp-govde img { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); cursor: default; user-select: none; }
+.yp-govde:focus-visible img { border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
 .yp-govde img:not([src]) { display: none; }
 .yp-bos { color: var(--muted, #8b93a6); margin: 40px 0; }
 .yp-ac { position: fixed; right: 18px; bottom: 112px; z-index: 5; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; font-size: var(--fs-xs, 12px); }

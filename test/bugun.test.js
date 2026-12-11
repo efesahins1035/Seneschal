@@ -80,9 +80,9 @@ test('Palet.ara: bulanik, katlamali, sirali', () => {
   assert.equal(P.ara('ayr')[0].hedef, 'ayarlar');
 });
 
-test('Palet.OGELER: 10 gorunum + 5 eylem', () => {
+test('Palet.OGELER: 10 gorunum + 6 eylem', () => {
   assert.equal(P.OGELER.filter((o) => o.tur === 'git').length, 10);
-  assert.equal(P.OGELER.filter((o) => o.tur === 'eylem').length, 5);
+  assert.equal(P.OGELER.filter((o) => o.tur === 'eylem').length, 6);
 });
 
 test('govde: sohbette duran karar seritte tek satir, yoksa tam kart', () => {

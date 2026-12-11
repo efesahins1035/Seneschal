@@ -12,6 +12,7 @@
   const KOMUTLAR = [
     { ad: 'usage', not: 'Kullanım ve sınırlar', calis: () => window.Kullanim?.ac() },
     { ad: 'yeni', not: 'Yeni sohbet', calis: eylem('yeni-sohbet') },
+    { ad: 'tarayici', not: 'Tarayıcıyı aç', calis: eylem('tarayici') },
     { ad: 'sus', not: '1 saat sus', calis: eylem('sus-1s') },
     { ad: 'dusun', not: 'Şimdi düşün', calis: eylem('dusun') },
     { ad: 'etrafa-bak', not: 'Etrafa bak', calis: eylem('etrafa-bak') },

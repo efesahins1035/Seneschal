@@ -8,7 +8,7 @@
     { tur: 'git', ad: 'Yaptıkları', hedef: 'eylem' }, { tur: 'git', ad: 'Hafıza', hedef: 'hafiza' }, { tur: 'git', ad: 'Gündem', hedef: 'not' },
     { tur: 'git', ad: 'Ayarlar', hedef: 'ayarlar' },
     { tur: 'eylem', ad: 'Sus 1 saat', hedef: 'sus-1s' }, { tur: 'eylem', ad: 'Yarın sabaha kadar sus', hedef: 'sus-yarin' },
-    { tur: 'eylem', ad: 'Şimdi düşün', hedef: 'dusun' }, { tur: 'eylem', ad: 'Etrafa bak', hedef: 'etrafa-bak' }, { tur: 'eylem', ad: 'Yeni sohbet', hedef: 'yeni-sohbet' },
+    { tur: 'eylem', ad: 'Şimdi düşün', hedef: 'dusun' }, { tur: 'eylem', ad: 'Etrafa bak', hedef: 'etrafa-bak' }, { tur: 'eylem', ad: 'Yeni sohbet', hedef: 'yeni-sohbet' }, { tur: 'eylem', ad: 'Tarayıcı', hedef: 'tarayici' },
   ];
 
   // Turkce katlama: buyuk/kucuk, i/ı/İ, ş ç ğ ö ü -> ASCII

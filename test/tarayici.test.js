@@ -98,6 +98,29 @@ test('sekmeler: yeni sekmede acar, listeler, gecer, kapatir; goruntu secilen sek
   assert.equal(t.browser, null, 'son sekme kapaninca tarayici kapandi');
 });
 
+// Sahibin dokunusu (2026-12-11): yan pencereden tiklama, yazma, tus, kaydirma ve adres cubugu
+test('sahip dokunur: tikla/yaz/tus/kaydir sayfaya gider; adres cubugu https ekler, yazi aramaya gider, yerel ag acilmaz', async () => {
+  const t = sekmeli();
+  const kayit = [];
+  await t.ac('https://ornek.test/a');
+  const p = t.sekmeler.get(1);
+  p.mouse = { click: async (x, y) => kayit.push(['tik', x, y]), wheel: async ({ deltaY }) => kayit.push(['tekerlek', deltaY]) };
+  p.keyboard = { type: async (m) => kayit.push(['yaz', m]), press: async (k) => kayit.push(['tus', k]) };
+  await t.sahipTikla(1, 100, 200);
+  await t.sahipYaz(1, 'merhaba');
+  await t.sahipTus(1, 'Enter');
+  await t.sahipKaydir(1, 99999);
+  assert.deepEqual(kayit, [['tik', 100, 200], ['yaz', 'merhaba'], ['tus', 'Enter'], ['tekerlek', 4000]]);
+  await t.sahipGit(1, 'ornek.test/b');
+  assert.equal(p.url(), 'https://ornek.test/b');
+  await t.sahipGit(1, 'kedi mamasi', { yeni: true });
+  const d = await t.durum();
+  assert.equal(d.sekmeler.length, 2);
+  assert.match(d.sekmeler[1].url, /^https:\/\/duckduckgo\.com\/\?q=kedi%20mamasi$/);
+  await assert.rejects(() => t.sahipGit(1, 'http://192.168.1.1/'), /Yerel ağ/);
+  await assert.rejects(() => t.sahipTikla(99, 1, 1), /Sekme kapalı/);
+});
+
 test('guvenliUrl: yerel ag ve bu bilgisayar acilmaz', () => {
   for (const u of ['http://127.0.0.1:7900/api', 'http://localhost/', 'http://192.168.1.1', 'http://10.0.0.5', 'http://172.20.1.1', 'http://[::1]/', 'http://2130706433/', 'file:///C:/x', 'chrome://settings', 'http://panel.localhost/']) {
     assert.equal(guvenliUrl(u), false, u);

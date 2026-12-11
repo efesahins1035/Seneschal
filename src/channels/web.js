@@ -50,7 +50,8 @@ const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
 const OZEL = fileURLToPath(new URL('../../ozel/', import.meta.url));
 const WARDROBE = fileURLToPath(new URL('../look/wardrobe.js', import.meta.url));
 // Sesli uyanma modeli (Vosk Turkce kucuk, ~35 MB; git disinda): pet'in uyanma penceresi buradan yukler
-const UYANMA_MODEL = fileURLToPath(new URL('../../.ses/vosk-tr.tar.gz', import.meta.url));
+const TARAYICI_TUS = new Set(['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+const UYANMA_MODEL =fileURLToPath(new URL('../../.ses/vosk-tr.tar.gz', import.meta.url));
 const THREE_JS = fileURLToPath(new URL('../../node_modules/three/build/three.module.js', import.meta.url));
 // three r171+: three.module.js cekirdegi ayri dosyadan yukler (import ... from './three.core.js')
 const THREE_CORE = fileURLToPath(new URL('../../node_modules/three/build/three.core.js', import.meta.url));
@@ -278,6 +279,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     return { ok: true, dogdu: false, surer: true };
   };
 
+  const tarayici = () => { const t = app.gate.services.tarayici; if (!t) throw new Error('Tarayıcı bu kurulumda yok.'); return t; };
   const routes = {
     'POST /api/dogum': (b = {}) => dogum({ ad: b.ad ?? null }),
     // Doğum durumu (karsilama ekrani bunu yoklar; yoklama yeni tur baslatmaz). hata: model cevap veremedi, mesaj bekliyor
@@ -438,6 +440,14 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     'GET /api/whisper': () => whisperDurum(),
     'GET /api/tarayici': async () => (await app.gate.services.tarayici?.durum?.()) || { acik: false, url: '', baslik: '', aktif: null, sekmeler: [] },
     // Sahibi yan pencereden bir sekmeyi kapatir
+    // Sahibin yan penceredeki dokunuslari (tiklama, yazma, tus, kaydirma, adres, geri, yenile)
+    'POST /api/tarayici/tikla': async ({ sekme, x, y } = {}) => { await tarayici().sahipTikla(sekme, x, y); return { ok: true }; },
+    'POST /api/tarayici/yaz': async ({ sekme, metin } = {}) => { await tarayici().sahipYaz(sekme, metin); return { ok: true }; },
+    'POST /api/tarayici/tus': async ({ sekme, tus } = {}) => { if (!TARAYICI_TUS.has(tus)) throw new Error('Bu tuş gönderilmez.'); await tarayici().sahipTus(sekme, tus); return { ok: true }; },
+    'POST /api/tarayici/kaydir': async ({ sekme, dy } = {}) => { await tarayici().sahipKaydir(sekme, dy); return { ok: true }; },
+    'POST /api/tarayici/git': async ({ sekme, url, yeni } = {}) => { await tarayici().sahipGit(sekme, url, { yeni: yeni === true }); return { ok: true }; },
+    'POST /api/tarayici/geri': async ({ sekme } = {}) => { await tarayici().sahipGeri(sekme); return { ok: true }; },
+    'POST /api/tarayici/yenile': async ({ sekme } = {}) => { await tarayici().sahipYenile(sekme); return { ok: true }; },
     'POST /api/tarayici/sekme-kapat': async ({ sekme } = {}) => ({ ok: Boolean(await app.gate.services.tarayici?.sekmeKapat?.(sekme)) }),
     'POST /api/whisper/indir': async ({ model } = {}) => {
       if (!whisper.MODELLER[model]) throw Object.assign(new Error('Bilinmeyen model'), { code: 400 });

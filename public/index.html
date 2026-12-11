@@ -157,8 +157,13 @@
     <div class="yp-sekmeler" id="ypSekmeler" role="tablist"></div>
     <button type="button" class="icon-btn" id="ypKapat" aria-label="Pencereyi kapat" title="Pencereyi kapat">×</button>
   </header>
-  <div class="yp-url" id="ypUrl"></div>
-  <div class="yp-govde"><img id="ypGoruntu" alt=""><p class="yp-bos" id="ypBos">Tarayıcı kapalı.</p></div>
+  <form class="yp-nav" id="ypNav" autocomplete="off">
+    <button type="button" class="icon-btn" id="ypGeri" aria-label="Geri" title="Geri">‹</button>
+    <button type="button" class="icon-btn" id="ypYenile" aria-label="Yenile" title="Yenile">↻</button>
+    <input id="ypUrl" class="yp-url" spellcheck="false" aria-label="Adres" placeholder="Adres">
+    <button type="button" class="icon-btn" id="ypYeni" aria-label="Yeni sekme" title="Yeni sekme">+</button>
+  </form>
+  <div class="yp-govde" id="ypGovde" tabindex="0"><img id="ypGoruntu" alt="" draggable="false"><p class="yp-bos" id="ypBos">Tarayıcı kapalı.</p></div>
 </aside>
 <button type="button" id="ypAc" class="yp-ac" hidden title="Tarayıcıyı göster">Tarayıcı</button>
 

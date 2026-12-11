@@ -46,7 +46,7 @@ if (!takeLock(LOCK)) {
 
 let app;
 try {
-  app = await createApp({ dataDir: DATA, port: PORT });
+  app = await createApp({ dataDir: DATA, port: PORT, selam: true });
   await app.start();
 } catch (e) {
   log.error(e.code === 'EADDRINUSE' ? `${PORT} portu başka bir program tarafından kullanılıyor.` : 'Başlatılamadı:', e);

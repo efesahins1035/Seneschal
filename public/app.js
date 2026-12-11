@@ -799,7 +799,7 @@ function renderMessages() {
     // Acil mesaj gorulmediyse kademeli ulasma suruyor: "Gordum" zinciri durdurur
     const zn = m.meta?.ulasma && (S.ulasma || []).find((z) => z.id === m.meta.ulasma);
     const ulasmaHtml = zn ? `<div class="acts"><button class="btn primary" data-gordum="${zn.id}">Gördüm</button>${zn.gecmis?.length ? `<span class="meta">Ulaşmayı denedi: ${zn.gecmis.map((g) => esc(g.ad === 'telegram' ? 'Telegram' : g.ad === 'ses' ? 'sesli' : 'kişiye haber')).join(', ')}</span>` : ''}</div>` : '';
-    const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : '<span class="chip gold">kendiliğinden</span>';
+    const chip = m.urgency === 'cevap' ? '' : quiet ? '<span class="chip">sessiz not</span>' : m.urgency === 'acil' ? '<span class="chip red">acil</span>' : m.channel === 'onay' ? '<span class="chip gold">izin istiyor</span>' : m.channel === 'rapor' ? '<span class="chip gold">gölge</span>' : ''; // "kendiliğinden" etiketi yok (Efe, 2026-12-11)
     const sesliChip = m.meta?.yol === 'sesli' ? '<span class="chip" title="Bilgisayardan sesli söyledi">sesli söyledi</span>' : '';
     const cards = (m.meta?.widgets || []).map((w) => (w.tur === 'takvim' ? calCardHtml(w) : w.tur === 'ward' ? wardCardHtml(w) : '')).join('');
     html.push(`<div class="${cls}">${SIGIL}<div><div class="who"><b>${esc(ad || 'Seneschal')}</b>${chip}${sesliChip}<span class="meta">${hm(m.ts)}</span>${kanalCipi(m.channel)}</div>${kk ? '' : `<div class="content">${md(hideTags(m.text))}</div>`}${cards}${btns}${ulasmaHtml}${mesajEylemleri(m)}</div></div>`);
@@ -1124,6 +1124,7 @@ const PALET_EYLEM = {
   'dusun': async () => { const r = await api('/api/muse', {}); if (!r.text) toast('Bir şey çıkmadı'); await load(); },
   'etrafa-bak': async () => { await api('/api/pulse', {}); toast('Etrafa bakıyor…'); },
   'yeni-sohbet': () => { setView('sohbet'); $('#ssNew')?.click(); },
+  'tarayici': () => window.ypGoster?.(),
 };
 function paletKur() {
   window.Palet?.kur({
@@ -1325,9 +1326,9 @@ function ypCiz() {
   $('#ypDurum').classList.toggle('on', Boolean(d.acik));
   const sec = ypSekme();
   $('#ypSekmeler').innerHTML = (d.sekmeler || []).map((s) => `<button type="button" class="yp-sekme" role="tab" data-id="${s.id}" aria-selected="${s.id === sec?.id}" title="${esc(s.url)}"><span class="ad">${esc(s.baslik || s.url || 'Yeni sekme')}</span><span class="x" data-kapat="${s.id}" aria-label="Sekmeyi kapat">×</span></button>`).join('') || '<span class="yp-sekme" aria-selected="false">Tarayıcı</span>';
-  $('#ypUrl').textContent = sec?.url || '';
+  if (document.activeElement !== $('#ypUrl')) $('#ypUrl').value = sec?.url || '';
   $('#ypBos').hidden = Boolean(d.acik || $('#ypGoruntu').getAttribute('src'));
-  if (!d.acik) $('#ypBos').textContent = 'Tarayıcı kapalı.';
+  if (!d.acik) $('#ypBos').textContent = 'Tarayıcı kapalı. Yukarıya bir adres yaz.';
   clearInterval(YP.zaman);
   if (d.acik && !$('#yanPencere').hidden) { ypYenile(); YP.zaman = setInterval(ypYenile, 1000); }
 }
@@ -1360,7 +1361,38 @@ function ypGuncelle(d) {
 }
 $('#ypKapat').onclick = () => { YP.kapatti = true; $('#yanPencere').hidden = true; document.body.classList.remove('yp-acik'); ypCiz(); };
 $('#ypAc').onclick = () => { YP.kapatti = false; ypCiz(); };
-fetch('/api/tarayici', { cache: 'no-store' }).then((r) => r.json()).then((d) => { if (d?.acik) { YP.durum = d; YP.kapatti = true; ypCiz(); } }) // sayfa yenilenince zorla acilmaz, dugme kalir.catch(() => {});
+// Palet/komut: tarayici kapaliyken de pencere acilir; sahibi adres yazip baslatir
+window.ypGoster = () => { YP.kapatti = false; $('#yanPencere').hidden = false; document.body.classList.add('yp-acik'); ypCiz(); if (!YP.durum.acik) $('#ypUrl').focus(); };
+// Sayfa yenilenince pencere zorla acilmaz, dugme kalir
+fetch('/api/tarayici', { cache: 'no-store' }).then((r) => r.json()).then((d) => { if (d?.acik) { YP.durum = d; YP.kapatti = true; ypCiz(); } }).catch(() => {});
+
+// Sahibi de dokunur (Efe, 2026-12-11): tiklama, yazma, kaydirma, adres, geri, yeni sekme. Izlenen sekmeye gider.
+const ypEl = (yol, govde = {}) => api(`/api/tarayici/${yol}`, { sekme: ypSekme()?.id ?? null, ...govde })
+  .then((r) => { setTimeout(ypYenile, 150); setTimeout(ypYenile, 700); return r; })
+  .catch((e) => { toast(e.message || 'Tarayıcı', true); });
+$('#ypGoruntu').addEventListener('click', (e) => {
+  const img = e.currentTarget;
+  if (!img.naturalWidth) return;
+  const k = img.naturalWidth / img.clientWidth;
+  $('#ypGovde').focus({ preventScroll: true });
+  ypEl('tikla', { x: Math.round(e.offsetX * k), y: Math.round(e.offsetY * k) });
+});
+$('#ypGovde').addEventListener('wheel', (e) => { if (!YP.durum.acik) return; e.preventDefault(); ypEl('kaydir', { dy: Math.round(e.deltaY * 2) }); }, { passive: false });
+// Klavye: yazilabilir karakterler biriktirilip toplu gider; ozel tuslar tek tek
+let ypTampon = ''; let ypTamponZ = null;
+const ypBosalt = () => { const t = ypTampon; ypTampon = ''; if (t) ypEl('yaz', { metin: t }); };
+const YP_TUS = new Set(['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+$('#ypGovde').addEventListener('keydown', (e) => {
+  if (!YP.durum.acik || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key.length === 1) { e.preventDefault(); ypTampon += e.key; clearTimeout(ypTamponZ); ypTamponZ = setTimeout(ypBosalt, 120); return; }
+  if (YP_TUS.has(e.key)) { e.preventDefault(); clearTimeout(ypTamponZ); ypBosalt(); ypEl('tus', { tus: e.key }); }
+});
+$('#ypGovde').addEventListener('paste', (e) => { const t = e.clipboardData?.getData('text'); if (t && YP.durum.acik) { e.preventDefault(); ypEl('yaz', { metin: t }); } });
+$('#ypNav').onsubmit = (e) => { e.preventDefault(); const u = $('#ypUrl').value.trim(); if (u) { ypEl('git', { url: u, yeni: Boolean(YP.yeniSekme) }); YP.yeniSekme = false; $('#ypUrl').blur(); } };
+$('#ypGeri').onclick = () => ypEl('geri');
+$('#ypYenile').onclick = () => ypEl('yenile');
+$('#ypYeni').onclick = () => { $('#ypUrl').value = ''; $('#ypUrl').focus(); YP.yeniSekme = true; };
+$('#ypUrl').addEventListener('blur', () => { setTimeout(() => { YP.yeniSekme = false; }, 300); });
 
 function stream() {
   const es = new EventSource('/api/stream');

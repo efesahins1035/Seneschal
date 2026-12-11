@@ -70,6 +70,7 @@ export class Tarayici {
     const id = ++this.sira;
     this.sekmeler.set(id, p);
     p.on('close', () => this.#sekmeGitti(id));
+    p.on('load', () => this.#degisti()); // sahibin tiklamasi ya da sayfanin kendi yonlendirmesi: sekme seridi tazelenir
     while (this.sekmeler.size > SEKME_EN_COK) { const [eski] = this.sekmeler.keys(); await this.sekmeKapat(eski); }
     this.aktif = id;
     this.sayfa = p;
@@ -94,6 +95,33 @@ export class Tarayici {
     if (!p) throw new Error(`#${id} diye bir sekme yok.`);
     this.aktif = Number(id); this.sayfa = p;
     return `${await this.#baslik(p)}\n\n${await this.oku()}`;
+  }
+
+  // Sahibin dokunusu (yan pencere): izin kapisindan gecmez, cunku eli sahibin kendisi. Adres yine guvenliUrl'den gecer.
+  #sahipSayfa(id) {
+    const p = this.sekmeler.get(Number(id ?? this.aktif));
+    if (!p || p.isClosed?.()) throw new Error('Sekme kapalı.');
+    clearTimeout(this.zaman);
+    this.zaman = setTimeout(() => { this.kapat().catch(() => {}); }, this.bostaMs);
+    this.zaman.unref?.();
+    return p;
+  }
+  #sonra(p) { setTimeout(() => this.#degisti(), 400).unref?.(); return p; }
+  async sahipTikla(id, x, y) { const p = this.#sahipSayfa(id); await p.mouse.click(Number(x) || 0, Number(y) || 0); this.#sonra(p); }
+  async sahipYaz(id, metin) { const p = this.#sahipSayfa(id); await p.keyboard.type(String(metin || '').slice(0, 2000)); }
+  async sahipTus(id, tus) { const p = this.#sahipSayfa(id); await p.keyboard.press(String(tus)); this.#sonra(p); }
+  async sahipKaydir(id, dy) { const p = this.#sahipSayfa(id); await p.mouse.wheel({ deltaY: Math.max(-4000, Math.min(4000, Number(dy) || 0)) }); }
+  async sahipGeri(id) { const p = this.#sahipSayfa(id); await p.goBack({ waitUntil: 'domcontentloaded', timeout: SAYFA_MS }).catch(() => {}); this.#degisti(); }
+  async sahipYenile(id) { const p = this.#sahipSayfa(id); await p.reload({ waitUntil: 'domcontentloaded', timeout: SAYFA_MS }).catch(() => {}); this.#degisti(); }
+  // Adres cubugu: sema yoksa https eklenir; bosluklu yazi aramaya gider. yeni ya da hic sekme yoksa yeni sekme
+  async sahipGit(id, adres, { yeni = false } = {}) {
+    let u = String(adres || '').trim();
+    if (!u) return;
+    if (/\s/.test(u) || !/[.:]/.test(u)) u = `https://duckduckgo.com/?q=${encodeURIComponent(u)}`;
+    else if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+    if (!yeni && this.sekmeler.size) { const p = this.sekmeler.get(Number(id ?? this.aktif)); if (p) { this.aktif = Number(id ?? this.aktif); this.sayfa = p; } }
+    await this.git(u, { yeni: yeni || !this.sekmeler.size });
+    this.#degisti();
   }
 
   async #baslik(p) { this.#degisti(); return `Sayfa: ${await p.title().catch(() => '')} — ${p.url()}`; }

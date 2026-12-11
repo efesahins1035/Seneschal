@@ -17,6 +17,7 @@ import { guncellemeKur } from './core/guncelleme.js';
 import { findOllama, startOllama, isLocalUrl } from './llm/ollama-start.js';
 import { seedMemory } from './memory/index.js';
 import { identity } from './core/identity.js';
+import { acilisSelami } from './mind/selam.js';
 import { Gate } from './hands/gate.js';
 import { Mind } from './mind/index.js';
 import { createSay } from './channels/index.js';
@@ -61,7 +62,7 @@ export function waBackoff(fails, stuck = false) {
   return fails < steps.length ? steps[fails] : 5 * 60e3;
 }
 
-export async function createApp({ dataDir, env = process.env, port = 7900, host = '127.0.0.1', web = true, notify, kapanisButcesi = 8000 } = {}) {
+export async function createApp({ dataDir, env = process.env, port = 7900, host = '127.0.0.1', web = true, notify, kapanisButcesi = 8000, selam = false } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const settings = new Settings({ file: path.join(dataDir, 'ayarlar.json'), env });
   setAyarKaynagi(() => settings.get());
@@ -490,6 +491,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     app.tidyTimer = setInterval(bakim, 6 * 3600e3);
     app.tidyTimer.unref?.();
     app.healthTimer.unref?.();
+    // Acilis: bos sohbet ve sesli/yazili selam (yalniz gercek calismada; testler ve oyun alani istemez)
+    if (selam && env.SENESCHAL_SELAM !== '0') acilisSelami({ store: app.store, llm, say, log }).catch((e) => log.warn('Açılış selamı:', e.message));
     log.info(`${identity(store).ad || 'Yeni bir Seneschal (henüz adı yok)'} uyandı → http://${host}:${port} (model: ${llm.name})`);
     return app;
   };
