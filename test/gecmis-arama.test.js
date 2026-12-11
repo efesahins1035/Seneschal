@@ -21,3 +21,25 @@ test('hafizada_ara: eski konusma, biten gundem ve gecmis takvim bulunur', () => 
   assert.match(r, /Gündemden \(bitenler dahil\):\n- Antalya fizik semineri .*\[bitti\]/);
   assert.match(r, /Takvimden:\n- .*Fizik öğretmenleri semineri · Antalya/);
 });
+
+// Persona 15 #6: "Temmuzu ozetle" sorusunda arama donemden bagimsiz 15 kayit + 8 parca dondurdu; Antalya ve Recep Bey
+// mesaji gelmedi, bosluk Seneschal'in kendi eski tahminleriyle ("depozito teyitsiz") dolduruldu.
+test('hafizada_ara: sorguda ay varsa o donemde sahibin soyledikleri ve giden mesajlar tarih sirasiyla gelir', () => {
+  const store = openDb(':memory:');
+  const yaz = (t, role, text) => { store.now = () => T(t); store.addMessage({ role, text }); };
+  yaz('2027-06-20T20:00:00', 'sahip', 'Haziranda tatil planı yapalım mı acaba');
+  yaz('2027-07-01T10:00:00', 'sahip', "Antalya'da seminerdeyim, cumaya dönerim");
+  yaz('2027-07-04T20:00:00', 'sahip', "Recep Bey'e yaz: kontratı uzatmayacağız, 15 Temmuz'da çıkıyoruz");
+  yaz('2027-07-15T21:00:00', 'sahip', 'Taşındık, yorgunum');
+  yaz('2027-07-20T21:00:00', 'seneschal', 'Depozito teslimi hâlâ teyitsiz görünüyor; taşınma sonrası bakarsın.');
+  yaz('2027-08-02T09:30:00', 'sahip', 'Ada doğdu, 3.200 gram');
+  store.now = () => T('2027-07-04T20:01:00');
+  store.addAction({ tool: 'baskasina_mesaj', args: { kisi: 'Recep Bey', mesaj: 'Kontratı uzatmayacağız; 15 Temmuz’da çıkıyoruz.' }, tier: 'sorarak', status: 'yapildi' });
+  store.now = () => T('2027-07-28T20:00:00');
+  const r = ara.run({ sorgu: 'Temmuz 2027 ay özeti taşınma' }, { store });
+  const blok = r.split('Bu dönemde sahibinin söyledikleri')[1] || '';
+  assert.match(blok, /Antalya'da seminerdeyim[\s\S]*Recep Bey'e yaz[\s\S]*Taşındık/, 'tarih sırasıyla');
+  assert.doesNotMatch(blok.split('\n\n')[0], /Haziranda tatil|Ada doğdu/, 'dönem dışı yok');
+  assert.match(r, /Bu dönemde giden:\n.*Recep Bey/);
+  assert.match(r, /Sen \(kendi sözün, kaynak değil\): Depozito/);
+});

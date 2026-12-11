@@ -163,6 +163,20 @@ export function sahipKonusu(store, mesaj, gunSayi = 60) {
   return null;
 }
 
+// Metindeki ay adlarindan donem: en erken ayin basi – en gec ayin sonu. Yil yazmiyorsa gelecekteki ay gecen yil sayilir.
+export function donemCoz(metin, now) {
+  const kucuk = String(metin || '').toLocaleLowerCase('tr');
+  const aylar = AYLAR.map((a, i) => (new RegExp(`(^|[^\\p{L}])${a}`, 'u').test(kucuk) ? i + 1 : 0)).filter(Boolean);
+  if (!aylar.length) return null;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ(), year: 'numeric', month: '2-digit' }).formatToParts(new Date(now)).map((x) => [x.type, x.value]));
+  const yilYazili = Number((kucuk.match(/\b(20\d\d)\b/) || [])[1]) || null;
+  const ayYil = (a) => yilYazili || (a > Number(p.month) ? Number(p.year) - 1 : Number(p.year));
+  const ilk = Math.min(...aylar.map((a) => ayYil(a) * 12 + a));
+  const son = Math.max(...aylar.map((a) => ayYil(a) * 12 + a));
+  const bas = (n) => tzToUtc({ y: Math.floor((n - 1) / 12), mo: ((n - 1) % 12) + 1, d: 1, h: 0, mi: 0, s: 0 }, TZ());
+  return { bas: bas(ilk), son: Math.min(bas(son + 1), now + 1) };
+}
+
 export const tools = [
   // ---------------- kimlik ----------------
   {
@@ -301,7 +315,18 @@ export const tools = [
       const konusma = kelimeler.length ? store.db.prepare(`SELECT ts, role, text FROM messages WHERE ${kosul('COALESCE(text_fold, tr_fold(text))')} ORDER BY id DESC LIMIT 400`).all(...like)
         .map((m) => ({ ...m, puan: puanla(m.text) }))
         .sort((a, b) => b.puan - a.puan || b.ts - a.ts).slice(0, 8)
-        .map((m) => `[${whenText(m.ts)}] ${m.role === 'sahip' ? 'Sahibin' : 'Sen'}: ${String(m.text).replace(/\s+/g, ' ').slice(0, 300)}`) : [];
+        .map((m) => `[${whenText(m.ts)}] ${m.role === 'sahip' ? 'Sahibin' : 'Sen (kendi sözün, kaynak değil)'}: ${String(m.text).replace(/\s+/g, ' ').slice(0, 300)}`) : [];
+      // Sorguda ay adi varsa ("Temmuzu ozetle"): o donemde sahibinin soyledikleri ve giden mesajlar, tarih sirasiyla.
+      // Persona 15 #6: donem ozeti donemden bagimsiz kayitlarla yapildi; olan olaylar eksik kaldi, bosluk tahminle doldu.
+      const donem = donemCoz(sorgu, store.now());
+      const donemSahip = donem ? store.db.prepare("SELECT ts, text FROM messages WHERE role = 'sahip' AND ts >= ? AND ts < ? AND length(text) >= 12 ORDER BY ts").all(donem.bas, donem.son) : [];
+      const seyrek = donemSahip.length > 60 ? donemSahip.filter((_, i) => i % Math.ceil(donemSahip.length / 60) === 0) : donemSahip;
+      const donemGiden = donem ? store.db.prepare("SELECT ts, tool, args FROM actions WHERE status = 'yapildi' AND tool IN ('baskasina_mesaj', 'eposta_gonder') AND ts >= ? AND ts < ? ORDER BY ts LIMIT 30").all(donem.bas, donem.son)
+        .map((a) => { const g = JSON.parse(a.args || '{}'); return `- [${whenText(a.ts)}] ${g.kisi || g.kime || ''}: ${String(g.mesaj || g.konu || '').replace(/\s+/g, ' ').slice(0, 160)}`; }) : [];
+      const gunAd = (t) => new Date(t).toLocaleDateString('tr-TR', { timeZone: TZ(), day: 'numeric', month: 'long', year: 'numeric' });
+      const donemBlok = seyrek.length ? [`Bu dönemde sahibinin söyledikleri (${gunAd(donem.bas)} – ${gunAd(Math.min(donem.son - 1, store.now()))}, tarih sırasıyla; özet bunlara dayanır):`,
+        ...seyrek.map((m) => `- [${whenText(m.ts)}] ${String(m.text).replace(/\s+/g, ' ').slice(0, 160)}`), ''] : [];
+      if (donemGiden.length) donemBlok.push('Bu dönemde giden:', ...donemGiden, '');
       // Gecmis isler ve takvim: biten gundem kalemi ve gecmis etkinlik de "o zaman ne vardi" sorusunun cevabidir
       const gundem = kelimeler.length ? store.db.prepare(`SELECT title, note, due, status FROM agenda WHERE ${kosul("tr_fold(title || ' ' || COALESCE(note, ''))")} ORDER BY id DESC LIMIT 30`).all(...like)
         .sort((a, b) => puanla(`${b.title} ${b.note || ''}`) - puanla(`${a.title} ${a.note || ''}`)).slice(0, 5)
@@ -309,8 +334,8 @@ export const tools = [
       const takvim = kelimeler.length ? (store.get('takvim', null)?.items || [])
         .map((i) => ({ i, p: puanla(`${i.title} ${i.location || ''}`) })).filter((x) => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 5)
         .map(({ i }) => `- ${whenText(i.start)}${i.end - i.start > 86400e3 ? ` – ${whenText(i.end)}` : ''}: ${i.title}${i.location ? ` · ${i.location}` : ''}`) : [];
-      if (!anilar.length && !konusma.length && !gundem.length && !takvim.length) return 'Hafızada da konuşmalarda da bir şey yok.';
-      return [...(anilar.length ? ['Hafıza:', ...anilar] : []), ...(konusma.length ? ['Konuşmalardan:', ...konusma] : []),
+      if (!anilar.length && !konusma.length && !gundem.length && !takvim.length && !donemBlok.length) return 'Hafızada da konuşmalarda da bir şey yok.';
+      return [...donemBlok, ...(anilar.length ? ['Hafıza:', ...anilar] : []), ...(konusma.length ? ['Konuşmalardan:', ...konusma] : []),
         ...(gundem.length ? ['Gündemden (bitenler dahil):', ...gundem] : []), ...(takvim.length ? ['Takvimden:', ...takvim] : [])].join('\n');
     },
   },
