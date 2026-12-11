@@ -190,6 +190,18 @@ test('ayni gune ayni is baska kelimelerle ikinci kez gundeme acilmaz; baska is a
   assert.match(ekle('Arabanın muayenesini yenile', '2028-09-30'), /Gündeme eklendi/);
 });
 
+// Persona 15 #9: "Araç muayenesi" + "Araba muayenesi" ayni turda iki kalem oldu; kopya aylarca iptal edilemedi
+test('kisa basliklarda ayni is kopya sayilir; kopya vakti gelmeden de iptal edilebilir, tek kalem edilemez', async () => {
+  const { store } = kur();
+  const ekle = (baslik) => arac('gundem_ekle').run({ baslik, ne_zaman: '2027-09-30' }, { store, trigger: 'ritim' });
+  assert.match(ekle('Araç muayenesi'), /Gündeme eklendi \(#1/);
+  assert.match(ekle('Araba muayenesi'), /zaten var \(#1/);
+  store.addAgenda({ title: 'Araba muayenesi', due: store.db.prepare('SELECT due FROM agenda WHERE id = 1').get().due });
+  const iptal = (id) => arac('gundem_guncelle').run({ id, durum: 'iptal' }, { store, trigger: 'ritim', event: { source: 'ritim' } });
+  assert.match(iptal(2), /güncellendi/);
+  assert.match(iptal(1), /İptal etmedin/);
+});
+
 // Persona 15 #8: sahip "Arabanın muayenesi ne durumda?" diye sorunca sayac sifirlandi, 6 gunde 3 hatirlatma daha geldi
 test('sahibin durum sorusu dirdir sayacini sifirlamaz; bilgi veren sozu sifirlar', async () => {
   const { store, gate, say } = kur();

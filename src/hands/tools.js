@@ -143,6 +143,21 @@ export function ownerDecision(text, karar, id) {
 // Gundem capasi: bir mesajin hangi acik gundem kalemiyle ilgili oldugu (baslik koklerinin en az yarisi, en az iki; tek kokse o)
 const kokler = (t) => new Set((trFold(String(t || '')).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
 const capaUyar = (kalem, metin) => { const m = kokler(metin); const o = kalem.kokler.filter((k) => m.has(k)).length; return o >= Math.min(2, kalem.kokler.length) && o / kalem.kokler.length >= 0.5; };
+// Ayni gune ayni is baska kelimelerle acilmis mi (Persona 15 #7: "Araç muayenesini yenile" + "Arabanın muayenesini yenile";
+// #9: "Araç muayenesi" + "Araba muayenesi"). En uzun kelime cogu zaman isin kendisidir ("muayenesi", "sigortası"):
+// ikisinde de ayniysa ya da kokler iki yonden ortaksa ve en uzun kelimeler birbirinde geciyorsa ayni is
+function kopyaKalem(store, baslik, due, haricId = 0) {
+  const gun = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ() });
+  const anaKok = (t) => ((trFold(t).match(/\p{L}{4,}/gu) || []).sort((a, b) => b.length - a.length)[0] || '').slice(0, 5);
+  const yeni = { kokler: [...kokler(baslik)] };
+  if (yeni.kokler.length < 2) return null;
+  return store.db.prepare("SELECT id, title, due FROM agenda WHERE status = 'acik' AND due IS NOT NULL AND id != ?").all(haricId)
+    .find((g) => gun(g.due) === gun(due) && (
+      (anaKok(baslik).length >= 5 && anaKok(baslik) === anaKok(g.title))
+      || (capaUyar(yeni, g.title) && capaUyar({ kokler: [...kokler(g.title)] }, baslik)
+        && kokler(g.title).has(anaKok(baslik)) && kokler(baslik).has(anaKok(g.title)))));
+}
+
 export function gundemCapasi(store, mesaj) {
   const acik = store.db.prepare("SELECT id, ts, title, due FROM agenda WHERE status = 'acik' ORDER BY id DESC LIMIT 100").all();
   const adaylar = acik.map((g) => ({ ...g, kokler: [...kokler(g.title)] })).filter((g) => g.kokler.length && capaUyar(g, mesaj));
@@ -680,13 +695,7 @@ export const tools = [
       // Ayni gune ayni is baska kelimelerle (Persona 15 #7: ayni turda "Araç muayenesini yenile" + "Arabanın muayenesini yenile";
       // kopya kalem dirdir sayacini boldu, model aylarca kopyayi iptal etmeye calisti): baslik koklerinin yarisi ve en az ikisi ortaksa ayni is
       if (due) {
-        const gun = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ() });
-        const yeniKalem = { kokler: [...kokler(baslik)] };
-        // En uzun kelime cogu zaman isin kendisidir ("muayenesini", "sigortasını"): o ortak degilse ayni is sayilmaz
-        const anaKok = (t) => ((trFold(t).match(/\p{L}{4,}/gu) || []).sort((a, b) => b.length - a.length)[0] || '').slice(0, 5);
-        const kopya = yeniKalem.kokler.length >= 2 && store.db.prepare("SELECT id, title, due FROM agenda WHERE status = 'acik' AND due IS NOT NULL").all()
-          .find((g) => gun(g.due) === gun(due) && capaUyar(yeniKalem, g.title) && capaUyar({ kokler: [...kokler(g.title)] }, baslik)
-            && kokler(g.title).has(anaKok(baslik)) && kokler(baslik).has(anaKok(g.title)));
+        const kopya = kopyaKalem(store, baslik, due);
         if (kopya) return `Gündemde zaten var (#${kopya.id} ${kopya.title}, ${whenText(kopya.due)}); yenisini açmadın. Değişiklik varsa gundem_guncelle kullan.`;
       }
       // Tarihi gecip kapanmis is olaydan ya da kendi kendine yeni tarihle yeniden acilmaz (Zeynep: gezi formu 11'inde kapandi, 20'sinde "21'ine" diye geri geldi)
@@ -723,7 +732,11 @@ export const tools = [
       // Vakti gelmemis bir isi iptal etmek ancak sahibinden ya da disaridan gelen bir haberle olur (Persona 11: arka plan
       // 29 Mayis'ta "tarihi gecti" diye 1 Temmuz rehberlik gorusmesini, 24 Haziran'da ertesi gunku toreni iptal etti)
       const disHaber = event && !['ritim', 'kendim', 'saat', 'beklenti'].includes(event.source);
-      if (durum === 'iptal' && trigger !== 'sahip' && !disHaber && g?.due && g.due > store.now()) return `İptal etmedin: #${id} henüz gelmedi (${whenText(g.due)}). İptal için sahibinin ya da gelen bir haberin bunu söylemesi gerekir.`;
+      // Ayni gune ayni isin acik bir esi varsa bu kopyadir; kopyayi kapatmak isi iptal etmek degil (Persona 15 #9: kopya
+      // muayene kalemi aylarca kapatilamadi, sahibine "ikinci kaydi kapatamadim" diye ic isler anlatildi)
+      const esi = durum === 'iptal' && g?.due && g.due > store.now() && store.db.prepare('SELECT title FROM agenda WHERE id = ?').get(Number(id))?.title;
+      const kopyaninEsi = esi ? kopyaKalem(store, esi, g.due, Number(id)) : null;
+      if (durum === 'iptal' && trigger !== 'sahip' && !disHaber && !kopyaninEsi && g?.due && g.due > store.now()) return `İptal etmedin: #${id} henüz gelmedi (${whenText(g.due)}). İptal için sahibinin ya da gelen bir haberin bunu söylemesi gerekir.`;
       const ok = store.updateAgenda(Number(id), { status: durum, due, note: not });
       if (!ok) return `Gündemde #${id} yok.`;
       // "Bitti" denince ayni isin acik ikiz kaydi da kapanir (Persona 10: "tez ozeti" bitti, "ozeti Weber'e gonder" haftalarca acik kaldi)
