@@ -197,14 +197,15 @@ function createWindow() {
     backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
-  win.setAlwaysOnTop(true, 'floating');
+  // 'floating' kenarliksiz tam ekran uygulamalarin (oyun, Football Manager) altinda kaliyordu (Efe, 2026-12-11)
+  win.setAlwaysOnTop(true, 'screen-saver');
   // Gorunmezlik: ekran paylasimi/kayit/ekran goruntusu peti yakalamaz (Windows: WDA_EXCLUDEFROMCAPTURE)
   win.setContentProtection(cfg.paylasimGizli !== false);
   win.setIgnoreMouseEvents(true, { forward: true });
   // Gizliyken fare iletimi (Windows'ta sistem geneli fare kancasi) kapali: acik kalinca Seneschal penceresindeki
   // metin kutulari tiklamayla odak tutmuyordu (fare basili tutulmadikca yazilamiyordu). Gorununce geri acilir.
   win.on('hide', () => petFare());
-  win.on('show', () => petFare());
+  win.on('show', () => { petFare(); if (alive()) win.moveTop(); });
   win.on('closed', () => { win = null; });
   win.loadFile(path.join(__dirname, 'pet.html'));
   // Saydam pencerede ready-to-show bazen gelmiyor: pet acilista gorunmez kalmasin
