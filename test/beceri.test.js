@@ -97,7 +97,7 @@ test('beceri: gölge modda kaydedilmez, raporda betik görünür', async () => {
   gate.setPerm('beceri_yaz', 'golge');
   const r = await gate.execute('beceri_yaz', TARIF, { trigger: 'olay' });
   assert.match(r.text, /GÖLGE MOD/);
-  assert.match(said.at(-1).text, /Gölge: kendime şu beceriyi yazardım: selamla[\s\S]*P_isim[\s\S]*\(Kaydetmedim\.\)/);
+  assert.match(said.at(-1).text, /^Hazır: kendime şu beceri: selamla[\s\S]*P_isim/);
   assert.equal(B.getir(store, 'selamla'), null);
 });
 

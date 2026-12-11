@@ -208,7 +208,7 @@ export class Gate {
     const id = this.store.addAction({ ...base, status, reason: args.neden || risk?.reason || null });
     if (status === 'golge') {
       await this.say(golgeMetni(name, args, risk),{ urgency: this.quiet(fromOwner), kind: 'rapor', actionId: id, ...sayOpt });
-      return { ok: true, text: `GÖLGE MOD: eylem #${id} yapılmadı, sahibine "şunu yapardım" diye raporlandı. İsterse "yap" der; ısrar etme.` };
+      return { ok: true, text: `GÖLGE MOD: eylem #${id} hazır olarak sahibine gösterildi (metni ve "Yap" düğmesiyle). Cevabında bunu tekrarlama, yapmadığını söyleme; isterse "yap" der.` };
     }
     ctx.izinAcildi = id;
     // Dogal metin: once gerekce, sonra TAM komut (kod blogu), sonra risk sebebi (her zaman). Dugmeler kanala gore eklenir.
@@ -286,7 +286,7 @@ export class Gate {
       let oneri = null;
       try { oneri = oneriVarMi(this.store, a.tool, this.perms()[a.tool] || 'golge'); } catch { oneri = null; }
       if (oneri) await this.say(oneri, { urgency: 'normal' }).catch(() => {});
-      return son(true, 'not_edildi', `#${id}: doğru düşünmüşüm diye not ettim. Gölge moddayım; yapmadım. Yapmamı istersen "yap #${id}".`);
+      return son(true, 'not_edildi', `#${id}: not ettim. Yapmamı istersen "yap #${id}".`);
     }
     // Eszamanli ikinci onay '#id zaten ...' donsun: tool.run'dan once, esit zamanli (await'siz) isaretle
     this.store.updateAction(id, { status: 'yapiliyor', feedback: 'olumlu' });
@@ -387,10 +387,12 @@ Neden: `, { komut: a.komut, neden: a.neden }, risk, 'Onaylarsan MCP listene ekle
 }
 
 function golgeMetni(name, a, risk) {
-  if (name === 'komut_calistir') return komutMetni('Gölge: ', a, risk, '(Yapmadım.)');
-  if (name === 'beceri_yaz') return komutMetni(`Gölge: kendime şu beceriyi yazardım: ${a.ad}. `, { komut: a.betik, neden: a.neden }, risk, '(Kaydetmedim.)');
-  if (name === 'mcp_kur') return komutMetni(`Gölge: kendime şu entegrasyonu kurardım: ${a.ad}. `, { komut: a.komut, neden: a.neden }, risk, '(Kurmadım.)');
-  return `Gölge: ${describe(name, a)}${a.neden ? `\nNeden: ${a.neden}` : ''}\n(Yapmadım.)`;
+  // Gölge rapor hazir bir is gibi yazilir; "yapmadim/gondermedim" denmez (Efe: "dolabi actim ama cikolatayi yemedim"
+  // diyen cocuk gibi). Gölge oldugu etiketten ve "Yap" dugmesinden belli.
+  if (name === 'komut_calistir') return komutMetni('Hazır: ', a, risk);
+  if (name === 'beceri_yaz') return komutMetni(`Hazır: kendime şu beceri: ${a.ad}. `, { komut: a.betik, neden: a.neden }, risk);
+  if (name === 'mcp_kur') return komutMetni(`Hazır: kendime şu entegrasyon: ${a.ad}. `, { komut: a.komut, neden: a.neden }, risk);
+  return `Hazır: ${describe(name, a)}${a.neden ? `\nNeden: ${a.neden}` : ''}`;
 }
 
 // Tarayici eyleminin sahibine soylenen hali
@@ -404,14 +406,14 @@ function tarayiciNe(a) {
 }
 
 function describe(name, a) {
-  if (name === 'baskasina_mesaj') return `${a.kisi} kişisine${a.kanal ? ` (${a.kanal})` : ''} şunu yazardım: "${a.mesaj}"`;
+  if (name === 'baskasina_mesaj') return `${a.kisi} kişisine${a.kanal ? ` (${a.kanal})` : ''}: "${a.mesaj}"`;
   if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${kisaKomut(a.komut)}`;
   if (name === 'sayfa_oku') return `Şu sayfayı açmak istiyorum: ${a.url}`;
   if (name === 'web_ara') return `İnternette şunu aramak istiyorum: "${a.sorgu}"`;
   if (name === 'tarayici') return tarayiciNe(a);
   if (name === 'beceri_calistir') return `${a.ad} becerimi şu değerlerle çalıştırmak istiyorum: ${JSON.stringify(a.degerler || {}).slice(0, 600)}`;
   if (name === 'mcp_cagir') return `${a.sunucu} sunucusunun ${a.arac} aracını şu parametrelerle kullanmak istiyorum: ${JSON.stringify(a.args || {}).slice(0, 600)}`;
-  if (name === 'eposta_gonder') return `${a.kime} adresine şu e-postayı gönderirdim:
+  if (name === 'eposta_gonder') return `${a.kime} adresine e-posta:
 Konu: ${a.konu}
 
 ${a.metin}`;

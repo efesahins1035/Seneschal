@@ -57,7 +57,7 @@ test('yetki kapısı: başkasına mesaj gölge modda yapılmaz, raporlanır', as
   assert.match(r.text, /GÖLGE/);
   const a = store.recentActions(1)[0];
   assert.equal(a.status, 'golge');
-  assert.match(said.at(-1).text, /yazardım/);
+  assert.match(said.at(-1).text, /^Hazır: /);
 });
 
 test('yetki kapısı: polis/acil servis asla', async () => {

@@ -188,7 +188,7 @@ test('WhatsApp: gönderme yetki kapısından; gölgede gitmez, "yap" ile gider',
   assert.match(r.text, /GÖLGE/);
   assert.equal(client.sent.length, 0, 'gölge modda gönderilmez');
   const id = store.recentActions(1)[0].id;
-  assert.match(await gate.decide(id, 'evet'), /yapmadım/i, 'gölgede "evet" göndermez');
+  assert.match(await gate.decide(id, 'evet'), /Yapmamı istersen "yap #/, 'gölgede "evet" göndermez');
   assert.equal(client.sent.length, 0);
   assert.match(await gate.decide(id, 'yap'), /gönderildi/);
   assert.deepEqual(client.sent, [{ id: 'z@c.us', text: 'geliyorum' }]);

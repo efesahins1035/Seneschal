@@ -18,6 +18,7 @@ import { olayGeldi, denetle, gunlukOgren } from './beklenti.js';
 import { yillikDenetle } from './yillik.js';
 import { pencereOf } from './pencere.js';
 import { projeSec } from './proje-sec.js';
+import { yapmadimAyikla } from './cikolata.js';
 
 // Kalp atisi bu sure gelmezse Senecharm biter (gizli sekmede zamanlayicilar dakikada bire iner)
 const SENECHARM_ZAMAN_ASIMI = 3 * 60e3;
@@ -305,7 +306,7 @@ export class Mind {
       if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
       // Sohbet projeye cekilir / proje yeniden adlandirilir: arka planda, sahibini beklemez
       { const sid = oturum ?? this.oturumOf(messageId); if (sid != null && this.projeSecici) this.bg(() => projeSec({ store: this.store, llm: this.llm, oturum: sid, log }).then((x) => { if (x?.proje || x?.yeniden) this.bus.ui({ type: 'refresh' }); }).catch(() => {})); }
-      return await reply(inkarDuzelt(r.text || '👍', yapilan), r.widgets || []);
+      return await reply(yapmadimAyikla(inkarDuzelt(r.text || '👍', yapilan), { sahipMetni: text }) || '👍', r.widgets || []);
     } catch (e) {
       if (ac?.signal.aborted && ac.signal.reason?.durdur) {
         // Sahibi "Durdur" dedi: yarim cevap atilir, mesajlar yeniden cevaplanmaz
