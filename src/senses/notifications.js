@@ -55,8 +55,9 @@ export function parseToast(xml) {
 
 export class WindowsNotifications {
   // skipNote: tek tek bildirimi ele (or. engelli WhatsApp sohbeti)
-  constructor({ bus, store, file = defaultDbFile(), every = 10e3, skip = () => [], skipNote = () => false, onStatus = () => {} }) {
-    Object.assign(this, { bus, store, file, every, skip, skipNote, onStatus });
+  // gelistirme: gelistirme aracinin bildirimi yayinlaninca (ev) -> (app.js: mind/gelistirme.js; dusunulmez)
+  constructor({ bus, store, file = defaultDbFile(), every = 10e3, skip = () => [], skipNote = () => false, onStatus = () => {}, gelistirme = null }) {
+    Object.assign(this, { bus, store, file, every, skip, skipNote, onStatus, gelistirme });
     this.db = null;
     this.timer = null;
     this.recent = new Map(); // ayni bildirim guncellenince (yeni id, ayni metin) iki kez duyulmasin
@@ -115,11 +116,12 @@ export class WindowsNotifications {
       this.recent.set(key, now);
       const gelistirme = GELISTIRME.has(uygulama);
       const nereden = `${t.kaynak ? `${uygulama} (${t.kaynak})` : uygulama}${gelistirme ? ' [geliştirme aracı]' : ''}`;
-      this.bus.publish({
+      const ev = this.bus.publish({
         source: 'bildirim', kind: 'bildirim',
         text: `Bildirim — ${nereden}: ${t.baslik}${t.metin ? `: ${t.metin}` : ''}`,
         data: { uygulama, ...t, ...(gelistirme ? { gelistirme: true } : {}) },
       });
+      if (ev && gelistirme && this.gelistirme) this.gelistirme(ev);
       yeni++;
     }
     this.onStatus({ ok: true, error: null, last: Date.now() });

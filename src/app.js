@@ -18,6 +18,7 @@ import { findOllama, startOllama, isLocalUrl } from './llm/ollama-start.js';
 import { seedMemory } from './memory/index.js';
 import { identity } from './core/identity.js';
 import { acilisSelami } from './mind/selam.js';
+import { gelistirmeBildirimi, gelistirmeHatirlat, basindaMi } from './mind/gelistirme.js';
 import { Gate } from './hands/gate.js';
 import { Mind } from './mind/index.js';
 import { createSay } from './channels/index.js';
@@ -216,6 +217,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       bus, store: app.store,
       skip: () => [...settings.get().notifications.skipApps, ...(settings.get().whatsapp.enabled ? ['WhatsApp'] : [])],
       onStatus: (s) => { status.notifications = s; bus.ui({ type: 'status', status }); },
+      gelistirme: (ev) => gelistirmeBildirimi(app.store, ev, { basinda: basindaMi(rhythm?.idle) }),
     });
     notes.start();
   }
@@ -483,6 +485,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       if (gate.muted) ulasma.isaret();
       else try { const m = ulasma.habersiz({ baslangic }); if (m) say(m, { urgency: 'acil' }).catch((e) => log.warn('Haber yok:', e.message)); } catch (e) { log.warn('Haber yok:', e.message); }
       ulasma.tick().then((r) => { if (r.length) bus.ui({ type: 'refresh' }); }).catch((e) => log.warn('Ulaşma:', e.message));
+      if (!gate.muted) gelistirmeHatirlat(app.store, { basinda: basindaMi(rhythm?.idle), say }).catch((e) => log.warn('Geliştirme hatırlatması:', e.message));
     }, 30e3);
     app.ulasmaTimer.unref?.();
     // Bakim: gunde bir (acilista ve 6 saatte bir kontrol)
