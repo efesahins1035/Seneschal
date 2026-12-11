@@ -627,6 +627,14 @@ export const tools = [
       // Sahibin istedigi hatirlatmayi (tek seferlik ya da tekrar eden) yalniz sahibi soyleyince kapatirsin
       // (Persona 6: yuzme kursu kendiliginden silindi; Persona 10: aylik kira arka planda silindi)
       if (n.sahibine && trigger !== 'sahip') return `Kapatmadın: #${id} sahibinin istediği bir hatırlatma; yalnız sahibin isterse kapanır. Zamanı geçince ya da bitişinde kendiliğinden kapanır.`;
+      // Sahibin tekrar eden hatirlatmasi, sahibi yalniz gunu/tutari degistirdiyse yerine yenisi kurulmadan kapanmaz
+      // (Persona 15 #8: "kira 18.500, ayin 10'unda" denince ayin 1'indeki kira hatirlatmasi kapandi, yenisi kurulmadi)
+      if (n.sahibine && n.tekrar && !kadar) {
+        const son = store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' ORDER BY id DESC LIMIT 1").get()?.text || '';
+        const durdur = /(kapat|durdur|iptal|sil|gerek yok|istemiyorum|hatırlatma(yı)? (bırak|kes)|artık (hatırlatma|söyleme)|yapma)/iu.test(son);
+        const yenisi = store.db.prepare('SELECT id FROM intentions WHERE done = 0 AND id != ? AND sahibine IS NOT NULL AND tekrar IS NOT NULL AND ts >= ?').get(n.id, store.now() - 15 * 60e3);
+        if (!durdur && !yenisi) return `Kapatmadın: #${id} sahibinin istediği ${tekrarAdi(n.tekrar)} hatırlatma ("${String(n.sahibine).slice(0, 80)}"). Sahibin durdurmanı söylemedi. Günü ya da içeriği değiştiyse önce yenisini kendime_not ile kur (tekrar: ${String(n.tekrar).split(":")[0]}), sonra bunu kapat.`;
+      }
       if (kadar && n.tekrar) {
         const hedef = zamanCoz(kadar, store.now());
         if (!hedef) throw new Error(`Tarih anlaşılamadı: ${kadar}`);

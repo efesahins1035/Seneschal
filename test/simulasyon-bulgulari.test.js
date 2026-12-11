@@ -256,6 +256,7 @@ test('Persona 5: sahibine hatirlatma modelsiz gider, her gun tekrar eder, kaciri
   // notu_sil ile durur
   const id = store.db.prepare("SELECT id FROM intentions WHERE done = 0 AND sahibine LIKE 'İnsülin%'").get().id;
   assert.match(tools.find((x) => x.name === 'notu_sil').run({ id }, { store, trigger: 'aklimdan' }), /Kapatmadın/);
+  store.addMessage({ role: 'sahip', text: 'İnsülin hatırlatmasını kapat' });
   assert.match(tools.find((x) => x.name === 'notu_sil').run({ id }, { store, trigger: 'sahip' }), /artık gitmeyecek/);
 });
 

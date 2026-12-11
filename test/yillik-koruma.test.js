@@ -47,3 +47,26 @@ test('gundem_ekle: yalniz ay bir gun sayilmaz', () => {
   assert.throws(() => tools.find((x) => x.name === 'gundem_ekle').run({ baslik: 'Araç muayenesi', ne_zaman: '2027-09' }, { store, trigger: 'sahip' }), /Yalnız ay/);
   assert.match(tools.find((x) => x.name === 'gundem_ekle').run({ baslik: 'Araç muayenesi', ne_zaman: '2027-09-30' }, { store, trigger: 'sahip' }), /Gündeme eklendi/);
 });
+
+// Persona 15 #8: sahip "yeni ev, kira 18.500, ayin 10'unda" deyince model ayin 1'indeki aylik kira hatirlatmasini kapatti,
+// yenisini kurmadi; Agustos-Ekim kira hic hatirlatilmadi
+test('notu_sil: sahibin tekrar eden hatirlatmasi, sahip durdur demeden ve yenisi kurulmadan kapanmaz', async () => {
+  const { openDb } = await import('../src/core/db.js');
+  const { tools } = await import('../src/hands/tools.js');
+  const arac = (ad) => tools.find((x) => x.name === ad);
+  const store = openDb(':memory:');
+  const t0 = Date.parse('2027-05-03T19:15:00+03:00');
+  store.now = () => t0;
+  const ilk = await arac('kendime_not').run({ ne_zaman: '2027-06-01T09:00', dusunce: 'kira', sahibine: 'Bugün kira günü: Recep Bey’e 14.000 TL.', tekrar: 'aylik' }, { store, trigger: 'sahip' });
+  const eskiId = Number(/#(\d+)/.exec(ilk)[1]);
+  store.now = () => t0 + 64 * 86400e3;
+  store.addMessage({ role: 'sahip', text: "Yeni evi tuttuk. Kira 18.500 TL, her ayın 10'unda, ev sahibi Sema Hanım." });
+  const sil = () => arac('notu_sil').run({ id: eskiId }, { store, trigger: 'sahip' });
+  assert.match(await sil(), /Kapatmadın.*önce yenisini/s);
+  await arac('kendime_not').run({ ne_zaman: '2027-07-10', dusunce: 'yeni kira', sahibine: 'Bugün kira günü: Sema Hanım’a 18.500 TL.', tekrar: 'aylik' }, { store, trigger: 'sahip' });
+  assert.match(await sil(), /kapandı/, 'yenisi kurulunca eski kapanır');
+  // sahip durdur derse dogrudan kapanir
+  const ikinci = await arac('kendime_not').run({ ne_zaman: '2027-07-20T09:00', dusunce: 'su', sahibine: 'Su iç.', tekrar: 'gunluk' }, { store, trigger: 'sahip' });
+  store.addMessage({ role: 'sahip', text: 'Su hatırlatmasına gerek yok artık, kapat' });
+  assert.match(await arac('notu_sil').run({ id: Number(/#(\d+)/.exec(ikinci)[1]) }, { store, trigger: 'sahip' }), /kapandı/);
+});
