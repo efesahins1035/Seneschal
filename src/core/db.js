@@ -645,6 +645,16 @@ export class Store {
     const var_ = ad ? this.projects().find((x) => trFold(x.ad) === trFold(ad)) : null;
     return this.db.prepare('UPDATE oturumlar SET proje = ?, proje_kaynak = ? WHERE id = ?').run(var_?.ad || ad || null, kaynak, o.id).changes > 0;
   }
+  // Projeyi butun sohbetleriyle yeniden adlandirir (kaynaklari degismez). Yeni ad baska bir projeyse ikisi birlesir.
+  renameProject(eski, yeni) {
+    const ad = projeAdi(yeni);
+    if (!ad || !String(eski || '').trim()) return 0;
+    const var_ = this.projects().find((x) => trFold(x.ad) === trFold(ad));
+    const hedef = var_?.ad || ad;
+    const ids = this.db.prepare('SELECT id, proje FROM oturumlar WHERE proje IS NOT NULL').all().filter((o) => trFold(o.proje) === trFold(eski)).map((o) => o.id);
+    for (const id of ids) this.db.prepare('UPDATE oturumlar SET proje = ? WHERE id = ?').run(hedef, id);
+    return ids.length;
+  }
   // Arsivde olmayan sohbetlerin projeleri: [{ ad, n, updated }] (son kullanilan once)
   projects() {
     return this.db.prepare('SELECT proje AS ad, COUNT(*) AS n, MAX(updated) AS updated FROM oturumlar WHERE proje IS NOT NULL AND proje != \'\' AND arsiv = 0 GROUP BY proje ORDER BY MAX(updated) DESC').all();

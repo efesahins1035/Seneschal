@@ -356,6 +356,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     'POST /api/oturum/ad': ({ id, baslik } = {}) => { const ok = app.store.renameSession(id, baslik); bus.ui({ type: 'refresh' }); return { ok }; },
     'POST /api/oturum/arsiv': ({ id, on } = {}) => { const ok = app.store.archiveSession(id, on !== false); bus.ui({ type: 'refresh' }); return { ok }; },
     'POST /api/oturum/proje': ({ id, proje } = {}) => { const ok = app.store.setSessionProject(id, proje, { kaynak: 'sahip' }); bus.ui({ type: 'refresh' }); return { ok, projeler: app.store.projects() }; },
+    'POST /api/proje/ad': ({ eski, yeni } = {}) => { const n = app.store.renameProject(eski, yeni); bus.ui({ type: 'refresh' }); return { ok: n > 0, n }; },
     'POST /api/oturum/sabit': ({ id, on } = {}) => { const ok = app.store.pinSession(id, on !== false); bus.ui({ type: 'refresh' }); return { ok }; },
     'POST /api/oturum/sil': ({ id, onay } = {}) => {
       if (onay !== true) throw Object.assign(new Error('Silmek için onay gerekli'), { code: 400 });

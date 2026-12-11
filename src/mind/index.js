@@ -17,6 +17,7 @@ import { insanCumlesi, icIs } from '../hands/tools.js';
 import { olayGeldi, denetle, gunlukOgren } from './beklenti.js';
 import { yillikDenetle } from './yillik.js';
 import { pencereOf } from './pencere.js';
+import { projeSec } from './proje-sec.js';
 
 // Kalp atisi bu sure gelmezse Senecharm biter (gizli sekmede zamanlayicilar dakikada bire iner)
 const SENECHARM_ZAMAN_ASIMI = 3 * 60e3;
@@ -53,7 +54,9 @@ function argSummary(args = {}) {
 }
 
 export class Mind {
-  constructor({ store, bus, llm, gate, say, tickMs = 20000, settleMs = 3000 }) {
+  // projeSecici: sahip turundan sonra sohbeti projeye ceken arka plan cagrisi (app.js acar; sahte modelli testler acmaz)
+  constructor({ store, bus, llm, gate, say, tickMs = 20000, settleMs = 3000, projeSecici = false }) {
+    this.projeSecici = projeSecici;
     Object.assign(this, { store, bus, llm, gate, say, tickMs, settleMs });
     // Iki sira: sahibiyle konusma hicbir arka plan isini (olay suzme, ic ses, yansitma) beklemez.
     // Eskiden tek siraydi; takilan tek bir arka plan model cagrisi sahibinin mesajlarini dakikalarca bekletti.
@@ -300,6 +303,8 @@ export class Mind {
       try { if (typeof this.store.reinforceFromText === 'function') this.store.reinforceFromText(text, { now: this.store.now(), kaynak: 'sahip_sohbet', limit: 3 }); } catch (e) { log.warn(`Anı güçlendirme: ${e.message}`); }
       const sn = Math.round((Date.now() - t0) / 1000);
       if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
+      // Sohbet projeye cekilir / proje yeniden adlandirilir: arka planda, sahibini beklemez
+      { const sid = oturum ?? this.oturumOf(messageId); if (sid != null && this.projeSecici) this.bg(() => projeSec({ store: this.store, llm: this.llm, oturum: sid, log }).then((x) => { if (x?.proje || x?.yeniden) this.bus.ui({ type: 'refresh' }); }).catch(() => {})); }
       return await reply(inkarDuzelt(r.text || '👍', yapilan), r.widgets || []);
     } catch (e) {
       if (ac?.signal.aborted && ac.signal.reason?.durdur) {

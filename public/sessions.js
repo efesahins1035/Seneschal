@@ -54,7 +54,7 @@
     $s('#ssSearch').addEventListener('input', (e) => { SS.q = e.target.value.trim(); clearTimeout(SS.qTimer); SS.qTimer = setTimeout(refresh, 250); });
     $s('#ssFilter').onclick = (e) => { e.stopPropagation(); openFilterMenu(e.currentTarget); };
     $s('#ssList').addEventListener('click', onListClick);
-    $s('#ssList').addEventListener('contextmenu', (e) => { const row = e.target.closest('[data-sid]'); if (row) { e.preventDefault(); openRowMenu(Number(row.dataset.sid), e.clientX, e.clientY); } });
+    $s('#ssList').addEventListener('contextmenu', (e) => { const pj = e.target.closest('[data-proj]'); if (pj) { e.preventDefault(); popup([{ label: 'Projenin adını değiştir…', run: () => projeAdlandir(pj.dataset.proj) }], e.clientX, e.clientY); return; } const row = e.target.closest('[data-sid]'); if (row) { e.preventDefault(); openRowMenu(Number(row.dataset.sid), e.clientX, e.clientY); } });
     $s('#ssList').addEventListener('keydown', (e) => {
       if (e.target.matches('.ss-edit')) return;
       const row = e.target.closest('[data-sid]');
@@ -224,6 +224,12 @@
     const r = await onayDlgAc({ baslik: 'Projeye taşı', govde: var_.length ? `Projeler: ${var_.join(', ')}` : '', onay: 'Taşı', girdi: { etiket: 'Proje', deger: o?.proje || '', ipucu: 'Proje adı (boş: projeden çıkar)' } }); // eslint-disable-line no-undef
     if (!r.ok) return;
     await act('/api/oturum/proje', { id, proje: r.deger.trim() }, r.deger.trim() ? 'Taşındı' : 'Projeden çıktı');
+  }
+  // Projenin adi butun sohbetleriyle degisir
+  async function projeAdlandir(ad) {
+    const r = await onayDlgAc({ baslik: 'Projenin adını değiştir', onay: 'Değiştir', girdi: { etiket: 'Yeni ad', deger: ad, ipucu: 'Proje adı' } }); // eslint-disable-line no-undef
+    if (!r.ok || !r.deger.trim() || r.deger.trim() === ad) return;
+    await act('/api/proje/ad', { eski: ad, yeni: r.deger.trim() }, 'Adı değişti');
   }
   function exportMd(id) {
     const a = document.createElement('a');

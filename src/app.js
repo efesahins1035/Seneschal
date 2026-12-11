@@ -133,7 +133,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const setMuted = gate.setMuted.bind(gate);
   // Sesli soyledigi seyin hemen ardindan "sus": o soz gereksiz sayilir (dogal tepkiden ogrenme)
   gate.setMuted = (v) => { setMuted(v); if (v) { stopSpeaking(); try { bildirimKarnesi.susTepkisi(app.store); } catch { /* */ } } };
-  const mind = new Mind({ store, bus, llm, gate, say });
+  const mind = new Mind({ store, bus, llm, gate, say, projeSecici: env.SENESCHAL_PROJE !== '0' });
   const email = new Email({ settings, bus, store, kapi, onStatus: (s) => { status.email = s; bus.ui({ type: 'status', status }); } });
   const calendar = new Calendar({ settings, bus, store, onStatus: (s) => { status.calendar = s; bus.ui({ type: 'status', status }); } });
   // Coken sunucu kendiliginden yeniden baglanir; durum arayuze gider

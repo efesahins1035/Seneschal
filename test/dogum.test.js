@@ -10,7 +10,8 @@ let n = 0;
 async function startApp() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-dogum-'));
   const port = 18100 + (process.pid % 20) + (n++ * 20); // app.test ile ayri aralik
-  const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
+  // SENESCHAL_PROJE 0: dogum turundan sonraki proje secimi model cagrisi sayisina karismasin
+  const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0', SENESCHAL_PROJE: '0' }, notify: async () => {} });
   await app.start();
   const base = `http://127.0.0.1:${port}`;
   const get = (p) => fetch(base + p).then((r) => r.json());
