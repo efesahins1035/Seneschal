@@ -209,11 +209,14 @@ api.onEvent((p) => {
       pet.classList.toggle('kulak', Boolean(p.on));
       return;
     case 'uyaniyor':
-      if (p.on && !uyaniyor) cingil();
       uyaniyor = Boolean(p.on);
       if (uyaniyor) say('', { dots: true, ms: 0, force: true });
       else if (textEl.querySelector('.dots')) hush();
       break;
+    case 'zil':
+      // Ad dogrulandi (ya da yalniz ad dendi): aday aninda degil, yanlis adayda zil calmasin
+      cingil();
+      return;
     case 'ses-cal':
       sesCal(p);
       return;

@@ -20,6 +20,9 @@ test('yerel aday: yerel tanımanın yazdığı biçimler (gerçek Vosk çıktıl
   assert.equal(aday('peyniri', 'Nüra').sadeceAd, true, 'yalnız ad: buluta gitmez');
   assert.equal(aday('nuri bugün ne var', 'Nüra').sadeceAd, false);
   assert.equal(aday('nuri', '').aday, false, 'ad yoksa uyanmaz');
+  // Turkce olmayan ad: yerel tanima l'yi y diye, adi harf harf yazar (gercek Vosk ciktilari, Loris)
+  for (const t of ['yo r i s y o r i s', 'yoris saat kaç', 'loris']) assert.equal(aday(t, 'Loris').aday, true, t);
+  for (const t of ['öyledir', 'gördünüz', 'ruhum hazır']) assert.equal(aday(t, 'Loris').aday, false, t);
 });
 
 test('sıkı doğrulama: ad (ya da bir harf değişmiş hali) ile başlamalı; komut ayrılır', () => {
@@ -102,6 +105,7 @@ test('yerel aday: sık cümle başlangıçlarında yanlış aday az (ölçüldü
   assert.ok(oran('Nüra') <= 0.02, `Nüra ${oran('Nüra')}`);
   assert.ok(oran('Asaf') <= 0.04, `Asaf ${oran('Asaf')}`);
   assert.ok(oran('Jarvis') <= 0.02, `Jarvis ${oran('Jarvis')}`);
+  assert.ok(oran('Loris') <= 0.02, `Loris ${oran('Loris')}`);
 });
 
 test('ses kapısı: sessizlikte kapalı, konuşmada açılır, kuyruktan sonra kapanır; taban gürültüye uyar', () => {

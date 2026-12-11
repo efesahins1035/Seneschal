@@ -52,12 +52,15 @@
     const k = norm(kelime).replace(/\s/g, '');
     const a = norm(ad).replace(/\s/g, '');
     if (!k || !a) return { mesafe: Infinity, boyFarki: Infinity };
-    return [...new Set([k, k.replace(ONEK, '')])].map((x) => ({ mesafe: olc(x, a), boyFarki: Math.abs(x.length - a.length), ilk: ilkUnsuz(x) === ilkUnsuz(a), boy: x.length }))
+    return [...new Set([k, k.replace(ONEK, '')])].map((x) => ({ mesafe: olc(x, a), boyFarki: Math.abs(x.length - a.length), ilk: ilkUnsuz(x) === ilkUnsuz(a), ilkYakin: ilkBenzer(ilkUnsuz(x), ilkUnsuz(a)), boy: x.length }))
       .reduce((x, y) => (y.mesafe < x.mesafe ? y : x));
   }
   const uzaklik = (kelime, ad) => yakin(kelime, ad).mesafe;
   // Ilk unsuz (yoksa ilk harf): "Asaf" icin s; boylece "ama" gibi siradan baslangiclar aday olmaz
   const ilkUnsuz = (x) => [...x].find((c) => !UNLU.has(c)) || x[0];
+  // Yerel tanima akici unsuzleri birbirine karistirir ("Loris" -> "yoris", "yo r i s"): l, r, y ayni sayilir
+  const AKICI = new Set('lry');
+  const ilkBenzer = (x, y) => x === y || (AKICI.has(x) && AKICI.has(y));
 
   // Cumlenin basindaki ad (hey ile ya da yalniz): { mesafe, kalan } (kalan: addan sonraki kelimeler)
   function bas(metin, ad, olc = lev) {
@@ -66,9 +69,13 @@
     const denemeler = [];
     denemeler.push({ ...yakin(t[0], ad, olc), kalan: t.slice(1) });
     if (t.length > 1) denemeler.push({ ...yakin(t[0] + t[1], ad, olc), kalan: t.slice(2) });
+    // Tanimadigi adi harf harf yazar ("yo r i s"): bastaki kisa parcalar birlesir
+    for (let k = 3; k <= Math.min(5, t.length); k++) {
+      if (t.slice(1, k).every((w) => w.length <= 2)) denemeler.push({ ...yakin(t.slice(0, k).join(''), ad, olc), kalan: t.slice(k) });
+    }
     if (HEY.has(t[0]) && t.length > 1) denemeler.push({ ...yakin(t[1], ad, olc), kalan: t.slice(2) });
     const en = denemeler.reduce((x, y) => (y.mesafe < x.mesafe ? y : x));
-    return { mesafe: en.mesafe, boyFarki: en.boyFarki, ilk: en.ilk, boy: en.boy, kalan: en.kalan.join(' ') };
+    return { mesafe: en.mesafe, boyFarki: en.boyFarki, ilk: en.ilk, ilkYakin: en.ilkYakin, boy: en.boy, kalan: en.kalan.join(' ') };
   }
 
   // Genis (yerel tanima): unlu agirlikli uzaklik, kisa adda 2,5, uzunda adin %60'i. Yanlis aday yalniz bir
@@ -78,7 +85,7 @@
     if (!n) return { aday: false, sadeceAd: false };
     const b = bas(metin, ad, levSes);
     // Yerel tanima ilk unsuzu hep dogru yakaladi (nuri, nivea, (pey)niri, nora): tutmali; kelime cok kisa olmamali
-    const ok = Boolean(b.ilk && b.boy >= n - 1 && b.mesafe <= Math.max(2.5, n * 0.6));
+    const ok = Boolean(b.ilkYakin && b.boy >= n - 1 && b.mesafe <= Math.max(2.5, n * 0.6));
     return { aday: ok, sadeceAd: ok && !b.kalan };
   }
 
