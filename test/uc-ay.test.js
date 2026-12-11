@@ -189,3 +189,32 @@ test('ayni gune ayni is baska kelimelerle ikinci kez gundeme acilmaz; baska is a
   assert.match(ekle('Araç sigortasını yenile'), /Gündeme eklendi/);
   assert.match(ekle('Arabanın muayenesini yenile', '2028-09-30'), /Gündeme eklendi/);
 });
+
+// Persona 15 #8: sahip "Arabanın muayenesi ne durumda?" diye sorunca sayac sifirlandi, 6 gunde 3 hatirlatma daha geldi
+test('sahibin durum sorusu dirdir sayacini sifirlamaz; bilgi veren sozu sifirlar', async () => {
+  const { store, gate, say } = kur();
+  const gun = 86400e3;
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - 150 * gun, 'Arabanın muayenesi Eylül sonunda doluyor');
+  store.addAgenda({ title: 'Araç muayenesi' });
+  store.db.prepare('UPDATE agenda SET ts = ?').run(store.now() - 150 * gun);
+  for (const [g, t] of [[24, 'Araç muayenesinin süresi Eylül sonunda doluyor; randevuyu halletmen iyi olur.'], [23, 'Araç muayenesinin süresi doluyor; bu hafta randevuyu halletmen gerekiyor.'], [22, 'Araç muayenesinin süresi doluyor; bugün randevuyu netleştir.']]) {
+    store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - g * gun, t);
+  }
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - 2 * gun, 'Arabanın muayenesi ne durumda?');
+  const soyle = () => arac('sahibine_soyle').run({ mesaj: 'Araç muayenesi dolmuş görünüyor; yenilendiğine dair kaydım yok, bugün durumunu netleştir.' }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'gun_basi' } });
+  assert.match(await soyle(), /bir şey demeden 3 kez/);
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'sahip', ?)").run(store.now() - gun, 'Muayene randevusunu cuma günü aldım');
+  assert.doesNotMatch(await soyle(), /bir şey demeden/);
+});
+
+// Persona 15 #8: tasinmadan 12 gun sonra kapanmis nakliyat isi "bugun donmen gerekiyordu" diye yeniden durtuldu
+test('tarihi gecip kapanmis gundem isi kendiliginden durtulmez; sahibi yeniden acarsa serbest', async () => {
+  const { store, gate, say } = kur();
+  const gun = 86400e3;
+  const id = store.addAgenda({ title: 'Anadolu Nakliyat teklifini değerlendir', due: store.now() - 17 * gun });
+  store.updateAgenda(id, { status: 'bitti' });
+  const soyle = () => arac('sahibine_soyle').run({ mesaj: 'Anadolu Nakliyat’ın 9.500 TL’lik teklifine bugün dönmen gerekiyordu; kayıtlarda onay görünmüyor.' }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'donus' } });
+  assert.match(await soyle(), /kapanmış bir iş/);
+  store.addMessage({ role: 'sahip', text: 'Anadolu Nakliyat teklifi için ikinci bir fiyat soracağım' });
+  assert.doesNotMatch(await soyle(), /kapanmış bir iş/);
+});

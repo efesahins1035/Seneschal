@@ -445,7 +445,9 @@ export const tools = [
             // Kopya kalemlerin ortak kokleri ("muayene"): "bebek arabasi" gibi tek kalemin yan koku sayaci sifirlamaz
             const ortakKok = kalem.kokler.filter((k) => (kalem.esler || [kalem]).every((g) => g.kokler.includes(k)));
             const sahipDedi = gate.store.db.prepare("SELECT ts, text FROM messages WHERE role = 'sahip' ORDER BY id DESC LIMIT 2000").all()
-              .find((m) => { const mk = kokler(m.text); return ortakKok.some((k) => mk.has(k)); })?.ts ?? kalem.ts;
+              // Durum sorusu ("muayene ne durumda?") sayaci sifirlamaz: sahibi haberdar, yeni bilgi vermedi (Persona 15 #8: soru
+              // sonrasi 6 gunde 3 hatirlatma daha)
+              .find((m) => { const mk = kokler(m.text); return ortakKok.some((k) => mk.has(k)) && !/\?\s*$/.test(String(m.text).trim()); })?.ts ?? kalem.ts;
             const soylenen = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts > ? AND COALESCE(urgency, '') != 'cevap' ORDER BY id DESC LIMIT 300").all(sahipDedi)
               .filter((m) => capaUyarHerhangi(kalem, m.text)).length;
             const sonGun = kalem.due && new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(kalem.due) === new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(gate.store.now());
@@ -453,6 +455,18 @@ export const tools = [
           }
           // Sahibin bir kez soyledigi konu (Persona 15 #5: migren, iki hafta sonra dort kez "bas agrin hala geciyor mu"):
           // sahibi yeniden bir sey demeden en cok iki kendiliginden takip. Gundem kaleminin son gunu haric.
+          // Tarihi gecip kapanmis is kendiliginden yeniden dürtülmez (Persona 15 #8: 15 Temmuz tasinmasindan 12 gun sonra
+          // "nakliyat teklifine bugun donmen gerekiyordu, tasinmaya bes gun kaldi"; gundem_ekle yeniden acmayi engelledi,
+          // model ayni seyi dogrudan soyledi). Acik bir kalem uyuyorsa ya da sahibi kapandiktan sonra konustuysa serbest.
+          if (!kalem) {
+            const kapanmis = gate.store.db.prepare("SELECT id, title, due, updated FROM agenda WHERE status IN ('bitti', 'iptal') AND due IS NOT NULL AND due < ? ORDER BY id DESC LIMIT 100").all(gate.store.now())
+              .map((g) => ({ ...g, kokler: [...kokler(g.title)] })).find((g) => g.kokler.length >= 2 && capaUyar(g, mesaj));
+            if (kapanmis) {
+              const sonra = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts > ? ORDER BY id DESC LIMIT 200").all(Math.min(kapanmis.due, kapanmis.updated ?? kapanmis.due))
+                .some((m) => capaUyar(kapanmis, m.text));
+              if (!sonra) return `Söylenmedi: "${kapanmis.title}" (#${kapanmis.id}) tarihi geçip kapanmış bir iş. Sahibin yeniden açmadıkça dürtme.`;
+            }
+          }
           const konu = sahipKonusu(gate.store, mesaj);
           const kalemSonGun = kalem?.due && new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(kalem.due) === new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(gate.store.now());
           if (konu && !kalemSonGun) {
