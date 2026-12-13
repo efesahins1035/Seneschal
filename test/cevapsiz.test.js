@@ -6,7 +6,7 @@ import path from 'node:path';
 import { openDb } from '../src/core/db.js';
 import { Bus } from '../src/core/bus.js';
 import * as B from '../src/mind/beklenti.js';
-import { tools, slaytHtml, slaytGorselleri } from '../src/hands/tools.js';
+import { tools, slaytHtml, slaytGorselleri, gorselSkoru } from '../src/hands/tools.js';
 import { secAraclar } from '../src/mind/arac-secimi.js';
 import { seedMemory } from '../src/memory/index.js';
 import { Gate } from '../src/hands/gate.js';
@@ -163,6 +163,39 @@ test('slayt görselleri: yerel görsel ve adres gömülür; bulunamayan satır d
     const t = await slaytGorselleri(`![metin](${path.join(ev, 'b.txt')})`, { getir });
     assert.equal(t.bulunan, 0);
   } finally { os.homedir = eski; fs.rmSync(ev, { recursive: true, force: true }); }
+});
+
+test('slaytHtml: kısa maddeler kart, art arda gelen metin slaytı iki sütun; alt çubukta dosya adı değil kapak başlığı', () => {
+  const md = '# Kısa Video Neden İşe Yarar\nGiriş\n---\n# Bir\n- kısa bir\n- kısa iki\n---\n# İki\n- üç\n- dört\n---\n# Üç\n- çok uzun bir madde ki kart olamaz '.concat('x'.repeat(120), '\n- ikinci');
+  const h = slaytHtml('Dosya_Adi_v2', md);
+  assert.match(h, /<section class="kart">.*<h2>Bir<\/h2><ul class="kartlar"><li><span class="kn">01<\/span>kısa bir/s);
+  assert.match(h, /<section class="bol">.*<h2>İki<\/h2>/s);
+  assert.match(h, /<section class="bol">.*<h2>Üç<\/h2>/s);
+  assert.match(h, /<span class="ad">Kısa Video Neden İşe Yarar<\/span>/);
+  assert.ok(!h.includes('Dosya_Adi_v2'));
+});
+
+test('slayt görseli araması: kısaltılmış sorgudan gelen alakasız fotoğraf seçilmez; uygun yoksa slayt görselsiz kalır', async () => {
+  const asker = { url: 'https://ornek.test/asker.jpg', title: '190103-Z-A3538-1001', width: 3000, tags: [{ name: 'army' }, { name: 'ceremony' }] };
+  const konser = { url: 'https://ornek.test/konser.jpg', title: 'Fans film concert with smart phones', width: 1024, tags: [{ name: 'smartphone' }, { name: 'video' }, { name: 'recording' }] };
+  assert.equal(gorselSkoru('gen z scrolling short video feed', asker), 0);
+  assert.ok(gorselSkoru('teenager filming video smartphone', konser) >= 3);
+  const eskiFetch = globalThis.fetch;
+  const sorgular = [];
+  const getir = async (u) => `data:image/jpeg;base64,${Buffer.from(u).toString('base64')}`;
+  try {
+    // Uzun sorgu boş döner; kısaltılmış sorguda önce yüksek çözünürlüklü alakasız, sonra alakalı sonuç gelir
+    globalThis.fetch = async (u) => { const q = new URL(u).searchParams.get('q'); sorgular.push(q); return { json: async () => ({ results: q.split(' ').length > 3 ? [] : [asker, konser] }) }; };
+    const g = await slaytGorselleri('![a](ara: teenager filming vertical video smartphone)', { getir });
+    assert.equal(g.bulunan, 1);
+    assert.ok(g.md.includes(Buffer.from(konser.url).toString('base64')) && !g.md.includes(Buffer.from(asker.url).toString('base64')));
+    assert.ok(sorgular.length >= 2 && sorgular.length <= 5);
+    globalThis.fetch = async () => ({ json: async () => ({ results: [asker] }) });
+    const y = await slaytGorselleri('# Başlık\n![b](ara: gen z scrolling short video feed)', { getir });
+    assert.equal(y.bulunan, 0);
+    assert.deepEqual(y.bulunamayan, ['b']);
+    assert.ok(!y.md.includes('data:'));
+  } finally { globalThis.fetch = eskiFetch; }
 });
 
 test('gundem_ekle: önce söylenip sonra gündeme eklenen iş de cevap beklentisi açar; ikinci kez açmaz', async () => {

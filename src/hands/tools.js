@@ -951,7 +951,7 @@ export const tools = [
   {
     // Taslak: yalniz sahibinin Belgeler\Seneschal klasorune yeni dosya; ustune yazmaz, kimseye gitmez (geri alinabilir)
     name: 'taslak_yaz',
-    description: "Sahibin için bir taslak hazırlar ve Belgeler\\Seneschal klasörüne yeni dosya olarak kaydeder (üstüne yazmaz, kimseye göndermez). tur 'metin': Markdown belge (özet, plan, e-posta taslağı). tur 'sunum': slayt destesi; slaytları satırında yalnız '---' olan satırla ayır. İlk slayt kapak ('# Başlık' + bir alt satır); diğerleri '# Başlık' ve en çok 3-4 kısa '- madde' (tam cümle paragraf değil); vurucu bir fikir tek cümlelik slayt olabilir. **kalın** olur. Görsel için slayta tek satır '![kısa açıklama](ara: ingilizce arama kelimeleri)' yaz: ücretsiz lisanslı bir fotoğraf bulunup dosyaya gömülür (atfı slayta düşer); 'ara:' yerine https adresi ya da bilgisayardaki bir görselin yolu da olur. Görsel her slayta değil, anlatıma katkı veren 2-3 slayta. Kendi muhakemenle de kullanabilirsin: sahibinin üzerinde olan ve vakti daralan bir işi onun yerine hazırlamak gibi.",
+    description: "Sahibin için bir taslak hazırlar ve Belgeler\\Seneschal klasörüne yeni dosya olarak kaydeder (üstüne yazmaz, kimseye göndermez). tur 'metin': Markdown belge (özet, plan, e-posta taslağı). tur 'sunum': slayt destesi; slaytları satırında yalnız '---' olan satırla ayır. İlk slayt kapak ('# Başlık' + bir alt satır); diğerleri '# Başlık' ve en çok 3-4 kısa '- madde' (tam cümle paragraf değil); vurucu bir fikir tek cümlelik slayt olabilir. **kalın** olur. Görsel için slayta tek satır '![kısa açıklama](ara: 2-4 ingilizce kelime)' yaz: ücretsiz lisanslı bir fotoğraf bulunup dosyaya gömülür (atfı slayta düşer; kelimeler mecaz değil fotoğrafta görünecek somut şey olsun: 'teenager phone', 'concert crowd'; uygun görsel yoksa slayt görselsiz kalır); 'ara:' yerine https adresi ya da bilgisayardaki bir görselin yolu da olur. Görsel her slayta değil, anlatıma katkı veren 2-3 slayta. Kendi muhakemenle de kullanabilirsin: sahibinin üzerinde olan ve vakti daralan bir işi onun yerine hazırlamak gibi.",
     parameters: { type: 'object', properties: { ad: { type: 'string', description: 'kısa dosya adı, uzantısız' }, tur: { type: 'string', enum: ['metin', 'sunum'] }, icerik: { type: 'string' } }, required: ['ad', 'icerik'] },
     tier: 'serbest',
     async run({ ad, tur = 'metin', icerik }) {
@@ -1512,6 +1512,29 @@ async function gorselGetir(adres) {
   if (buf.length > GORSEL_MAX) throw new Error('boyut');
   return `data:${tur};base64,${buf.toString('base64')}`;
 }
+// Openverse butun kelimeleri birlikte arar; sonuc yoksa daha kisa sorgularla yeniden dener. Kisa sorgu konudan
+// sapabilir ("gen z scrolling feed" -> "gen z" -> asker fotografi), o yuzden her sonuc ASIL sorgunun kelimeleriyle
+// (baslik + etiketler) eslesmeli: kelimelerin en az yarisi, en az iki (tek kelimelik sorguda bir). Alakasiz gorsel, gorselsizden kotu.
+const GORSEL_DOLGU = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'onto', 'over', 'under', 'of', 'on', 'in', 'at', 'to', 'by', 'an', 'a', 'its', 'their', 'his', 'her', 'our', 'your']);
+const kok = (w) => w.slice(0, Math.max(4, Math.min(w.length, 6)));
+const gorselKelimeleri = (t) => String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !GORSEL_DOLGU.has(w) && !/^\d+$/.test(w));
+export function gorselSkoru(sorgu, x) {
+  const kokler = new Set(gorselKelimeleri(`${x.title || ''} ${(x.tags || []).map((t) => t.name).join(' ')}`).map(kok));
+  return [...new Set(gorselKelimeleri(sorgu).map(kok))].filter((k) => [...kokler].some((t) => t.startsWith(k) || k.startsWith(t))).length;
+}
+async function gorselAra(q) {
+  const k = gorselKelimeleri(q);
+  if (!k.length) return [];
+  const gerek = Math.max(Math.min(2, k.length), Math.ceil(k.length / 2));
+  const sorgular = [...new Set([k.join(' '), k.slice(0, -1).join(' '), k.slice(0, 3).join(' '), k.slice(-2).join(' '), k.slice(0, 2).join(' ')].filter(Boolean))].slice(0, 5);
+  for (const s of sorgular) {
+    let j;
+    try { j = await (await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(s)}&page_size=20&license_type=commercial&mature=false`, { headers: { 'User-Agent': 'Seneschal' }, signal: AbortSignal.timeout(20000) })).json(); } catch { continue; }
+    const uygun = (j.results || []).map((x) => ({ x, p: gorselSkoru(q, x) })).filter((a) => a.p >= gerek);
+    if (uygun.length) return uygun.sort((a, b) => b.p - a.p || ((b.x.width || 0) >= 900) - ((a.x.width || 0) >= 900)).slice(0, 6).map((a) => a.x);
+  }
+  return [];
+}
 export async function slaytGorselleri(md, { getir = gorselGetir } = {}) {
   let bulunan = 0; const bulunamayan = [];
   const satirlar = await Promise.all(md.split('\n').map(async (l) => {
@@ -1522,14 +1545,8 @@ export async function slaytGorselleri(md, { getir = gorselGetir } = {}) {
       let veri; let atif = '';
       if (/^ara\s*:/i.test(kaynak)) {
         const q = kaynak.replace(/^ara\s*:/i, '').trim().slice(0, 100);
-        // Openverse butun kelimeleri birlikte arar: sonuc yoksa sondan kisaltarak yeniden dener
-        const k = q.split(/\s+/).filter(Boolean);
-        let sonuc = [];
-        for (let n = k.length; n >= 1 && !sonuc.length; n--) {
-          const j = await (await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(k.slice(0, n).join(' '))}&page_size=8&license_type=commercial&mature=false`, { headers: { 'User-Agent': 'Seneschal' }, signal: AbortSignal.timeout(20000) })).json();
-          sonuc = j.results || [];
-        }
-        for (const x of sonuc.filter((x) => (x.width || 0) >= 900).concat(sonuc).slice(0, 6)) {
+        const sonuc = await gorselAra(q);
+        for (const x of sonuc) {
           try { veri = await getir(x.url); atif = `${x.title ? `"${String(x.title).slice(0, 60)}"` : 'Photo'}${x.creator ? ` by ${String(x.creator).slice(0, 40)}` : ''}, ${String(x.license || '').toUpperCase()} ${x.license_version || ''}`.trim(); break; } catch { /* siradaki */ }
         }
         if (!veri) throw new Error('yok');
@@ -1555,14 +1572,14 @@ export function slaytHtml(baslik, md) {
   const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const satir = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>');
   const ham = md.split(/^\s*---\s*$/m).map((x) => x.trim()).filter(Boolean);
-  const toplam = ham.length;
+  let metinSirasi = 0;
   const slaytlar = ham.map((sl, i) => {
-    let bas = ''; let alt = ''; const govde = []; let liste = []; const parca = []; let resim = '';
+    let bas = ''; let alt = ''; const govde = []; let liste = []; const parca = []; let resim = ''; const maddeler = [];
     for (const l of sl.split('\n')) {
       const g = l.match(/^\s*!\[([^\]]*)\]\((data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+)\)\s*$/);
       if (g) { if (!resim) { const [a, atif] = g[1].split('|'); resim = `<figure><img src="${g[2]}" alt="${esc(a || '')}">${atif ? `<figcaption>${esc(atif)}</figcaption>` : ''}</figure>`; } continue; }
       const m = l.match(/^\s*[-*]\s+(.*)/);
-      if (m) { liste.push(`<li>${satir(m[1])}</li>`); continue; }
+      if (m) { liste.push(`<li>${satir(m[1])}</li>`); maddeler.push(m[1]); continue; }
       if (liste.length) { govde.push(`<ul>${liste.join('')}</ul>`); liste = []; }
       const h = l.match(/^(#{1,3})\s+(.*)/);
       if (h && h[1].length === 1 && !bas) bas = satir(i > 0 ? h[2].replace(/^\d{1,2}[.)]\s+/, '') : h[2]);
@@ -1580,9 +1597,20 @@ export function slaytHtml(baslik, md) {
     if (resim && !govde.length) return `<section class="tam">${resim}<div class="no">${no}</div><h2>${bas}</h2></section>`;
     if (resim) return `<section class="iki"><div class="sol"><div class="no">${no}</div><h2>${bas}</h2><div class="govde">${govde.join('')}</div></div>${resim}</section>`;
     if (tekCumle) return `<section class="soz"><div class="no">${no}</div>${bas ? `<div class="ust">${bas}</div>` : ''}<blockquote>${parca.length ? satir(parca[0]) : ''}</blockquote></section>`;
-    return `<section><div class="no">${no}</div><h2>${bas}</h2><div class="govde">${govde.join('')}</div></section>`;
+    // Yalniz maddelerden olusan metin slaytlari bos kalmasin: kisa 2-4 madde kart dizisi, digerleri baslik solda
+    // maddeler sagda; art arda gelen metin slaytlari iki duzen arasinda degisir.
+    const iz = `<div class="iz">${no}</div>`;
+    const yalnizMadde = govde.length === 1 && govde[0].startsWith('<ul') && maddeler.length >= 2;
+    if (yalnizMadde) {
+      const kartOlur = maddeler.length <= 4 && maddeler.every((x) => x.length <= 95);
+      if (kartOlur && metinSirasi++ % 2 === 0) return `<section class="kart">${iz}<div class="no">${no}</div><h2>${bas}</h2><ul class="kartlar">${maddeler.map((x, k) => `<li><span class="kn">${String(k + 1).padStart(2, '0')}</span>${satir(x)}</li>`).join('')}</ul></section>`;
+      return `<section class="bol">${iz}<div class="sol"><div class="no">${no}</div><h2>${bas}</h2></div><div class="govde">${govde.join('')}</div></section>`;
+    }
+    return `<section>${iz}<div class="no">${no}</div><h2>${bas}</h2><div class="govde">${govde.join('')}</div></section>`;
   });
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(baslik)}</title><style>
+  const kapakBasligi = (ham[0] || '').match(/^#\s+(.+)$/m)?.[1]?.replace(/\*/g, '').trim();
+  const altAd = esc(kapakBasligi || baslik);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${altAd}</title><style>
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;background:#0f0e13;overflow:hidden;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
 #sahne{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;margin:-450px 0 0 -800px}
@@ -1618,6 +1646,18 @@ section.on h1,section.on h2,section.on blockquote,section.on .alt{animation:yuka
 section.on li{animation:yukari .5s cubic-bezier(.2,.8,.2,1) both}
 section.on li:nth-child(1){animation-delay:.15s}section.on li:nth-child(2){animation-delay:.3s}section.on li:nth-child(3){animation-delay:.45s}section.on li:nth-child(4){animation-delay:.6s}section.on li:nth-child(5){animation-delay:.75s}
 section.on .alt{animation-delay:.2s}section.on figure img{animation:yakin 9s ease-out both}
+.iz{position:absolute;right:70px;bottom:40px;font-size:340px;line-height:1;font-weight:800;letter-spacing:-.05em;color:transparent;-webkit-text-stroke:2px #e4ddf7;z-index:0;pointer-events:none}
+section.on .iz{animation:iz 1.1s cubic-bezier(.2,.8,.2,1) both}
+@keyframes iz{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+.kart h2{margin-bottom:60px}
+.kartlar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:28px;position:relative;z-index:1}
+.kartlar li{padding:40px 38px 44px;margin:0;background:#fff;border-radius:24px;box-shadow:0 1px 0 #ebe6f5,0 18px 40px -18px rgba(60,40,140,.22);font-size:30px;line-height:1.35;color:#26232f;border-top:6px solid #6d4ff2}
+.kartlar li::before{display:none}
+.kartlar .kn{display:block;font-size:22px;font-weight:700;letter-spacing:.18em;color:#6d4ff2;margin-bottom:22px}
+.bol{flex-direction:row;align-items:center;gap:90px}
+.bol .sol{flex:0 0 560px;position:relative;z-index:1}.bol h2{margin:0;font-size:68px}
+.bol .govde{flex:1}.bol li{padding:26px 0 26px 46px;margin:0;border-top:1px solid #e3ddf0;font-size:32px}.bol li:last-child{border-bottom:1px solid #e3ddf0}
+.bol li::before{top:calc(26px + .52em)}
 @keyframes yukari{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
 @keyframes yakin{from{transform:scale(1.08)}to{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){section *{animation:none!important}}
@@ -1626,7 +1666,7 @@ section.on .alt{animation-delay:.2s}section.on figure img{animation:yakin 9s eas
 .ilerleme{position:absolute;left:0;bottom:0;height:6px;background:#6d4ff2;transition:width .3s;z-index:2}
 .kapakta .alt-cubuk{color:#7d74a8}
 @media print{@page{size:1600px 900px;margin:0}html,body{overflow:visible;background:none}#sahne{position:static;transform:none!important;margin:0}section{display:flex!important;position:relative;page-break-after:always;width:1600px;height:900px;animation:none}.alt-cubuk,.ilerleme{display:none}}
-</style></head><body><div id="sahne">${slaytlar.join('')}<div class="alt-cubuk"><span class="ad">${esc(baslik)}</span><span class="sayi"></span></div><div class="ilerleme"></div></div><script>
+</style></head><body><div id="sahne">${slaytlar.join('')}<div class="alt-cubuk"><span class="ad">${altAd}</span><span class="sayi"></span></div><div class="ilerleme"></div></div><script>
 const s=[...document.querySelectorAll('section')],z=document.getElementById('sahne');let i=0;
 const olcek=()=>{z.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'};addEventListener('resize',olcek);olcek();
 const g=(k)=>{i=Math.max(0,Math.min(s.length-1,k));s.forEach((e,j)=>e.classList.toggle('on',j===i));z.classList.toggle('kapakta',i===0);
