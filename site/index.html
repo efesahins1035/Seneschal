@@ -5,22 +5,22 @@
   ╚═╝└─┘┘└┘└─┘└─┘└─┘┴ ┴┴ ┴┴─┘
   seneschal.eshtech.dev · /llms.txt
 -->
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Seneschal · Kişisel asistan</title>
-<meta name="description" content="Seneschal: fark eden, hatırlayan ve siz sormadan düşünen kişisel asistan. Önemli olanı ayırır, gerisini rahat bırakır; dışarıya dokunan her adımda izninizi ister.">
-<link rel="canonical" href="https://seneschal.eshtech.dev/">
-<link rel="alternate" hreflang="tr" href="https://seneschal.eshtech.dev/">
-<link rel="alternate" hreflang="en" href="https://seneschal.eshtech.dev/en/">
-<link rel="alternate" hreflang="x-default" href="https://seneschal.eshtech.dev/">
+<title>Seneschal · Personal assistant</title>
+<meta name="description" content="Seneschal: a personal assistant that notices, remembers and thinks before you ask. It sets aside what matters, leaves the rest alone, and asks your permission before anything that reaches the outside world.">
 <meta name="theme-color" content="#0f0614">
 <meta property="og:title" content="Seneschal">
-<meta property="og:description" content="Siz uyurken de fark eden bir akıl.">
+<meta property="og:description" content="A mind that notices, even while you sleep.">
+<link rel="canonical" href="https://seneschal.eshtech.dev/">
+<link rel="alternate" hreflang="en" href="https://seneschal.eshtech.dev/">
+<link rel="alternate" hreflang="tr" href="https://seneschal.eshtech.dev/tr/">
+<link rel="alternate" hreflang="x-default" href="https://seneschal.eshtech.dev/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://seneschal.eshtech.dev/">
-<meta property="og:locale" content="tr_TR">
+<meta property="og:locale" content="en_US">
 <meta property="og:image" content="https://seneschal.eshtech.dev/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/favicon.ico" sizes="any">
@@ -323,9 +323,9 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
 <body>
 <div class="kart-arka" id="kart" hidden role="dialog" aria-modal="false" aria-labelledby="kartBaslik">
   <div class="kart">
-    <button class="kapat" type="button" aria-label="Kapat">✕</button>
-    <h2 id="kartBaslik">Tam yetkide Seneschal</h2>
-    <p>Burada Seneschal'ı tam yetkiyle görüyorsunuz. Her özelliğini kapatabilir ya da kısıtlayabilirsiniz.</p>
+    <button class="kapat" type="button" aria-label="Close">✕</button>
+    <h2 id="kartBaslik">Seneschal at full autonomy</h2>
+    <p>This page shows Seneschal with full permissions. You can turn off or limit any of its features.</p>
     <div class="sure" aria-hidden="true"></div>
   </div>
 </div>
@@ -335,11 +335,11 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
   <div class="w">
     <a class="marka" href="#"><img src="img/ikon-512.png" alt="" width="30" height="30">Seneschal</a>
     <div class="menu">
-      <a class="kalir" href="#gun">Bir gün</a>
-      <a href="#hafiza">Hafıza</a>
-      <a href="#sinirlar">Sınırlar</a>
-      <a class="kalir" href="belgeler.html">Belgeler</a>
-      <a class="kalir dil" href="en/" hreflang="en" lang="en">EN</a>
+      <a class="kalir" href="#gun">A day</a>
+      <a href="#hafiza">Memory</a>
+      <a href="#sinirlar">Boundaries</a>
+      <a class="kalir" href="belgeler.html" hreflang="tr">Docs</a>
+      <a class="kalir dil" href="tr/" hreflang="tr" lang="tr">TR</a>
     </div>
   </div>
 </nav>
@@ -354,12 +354,12 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
   </div>
   <div class="w" style="width:100%">
     <div class="hero-yazi">
-      <div class="etiket belir">Erken erişim · Kapalı geliştirme</div>
-      <h1 class="belir g1">Siz uyurken de<br><em>fark eden</em><br>bir akıl.</h1>
-      <p class="giris belir g2">Önemli olanı fark eder, gerekirse söyler.</p>
+      <div class="etiket belir">Early access · Private development</div>
+      <h1 class="belir g1">A mind that<br><em>notices,</em><br>even while you sleep.</h1>
+      <p class="giris belir g2">It notices what matters and tells you when it should.</p>
       <div class="dugmeler belir g3">
-        <a class="btn btn-ana" href="#gun">Bir günü görün</a>
-        <a class="btn btn-ikinci" href="#sinirlar">Sınırlar</a>
+        <a class="btn btn-ana" href="#gun">See a day</a>
+        <a class="btn btn-ikinci" href="#sinirlar">Boundaries</a>
       </div>
     </div>
   </div>
@@ -367,146 +367,146 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
 
 <div class="manifesto">
   <div class="w">
-    <p class="buyuk belir">Bir araç değil. <span>Kimsenin bilmediği, yalnızca sizin hissettiğiniz</span> ikinci bir kişilik.</p>
-    <p class="ad belir g1"><i>Seneschal</i> · Eski saraylarda anahtarları taşıyan ve evi sahibi adına yöneten kâhya.</p>
+    <p class="buyuk belir">Not a tool. <span>A second presence no one else knows about,</span> felt only by you.</p>
+    <p class="ad belir g1"><i>Seneschal</i> · In old courts, the steward who kept the keys and ran the household on its master's behalf.</p>
   </div>
 </div>
 
 <section id="gun" class="gun">
   <div class="w">
     <div class="bas">
-      <div class="etiket belir">Bir gün</div>
-      <h2 class="belir g1">Gün boyu yanınızda,<br><em>çoğu zaman sessiz.</em></h2>
-      <p class="giris belir g2">Masaüstünde, Telegram'da ve seste aynı Seneschal.</p>
+      <div class="etiket belir">A day</div>
+      <h2 class="belir g1">With you all day,<br><em>quiet for most of it.</em></h2>
+      <p class="giris belir g2">The same Seneschal on your desktop, in Telegram and in voice.</p>
     </div>
 
     <div class="anlar">
       <div class="an">
         <div class="an-yazi belir">
           <div class="saat">08:40</div>
-          <h3>Fark eder</h3>
-          <p>Gününüzü siz sormadan bilir.</p>
+          <h3>Notices</h3>
+          <p>It knows your day before you ask.</p>
           <div class="kanal">Telegram</div>
         </div>
         <div class="sahne ui" data-oynat>
           <div class="cihaz">
-            <div class="tg-ust"><img src="img/ikon-512.png" alt=""><div><b>Seneschal</b><small>çevrimiçi</small></div></div>
+            <div class="tg-ust"><img src="img/ikon-512.png" alt=""><div><b>Seneschal</b><small>online</small></div></div>
             <div class="tg-govde">
               <div class="yaziyor adim" data-t="100" data-sonra="1400:gitti"><i></i><i></i><i></i></div>
-              <div class="balon adim" data-t="1400">Günaydın. Yarınki sunumun notları dün akşam güncellendi; öğlen size göstereyim.<span class="zaman">08:40</span></div>
-              <div class="balon ben adim" data-t="2600">Tamam, teşekkürler 👍<span class="zaman">08:41</span></div>
+              <div class="balon adim" data-t="1400">Good morning. The notes for tomorrow's presentation were updated last night; I'll show you at noon.<span class="zaman">08:40</span></div>
+              <div class="balon ben adim" data-t="2600">Great, thanks 👍<span class="zaman">08:41</span></div>
             </div>
           </div>
-          <button class="tekrar" type="button">↻ Tekrar</button>
+          <button class="tekrar" type="button">↻ Replay</button>
         </div>
       </div>
 
       <div class="an">
         <div class="an-yazi belir">
           <div class="saat">13:20</div>
-          <h3>Halleder</h3>
-          <p>Gerekeni sormadan yapar.</p>
-          <div class="kanal">Masaüstü paneli</div>
+          <h3>Handles it</h3>
+          <p>It does what is needed without asking.</p>
+          <div class="kanal">Desktop panel</div>
         </div>
         <div class="sahne ui" data-oynat>
           <div class="pencere">
-            <div class="pencere-ust"><i></i><i></i><i></i><span>Seneschal · Sohbet</span></div>
+            <div class="pencere-ust"><i></i><i></i><i></i><span>Seneschal · Chat</span></div>
             <div class="pencere-govde tg-govde">
-              <div class="balon ben adim" data-t="150">Of, sunum notları neredeydi?<span class="zaman">13:20</span></div>
-              <div class="balon adim" data-t="1300">Dün e-postayla geldi, Proje / Sunum klasörüne kaydetmiştim. Açıyorum.<div class="dosya"><i>PDF</i> Sunum_Notlari_v3.pdf</div><span class="zaman">13:20</span></div>
-              <div class="ulas adim" data-t="2400">✓ Açıldı</div>
+              <div class="balon ben adim" data-t="150">Ugh, where were the presentation notes?<span class="zaman">13:20</span></div>
+              <div class="balon adim" data-t="1300">They came by email yesterday; I saved them to Project / Presentation. Opening them now.<div class="dosya"><i>PDF</i> Sunum_Notlari_v3.pdf</div><span class="zaman">13:20</span></div>
+              <div class="ulas adim" data-t="2400">✓ Opened</div>
             </div>
           </div>
-          <button class="tekrar" type="button">↻ Tekrar</button>
+          <button class="tekrar" type="button">↻ Replay</button>
         </div>
       </div>
 
       <div class="an">
         <div class="an-yazi belir">
           <div class="saat">16:05</div>
-          <h3>Ulaşır</h3>
-          <p>Önemli bir şeyi görmezseniz, görene kadar ulaşır.</p>
-          <div class="kanal">Telegram · ses · telefon</div>
+          <h3>Reaches you</h3>
+          <p>If you miss something important, it keeps reaching you until you see it.</p>
+          <div class="kanal">Telegram · voice · phone</div>
         </div>
         <div class="sahne ui" data-oynat>
           <div class="cihaz">
-            <div class="tg-ust"><img src="img/ikon-512.png" alt=""><div><b>Seneschal</b><small>çevrimiçi</small></div></div>
+            <div class="tg-ust"><img src="img/ikon-512.png" alt=""><div><b>Seneschal</b><small>online</small></div></div>
             <div class="tg-govde">
-              <div class="balon adim" data-t="200">Yarınki sunum B-204'e taşındı; saat aynı, 10:00.<span class="zaman">16:05</span></div>
-              <div class="ulas adim" data-t="1300"><b>16:15</b>Görülmedi · bilgisayardan söyledi</div>
-              <div class="ulas adim" data-t="2300"><b>16:25</b>Görülmedi · telefonla aradı</div>
-              <div class="balon ben adim" data-t="3300">Gördüm, teşekkürler.<span class="zaman">16:26</span></div>
+              <div class="balon adim" data-t="200">Tomorrow's presentation moved to room B-204; same time, 10:00.<span class="zaman">16:05</span></div>
+              <div class="ulas adim" data-t="1300"><b>16:15</b>Not seen · said it on your computer</div>
+              <div class="ulas adim" data-t="2300"><b>16:25</b>Not seen · called your phone</div>
+              <div class="balon ben adim" data-t="3300">Seen it, thanks.<span class="zaman">16:26</span></div>
             </div>
           </div>
-          <button class="tekrar" type="button">↻ Tekrar</button>
+          <button class="tekrar" type="button">↻ Replay</button>
         </div>
       </div>
 
       <div class="an">
         <div class="an-yazi belir">
           <div class="saat">18:10</div>
-          <h3>Danışır</h3>
-          <p>Uzaktaysanız sesli mesajla danışır.</p>
-          <div class="kanal">Telegram · sesli mesaj</div>
+          <h3>Consults</h3>
+          <p>When you are away, it asks by voice message.</p>
+          <div class="kanal">Telegram · voice message</div>
         </div>
         <div class="sahne ui" data-oynat>
           <div class="cihaz">
-            <div class="tg-ust"><img src="img/ikon-512.png" alt=""><div><b>Seneschal</b><small>çevrimiçi</small></div></div>
+            <div class="tg-ust"><img src="img/ikon-512.png" alt=""><div><b>Seneschal</b><small>online</small></div></div>
             <div class="tg-govde">
-              <div class="balon adim" data-t="200"><div class="sesli"><span class="oynat"></span><span class="cubuk"><i style="height:6px"></i><i style="height:10px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:20px"></i><i style="height:13px"></i><i style="height:7px"></i><i style="height:15px"></i><i style="height:22px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:17px"></i><i style="height:12px"></i><i style="height:6px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:9px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:8px"></i></span><span class="sure">0:12</span></div><div class="sesli-yazi">Üç yeni müşteri yazdı. İkisine fiyat listesini gönderdim, olumlu döndüler. Üçüncüsü büyük bir alım için size özel fiyat istiyor. Ne diyeyim?</div><span class="zaman">18:10</span></div>
-              <div class="balon ben adim" data-t="1600">%10 indirim teklif et.<span class="zaman">18:12</span></div>
-              <div class="balon adim" data-t="2600">Böyle diyeceğinizi bildiğim için %5'le başlayıp %10'a çıktım.<span class="zaman">18:12</span></div>
+              <div class="balon adim" data-t="200"><div class="sesli"><span class="oynat"></span><span class="cubuk"><i style="height:6px"></i><i style="height:10px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:20px"></i><i style="height:13px"></i><i style="height:7px"></i><i style="height:15px"></i><i style="height:22px"></i><i style="height:11px"></i><i style="height:8px"></i><i style="height:17px"></i><i style="height:12px"></i><i style="height:6px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:9px"></i><i style="height:5px"></i><i style="height:12px"></i><i style="height:8px"></i></span><span class="sure">0:12</span></div><div class="sesli-yazi">Three new customers wrote. I sent two of them the price list and they said yes. The third wants a personal price for a large order. What should I tell them?</div><span class="zaman">18:10</span></div>
+              <div class="balon ben adim" data-t="1600">Offer them 10% off.<span class="zaman">18:12</span></div>
+              <div class="balon adim" data-t="2600">I knew you'd say that, so I opened at 5% and went up to 10%.<span class="zaman">18:12</span></div>
             </div>
           </div>
-          <button class="tekrar" type="button">↻ Tekrar</button>
+          <button class="tekrar" type="button">↻ Replay</button>
         </div>
       </div>
 
       <div class="an">
         <div class="an-yazi belir">
           <div class="saat">23:50</div>
-          <h3>Düşünür</h3>
-          <p>Siz yokken de düşünür, söylemeye değeni seçer.</p>
-          <div class="kanal">İç ses · yalnızca panelde görünür</div>
+          <h3>Thinks</h3>
+          <p>It thinks while you are away and keeps only what is worth saying.</p>
+          <div class="kanal">Inner voice · visible only in the panel</div>
         </div>
         <div class="sahne ui" data-oynat>
-          <div class="icses adim" data-t="250"><small>Aklından geçen · 23:50</small>Yarın <span class="rakam">10:00</span> için her şey hazır, notlar kaydedildi. Sabah <span class="rakam">09:15</span> hatırlatması yeterli; şimdi bölmeyeyim.</div>
-          <button class="tekrar" type="button">↻ Tekrar</button>
+          <div class="icses adim" data-t="250"><small>On its mind · 23:50</small>Everything is ready for <span class="rakam">10:00</span> tomorrow; the notes are saved. A <span class="rakam">09:15</span> reminder will do. No need to interrupt now.</div>
+          <button class="tekrar" type="button">↻ Replay</button>
         </div>
       </div>
     </div>
-    <p class="not">Görünümler uygulamanın arayüzünden uyarlandı.</p>
+    <p class="not">Visuals adapted from the app's interface.</p>
   </div>
 </section>
 
 <section id="hafiza" class="hafiza">
   <div class="w hafiza-grid">
     <div>
-      <div class="etiket belir">Hafıza</div>
-      <h2 class="belir g1">İnsan gibi hatırlar.<br><em>İnsan gibi unutur.</em></h2>
-      <p class="giris belir g2">Tekrar edileni yerleştirir, anılmayanı unutur.</p>
+      <div class="etiket belir">Memory</div>
+      <h2 class="belir g1">It remembers like a person.<br><em>It forgets like one, too.</em></h2>
+      <p class="giris belir g2">What comes up again settles in; what is never mentioned fades.</p>
       <div class="egri belir g3">
-        <div><b>Temel</b><span>Açıkça söylediğiniz.</span></div>
-        <div><b>Yerleşik</b><span>Farklı günlerde yeniden anılmış.</span></div>
-        <div><b>Geçici</b><span>Yeni duyulan.</span></div>
-        <div><b>Sönüyor</b><span>Uzun süredir anılmayan.</span></div>
+        <div><b>Core</b><span>What you said explicitly.</span></div>
+        <div><b>Settled</b><span>Mentioned again on different days.</span></div>
+        <div><b>Passing</b><span>Newly heard.</span></div>
+        <div><b>Fading</b><span>Not mentioned for a long time.</span></div>
       </div>
     </div>
     <div class="anilar ui" data-oynat>
       <div class="ani adim" data-t="100">
-        <div class="ust"><b>Odak saatleri</b><span class="cip yer">Temel</span></div>
-        <p>Sabah 09:00–12:00 arası odaklanarak çalışıyor; bu saatlerde gereksiz bildirim istemiyor.</p>
-        <div class="alt"><span>9 günde anıldı · Kendisi söyledi</span><span class="bar"><i style="--g: 100%"></i></span></div>
+        <div class="ust"><b>Focus hours</b><span class="cip yer">Core</span></div>
+        <p>Works with deep focus from 09:00 to 12:00 and wants no unnecessary notifications then.</p>
+        <div class="alt"><span>Mentioned on 9 days · Said directly</span><span class="bar"><i style="--g: 100%"></i></span></div>
       </div>
       <div class="ani adim" data-t="350">
-        <div class="ust"><b>Proje sunumu</b><span class="cip yer">Yerleşik</span></div>
-        <p>Yarın <span class="rakam">10:00</span> proje sunumu; notlar Proje / Sunum klasöründe.</p>
-        <div class="alt"><span>3 günde anıldı · Sohbetten</span><span class="bar"><i style="--g: 76%"></i></span></div>
+        <div class="ust"><b>Project presentation</b><span class="cip yer">Settled</span></div>
+        <p>Project presentation tomorrow at <span class="rakam">10:00</span>; notes in Project / Presentation.</p>
+        <div class="alt"><span>Mentioned on 3 days · From conversation</span><span class="bar"><i style="--g: 76%"></i></span></div>
       </div>
       <div class="ani sonuyor adim" data-t="600" data-sonra="2200:soldu">
-        <div class="ust"><b>Bir kitap önerisi</b><span class="cip">Sönüyor</span></div>
-        <p>Bir kez, yeni bir kitaba başlayabileceğinden bahsetti.</p>
-        <div class="alt"><span>1 günde anıldı · 16 gün önce</span><span class="bar"><i style="--g: 12%"></i></span></div>
+        <div class="ust"><b>A book suggestion</b><span class="cip">Fading</span></div>
+        <p>Mentioned once that they might start a new book.</p>
+        <div class="alt"><span>Mentioned on 1 day · 16 days ago</span><span class="bar"><i style="--g: 12%"></i></span></div>
       </div>
     </div>
   </div>
@@ -514,11 +514,11 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
 
 <section id="baglar" class="baglar">
   <div class="w">
-    <div class="etiket belir">Bağlantılar</div>
-    <h2 class="belir g1">Zaten kullandıklarınızla<br><em>çalışır.</em></h2>
-    <div class="bag-satir belir g2"><b>Görür</b><div class="ciplar"><span>Telegram</span><span>WhatsApp</span><span>E-posta</span><span>Google Takvim</span><span>Windows bildirimleri</span><span>Dosyalar</span><span>Ekran</span></div></div>
-    <div class="bag-satir belir g2"><b>Genişler</b><div class="ciplar"><span>MCP sunucuları</span><span>Kendi yazdığı beceriler</span></div></div>
-    <div class="bag-satir belir g3"><b>Düşünür</b><div class="ciplar"><span>Ollama</span><span>Claude</span><span>OpenAI</span><span>Gemini</span></div></div>
+    <div class="etiket belir">Connections</div>
+    <h2 class="belir g1">Works with what<br><em>you already use.</em></h2>
+    <div class="bag-satir belir g2"><b>Sees</b><div class="ciplar"><span>Telegram</span><span>WhatsApp</span><span>Email</span><span>Google Calendar</span><span>Windows notifications</span><span>Files</span><span>Screen</span></div></div>
+    <div class="bag-satir belir g2"><b>Extends</b><div class="ciplar"><span>MCP servers</span><span>Skills it writes itself</span></div></div>
+    <div class="bag-satir belir g3"><b>Thinks with</b><div class="ciplar"><span>Ollama</span><span>Claude</span><span>OpenAI</span><span>Gemini</span></div></div>
   </div>
 </section>
 
@@ -526,22 +526,22 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
   <div class="w sinir-grid">
     <div class="yapiskan belir">
       <div class="golge ui">
-        <div class="ust"><span class="cip">Gölge mod · gönderilmedi</span></div>
-        <div class="ne">Yapacaktım: ekibe <em class="alinti">"Notlar güncellendi"</em> mesajını göndermek.</div>
-        <div class="neden">Bu yetenek henüz gölgede. Onaylarsanız bundan sonra sorarak yaparım.</div>
+        <div class="ust"><span class="cip">Shadow mode · not sent</span></div>
+        <div class="ne">I was going to send the team: <em class="alinti">"Notes updated."</em></div>
+        <div class="neden">This ability is still in shadow mode. If you approve, I'll do it after asking from now on.</div>
       </div>
     </div>
     <div>
-      <div class="etiket belir">Sınırlar</div>
-      <h2 class="belir g1">Güven,<br><em>yetenekten önce gelir.</em></h2>
+      <div class="etiket belir">Boundaries</div>
+      <h2 class="belir g1">Trust comes<br><em>before capability.</em></h2>
       <ul class="kurallar">
-        <li class="belir g1"><span class="no">01</span><div><strong>Fark etmek serbest; eylem sizin yetkinizle.</strong><span class="ac">Mesaj, silme, dışarıya gönderme: önce sorar.</span></div></li>
-        <li class="belir g2"><span class="no">02</span><div><strong>Hayati kararlar her zaman sizde.</strong><span class="ac">Tehlikede sizi uyarır, kimseyi kendisi aramaz.</span></div></li>
-        <li class="belir g3"><span class="no">03</span><div><strong>Gizli bilgileriniz cihazınızda kalır.</strong><span class="ac">Anahtarlar bilgisayarınızda şifreli durur.</span></div></li>
-        <li class="belir g3"><span class="no">04</span><div><strong>Yeni bir yetenek önce gölgede çalışır.</strong><span class="ac">Siz görmeden hiçbir şeye dokunmaz.</span></div></li>
-        <li class="belir g3"><span class="no">05</span><div><strong>Verileriniz sizindir.</strong><span class="ac">Dışa aktarır ya da kalıcı silersiniz.</span></div></li>
+        <li class="belir g1"><span class="no">01</span><div><strong>Noticing is free; acting needs your consent.</strong><span class="ac">Messages, deletions, anything sent out: it asks first.</span></div></li>
+        <li class="belir g2"><span class="no">02</span><div><strong>Vital decisions always stay with you.</strong><span class="ac">It warns you of danger and never calls anyone on its own.</span></div></li>
+        <li class="belir g3"><span class="no">03</span><div><strong>Your secrets stay on your device.</strong><span class="ac">Keys stay encrypted on your computer.</span></div></li>
+        <li class="belir g3"><span class="no">04</span><div><strong>New abilities start in shadow mode.</strong><span class="ac">It touches nothing until you have seen it.</span></div></li>
+        <li class="belir g3"><span class="no">05</span><div><strong>Your data is yours.</strong><span class="ac">Export it or delete it for good.</span></div></li>
       </ul>
-      <div class="akis belir"><span>Algı</span><span class="ok">→</span><span>Zihin</span><span class="ok">→</span><span class="kapi">Yetki kapısı</span><span class="ok">→</span><span>Eylem</span></div>
+      <div class="akis belir"><span>Perception</span><span class="ok">→</span><span>Mind</span><span class="ok">→</span><span class="kapi">Permission gate</span><span class="ok">→</span><span>Action</span></div>
     </div>
   </div>
 </section>
@@ -550,11 +550,11 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
   <div class="arka ton" aria-hidden="true"><img src="img/hero-alt-kapi.webp" alt="" loading="lazy" width="2000" height="1117"><div class="kat"></div></div>
   <div class="w" style="width:100%">
     <div class="icerik">
-      <div class="etiket belir">İndir</div>
-      <h2 class="belir g1">Kapı artık<br><em>herkese açık.</em></h2>
-      <p class="giris belir g2">Windows'ta, ücretsiz yerel modelle ya da kendi anahtarınızla çalışır.</p>
-      <p class="giris belir g2">Varsayılan olarak her adımda sorar. Ne kadar serbest olacağını siz seçersiniz; anlayışla karşılar.</p>
-      <div class="dugmeler belir g3"><a class="btn btn-ana" href="https://github.com/efesahins1035/Seneschal/releases/latest">Windows için indir</a><a class="btn btn-ikinci" href="https://github.com/efesahins1035/Seneschal">GitHub</a><a class="btn btn-ikinci" href="belgeler.html#kurulum">Kurulum</a></div>
+      <div class="etiket belir">Download</div>
+      <h2 class="belir g1">The door is<br><em>open to everyone.</em></h2>
+      <p class="giris belir g2">Runs on Windows with a free local model or your own API key.</p>
+      <p class="giris belir g2">By default it asks at every step. You decide how free it is; it will understand.</p>
+      <div class="dugmeler belir g3"><a class="btn btn-ana" href="https://github.com/efesahins1035/Seneschal/releases/latest">Download for Windows</a><a class="btn btn-ikinci" href="https://github.com/efesahins1035/Seneschal">GitHub</a><a class="btn btn-ikinci" href="belgeler.html#kurulum" hreflang="tr">Installation (TR)</a></div>
     </div>
   </div>
 </section>
@@ -562,7 +562,7 @@ footer .marka img { width: 24px; height: 24px; border-radius: 6px; }
 <footer>
   <div class="w">
     <a class="marka" href="#"><img src="img/ikon-512.png" alt="" width="24" height="24">Seneschal</a>
-    <span class="alt-baglanti"><a href="belgeler.html">Belgeler</a><span>© 2026 Seneschal · Kişisel asistan</span></span>
+    <span class="alt-baglanti"><a href="belgeler.html" hreflang="tr">Documentation (TR)</a><span>© 2026 Seneschal · Personal assistant</span></span>
   </div>
 </footer>
 

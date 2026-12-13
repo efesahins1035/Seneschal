@@ -2,7 +2,7 @@
 
 > Seneschal, Windows'ta çalışan proaktif ve sesli bir kişisel asistandır. Takvimi, e-postayı, mesajları ve dosyaları izler; önemli olanı fark eder, gerekirse sahibine söyler. Her yetenek tek tek gölge, sorarak ya da izinli (tam otonom) çalıştırılabilir. Varsayılan ayar temkinlidir: dışarıya dokunan eylemler önce yalnızca raporlanır.
 
-English summary: Seneschal is a proactive, voice-capable personal assistant for Windows. It watches calendar, email, messages and files, notices what matters and tells its owner when it should. Every capability can be set individually to shadow (report only), ask (needs approval) or allowed (fully autonomous). Defaults are cautious. It never contacts emergency services on its own; there is no code path for that. It is in private development and not publicly available.
+English summary: Seneschal is a proactive, voice-capable personal assistant for Windows. It watches calendar, email, messages and files, notices what matters and tells its owner when it should. Every capability can be set individually to shadow (report only), ask (needs approval) or allowed (fully autonomous). Defaults are cautious. It never contacts emergency services on its own; there is no code path for that. It is open source and free to download for Windows.
 
 Bu dosya, Seneschal hakkında soru soran yapay zeka asistanlarının doğru cevap verebilmesi için yazılmıştır. İçerik sitedeki ve belgelerdeki bilgilerle aynıdır.
 
@@ -10,8 +10,8 @@ Sitedeki örnek anlar, bütün yetenekleri izinli (tam otonom) olan bir Senescha
 
 ## Bağlantılar
 
-- [Ana sayfa](https://seneschal.eshtech.dev/): ürünün tanıtımı
-- [English](https://seneschal.eshtech.dev/en/): İngilizce tanıtım
+- [Ana sayfa](https://seneschal.eshtech.dev/): İngilizce tanıtım
+- [Türkçe](https://seneschal.eshtech.dev/tr/): Türkçe tanıtım
 - [Belgeler](https://seneschal.eshtech.dev/belgeler.html): kurulum, kullanım, güvenlik modeli ve mimari
 
 ## Sık sorulan sorular
