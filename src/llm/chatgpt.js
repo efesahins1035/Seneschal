@@ -9,6 +9,7 @@
 // Seneschal sifreyi hic gormez: sahibi tarayicida kendisi onaylar. Izinler Ayarlar'da sifreli (oauth.chatgpt).
 // Risk: bu giris resmi olarak Codex icindir; kosullar degisirse kesilebilir; kota abonelikle paylasilir.
 
+import { istekGovdesi } from './govde.js';
 import * as sinirlar from '../core/sinirlar.js';
 import { randomUUID } from 'node:crypto';
 import { ayar } from '../core/ayar.js';
@@ -207,7 +208,7 @@ export class ChatGPTProvider {
   }
 
   async chatTek({ system, messages, tools = [], deep = true, role, signal, onText, onThink }) {
-    const body = JSON.stringify({
+    const body = istekGovdesi({
       model: this.modelFor(role, deep),
       stream: true,
       store: false, // arka uc store:true'yu reddeder

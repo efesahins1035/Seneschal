@@ -57,7 +57,7 @@ const dkMetni = (ms) => { const d = Math.max(1, Math.round(ms / 60e3)); return d
 export function oturumMetni(store, now = store.now()) {
   const o = aktif(store, now);
   if (!o) return '';
-  return `Sahibin "${o.mod}" odak oturumunda (${dkMetni(o.bitis - now)} kaldı)${o.not ? `; bu modda önemli olan: ${o.not}` : ''}. Acil olmayan her şey oturum sonuna kalır; sahibine_soyle normal mesajları kendiliğinden bekletir, sen ayrıca ısrar etme.`;
+  return `Sahibin "${o.mod}" odak oturumunda (${dkMetni(o.bitis - now)} kaldı)${o.not ? `; bu modda önemli olan: ${o.not}` : ''}. Acil olmayan her şey oturum sonuna kalır; sahibine_soyle normal mesajları kendiliğinden bekletir, sen ayrıca ısrar etme.${o.not ? ' Modun notuna uyan bir şeyi söylerken odak_notuna_uyar: true ver; o bekletilmez.' : ''}`;
 }
 
 export const kalanMetni = (o, now) => dkMetni(o.bitis - now);

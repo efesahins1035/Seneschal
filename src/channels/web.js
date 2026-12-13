@@ -40,6 +40,7 @@ import { kurulular as kodKurulular } from '../hands/kod.js';
 import { yaziyaCevir, motor as yaziMotoru, WHISPER_KOK } from './yazi-motoru.js';
 import * as whisper from './whisper.js';
 import { katalogOku, kuruluMu, kurulumYamasi, kaldirmaYamasi, logoYolu } from '../hands/mcp-katalog.js';
+import * as misafir from '../mind/misafir.js';
 
 const SAGLAYICI_ADI = { ollama: 'Ollama', chatgpt: 'ChatGPT', copilot: 'Copilot', anthropic: 'Claude', openai: 'OpenAI', gemini: 'Gemini' };
 
@@ -144,7 +145,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
   const oncekiCalici = caliciAyarla(calici);
   // Ayar kilidi kuruluysa bu uclar acik kilit anahtari (X-Seneschal-Kilit) ister
   const KILITLI = new Set(['POST /api/settings', 'POST /api/perms', 'POST /api/export', 'POST /api/reset', 'POST /api/autostart',
-    'POST /api/oauth/basla', 'POST /api/oauth/cikis', 'POST /api/guncelleme/kur', 'POST /api/whatsapp/logout', 'POST /api/telegram/claim']);
+    'POST /api/oauth/basla', 'POST /api/oauth/cikis', 'POST /api/guncelleme/kur', 'POST /api/whatsapp/logout', 'POST /api/telegram/claim', 'POST /api/misafir']);
   const kilitAnahtari = (req) => String(req.headers['x-seneschal-kilit'] || '');
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
 
@@ -254,6 +255,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       uyanma: uyanmaDurum(),
       senecharm: { acik: Boolean(mind.senecharmAcik?.()), bekleyen: store.db.prepare("SELECT COUNT(*) AS n FROM events WHERE status = 'yeni'").get().n },
       telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
+      discord: { configured: Boolean(app.discord), owner: Boolean(store.get('discord_owner')) },
     };
   };
 
@@ -682,6 +684,15 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     'GET /api/ulasma': () => ({ zincirler: app.ulasma?.hepsi() || [] }),
     'GET /api/kapi': () => app.kapiRapor?.() || { kisi: 0, bugun: 0, hafta: 0, ay: 0, kaynaklar: {} },
     'POST /api/whatsapp/block': (b) => app.whatsappBlock({ id: String(b?.id || ''), name: String(b?.name || ''), on: Boolean(b?.on) }),
+    // Misafirler (mind/misafir.js): liste, sohbet, seviye/engel (seviyeyi yalniz sahibi verir; kilitliyse kilit ister)
+    'GET /api/misafirler': () => ({ acik: Boolean(settings.get().misafir?.acik), misafirler: Object.entries(misafir.liste(app.store)).map(([anahtar, m]) => ({ anahtar, ad: m.ad, kullanici: m.kullanici, kanal: m.kanal, seviye: m.seviye, engel: m.engel, son: m.son, sohbet: misafir.sohbet(app.store, anahtar).slice(-20) })).sort((a, b) => b.son - a.son) }),
+    'POST /api/misafir': ({ anahtar, seviye, engel } = {}) => {
+      const k = String(anahtar || '');
+      if (!misafir.liste(app.store)[k]) throw Object.assign(new Error('Böyle bir misafir yok'), { code: 404 });
+      if (seviye != null) misafir.seviyeVer(app.store, k, String(seviye));
+      if (engel != null) misafir.engelle(app.store, k, Boolean(engel));
+      return { ok: true };
+    },
     'POST /api/whatsapp/logout': async () => { await app.whatsappLogout(); return { ok: true }; },
     'POST /api/pulse': async () => { app.pulse(); return { ok: true }; },
     'POST /api/reflect': async () => { const r = await mind.reflectNow(); return { ok: true, ozet: r.ozet, used: r.used }; },

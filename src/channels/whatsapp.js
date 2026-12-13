@@ -242,7 +242,7 @@ export class WhatsApp {
     const body = String(m.body || '').slice(0, 1500);
     const remote = m.id?.remote || m.from;
     const oncesi = await this.oncesi(remote, m, chat).catch(() => []);
-    const baglam = oncesi.length ? `\nSohbetin öncesi:\n${oncesi.map((x) => `- ${x.kim}: ${x.metin}`).join('\n')}` : '';
+    const baglam = oncesi.length ? `\nSohbetin öncesi:\n${oncesi.map((x) => `- ${x.gun ? `(${x.gun}, eski) ` : ''}${x.kim}: ${x.metin}`).join('\n')}` : '';
     const ev = {
       source: 'whatsapp', kind: 'mesaj',
       text: `WhatsApp — ${who}${where}${kind}: ${body ? `"${body.slice(0, 400)}"` : '(metin yok)'}${file ? ` · kaydedildi: ${file}` : ''}${baglam}`,
@@ -275,7 +275,12 @@ export class WhatsApp {
     return liste.slice(-4)
       .filter((x) => x.fromMe || !chat?.isGroup || !this.isBlockedSender(x.who))
       .filter((x) => x.type !== 'ciphertext')
-      .map((x) => ({ kim: x.fromMe ? 'Sen' : chat?.isGroup ? (x.who || '?') : (chat?.name || 'o'), metin: (x.body || `[${KIND[x.type] || x.type}]`).slice(0, 200) }));
+      .map((x) => ({
+        kim: x.fromMe ? 'Sen' : chat?.isGroup ? (x.who || '?') : (chat?.name || 'o'),
+        metin: (x.body || `[${KIND[x.type] || x.type}]`).slice(0, 200),
+        // Gelen mesajdan 6 saatten eski: gunu yazilir (Persona 17: 17 gun onceki "ameliyat bitti" yeni haber sanildi)
+        ...(m.t && x.t && m.t - x.t > 6 * 3600 ? { gun: new Date(x.t * 1000).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', timeZone: TZ() }) } : {}),
+      }));
   }
 
   // Mesaj geldigi anda WhatsApp medyayi henuz cekmemis olabilir ("icerik yok"): hazir olana kadar birkac kez dene

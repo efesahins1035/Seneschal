@@ -19,7 +19,7 @@ import { whenText, calItemText as itemText, disIcerik } from '../mind/context.js
 import { dayRange, calendarItems, calendarText } from '../senses/calendar.js';
 import { validateWard, permissions } from '../ward/schema.js';
 import { TZ, tarihYalnizMi, saatsizYap, geceMi, sonrakiTekrar, tekrarAdi } from '../core/zaman.js';
-import { trFold, dusenAyrintilar } from '../core/db.js';
+import { trFold, dusenAyrintilar, projeAdi } from '../core/db.js';
 // Gun yalniz verildiyse saat uydurulmaz (bkz. core/zaman.js saatsizYap)
 const zamanCoz = (s, now) => parseWhen(tarihYalnizMi(s) ? saatsizYap(s) : s, now);
 import * as beklenti from '../mind/beklenti.js';
@@ -31,6 +31,7 @@ import * as notlar from './notlar.js';
 import { kurulumSatiri, uzakMi } from './mcp.js';
 import * as odakMod from '../mind/odak.js';
 import { ayar } from '../core/ayar.js';
+import * as misafir from '../mind/misafir.js';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
@@ -389,9 +390,9 @@ export const tools = [
   {
     name: 'sahibine_soyle',
     description: "Sahibine bir şey söyle. aciliyet: 'sessiz' (sadece akışa not, bildirim yok), 'normal' (bildirim), 'acil' (sesli bildirim; gerçekten önemliyse). ne_zaman: 'simdi' (varsayılan) ya da 'mola' (acil olmayan bir şeyi, sahibin bir işe odaklanmışsa bölmeden ilk arasında söyler: uygulama değiştirince, ara verince ya da en geç 2 saatte; odaklanmamışsa hemen) ya da 'aksam' (sahibinin 'gün içinde bölme, akşam toplu söyle' dediği türden şeyler: akşam 20:00'de tek mesajda gider). yol: 'yaz' (varsayılan: bildirim ve Telegram) ya da 'sesli' (bilgisayardan kendi sesinle, bir insan yanındaki birine söyler gibi). Sesli yalnız sahibin bilgisayar başındayken, sunum ya da toplantıda değilken çalışır; olmazsa yazılı gider. Ekrana bakmadan duyması gereken, kısa ve o an değerli şeyler için seç; sıradan şeyde yazmak yeter. Kısa yaz. Sahibinin mesajına cevap verirken bunu kullanma; cevabını doğrudan yaz.",
-    parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] }, yol: { type: 'string', enum: ['yaz', 'sesli'] }, ne_zaman: { type: 'string', enum: ['simdi', 'mola', 'aksam'] } }, required: ['mesaj'] },
+    parameters: { type: 'object', properties: { mesaj: { type: 'string' }, aciliyet: { type: 'string', enum: ['sessiz', 'normal', 'acil'] }, yol: { type: 'string', enum: ['yaz', 'sesli'] }, ne_zaman: { type: 'string', enum: ['simdi', 'mola', 'aksam'] }, odak_notuna_uyar: { type: 'boolean', description: 'odak oturumu varken: bu mesaj modun notunda önemli sayılan türden' }, cevapsizsa: { type: 'string', description: "sahibin cevap vermezse kendi yapacağın, bilgisayarında kalan iş (ör. 'giriş slaytlarının taslağını hazırlarım'); bekleme dolunca hâlâ yazmamışsa sana döner" }, bekleme: { type: 'string', description: "cevapsizsa için ne kadar beklenecek (varsayılan '3 saat')" } }, required: ['mesaj'] },
     tier: 'serbest', outward: 'sahip',
-    async run({ mesaj: hamMesaj, aciliyet = 'normal', yol = 'yaz', ne_zaman: neZaman = 'simdi' }, { say, oturum, event, trigger, gate }) {
+    async run({ mesaj: hamMesaj, aciliyet = 'normal', yol = 'yaz', ne_zaman: neZaman = 'simdi', odak_notuna_uyar: notaUyar = false }, { say, oturum, event, trigger, gate }) {
       // Ic isaretler sahibine gitmez: "PAS" (yapacak bir sey yok) ve yazili mesajin basindaki ses tonu etiketi ("[softly]")
       if (/^\s*PAS\s*\.?\s*$/i.test(String(hamMesaj || ''))) return 'Gönderilmedi: PAS bir iç işarettir; söylenecek bir şey yoksa hiçbir araç çağırma.';
       const mesaj = yol === 'sesli' ? String(hamMesaj) : String(hamMesaj).replace(/^\s*(\[[a-z][a-z ]{1,20}\]\s*)+/i, '');
@@ -412,9 +413,10 @@ export const tools = [
       const saatler = (t) => new Set(String(t).match(/\d{1,2}[:.]\d{2}|\d{1,2}\s+(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)/giu) || []);
       const yeniSaat = saatler(mesaj);
       const benzerMi = (t, esik) => { const e = kelime(t); let k = 0; for (const w of yeni) if (e.has(w)) k++; const es = saatler(t); if ([...yeniSaat].some((x) => !es.has(x))) return false; return yeni.size > 0 && k / Math.min(yeni.size, e.size || 1) >= esik; };
-      // Ayni acil haber ikinci kez "acil" gitmez (gece acil gitti, sabah yeniden 🚨): normal bildirime iner
+      // Ayni acil haber ikinci kez "acil" gitmez (gece acil gitti, sabah yeniden 🚨): normal bildirime iner.
+      // Pencere 48 saat (Persona 17: babanin "seker 280" haberi ertesi gun ve ondan sonraki gun yine acil gitti)
       if (aciliyet === 'acil' && gate?.store) {
-        const once = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 12 * 3600e3);
+        const once = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 48 * 3600e3);
         if (once.some((m) => benzerMi(m.text, 0.4))) aciliyet = 'normal';
       }
       // Yillik gun hafizadaki gunu degilse "bugun" denmez (Persona 15 #6: 3 Ekim'deki dogum gunu 13-19 Ekim'de "bugun")
@@ -431,7 +433,8 @@ export const tools = [
       // Ayni hatirlatma 6 saat icinde ikinci kez gitmez (jüri sabahi 08:00, 09:30, 10:00 ayni mesaj); bekleyen sozler de sayilir
       // (Kisa mesajlar karsilastirilmaz: "Grupta 3 yeni mesaj" gibi ayri olaylar birbirine benzer gorunur)
       // Zamanli not da kapsanir (iki ayri not ayni soruyu iki kez sordurmasin); "hatirlatacagim" sozu tekrar sayilmaz
-      if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && yeni.size >= 5 && gate?.store) {
+      const cevapsizTuru = event?.source === 'beklenti' && event?.kind === 'cevapsiz';
+      if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && yeni.size >= 5 && gate?.store && !cevapsizTuru) {
         const once = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 15").all(gate.store.now() - 6 * 3600e3).map((m) => m.text)
           .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
         const bekleyen = (gate.store.get('mola_bekleyen', []) || []).map((b) => b.mesaj);
@@ -513,10 +516,13 @@ export const tools = [
       }
       // Bekletme kollari (odak, aksam, mola) butun denetimlerden SONRA: siraya alinan mesaj tekrar, benzerlik,
       // guvenlik sorusu ve tarih denetimlerinden kacmasin (Persona 8: guvenlik sorusu molaya birakilip 17 kez soruldu)
+      // Persona 16: "Tez: yalnız danışmanım ve acil şeyler" modunda danışmanın e-postası da oturum sonuna kaldı.
+      // Modun notu varsa ve mesaj o nota uyuyorsa (model isaretler) bekletilmez; notsuz modda isaret ise yaramaz.
       const odakOt = aciliyet === 'normal' && trigger !== 'sahip' && !zamanli && gate?.store ? odakMod.aktif(gate.store) : null;
-      if (odakOt && gate.services?.yer?.birak) {
+      if (odakOt && !(notaUyar && odakOt.not) && gate.services?.yer?.birak) {
         gate.services.yer.birak({ mesaj, yol: yol === 'sesli' ? 'sesli' : 'yaz', olay, enGecDk: Math.ceil((odakOt.bitis - Date.now()) / 60e3) + 1 });
-        return `Sahibin "${odakOt.mod}" odak oturumunda; bölmedin. Oturum bitince söylenecek. Tekrar söyleme.`;
+        const ipucu = odakOt.not ? ` Bu mesaj modun notuna ("${odakOt.not}") uyuyorsa odak_notuna_uyar: true ile yeniden çağır; uymuyorsa bekler.` : '';
+        return `Sahibin "${odakOt.mod}" odak oturumunda; bölmedin. Oturum bitince söylenecek.${ipucu || ' Tekrar söyleme.'}`;
       }
       // Aksam toplu: sahibin 'gun icinde bolme, aksam toplu soyle' dedigi turden (is mesajlari): aksam saatinde tek mesajda gider
       if (neZaman === 'aksam' && aciliyet !== 'acil' && trigger !== 'sahip' && gate?.services?.yer?.birak) {
@@ -759,14 +765,21 @@ export const tools = [
     // Kenar cubugundaki sohbetler projelere gore gruplanir (Claude Code'daki gibi); sahibi elle tasimaz, sen koyarsin
     name: 'sohbet_projesi',
     description: "Bu sohbetin ait olduğu projeyi koy: süren bir iş, ders, proje ya da başvuru (ör. 'Borsa', 'Teknofest', 'Lojik Tasarım'). Bilinen projelerden biriyse aynı adı yaz; yoksa kısa bir ad ver (1-3 kelime). Selamlaşma ya da tek seferlik soru bir proje değildir; koyma. Konu başka bir işe kaydıysa yeniden koy. proje boş: projeden çıkar.",
-    parameters: { type: 'object', properties: { proje: { type: 'string' } }, required: ['proje'] },
+    parameters: { type: 'object', properties: { proje: { type: 'string' }, yeni: { type: 'boolean', description: 'bilinen projelerden hiçbiri değil, gerçekten ayrı yeni bir iş' } }, required: ['proje'] },
     // Yalniz sahibiyle konusurken: olay yuzunden dusunurken acik sohbet baska bir konudur (Persona 15: bir hatirlatma
     // olayi sahibin acik sohbetini "Taşınma" projesine koydu)
     tier: 'serbest', sahipOnly: true, log: false,
-    run({ proje }, { store, oturum = null }) {
+    run({ proje, yeni = false }, { store, oturum = null }) {
       const o = oturum != null ? store.getSession(oturum) : store.activeSession();
       if (!o) return 'Açık bir sohbet yok.';
       if (o.proje_kaynak === 'sahip') return `Sahibin bu sohbeti "${o.proje || 'projesiz'}" olarak bıraktı; değiştirmedin.`;
+      // Persona 16: ayni tez "Yüksek Lisans Tezi", "Tez", "Mikrobiyom Tezi" diye uc projeye bolundu.
+      // Bilinmeyen bir ad, baska projeler varken ancak acikca "yeni" denirse kurulur.
+      const ad = projeAdi(proje || '');
+      const bilinen = store.projects({ arsiv: true }).map((p) => p.ad);
+      if (ad && !yeni && bilinen.length && !bilinen.some((b) => trFold(b) === trFold(ad))) {
+        return `Proje koyulmadı: "${ad}" bilinen bir proje değil. Bilinen projeler: ${bilinen.join(', ')}. Bu sohbet bunlardan birinin işiyse o adı aynen yaz; gerçekten ayrı yeni bir işse yeni: true ile yeniden çağır.`;
+      }
       store.setSessionProject(o.id, proje, { kaynak: 'oto' });
       return String(proje || '').trim() ? `Sohbet "${store.getSession(o.id).proje}" projesinde.` : 'Sohbet projeden çıktı.';
     },
@@ -815,6 +828,51 @@ export const tools = [
       const tek = (x) => { const l = iliski.bul(store, x); if (l.length !== 1) throw new Error(l.length ? `"${x}" birden fazla varlıkla eşleşiyor; #id ile söyle.` : `"${x}" diye bir varlık yok.`); return l[0]; };
       const v = iliski.birlestir(store, tek(kalan).id, tek(katilan).id);
       return `Birleşti:\n${iliski.kart(store, v.id)}`;
+    },
+  },
+  {
+    // Misafir (Discord/Telegram'dan sahibinden baskasi): seviyeyi yalniz sahibi verir (mind/misafir.js)
+    name: 'misafir_seviye',
+    description: "Discord ya da Telegram'dan Seneschal'a yazan bir misafirin seviyesini değiştir ya da engelle. seviye: 'yabanci' (hiçbir bilgi), 'tanidik' (yalnız müsait olup olmadığı), 'yakin' (müsaitlik ve bugünkü program başlıkları). engel: true ise artık cevap verilmez. kisi boş ya da bulunamazsa misafir listesi döner.",
+    parameters: { type: 'object', properties: { kisi: { type: 'string' }, seviye: { type: 'string', enum: misafir.SEVIYELER }, engel: { type: 'boolean' } } },
+    tier: 'serbest', sahipOnly: true,
+    run({ kisi, seviye, engel }, { store }) {
+      const l = kisi ? misafir.bul(store, kisi) : [];
+      if (l.length !== 1) {
+        const hepsi = Object.entries(misafir.liste(store));
+        const satir = hepsi.map(([, m]) => `- ${m.ad}${m.kullanici ? ` (@${m.kullanici})` : ''} · ${m.kanal} · ${misafir.SEVIYE_ADI[m.seviye]}${m.engel ? ' · engelli' : ''}`);
+        return `${l.length > 1 ? `"${kisi}" birden çok misafirle eşleşti; kullanıcı adıyla söyle.` : kisi ? `"${kisi}" adında bir misafir yok.` : ''}\n${satir.length ? `Misafirler:\n${satir.join('\n')}` : 'Henüz kimse yazmadı.'}`.trim();
+      }
+      const m = l[0];
+      const sat = [];
+      if (seviye) { misafir.seviyeVer(store, m.anahtar, seviye); sat.push(`seviyesi artık ${misafir.SEVIYE_ADI[seviye]}`); }
+      if (typeof engel === 'boolean') { misafir.engelle(store, m.anahtar, engel); sat.push(engel ? 'engellendi' : 'engeli kalktı'); }
+      return sat.length ? `${m.ad}: ${sat.join(', ')}.` : `${m.ad}: ${misafir.SEVIYE_ADI[m.seviye]}${m.engel ? ', engelli' : ''}. Değiştirmek için seviye ya da engel ver.`;
+    },
+  },
+  {
+    // Misafire Seneschal'in kendi agzindan cevap (sahibinin agzindan degil). Yalniz son 7 gunde yazmis misafire: kimseye
+    // ilk mesaji Seneschal atamaz. Sahibi istediyse dogrudan; kendiliginden ise yetki kapisindan (golge varsayilan).
+    name: 'misafire_yaz',
+    description: "Discord ya da Telegram'dan sana yazmış bir misafire cevap yaz (senin ağzından, Seneschal olarak). Sahibin isteğine cevap için kullan (\"Kaan'a cuma uygun de\"). Yalnız son 7 günde sana yazmış birine yazabilirsin.",
+    parameters: { type: 'object', properties: { kisi: { type: 'string' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj'] },
+    tier: (a, ctx = {}) => (ctx.trigger === 'sahip' ? 'serbest' : 'sorarak'),
+    outward: 'baska',
+    yapilamaz({ kisi }, { gate } = {}) {
+      const l = misafir.bul(gate?.store, kisi);
+      if (!l.length) return `"${kisi}" adında sana yazmış bir misafir yok; yalnız sana yazanlara cevap verebilirsin.`;
+      if (l.length > 1) return `"${kisi}" birden çok misafirle eşleşti; kullanıcı adıyla (@...) yaz.`;
+      const m = l[0];
+      if (m.engel) return `${m.ad} engelli.`;
+      if (gate?.store && gate.store.now() - (m.son || 0) > 7 * 86400e3) return `${m.ad} son 7 günde yazmadı; ilk mesajı sen atamazsın.`;
+      if (gate?.services && !gate.services[m.kanal]) return `${m.kanal} bağlı değil.`;
+      return null;
+    },
+    async run({ kisi, mesaj }, { store, gate } = {}) {
+      const m = misafir.bul(store, kisi)[0];
+      await gate.services[m.kanal].send(String(mesaj).slice(0, 1900), m.id);
+      misafir.sohbetEkle(store, m.anahtar, 'seneschal', mesaj);
+      return `${m.ad} kişisine yazıldı.`;
     },
   },
   {
@@ -890,6 +948,26 @@ export const tools = [
   },
 
   // ---------------- dosyalar ----------------
+  {
+    // Taslak: yalniz sahibinin Belgeler\Seneschal klasorune yeni dosya; ustune yazmaz, kimseye gitmez (geri alinabilir)
+    name: 'taslak_yaz',
+    description: "Sahibin için bir taslak hazırlar ve Belgeler\\Seneschal klasörüne yeni dosya olarak kaydeder (üstüne yazmaz, kimseye göndermez). tur 'metin': Markdown belge (özet, plan, e-posta taslağı). tur 'sunum': slayt destesi; slaytları satırında yalnız '---' olan satırla ayır. İlk slayt kapak ('# Başlık' + bir alt satır); diğerleri '# Başlık' ve en çok 3-4 kısa '- madde' (tam cümle paragraf değil); vurucu bir fikir tek cümlelik slayt olabilir. **kalın** olur. Görsel için slayta tek satır '![kısa açıklama](ara: ingilizce arama kelimeleri)' yaz: ücretsiz lisanslı bir fotoğraf bulunup dosyaya gömülür (atfı slayta düşer); 'ara:' yerine https adresi ya da bilgisayardaki bir görselin yolu da olur. Görsel her slayta değil, anlatıma katkı veren 2-3 slayta. Kendi muhakemenle de kullanabilirsin: sahibinin üzerinde olan ve vakti daralan bir işi onun yerine hazırlamak gibi.",
+    parameters: { type: 'object', properties: { ad: { type: 'string', description: 'kısa dosya adı, uzantısız' }, tur: { type: 'string', enum: ['metin', 'sunum'] }, icerik: { type: 'string' } }, required: ['ad', 'icerik'] },
+    tier: 'serbest',
+    async run({ ad, tur = 'metin', icerik }) {
+      const dir = path.join(os.homedir(), 'Documents', 'Seneschal');
+      await fs.mkdir(dir, { recursive: true });
+      const temizAd = String(ad || 'taslak').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'taslak';
+      const sunum = tur === 'sunum';
+      let dest = path.join(dir, `${temizAd}${sunum ? '.html' : '.md'}`);
+      if (fss.existsSync(dest)) { const p = path.parse(dest); dest = path.join(p.dir, `${p.name} (${Date.now().toString(36)})${p.ext}`); }
+      const g = sunum ? await slaytGorselleri(String(icerik)) : { md: String(icerik), bulunan: 0, bulunamayan: [] };
+      await fs.writeFile(dest, sunum ? slaytHtml(temizAd, g.md) : g.md, { encoding: 'utf8', flag: 'wx' });
+      const n = sunum ? g.md.split(/^\s*---\s*$/m).filter((x) => x.trim()).length : 0;
+      const gorsel = g.bulunan || g.bulunamayan.length ? ` ${g.bulunan} görsel eklendi${g.bulunamayan.length ? `; bulunamayan: ${g.bulunamayan.join(', ')}` : ''}.` : '';
+      return `Kaydedildi: ${dest}${sunum ? ` (${n} slayt; tarayıcıda açılır, oklarla gezilir).${gorsel}` : ''}`;
+    },
+  },
   {
     name: 'klasor_listele',
     description: 'Klasör içeriği (ad, boyut, tarih). "Desktop", "Downloads", "~/..." gibi yollar olur.',
@@ -1221,7 +1299,8 @@ export const tools = [
     risk: ({ betik }) => classifyCommand(beceri.siniflanacak(betik)),
     async run(args, { store }) {
       const b = beceri.kaydet(store, args);
-      return `Beceri kaydedildi: ${b.ad} (sürüm ${b.surum}). Artık beceri_calistir ile kullanabilirsin.`;
+      // Persona 17: "her ay sonunda" istenen beceri hicbir zamana kurulmadi, hic calismadi
+      return `Beceri kaydedildi: ${b.ad} (sürüm ${b.surum}). Artık beceri_calistir ile kullanabilirsin. Sahibin bunu düzenli (her gün/hafta/ay) istediyse şimdi kendine_not ile tekrar eden bir not kur; zamanı gelince beceri_calistir.`;
     },
   },
   {
@@ -1340,9 +1419,25 @@ export const tools = [
     name: 'baskasina_mesaj',
     description: "Sahibin adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, sahibine 'şunu yazardım' diye raporlanır). Sahibin \"anneme yaz\" dediğinde kişi WhatsApp'ta sahibinin ağzından kayıtlıysa (\"Annem\") o adı kullan; kayıtlı adı sormak için bekletme, whatsapp_oku ile bakıp hemen hazırla. Acil servis ya da polis için asla kullanılamaz.",
     parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },
-    tier: ({ kisi, kanal, mesaj }) => (isEmergency(`${kisi} ${kanal || ''}`) ? 'asla' : 'sorarak'),
+    // Ulasma zincirinin son basamagi: sahibin onceden sectigi kisiye, Telegram/sesli/arama denendikten sonra giden sabit
+    // "ulasamiyorum, bakar misin" mesaji onaysiz gider (Persona 17: ulasilamayan sahibine "Zeynep'e yazayim mi?" soruldu).
+    // Yalniz zincirin kendisi (trigger 'ulasma') ve yalniz ayarlardaki kisi; siklik siniri ve "sus" yine gecerli.
+    tier: ({ kisi, kanal }, ctx = {}) => {
+      if (isEmergency(`${kisi} ${kanal || ''}`)) return 'asla';
+      const secilen = String(ayar('ulasma.kisi') || '').trim().toLocaleLowerCase('tr');
+      return ctx.trigger === 'ulasma' && secilen && String(kisi || '').trim().toLocaleLowerCase('tr') === secilen ? 'serbest' : 'sorarak';
+    },
     outward: 'baska',
     aslaNeden: () => 'acil',
+    // Gonderim yalniz WhatsApp'tan: baska kanal (Discord, Telegram, SMS...) ya da bagli olmayan WhatsApp icin
+    // once izin sorup sonra "kurulu degil" demez; hazirlamadan soyler
+    yapilamaz({ kanal }, { gate } = {}) {
+      const k = String(kanal || '').trim();
+      if (/^e-?\s?posta|mail/i.test(k)) return 'E-posta için eposta_gonder yeteneğini kullan.';
+      if (k && !/whats/i.test(k)) return `${k} kanalından başkasına mesaj gönderemezsin (yalnız WhatsApp). Mesajı hazırlamadın; sahibine bunu kendisinin göndermesi gerektiğini kısaca söyle.`;
+      if (gate?.services && !gate.services.whatsapp?.state?.ok) return 'WhatsApp bağlı değil (Ayarlar → WhatsApp); mesaj gönderemezsin. Sahibine söyle.';
+      return null;
+    },
     async run({ kisi, kanal, mesaj }, { gate } = {}) {
       // WhatsApp bagliysa ondan (kanal belirtilmediyse de); baska kanal henuz yok: durust ol
       const wa = gate?.services?.whatsapp;
@@ -1351,6 +1446,195 @@ export const tools = [
     },
   },
 ];
+
+// sahibine_soyle: soylenen (ya da sonraya birakilan) mesaj cevapsiz kalirsa ne yapacagi beklentiye yazilir
+{
+  const soyle = tools.find((t) => t.name === 'sahibine_soyle');
+  const asil = soyle.run;
+  soyle.run = async function (args, ctx) {
+    const out = await asil.call(this, args, ctx);
+    const store = ctx?.gate?.store || ctx?.store;
+    if (ctx?.trigger === 'sahip' || !store || /^(Söylenmedi|Gönderilmedi)/.test(String(out))) return out;
+    if (ctx?.event?.source === 'beklenti' && ctx?.event?.kind === 'cevapsiz') return out; // takip turu yeni takip acmaz
+    // Kendiliginden ve sessiz olmayan bir hatirlatma acik bir gundem isine bagliysa: sahibi cevapsiz birakirsa
+    // isin yapilabilir parcasina (taslak gibi) zihin yeniden bakar. Model istemese de acilir (prompt degil kod).
+    const kalem = args?.cevapsizsa ? null : (args?.aciliyet !== 'sessiz' ? gundemCapasi(store, args?.mesaj) : null);
+    if (!args?.cevapsizsa && !kalem) return out;
+    const simdi = store.now();
+    // Varsayilan 3 saat; isin vakti daha yakinsa kalan surenin yarisi (en az 30 dk)
+    const vade = kalem?.due && kalem.due > simdi ? Math.max(30 * 60e3, Math.min(3 * 3600e3, (kalem.due - simdi) / 2)) : 3 * 3600e3;
+    const son = (args?.bekleme && parseWhen(args.bekleme, simdi)) || simdi + vade;
+    const yapacagim = args?.cevapsizsa || `"${kalem.title}" işinin senin yapabileceğin bir parçası varsa (taslak, özet, plan) onu hazırlarım`;
+    const id = beklenti.cevapBekle(store, { mesaj: args.mesaj, yapacagim, son });
+    return `${out} Cevapsız kalırsa (#${id}, ${whenText(son)}) sana dönecek.`;
+  };
+}
+
+// gundem_ekle: ayni turda once soylenip sonra gundeme eklenen is de takip edilir (sira modele kalmasin).
+// Son 10 dakikada kendiliginden, sessiz olmayan ve hic takip acilmamis bir mesaj yeni kaleme uyuyorsa cevap beklentisi acilir.
+{
+  const ekle = tools.find((t) => t.name === 'gundem_ekle');
+  const asil = ekle.run;
+  // Asil arac es zamanli calisir (cagiranlar sonucu dogrudan okur): sarmalayici da es zamanli kalir
+  ekle.run = function (args, ctx) {
+    const out = asil.call(this, args, ctx);
+    if (out && typeof out.then === 'function') return out;
+    const store = ctx?.store;
+    const id = Number(String(out).match(/Gündeme eklendi \(#(\d+)\)/)?.[1]);
+    if (ctx?.trigger === 'sahip' || !store || !id) return out;
+    const kalem = store.db.prepare('SELECT id, title, due FROM agenda WHERE id = ?').get(id);
+    if (!kalem) return out;
+    const k = { ...kalem, kokler: [...kokler(kalem.title)] };
+    if (!k.kokler.length) return out;
+    const acik = beklenti.bekleyenler(store, 100).filter((b) => b.tur === 'cevap');
+    const m = store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? AND COALESCE(urgency, '') NOT IN ('cevap', 'sessiz') ORDER BY id DESC LIMIT 5").all(store.now() - 10 * 60e3)
+      .find((x) => capaUyar(k, x.text) && !acik.some((b) => b.ne.includes(String(x.text).replace(/\s+/g, ' ').trim().slice(0, 60))));
+    if (!m) return out;
+    const simdi = store.now();
+    const vade = kalem.due && kalem.due > simdi ? Math.max(30 * 60e3, Math.min(3 * 3600e3, (kalem.due - simdi) / 2)) : 3 * 3600e3;
+    const b = beklenti.cevapBekle(store, { mesaj: m.text, yapacagim: `"${kalem.title}" işinin senin yapabileceğin bir parçası varsa (taslak, özet, plan) onu hazırlarım`, son: simdi + vade });
+    return `${out} Az önce söylediğin mesaj cevapsız kalırsa (#${b}, ${whenText(simdi + vade)}) sana dönecek.`;
+  };
+}
+
+// Slayt gorselleri: '![aciklama](ara: kelimeler | https://... | yerel yol)' satirlari dosyaya gomulur (data URI), boylece
+// deste internetsiz de acilir. 'ara:' Openverse'te (ucretsiz lisansli gorseller, anahtar gerekmez) arar; atif slayta duser.
+// Yalniz gorsel turleri, en cok 4 MB; adres yalniz https ve yerel ag degil. Bulunamayan gorselin satiri duser.
+const GORSEL_MAX = 4 * 1024 * 1024;
+const yerelAdres = (u) => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[?::1\]?|\[?f[cd])/i.test(u.hostname);
+async function gorselGetir(adres) {
+  const u = new URL(adres);
+  if (u.protocol !== 'https:' || yerelAdres(u)) throw new Error('adres');
+  const res = await fetch(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
+  const tur = String(res.headers.get('content-type') || '').split(';')[0].trim();
+  if (!res.ok || !/^image\/(jpeg|png|webp|gif)$/.test(tur)) throw new Error('tur');
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > GORSEL_MAX) throw new Error('boyut');
+  return `data:${tur};base64,${buf.toString('base64')}`;
+}
+export async function slaytGorselleri(md, { getir = gorselGetir } = {}) {
+  let bulunan = 0; const bulunamayan = [];
+  const satirlar = await Promise.all(md.split('\n').map(async (l) => {
+    const m = l.match(/^\s*!\[([^\]]*)\]\(\s*([^)]+?)\s*\)\s*$/);
+    if (!m || m[2].startsWith('data:')) return l;
+    const [, alt, kaynak] = m;
+    try {
+      let veri; let atif = '';
+      if (/^ara\s*:/i.test(kaynak)) {
+        const q = kaynak.replace(/^ara\s*:/i, '').trim().slice(0, 100);
+        // Openverse butun kelimeleri birlikte arar: sonuc yoksa sondan kisaltarak yeniden dener
+        const k = q.split(/\s+/).filter(Boolean);
+        let sonuc = [];
+        for (let n = k.length; n >= 1 && !sonuc.length; n--) {
+          const j = await (await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(k.slice(0, n).join(' '))}&page_size=8&license_type=commercial&mature=false`, { headers: { 'User-Agent': 'Seneschal' }, signal: AbortSignal.timeout(20000) })).json();
+          sonuc = j.results || [];
+        }
+        for (const x of sonuc.filter((x) => (x.width || 0) >= 900).concat(sonuc).slice(0, 6)) {
+          try { veri = await getir(x.url); atif = `${x.title ? `"${String(x.title).slice(0, 60)}"` : 'Photo'}${x.creator ? ` by ${String(x.creator).slice(0, 40)}` : ''}, ${String(x.license || '').toUpperCase()} ${x.license_version || ''}`.trim(); break; } catch { /* siradaki */ }
+        }
+        if (!veri) throw new Error('yok');
+      } else if (/^https?:/i.test(kaynak)) veri = await getir(kaynak);
+      else {
+        const f = guardRead(expandPath(kaynak));
+        const ext = path.extname(f).toLowerCase().replace('.', '').replace('jpg', 'jpeg');
+        if (!['jpeg', 'png', 'webp', 'gif'].includes(ext)) throw new Error('tur');
+        const buf = await fs.readFile(f);
+        if (buf.length > GORSEL_MAX) throw new Error('boyut');
+        veri = `data:image/${ext};base64,${buf.toString('base64')}`;
+      }
+      bulunan++;
+      return `![${alt}${atif ? `|${atif.replace(/[|\]]/g, ' ')}` : ''}](${veri})`;
+    } catch { bulunamayan.push(alt || kaynak.slice(0, 40)); return ''; }
+  }));
+  return { md: satirlar.join('\n'), bulunan, bulunamayan };
+}
+
+// Sunum taslagi: '---' ile ayrilmis Markdown slaytlar -> tek dosyalik, bagimsiz HTML deste.
+// Ilk slayt kapak; tek cumlelik slayt ortada buyuk; 16:9 sahne pencereye olceklenir; yazdirinca slayt basina sayfa.
+export function slaytHtml(baslik, md) {
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const satir = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*]+)\*/g, '$1<i>$2</i>');
+  const ham = md.split(/^\s*---\s*$/m).map((x) => x.trim()).filter(Boolean);
+  const toplam = ham.length;
+  const slaytlar = ham.map((sl, i) => {
+    let bas = ''; let alt = ''; const govde = []; let liste = []; const parca = []; let resim = '';
+    for (const l of sl.split('\n')) {
+      const g = l.match(/^\s*!\[([^\]]*)\]\((data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+)\)\s*$/);
+      if (g) { if (!resim) { const [a, atif] = g[1].split('|'); resim = `<figure><img src="${g[2]}" alt="${esc(a || '')}">${atif ? `<figcaption>${esc(atif)}</figcaption>` : ''}</figure>`; } continue; }
+      const m = l.match(/^\s*[-*]\s+(.*)/);
+      if (m) { liste.push(`<li>${satir(m[1])}</li>`); continue; }
+      if (liste.length) { govde.push(`<ul>${liste.join('')}</ul>`); liste = []; }
+      const h = l.match(/^(#{1,3})\s+(.*)/);
+      if (h && h[1].length === 1 && !bas) bas = satir(i > 0 ? h[2].replace(/^\d{1,2}[.)]\s+/, '') : h[2]);
+      else if (h) govde.push(`<h3>${satir(h[2])}</h3>`);
+      else if (l.trim()) { parca.push(l.trim()); govde.push(`<p>${satir(l.trim())}</p>`); }
+    }
+    if (liste.length) govde.push(`<ul>${liste.join('')}</ul>`);
+    const no = String(i + 1).padStart(2, '0');
+    if (i === 0) {
+      // Kapak: baslik + ilk paragraf ya da maddeler alt satir olarak
+      alt = govde.join('').replace(/<\/?ul>/g, '').replace(/<li>/g, '<span>').replace(/<\/li>/g, '</span>');
+      return `<section class="kapak${resim ? ' resimli' : ''}">${resim}<div class="cizgi"></div><h1>${bas || esc(baslik)}</h1><div class="alt">${alt}</div></section>`;
+    }
+    const tekCumle = !govde.some((g) => g.startsWith('<ul') || g.startsWith('<h3')) && parca.length <= 1;
+    if (resim && !govde.length) return `<section class="tam">${resim}<div class="no">${no}</div><h2>${bas}</h2></section>`;
+    if (resim) return `<section class="iki"><div class="sol"><div class="no">${no}</div><h2>${bas}</h2><div class="govde">${govde.join('')}</div></div>${resim}</section>`;
+    if (tekCumle) return `<section class="soz"><div class="no">${no}</div>${bas ? `<div class="ust">${bas}</div>` : ''}<blockquote>${parca.length ? satir(parca[0]) : ''}</blockquote></section>`;
+    return `<section><div class="no">${no}</div><h2>${bas}</h2><div class="govde">${govde.join('')}</div></section>`;
+  });
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(baslik)}</title><style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#0f0e13;overflow:hidden;font-family:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+#sahne{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;margin:-450px 0 0 -800px}
+section{position:absolute;inset:0;display:none;flex-direction:column;justify-content:center;padding:90px 130px 140px;background:#f7f5f0;color:#1c1a24;overflow:hidden}
+section.on{display:flex;animation:gel .35s ease-out}
+@keyframes gel{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+section::after{content:"";position:absolute;right:-180px;top:-180px;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,#e9e1ff 0,transparent 70%)}
+.no{font-size:22px;font-weight:600;letter-spacing:.2em;color:#6d4ff2;margin-bottom:28px}
+h2{font-size:64px;line-height:1.08;font-weight:700;letter-spacing:-.02em;max-width:1200px;margin-bottom:54px}
+h3{font-size:30px;font-weight:600;margin:26px 0 12px;color:#3a3550}
+.govde{max-width:1180px;position:relative;z-index:1}
+p{font-size:32px;line-height:1.45;color:#3a3550;margin-bottom:18px}
+ul{list-style:none;padding:0}
+li{position:relative;font-size:34px;line-height:1.4;padding-left:46px;margin:0 0 26px;color:#26232f}
+li::before{content:"";position:absolute;left:0;top:.52em;width:16px;height:16px;border-radius:4px;background:#6d4ff2;transform:rotate(45deg)}
+b{color:#1c1a24;font-weight:700}
+.kapak{background:#16141f;color:#f4f1ff}
+.kapak::after{background:radial-gradient(circle,#4b33b8 0,transparent 70%);width:900px;height:900px;right:-300px;top:-300px;opacity:.55}
+.kapak .cizgi{width:90px;height:8px;border-radius:4px;background:#8f74ff;margin-bottom:46px}
+.kapak h1{font-size:96px;line-height:1.02;font-weight:750;letter-spacing:-.03em;max-width:1250px;position:relative;z-index:1}
+.kapak .alt{margin-top:40px;font-size:34px;color:#bdb3e6;display:flex;flex-direction:column;gap:10px;position:relative;z-index:1}
+.kapak .alt p{color:#bdb3e6;font-size:34px;margin:0}
+.soz .ust{font-size:26px;font-weight:600;color:#6d4ff2;margin-bottom:30px;letter-spacing:.02em}
+blockquote{font-size:72px;line-height:1.15;font-weight:700;letter-spacing:-.02em;max-width:1280px;position:relative;z-index:1}
+figure{position:relative;margin:0}figure img{display:block;width:100%;height:100%;object-fit:cover}
+figcaption{position:absolute;right:14px;bottom:10px;max-width:90%;font-size:13px;color:#fff;background:rgba(0,0,0,.45);padding:3px 8px;border-radius:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iki .sol{margin-right:640px;position:relative;z-index:1}.iki h2{font-size:56px}.iki li{font-size:30px}
+.iki figure{position:absolute;top:0;right:0;bottom:0;width:580px;overflow:hidden}
+.tam figure,.kapak.resimli figure{position:absolute;inset:0}.tam figure::after,.kapak.resimli figure::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,14,19,.86) 0,rgba(15,14,19,.55) 55%,rgba(15,14,19,.15))}
+.tam{justify-content:flex-end;padding-bottom:170px}.tam h2{color:#fff;position:relative;z-index:1;max-width:1100px}.tam .no{position:relative;z-index:1;color:#b9a8ff}
+.kapak.resimli .cizgi,.kapak.resimli h1,.kapak.resimli .alt{position:relative;z-index:1}.tam::after,.iki::after,.kapak.resimli::after{display:none}
+section.on h1,section.on h2,section.on blockquote,section.on .alt{animation:yukari .6s cubic-bezier(.2,.8,.2,1) both}
+section.on li{animation:yukari .5s cubic-bezier(.2,.8,.2,1) both}
+section.on li:nth-child(1){animation-delay:.15s}section.on li:nth-child(2){animation-delay:.3s}section.on li:nth-child(3){animation-delay:.45s}section.on li:nth-child(4){animation-delay:.6s}section.on li:nth-child(5){animation-delay:.75s}
+section.on .alt{animation-delay:.2s}section.on figure img{animation:yakin 9s ease-out both}
+@keyframes yukari{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes yakin{from{transform:scale(1.08)}to{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){section *{animation:none!important}}
+.alt-cubuk{position:absolute;left:130px;right:130px;bottom:56px;display:flex;align-items:center;gap:28px;font-size:20px;color:#8b86a0;z-index:2}
+.alt-cubuk .ad{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ilerleme{position:absolute;left:0;bottom:0;height:6px;background:#6d4ff2;transition:width .3s;z-index:2}
+.kapakta .alt-cubuk{color:#7d74a8}
+@media print{@page{size:1600px 900px;margin:0}html,body{overflow:visible;background:none}#sahne{position:static;transform:none!important;margin:0}section{display:flex!important;position:relative;page-break-after:always;width:1600px;height:900px;animation:none}.alt-cubuk,.ilerleme{display:none}}
+</style></head><body><div id="sahne">${slaytlar.join('')}<div class="alt-cubuk"><span class="ad">${esc(baslik)}</span><span class="sayi"></span></div><div class="ilerleme"></div></div><script>
+const s=[...document.querySelectorAll('section')],z=document.getElementById('sahne');let i=0;
+const olcek=()=>{z.style.transform='scale('+Math.min(innerWidth/1600,innerHeight/900)+')'};addEventListener('resize',olcek);olcek();
+const g=(k)=>{i=Math.max(0,Math.min(s.length-1,k));s.forEach((e,j)=>e.classList.toggle('on',j===i));z.classList.toggle('kapakta',i===0);
+document.querySelector('.sayi').textContent=(i+1)+' / '+s.length;document.querySelector('.ilerleme').style.width=((i+1)/s.length*100)+'%'};
+addEventListener('keydown',(e)=>{if(['ArrowRight','ArrowDown','PageDown',' '].includes(e.key))g(i+1);if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key))g(i-1)});
+addEventListener('click',(e)=>g(i+(e.clientX<innerWidth/3?-1:1)));g(0);
+</script></body></html>`;
+}
 
 function isUnderHome(p) {
   const rel = path.relative(os.homedir(), p);

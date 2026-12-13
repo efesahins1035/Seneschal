@@ -287,6 +287,18 @@ test('WhatsApp: sohbetin son mesajları (sahibinin kendi yazdıkları "Sen") ola
   assert.equal(events[0].data.oncesi.length, 3, 'gelen mesajın kendisi tekrar edilmez');
 });
 
+// Persona 17: 17 gün önceki "ameliyat bitti" mesajı yeni haber sanıldı
+test('WhatsApp: bağlamdaki 6 saatten eski mesajın günü yazılır', async () => {
+  const { wa, client, events } = await setup();
+  const simdi = Date.parse('2027-06-25T13:00:00+03:00') / 1000;
+  client.chatMessages = async () => [
+    { fromMe: false, type: 'chat', body: 'Ameliyat bitti, babanın durumu iyi', t: Date.parse('2027-06-08T11:30:00+03:00') / 1000 },
+    { fromMe: false, type: 'chat', body: 'Ada yemek yedin mi', t: simdi },
+  ];
+  await wa.handle(msg({ from: 'z@c.us', id: { _serialized: 'k2', remote: 'z@c.us' }, t: simdi, body: 'Ada yemek yedin mi' }));
+  assert.match(events[0].text, /- \(8 Haz, eski\) Zeynep: Ameliyat bitti/);
+});
+
 test('WhatsApp: bekleme süresinde sahibi sohbeti okuduysa olay "görüldü" gider; okumadıysa normal', async () => {
   const { wa, client, events } = await setup();
   wa.okunduMs = 20;

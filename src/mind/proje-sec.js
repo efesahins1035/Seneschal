@@ -24,7 +24,7 @@ export async function projeSec({ store, llm, oturum, log }) {
   if (!o || o.arsiv || o.proje_kaynak === 'sahip' || o.kanal) return null;
   const n = store.db.prepare("SELECT COUNT(*) n FROM messages WHERE oturum = ? AND role = 'sahip'").get(o.id).n;
   if (!bakilirMi(n)) return null;
-  const projeler = store.projects().map((p) => p.ad);
+  const projeler = store.projects({ arsiv: true }).map((p) => p.ad);
   const satirlar = store.sessionMessages(o.id, 14).map((m) => `${m.role === 'sahip' ? 'Sahibin' : 'Sen'}: ${String(m.text || '').replace(/\s+/g, ' ').slice(0, 400)}`).join('\n');
   let r;
   try {

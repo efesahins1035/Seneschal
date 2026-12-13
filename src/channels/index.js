@@ -23,7 +23,7 @@ export function sesliSoru(text) {
 }
 
 // sesliUygun(): kendiliginden sesli soylemek icin { ok, neden } (sahibi basinda mi, sessiz saat mi); app.js verir
-export function createSay({ store: initial, ref = null, bus, telegram = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal', sesliCevap = null, sesliUygun = () => ({ ok: false, neden: 'bilinmiyor' }) }) {
+export function createSay({ store: initial, ref = null, bus, telegram = null, discord = null, notify = toast, speak = speakAloud, speakUrgent = () => false, ulasma = null, ortam = () => 'normal', sesliCevap = null, sesliUygun = () => ({ ok: false, neden: 'bilinmiyor' }) }) {
   // ref verilirse depo her cagrida ondan okunur (sifirlamadan sonra yeni depo)
   return async function say(raw, { urgency = 'normal', channel = null, kind = 'mesaj', actionId = null, widgets = [], oturum = null, zorunlu = false, olay = null, sesli = false, olcum = null, yol = 'yaz', sessizOku = false } = {}) {
     const store = ref?.store || initial;
@@ -41,7 +41,7 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
     if (olay) store.setMessageMeta(msg.id, { olay });
     // Sahibin bilgisayarda sesli sorusuna cevap: hoparlorden okunur (arayuz ayrica okumaz)
     // sessizOku: durum mesajlari (ornegin 'modele ulasamiyorum') hicbir yoldan sesli okunmaz
-    const hoparlor = urgency === 'cevap' && sesli && !sessizOku && channel !== 'telegram';
+    const hoparlor = urgency === 'cevap' && sesli && !sessizOku && !['telegram', 'discord'].includes(channel);
     // Kendiliginden sesli soyleme (zihin yol: 'sesli' secti): yalniz sahibi basindayken ve ortam uygunken
     let sesliYol = null;
     if (yol === 'sesli' && ['normal', 'acil'].includes(urgency) && kind === 'mesaj') {
@@ -77,6 +77,8 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
       if (html) return telegram.send(html, { ...(buttons ? { buttons } : {}), html: true, duz: t });
       return buttons ? telegram.send(t, { buttons }) : telegram.send(t);
     };
+    // Discord'da dugme yok: izin sorusu ve golge rapora yazili onay yolu eklenir (mind CMD.karar)
+    const dcMetin = (t) => (actionId != null && kind === 'onay' ? `${t}\n\n(Onay: "evet #${actionId}" ya da "hayır #${actionId}")` : actionId != null && kind === 'rapor' ? `${t}\n\n(Yapmamı istersen: "yap #${actionId}")` : t);
     const tasks = [];
     if (urgency === 'cevap') {
       // Sahibi Telegram'a sesli yazdiysa cevap da sesli: ses balonu + altinda metin. Olmazsa duz metin.
@@ -87,6 +89,10 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
           ? sesli(ses || text).then((buf) => (text.length <= 1024 ? telegram.sendVoice(buf, { caption: text }) : telegram.sendVoice(buf).then(() => tgSend(text)))).catch(() => tgSend(text))
           : tgSend(text));
       }
+      // Discord'dan yazdiysa cevap da Discord'a (duz metin; onay icin "yap #N" yazilir)
+      if (channel === 'discord' && discord) tasks.push(discord.send(dcMetin(text)));
+      // Telefondaki son kanal: kendiliginden bildirim ikisine birden gitmez (Persona 17: her bildirim telefona iki kez dustu)
+      if (channel === 'telegram' || channel === 'discord') store.set('telefon_kanali', channel);
       // Gorunmezlik: sunum/toplanti/yayinda yuksek sesle konusmaz (cevap ekranda durur)
       if (hoparlor) {
         let sesYok = false;
@@ -112,19 +118,31 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, no
           : notify(identity(store).ad || 'Seneschal', text, { loud: urgency === 'acil' }));
       }
       // Telegram: bildirim.telegram en dusuk onemi belirler ('cevap' etkilenmez); zorunlu (tehlike alarmi) hicbir filtreye takilmaz
+      // Tehlike alarmi metni zaten 🚨 ile baslar: telefona iki kez dusmesin (Persona 17)
+      const alarmli = (t) => (t.startsWith('🚨') ? t : `🚨 ${t}`);
       const tg = ayar('bildirim.telegram');
-      const tgOk = zorunlu || tg === 'normal' || (tg === 'acil' && urgency === 'acil');
+      const dc = ayar('bildirim.discord');
+      const dcUygun = Boolean(discord?.bagli?.()) && (zorunlu || dc === 'normal' || (dc === 'acil' && urgency === 'acil'));
+      let tgOk = zorunlu || tg === 'normal' || (tg === 'acil' && urgency === 'acil');
+      let dcOk = Boolean(discord) && (zorunlu || dc === 'normal' || (dc === 'acil' && urgency === 'acil'));
+      // Ikisi de uygunsa acil olmayan bildirim yalniz sahibinin telefonda son yazdigi kanala gider (varsayilan Telegram);
+      // acil ve tehlike alarmi ikisine de
+      if (tgOk && dcUygun && telegram?.bagli?.() && urgency !== 'acil' && !zorunlu) {
+        if (store.get('telefon_kanali', 'telegram') === 'discord') tgOk = false; else dcOk = false;
+      }
       if (telegram && tgOk) {
-        if (gordum) tasks.push(telegram.send(`🚨 ${text}`, { buttons: gordum }));
+        if (gordum) tasks.push(telegram.send(alarmli(text), { buttons: gordum }));
         else if (sesliYol && !sesliYol.ok && urgency === 'normal' && sesliCevap?.()) {
           // Sesli soylemek istedi ama sahibi masada degil: telefonuna sesli mesaj (metni altinda, tepki dugmeleriyle)
           const uret = sesliCevap();
           const dugme = tepkiSatiri ? [tepkiSatiri] : null;
           tasks.push(uret(ses || text).then((buf) => telegram.sendVoice(buf, { caption: text, buttons: dugme }).then(() => store.setMessageMeta(msg.id, { yol: 'telegram-sesli' })))
             .catch(() => telegram.send(text, dugme ? { buttons: dugme } : {})));
-        } else if (tepkiSatiri && !buttons) tasks.push(telegram.send(urgency === 'acil' ? `🚨 ${text}` : text, { buttons: [tepkiSatiri] }));
-        else tasks.push(tgSend(urgency === 'acil' ? `🚨 ${text}` : text));
+        } else if (tepkiSatiri && !buttons) tasks.push(telegram.send(urgency === 'acil' ? alarmli(text) : text, { buttons: [tepkiSatiri] }));
+        else tasks.push(tgSend(urgency === 'acil' ? alarmli(text) : text));
       }
+      // Discord: bildirim.discord en dusuk onemi belirler (Telegram gibi); dugme yok, onay icin numara yazilir
+      if (dcOk) tasks.push(discord.send(dcMetin(urgency === 'acil' ? alarmli(text) : text)));
       if (urgency === 'acil' && speakUrgent() && !pol.sesYok && !sesliYol?.ok) tasks.push(speak(ses || text));
     }
     // acil + sesli: her zamanki yollar (bildirim, Telegram, ulasma) da isler; ayrica hemen sesli

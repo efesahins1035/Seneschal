@@ -10,7 +10,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL,
   text TEXT NOT NULL, data TEXT, salience REAL, why TEXT,
-  status TEXT NOT NULL DEFAULT 'yeni'            -- yeni | not_edildi | dusunuldu | hata
+  status TEXT NOT NULL DEFAULT 'yeni'            -- yeni | not_edildi | dusunuldu | hata | sus_bekliyor
 );
 CREATE INDEX IF NOT EXISTS events_status ON events(status, ts);
 
@@ -642,22 +642,23 @@ export class Store {
     if (kaynak === 'oto' && o.proje_kaynak === 'sahip') return false;
     const ad = projeAdi(proje);
     // Ayni proje farkli yazilmissa (buyuk/kucuk harf) mevcut ad kullanilir
-    const var_ = ad ? this.projects().find((x) => trFold(x.ad) === trFold(ad)) : null;
+    const var_ = ad ? this.projects({ arsiv: true }).find((x) => trFold(x.ad) === trFold(ad)) : null;
     return this.db.prepare('UPDATE oturumlar SET proje = ?, proje_kaynak = ? WHERE id = ?').run(var_?.ad || ad || null, kaynak, o.id).changes > 0;
   }
   // Projeyi butun sohbetleriyle yeniden adlandirir (kaynaklari degismez). Yeni ad baska bir projeyse ikisi birlesir.
   renameProject(eski, yeni) {
     const ad = projeAdi(yeni);
     if (!ad || !String(eski || '').trim()) return 0;
-    const var_ = this.projects().find((x) => trFold(x.ad) === trFold(ad));
+    const var_ = this.projects({ arsiv: true }).find((x) => trFold(x.ad) === trFold(ad));
     const hedef = var_?.ad || ad;
     const ids = this.db.prepare('SELECT id, proje FROM oturumlar WHERE proje IS NOT NULL').all().filter((o) => trFold(o.proje) === trFold(eski)).map((o) => o.id);
     for (const id of ids) this.db.prepare('UPDATE oturumlar SET proje = ? WHERE id = ?').run(hedef, id);
     return ids.length;
   }
   // Arsivde olmayan sohbetlerin projeleri: [{ ad, n, updated }] (son kullanilan once)
-  projects() {
-    return this.db.prepare('SELECT proje AS ad, COUNT(*) AS n, MAX(updated) AS updated FROM oturumlar WHERE proje IS NOT NULL AND proje != \'\' AND arsiv = 0 GROUP BY proje ORDER BY MAX(updated) DESC').all();
+  // arsiv: arsivdeki sohbetlerin projeleri de (Persona 16: tez sohbetleri arsivlenince "Tez" bilinmez oldu, yeni ad uyduruldu)
+  projects({ arsiv = false } = {}) {
+    return this.db.prepare(`SELECT proje AS ad, COUNT(*) AS n, MAX(updated) AS updated FROM oturumlar WHERE proje IS NOT NULL AND proje != '' ${arsiv ? '' : 'AND arsiv = 0'} GROUP BY proje ORDER BY MAX(updated) DESC`).all();
   }
   pinSession(id, on = true) { return this.db.prepare('UPDATE oturumlar SET sabit = ? WHERE id = ?').run(on ? 1 : 0, Number(id)).changes > 0; }
   // Oturumu ve mesajlarini siler; hafizaya (memories, konusmalar, ozet) dokunmaz
@@ -735,7 +736,7 @@ export class Store {
   }
 }
 
-const KANAL_ADI = { telegram: 'Telegram', whatsapp: 'WhatsApp', ses: 'Ses', senecharm: 'Senecharm' }; // panel disi sahip kanallari (panel/web: NULL)
+const KANAL_ADI = { telegram: 'Telegram', discord: 'Discord', whatsapp: 'WhatsApp', ses: 'Ses', senecharm: 'Senecharm' }; // panel disi sahip kanallari (panel/web: NULL)
 const sessionGap = () => ayar('oturum.araSaat') * 3600e3; // cagri aninda okunur
 
 // Aranabilir listeler: tablo, metin sutunlari, durum ve kaynak sutunu (yoksa null), zaman sutunu, siralama

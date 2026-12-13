@@ -25,11 +25,18 @@ export function yillikGunler(metinler) {
       const kucuk = cumle.toLocaleLowerCase('tr');
       const re = new RegExp(AY_RE.source, 'giu');
       let bas = 0;
+      let tur = null; // cumlede once gecen ozel gun turu ("doğum gün"): liste devami ("Ozan'ın 2 Ağustos") ona sayilir
       for (const t of kucuk.matchAll(re)) {
         const son = t.index + t[0].length;
-        const parca = cumle.slice(bas, son).replace(/^[\s,]+/, '').trim();
+        let parca = cumle.slice(bas, son).replace(/^[\s,]+|^(ve|ile)\s+/giu, '').trim();
         bas = son;
-        if (!YILLIK_RE.test(parca) || /\b(19|20)\d\d\b/.test(cumle.slice(son, son + 6))) continue; // yilli tarih tek seferlik
+        if (/\b(19|20)\d\d\b/.test(cumle.slice(son, son + 6))) continue; // yilli tarih tek seferlik
+        const ozel = YILLIK_RE.exec(parca);
+        if (ozel) tur = ozel[0].toLocaleLowerCase('tr');
+        // Persona 16: "Kaan'ın doğum günü 9 Mart, Nurten'in 27 Kasım, Ozan'ın 2 Ağustos" -> yalniz ilki taniniyordu
+        // Liste ogesi: kisa ve tarihten sonra cumle ya da liste biter ("15 Şubat’ta ameliyat oldu" liste degil)
+        else if (tur && parca.split(/\s+/).length <= 4 && /^\s*(,|;|$|ve\s|\.)/u.test(cumle.slice(son))) parca = `${parca} (${/(gün|dönüm)$/u.test(tur) ? `${tur}ü` : tur})`;
+        else continue;
         const gun = Number(t[1]);
         const ay = AYLAR.indexOf(t[2]) + 1;
         if (gun < 1 || gun > 31 || ay < 1) continue;

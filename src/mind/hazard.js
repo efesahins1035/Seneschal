@@ -8,8 +8,11 @@ const HAZARD = new RegExp([
   // Guvenlik sirketi alarmlari (kapi/hareket sensoru): simulasyonda gece atolye alarmi sessiz kalmisti
   'sens[öo]r[üu]? tetiklendi', 'izinsiz giri[şs]', 'devriye y[öo]nlendirildi', 'hareket alg[ıi]land[ıi]',
   'bay[ıi]ld[ıi]', 'kalp krizi', 'nefes alam[ıi]yor', 'd[üu][şs]t[üu] (ve )?kalkam[ıi]yor', 'kan(ama)? durmuyor', 'ambulans [çc]a[ğg][ıi]r',
+  // Takip ve tehdit (Persona 17: eski sevgilinin "evinin önünden geçtim" SMS'i "onun mesajlarını getirme" dersiyle bastırıldı)
+  'evinin [öo]n[üu]nden ge[çc]tim', 'kap[ıi]n[ıi]n [öo]n[üu]ndeyim', 'seni (izliyorum|takip ediyorum)', 'nerede oturdu[ğg]unu biliyorum',
+  'foto[ğg]raflar[ıi]n[ıi] yayar[ıi]m', 'herkese yayar[ıi]m', '[öo]ld[üu]r[üu]r[üu]m',
   'smoke (alarm|detector)', 'fire alarm', 'gas leak', 'carbon monoxide', 'intruder alarm', 'fall detected', 'd[üu][şs]me alg[ıi]land[ıi]',
 ].join('|'), 'iu');
 
 // Sahibinin kendi sohbet mesajlari degil, dunyadan gelen olaylar (ev, telefon, WhatsApp, e-posta...)
-export const isHazard = (e) => Boolean(e && !['web', 'telegram', 'kendim', 'ritim', 'gorunum'].includes(e.source) && HAZARD.test(String(e.text || '').toLocaleLowerCase('tr')));
+export const isHazard = (e) => Boolean(e && !['web', 'telegram', 'discord', 'kendim', 'ritim', 'gorunum'].includes(e.source) && HAZARD.test(String(e.text || '').toLocaleLowerCase('tr')));

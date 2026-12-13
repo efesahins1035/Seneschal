@@ -64,7 +64,7 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
     ['hafıza', memoryContext(store, query)],
     ['ilişkiler', iliskiMetni(store, { olaylar: events, metin: userText || '' })],
     ['durum', durum.map((x) => x.metin).join('\n\n')],
-    ['kanal notu', trigger === 'sahip' && channel === 'telegram' ? "Sahibin şu an Telegram'dan (büyük ihtimalle telefondan) yazıyor: en çok 3-4 cümle; uzun içerik gerekiyorsa özet ver ve devamını isteyip istemediğini sor. Sesli okunacaksa 1-2 cümle." : ''],
+    ['kanal notu', trigger === 'sahip' && channel === 'telegram' ? "Sahibin şu an Telegram'dan (büyük ihtimalle telefondan) yazıyor: en çok 3-4 cümle; uzun içerik gerekiyorsa özet ver ve devamını isteyip istemediğini sor. Sesli okunacaksa 1-2 cümle." : trigger === 'sahip' && channel === 'discord' ? "Sahibin şu an Discord'dan yazıyor: kısa yaz; uzun içerikte özet ver." : ''],
     ['ek not', ekNotText()],
   ].filter(([, m]) => Boolean(m));
   const system = ust.map(([, m]) => m).join('\n\n---\n\n');
@@ -79,7 +79,7 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
     const session = currentSession(store, undefined, { oturum }).messages;
     const history = (messageId ? session.filter((m) => m.id < messageId) : session.slice(0, -1)).slice(-ayar('hafiza.gecmisMesaj'));
     for (const m of history) {
-      const tag = m.role === 'sahip' ? (m.channel === 'telegram' ? '[telegram] ' : '') : (['web', 'telegram'].includes(m.channel) ? '' : `[${m.channel}] `);
+      const tag = m.role === 'sahip' ? (['telegram', 'discord'].includes(m.channel) ? `[${m.channel}] ` : '') : (['web', 'telegram', 'discord'].includes(m.channel) ? '' : `[${m.channel}] `);
       const ek = m.meta?.ekler?.length ? ` [${m.meta.ekler.length} görsel gönderdi]` : '';
       messages.push({ role: m.role === 'sahip' ? 'user' : 'assistant', content: `${tag}${m.text}${ek}` });
     }

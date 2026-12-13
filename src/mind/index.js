@@ -402,6 +402,14 @@ export class Mind {
       // Senecharm acikken arka plan bekler; bekleyenlerde tehlike varsa beklemez
       // Kod isinin sonucu da beklemez (sahibi onu bekliyor)
       if (this.senecharmAcik() && !this.store.db.prepare("SELECT id, ts, source, kind, text FROM events WHERE status = 'yeni' ORDER BY id DESC LIMIT 2000").all().some((e) => isHazard(e) || e.source === 'kod')) return;
+      // Sus bittiyse (devam ya da suresi doldu) sus sirasinda bekletilen olaylar dusunulmeye doner
+      if (!this.gate.muted) {
+        const bekleyen = this.store.db.prepare("SELECT id FROM events WHERE status = 'sus_bekliyor'").all().map((r) => r.id);
+        if (bekleyen.length) {
+          this.store.db.prepare("UPDATE events SET status = 'yeni' WHERE status = 'sus_bekliyor'").run();
+          this.store.set('sus_sonrasi', [...new Set([...(this.store.get('sus_sonrasi', []) || []), ...bekleyen])].slice(-200));
+        }
+      }
       const pending = this.store.pendingEvents(25);
       if (!pending.length) {
         // Biten konusma once ozetlenir (her turda bir tane): sonraki konusmalara ozet olarak tasinir
@@ -507,12 +515,21 @@ export class Mind {
     // Kendine biraktigi notlar dikkatten gecmez: zaten onemli oldugunu kendisi soylemis
     // Kendine biraktigi notlar ve gunun ritmi (gune baslama, donus, aksam) dikkatten gecmez: zaten 'simdi dusun' demekler
     // Tehlike olaylari da (duman, yangin, gaz...) dikkatten gecmez: her zaman dusunulur
-    // Gelmeyen bir soz kendi bekledigi seydir: dogrudan dusunulur. Kendi fark ettigi duzenin bozulmasi dikkatten gecer.
-    const direct = (e) => ['kendim', 'ritim', 'gorunum'].includes(e.source) || (e.source === 'beklenti' && e.kind === 'gelmedi') || isHazard(e);
+    // Gelmeyen bir soz ve cevapsiz kalan hatirlatma kendi bekledigi seydir: dogrudan dusunulur. Kendi fark ettigi duzenin bozulmasi dikkatten gecer.
+    // Sus sirasinda dikkatten gecip bekletilenler sus bitince yeniden dikkatten gecmez: dogrudan dusunulur
+    const susSonrasi = new Set(this.store.get('sus_sonrasi', []) || []);
+    const direct = (e) => ['kendim', 'ritim', 'gorunum'].includes(e.source) || (e.source === 'beklenti' && ['gelmedi', 'cevapsiz'].includes(e.kind)) || isHazard(e) || susSonrasi.has(e.id);
     const own = events.filter(direct);
     const rest = events.filter((e) => !direct(e));
+    if (susSonrasi.size) this.store.set('sus_sonrasi', [...susSonrasi].filter((id) => !own.some((e) => e.id === id)));
     const judged = rest.length ? await triage({ llm: this.llm, store: this.store, events: rest }) : [];
     for (const j of judged) if (!j.think) this.store.markEvent(j.event.id, { status: 'not_edildi', salience: j.salience, why: j.why });
+    // Persona 16: sus acikken "dusun" denen olay (Kaan: "markete ugrar misin") PAS ile kapandi, sus bitince hic soylenmedi.
+    // Sus surerken boyle olaylar dusunulmez, bekler (tehlike haric: o hep dusunulur); sus bitince ilk turda dusunulur.
+    if (this.gate.muted) {
+      for (const j of judged.filter((x) => x.think)) this.store.markEvent(j.event.id, { status: 'sus_bekliyor', salience: j.salience, why: j.why });
+      judged.splice(0, judged.length, ...judged.filter((x) => !x.think));
+    }
     const hot = [...own, ...judged.filter((j) => j.think).map((j) => j.event)];
     for (const j of judged.filter((x) => x.think)) this.store.markEvent(j.event.id, { status: 'yeni', salience: j.salience, why: j.why });
     const onem = new Map(judged.map((j) => [j.event.id, Number(j.salience) || 0]));
@@ -552,6 +569,13 @@ export class Mind {
       if (kritik.length && !soyledi && !isledi && !isPas(r.text) && String(r.text || '').trim()) {
         const ozet = kritik.map((e) => e.text).join(' · ').slice(0, 400);
         await this.gate.execute('sahibine_soyle', { mesaj: `${String(r.text).trim().slice(0, 500)} (${ozet})`, aciliyet: 'acil' }, { trigger: 'olay', event: kritik[0] }).catch(() => {});
+      }
+      // Cevapsiz kalan isi kendisi yaptiysa (taslak) ama "hazirladim" demeyi metne yazip sahibine_soyle'yi cagirmadiysa:
+      // yapilan is sahibinden saklanmaz, karar metni normal bildirimle gider
+      const cevapsiz = group.find((e) => e.source === 'beklenti' && e.kind === 'cevapsiz');
+      const yapti = (r.used || []).some((u) => u.name === 'taslak_yaz' && u.ok !== false);
+      if (cevapsiz && yapti && !soyledi && !isPas(r.text) && String(r.text || '').trim()) {
+        await this.gate.execute('sahibine_soyle', { mesaj: String(r.text).trim().slice(0, 600) }, { trigger: 'olay', event: cevapsiz }).catch(() => {});
       }
       // Model PAS dediyse ve bir sey yapmadiysa dusunce yayinlanmaz (kayda yine de yazildi)
       const bos = !r.used?.length && isPas(r.text);

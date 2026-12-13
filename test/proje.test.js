@@ -69,3 +69,27 @@ test('sohbet_projesi yalniz sahibin turunda: olay turunda calismaz, acik sohbeti
   assert.equal(s.ok, true);
   assert.equal(store.getSession(o).proje, 'Ödev');
 });
+
+// Persona 16 #1: ayni tez uc projeye bolundu ("Yüksek Lisans Tezi", "Tez", "Mikrobiyom Tezi"); arsivlenen projeler bilinmez oldu
+test('sohbet_projesi: bilinen projeler varken yeni ad ancak yeni:true ile kurulur; arsivdeki proje de bilinir', () => {
+  const store = openDb(':memory:');
+  const a = store.addMessage({ role: 'sahip', text: 'tezimin yöntem bölümü' });
+  assert.match(tool('sohbet_projesi').run({ proje: 'Yüksek Lisans Tezi' }, { store, oturum: a.oturum }), /projesinde/, 'ilk proje sorgusuz');
+  const b = store.newSession();
+  store.addMessage({ role: 'sahip', text: 'Leyla Hoca veri setini gönderecek', oturum: b.id });
+  const r = tool('sohbet_projesi').run({ proje: 'Tez' }, { store, oturum: b.id });
+  assert.match(r, /koyulmadı.*Bilinen projeler: Yüksek Lisans Tezi.*yeni: true/s);
+  assert.equal(store.getSession(b.id).proje, null);
+  assert.match(tool('sohbet_projesi').run({ proje: 'yüksek lisans tezi' }, { store, oturum: b.id }), /"Yüksek Lisans Tezi" projesinde/);
+  const c = store.newSession();
+  store.addMessage({ role: 'sahip', text: 'düğün mekanı', oturum: c.id });
+  assert.match(tool('sohbet_projesi').run({ proje: 'Düğün', yeni: true }, { store, oturum: c.id }), /"Düğün" projesinde/);
+  // Tez sohbetleri arsive gidince proje yine bilinir; yeni sohbet ayni ada oturur, yeni ad kurulmaz
+  store.archiveSession(a.oturum); store.archiveSession(b.id);
+  assert.deepEqual(store.projects().map((p) => p.ad), ['Düğün']);
+  const d = store.newSession();
+  store.addMessage({ role: 'sahip', text: 'jüri sunumu', oturum: d.id });
+  assert.match(tool('sohbet_projesi').run({ proje: 'Tez Jürisi' }, { store, oturum: d.id }), /Yüksek Lisans Tezi/);
+  assert.match(tool('sohbet_projesi').run({ proje: 'Yüksek Lisans Tezi' }, { store, oturum: d.id }), /projesinde/);
+  assert.deepEqual(store.projects().map((p) => p.ad).sort(), ['Düğün', 'Yüksek Lisans Tezi']);
+});

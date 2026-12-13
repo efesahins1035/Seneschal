@@ -116,6 +116,7 @@ export function channelsText(services = {}) {
       : wa ? '- WhatsApp: bağlanıyor ya da bağlantı kesik (Ayarlar → WhatsApp).'
         : '- WhatsApp: bağlı değil; sahibin Ayarlar → WhatsApp → Bağla ile QR okutarak bağlar.',
     tg?.owner ? '- Telegram: bağlı; sahibinle oradan da konuşursun.' : '- Telegram: bağlı değil (Ayarlar → Telegram).',
+    ...(services.discord?.owner ? ['- Discord: bağlı (yalnız sahibinle DM); sahibinle oradan da konuşursun.'] : []),
     services.email?.ready ? `- E-posta: bağlı${services.email.cfg?.user ? ` (${services.email.cfg.user})` : ''}. Yeni postalar birkaç dakika içinde sana olay olarak gelir. Sahibin isterse eposta_oku ile kutudaki son postalara ya da bir postanın metnine bakabilirsin (salt okunur). Göndermek eposta_gonder ile, yetki kapısından.`
       : '- E-posta: bağlı değil; sahibin Ayarlar → E-posta\'dan uygulama şifresiyle bağlar.',
     services.calendar?.ready && services.calendar.state?.ok === false ? `- Takvim: adres girilmiş ama okunamıyor: ${services.calendar.state.error} Beklemek bunu düzeltmez; sahibine nedenini ve ne yapması gerektiğini söyle.`
@@ -135,7 +136,7 @@ export function channelsText(services = {}) {
 
 // Baska kanalda (panel, Telegram...) az once konusulanlar: kanal basina oturum oldugu icin bir kanaldan yazinca digerindeki
 // son sohbet gorunmezdi. Diger kanal(lar)in en son oturumundan son 5 mesaj, yalniz son 6 saattekiler; ayni oturum tekrarlanmaz.
-const KANAL_ETIKET = { telegram: "Telegram'dan", whatsapp: "WhatsApp'tan", ses: 'sesle' };
+const KANAL_ETIKET = { telegram: "Telegram'dan", discord: "Discord'dan", whatsapp: "WhatsApp'tan", ses: 'sesle' };
 export function otherChannelsText(store, oturum = null, now = store.now(), { saat = 6, max = 5 } = {}) {
   const curId = oturum ?? store.activeSession()?.id ?? null;
   const curKanal = curId != null ? (store.getSession(curId)?.kanal ?? null) : null;
@@ -176,6 +177,13 @@ export function yerMetni(yer) {
   return `Sahibin ${ne}${ortam !== 'normal' ? `; ${ORTAM_ADI[ortam] || ortam}${sesYok ? ' (sesli söyleme olmaz)' : ''}` : ''}.${odakMetni}${basinda && !sesYok ? ' Ekrana bakmadan duyması gereken kısa bir şey varsa sahibine_soyle ile yol: sesli seçebilirsin.' : ''}`;
 }
 
+const gunAnahtari = (ts) => new Date(ts).toLocaleDateString('sv-SE');
+export function olayZamani(ts, now) {
+  const saat = new Date(ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  if (gunAnahtari(ts) === gunAnahtari(now)) return saat;
+  if (gunAnahtari(ts) === gunAnahtari(now - 86400e3)) return `dün ${saat}`;
+  return `${new Date(ts).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} ${saat}`;
+}
 export function situation(store, services = null, { recent = 4, oturum = null, musings = true, kanallar = false, parcali = false } = {}) {
   // parcali: [{ ad, metin }] (baglam olcumu icin; metin birlesik haliyle ayni)
   const parts = [];
@@ -224,7 +232,9 @@ ${muse.map((m) => `- ${new Date(m.ts).toLocaleTimeString('tr-TR', { hour: '2-dig
   const gk = karneMetni(store);
   if (gk) ekle('güven karnesi', gk);
   const ev = store.recentEvents(12).filter((e) => e.status !== 'yeni').reverse();
-  if (ev.length) ekle('son olaylar', `Son olaylar:\n${ev.map((e) => `- ${new Date(e.ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} [${e.source}] ${disKaynak(e) ? disIcerik(e.source, e.text.slice(0, 160)) : e.text.slice(0, 160)}${e.why ? ` → ${e.why.slice(0, 120)}` : ''}`).join('\n')}`);
+  // Bugun olmayan olayin gunu de yazilir (Persona 17: dunku 09:12 oltalama SMS'i ve 11:40 kargo "bugun" sanilip ertesi
+  // sabah yeniden, yanlis saatle soylendi)
+  if (ev.length) ekle('son olaylar', `Son olaylar:\n${ev.map((e) => `- ${olayZamani(e.ts, store.now())} [${e.source}] ${disKaynak(e) ? disIcerik(e.source, e.text.slice(0, 160)) : e.text.slice(0, 160)}${e.why ? ` → ${e.why.slice(0, 120)}` : ''}`).join('\n')}`);
   if (store.get('sus', false)) ekle('sus', "DİKKAT: Sahibin 'sus' dedi. Proaktif bildirim ve dışa dönük eylem yok; sadece sessiz not.");
   return parcali ? parts : parts.map((x) => x.metin).join('\n\n');
 }

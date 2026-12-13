@@ -44,6 +44,10 @@ test('ayni acil haber ikinci kez acil gitmez, normal bildirime iner', async () =
   await t.run({ mesaj: 'Annenin acil mesajını gördün mü? Baban göğüs sıkışmasıyla acile kaldırılmış.', aciliyet: 'acil' }, { say, gate, trigger: 'olay' });
   await t.run({ mesaj: 'Evde yangın alarmı çalıyor, duman var.', aciliyet: 'acil' }, { say, gate, trigger: 'olay' });
   assert.deepEqual(said.map((s) => s.urgency), ['acil', 'normal', 'acil']);
+  // Persona 17: ertesi gün (17 saat sonra) aynı haber yine acil gitti; pencere 48 saat
+  gate.store.now = () => Date.parse('2026-12-09T10:00:00+03:00');
+  await t.run({ mesaj: 'Babanın göğüs sıkışması mesajına hâlâ yanıt yok; şimdi ara.', aciliyet: 'acil' }, { say, gate, trigger: 'olay' });
+  assert.equal(said.at(-1).urgency, 'normal');
 });
 
 // ---------------- Persona 1, 2. tur ----------------

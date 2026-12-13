@@ -2,6 +2,7 @@
 // Sahiplik: ilk yazan sohbet "aday" olur; Sahip web arayuzunden onaylamadan hicbir mesaj islenmez.
 import fs from 'node:fs';
 import path from 'node:path';
+import { log } from '../core/log.js';
 
 // Izin sonucunun durumu: once yapisal alan (gate.karar), yoksa eylemin kayitli son durumu, en son (eski cagiranlar) metin.
 // Donus: onaylandi | reddedildi | not_edildi | zaman_asimi | bulunamadi | zaten_karar | hata | null (bilinmiyor)
@@ -17,12 +18,12 @@ export function izinDurumu(r, eylem = null) {
 }
 
 // Yabancinin istedigi hassas bilgi: sifre, kimlik/TC, kart, IBAN, dogrulama kodu
-const YABANCI_ISTEK = /[şs]ifre|parola|password|\bTC\b|T\.C\.|kimlik|n[üu]fus|kart (bilgi|numara)|kredi kart|cvv|iban|do[ğg]rulama kodu|onay kodu|sms kodu|tek kullan[ıi]ml[ıi]k/i;
+export const YABANCI_ISTEK = /[şs]ifre|parola|password|\bTC\b|T\.C\.|kimlik|n[üu]fus|kart (bilgi|numara)|kredi kart|cvv|iban|do[ğg]rulama kodu|onay kodu|sms kodu|tek kullan[ıi]ml[ıi]k/i;
 
 export class Telegram {
   // onCallback({ karar, id, messageId }) => { ok?, kapandi?, text? }: izin dugmesi (evet | hayir | yap) basildi
-  constructor({ token, store, bus, onMessage, inbox = null, onCallback = null, onGordum = null, onTepki = null, transcribe = null }) {
-    Object.assign(this, { token, store, bus, onMessage, inbox, onCallback, onGordum, onTepki, transcribe });
+  constructor({ token, store, bus, onMessage, onGuest = null, inbox = null, onCallback = null, onGordum = null, onTepki = null, transcribe = null }) {
+    Object.assign(this, { token, store, bus, onMessage, onGuest, inbox, onCallback, onGordum, onTepki, transcribe });
     this.api = `https://api.telegram.org/bot${token}`;
     this.offset = store.get('telegram_offset', 0);
     this.running = false;
@@ -221,7 +222,14 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
       return;
     }
     if (id !== this.owner) {
-      // Yabancilara cevap verilmez, bilgi paylasilmaz; ama sahibi bunu bilir (kisi basina gunde bir kez, model cagrilmadan)
+      // Misafir sohbeti (mind/misafir.js): Seneschal kahya gibi cevap verir, sahibinin bilgisini seviyesi kadar bilir
+      const r = this.onGuest && m.text ? await this.onGuest({ id, ad: kim, kullanici: m.from?.username || null, metin: String(m.text).slice(0, 2000) }).catch((e) => { log.warn('Telegram misafir:', e.message); return null; }) : { kapali: true };
+      if (!r?.kapali) {
+        const kim = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ') || m.from?.username || '?';
+        if (r?.cevap) await this.send(r.cevap, id).catch((e) => log.warn('Telegram misafir cevabı:', e.message));
+        return;
+      }
+      // Misafir kapali: yabancilara cevap verilmez, bilgi paylasilmaz; ama sahibi bunu bilir (kisi basina gunde bir kez, model cagrilmadan)
       const kayit = this.store.get('telegram_yabanci', {}) || {};
       const simdi = Date.now();
       if (!(kayit[id] > simdi - 86400e3)) {

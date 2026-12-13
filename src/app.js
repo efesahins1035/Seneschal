@@ -25,7 +25,9 @@ import { createSay } from './channels/index.js';
 import { elevenReady, elevenSpeech, pcmToWav, countEleven } from './channels/eleven.js';
 import { yaziyaCevir } from './channels/yazi-motoru.js';
 import { speakAloud, stopSpeaking } from './hands/system.js';
-import { Telegram } from './channels/telegram.js';
+import { Telegram, YABANCI_ISTEK } from './channels/telegram.js';
+import { misafirTuru } from './mind/misafir.js';
+import { Discord } from './channels/discord.js';
 import { WhatsApp, findBrowser } from './channels/whatsapp.js';
 import { Tarayici, profilYolu } from './hands/tarayici.js';
 import { startWeb } from './channels/web.js';
@@ -81,8 +83,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   copilotDeposu({ oku: () => settings.get().oauth?.copilot || '', yaz: (v) => settings.update({ 'oauth.copilot': v }) });
   const llm = new SwitchableLLM(createProvider(settings.get().llm));
 
-  const status = { mcp: [], mcpIzle: [], model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
+  const status = { mcp: [], mcpIzle: [], model: { ok: null, error: null }, telegram: { ok: null, error: null, bot: null }, discord: { ok: null, error: null, bot: null }, whatsapp: { ok: null, error: null }, email: { ok: null, error: null, last: null }, notifications: { ok: null, error: null }, calendar: { ok: null, error: null }, startedAt: Date.now(), version: VERSION };
   let telegram = null;
+  let discord = null;
   let whatsapp = null;
   let waRetry = null;
   let waFails = 0; // ust uste basarisiz WhatsApp denemesi
@@ -113,7 +116,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     } finally { konusma(-1); }
   };
   let ulasma = null; // gate'ten sonra kurulur (son adim yetki kapisindan gecer)
-  const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()), sendVoice: (b, o) => telegram?.sendVoice(b, o), sesliCevapMi: () => Boolean(telegram?.sesliCevapMi?.()) }, ulasma: () => ulasma, ortam: () => rhythm?.ortam || 'normal',
+  const say = createSay({ ref: app, bus, notify, speak, speakUrgent: () => settings.get().voice.speakUrgent, telegram: { send: (t, o) => (telegram?.owner ? telegram.send(t, o) : Promise.resolve()), sendVoice: (b, o) => telegram?.sendVoice(b, o), sesliCevapMi: () => Boolean(telegram?.sesliCevapMi?.()), bagli: () => Boolean(telegram?.owner) }, discord: { send: (t) => (discord?.owner ? discord.send(t) : Promise.resolve()), bagli: () => Boolean(discord?.owner) }, ulasma: () => ulasma, ortam: () => rhythm?.ortam || 'normal',
     // Sesli cevap (Telegram): ElevenLabs sesi kuruluysa ve sahibi kapatmadiysa; MP3
     // Kendiliginden sesli soylemek: sahibi son 2 dk icinde klavye/fareye dokunduysa (basinda) ve sessiz saat degilse
     sesliUygun: () => {
@@ -223,6 +226,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   }
   Object.assign(app, { settings, store, bus, kapi, llm, gate, mind, email, calendar, status, dataDir, ulasma, version: VERSION, kilit: kilitKur(dataDir) });
   Object.defineProperty(app, 'telegram', { get: () => telegram });
+  Object.defineProperty(app, 'discord', { get: () => discord });
 
   // Yerel Ollama kapaliysa baslatmayi dene (en fazla 10 dakikada bir)
   let ollamaTriedAt = 0;
@@ -275,12 +279,53 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const token = settings.get().telegram.token;
     status.telegram = { ok: null, error: null, bot: null };
     if (!token) return;
-    telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram'), onCallback: telegramKarar, onGordum: (id) => { ulasma.gordum(id, 'telegram'); bus.ui({ type: 'refresh' }); }, onTepki: (id, tepki) => app.mesajTepki(id, tepki),
+    telegram = new Telegram({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'telegram'), onGuest: misafir('telegram'), onCallback: telegramKarar, onGordum: (id) => { ulasma.gordum(id, 'telegram'); bus.ui({ type: 'refresh' }); }, onTepki: (id, tepki) => app.mesajTepki(id, tepki),
       // Sesli mesaj yaziya (ElevenLabs anahtari varsa; Ayarlar > Ses > Okuma)
       transcribe: (file) => (settings.get().ses.yaziyaCevir ? yaziyaCevir({ settings, store: app.store, file }) : null) });
     telegram.onStatus = (s) => { status.telegram = s; bus.ui({ type: 'status', status }); };
     telegram.start();
     gate.services.telegram = telegram;
+  }
+
+  // Misafir sohbeti (mind/misafir.js): ayar kapaliysa kanal eski davranisa doner (cevap yok, sahibine haber)
+  // Yeni misafir: sahibi bilir (say: sohbet gecmisine girer, sahibi "onu yakin yap" diyebilir)
+  function misafir(kanal) {
+    return async (m) => {
+      if (!settings.get().misafir?.acik) return { kapali: true };
+      const r = await misafirTuru({ llm, store: app.store, bus, gate, kanal, ...m, durum: misafirDurum });
+      if (r.yeni) {
+        const kim = `${r.misafir.ad}${r.misafir.kullanici && r.misafir.kullanici !== r.misafir.ad ? ` (@${r.misafir.kullanici})` : ''}`;
+        const hassas = YABANCI_ISTEK.test(m.metin) ? ' Şifre, kimlik ya da ödeme bilgisi istiyor: dolandırıcılık olabilir.' : '';
+        await say(`${kanal === 'discord' ? 'Discord' : 'Telegram'}'da ${kim} bana yazdı: "${m.metin.replace(/\s+/g, ' ').slice(0, 140)}". Yabancı olarak konuşuyorum, senin hakkında bir şey bilmiyor.${hassas}`, { urgency: 'normal', kind: 'mesaj' }).catch(() => {});
+      }
+      return r;
+    };
+  }
+  // Seviyenin izin verdigi kadar: musaitlik (bilgisayar basinda mi, odakta mi, su an takvimde bir sey var mi) ve bugunku program
+  function misafirDurum() {
+    const now = Date.now();
+    const yer = gate.services.yer;
+    let idle = null;
+    let odakVar = false;
+    try { idle = yer?.idle?.() ?? null; odakVar = Boolean(yer?.odak?.()); } catch {}
+    const gunBas = new Date(now); gunBas.setHours(0, 0, 0, 0);
+    const bugun = (calendar.range(gunBas.getTime(), gunBas.getTime() + 86400e3) || []).map((e) => ({ baslik: e.title || e.summary || 'Etkinlik', start: e.start, end: e.end }));
+    return { basinda: idle != null && idle < 120, odak: odakVar, simdi: bugun.filter((e) => e.start <= now && e.end >= now), bugun };
+  }
+
+  // Discord: yalniz DM, sahibi botun uygulamasinin sahibi (channels/discord.js)
+  function startDiscord() {
+    discord?.stop();
+    discord = null;
+    gate.services.discord = null;
+    const token = settings.get().discord.token;
+    status.discord = { ok: null, error: null, bot: null };
+    if (!token) return;
+    discord = new Discord({ token, store: app.store, bus, inbox: path.join(dataDir, 'gelen'), onMessage: (t) => mind.hear(t, 'discord'), onGuest: misafir('discord'),
+      transcribe: (file) => (settings.get().ses.yaziyaCevir ? yaziyaCevir({ settings, store: app.store, file }) : null) });
+    discord.onStatus = (s) => { status.discord = s; bus.ui({ type: 'status', status }); };
+    discord.start();
+    gate.services.discord = discord;
   }
 
   // WhatsApp (resmi degil; sahibi Ayarlar'dan acar). QR arayuze resim olarak gider.
@@ -367,6 +412,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     log.info('Ayar değişti:', keys.join(', '));
     if (keys.some((k) => k.startsWith('llm.'))) { llm.set(createProvider(settings.get().llm)); checkModel(); }
     if (keys.includes('telegram.token')) startTelegram();
+    if (keys.includes('discord.token')) startDiscord();
     if (keys.includes('whatsapp.enabled')) startWhatsApp();
     if (keys.includes('watchDirs') || keys.includes('pulseMinutes')) startSenses();
     if (keys.some((k) => k.startsWith('email.'))) email.start();
@@ -381,6 +427,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     log.info('Kanallar yeniden başlatılıyor');
     startMcp().catch((e) => log.warn('MCP:', e.message));
     startTelegram();
+    startDiscord();
     waFails = 0;
     await startWhatsApp();
     email.start();
@@ -433,7 +480,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     const backup = kalici ? null : path.join(dataDir, 'yedekler', stamp);
     if (backup) fs.mkdirSync(backup, { recursive: true });
     // Yeniden dogan kisiliktir, sahip degil: sahibin kanal baglantilari ve okunmus e-posta isareti korunur
-    const korunan = store.db.prepare("SELECT key, value FROM state WHERE key = 'telegram_owner' OR key LIKE 'email_last_uid:%'").all();
+    const korunan = store.db.prepare("SELECT key, value FROM state WHERE key IN ('telegram_owner', 'discord_owner') OR key LIKE 'email_last_uid:%'").all();
     store.db.close();
     app.ayna?.stop?.();
     // Ayna dosyalari da gider: kalsalar yeni veritabanina "sahibinin duzenlemesi" diye geri okunurlardi
@@ -454,6 +501,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     gate.perms();
     startSenses();
     startTelegram();
+    startDiscord();
     startNotifications();
     if (app.ayna && env.SENESCHAL_AYNA !== '0') app.ayna = ayna.baslat({ app, dataDir, bus });
     log.info(kalici ? 'Kalıcı olarak sıfırlandı.' : `Sıfırlandı; yedek: ${backup}`);
@@ -467,6 +515,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     try { const n = store.yaridaKalanlariKapat(); if (n) log.warn(`${n} yarıda kalan eylem hataya çevrildi.`); } catch (e) { log.warn('Yarıda kalan eylemler:', e.message); }
     startSenses();
     startTelegram();
+    startDiscord();
     startWhatsApp();
     email.start();
     startNotifications();
@@ -529,6 +578,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       await adim('saat', () => clock?.stop());
       await adim('ritim', () => rhythm?.stop());
       await adim('telegram', () => telegram?.stop());
+      await adim('discord', () => discord?.stop());
       await adim('whatsapp', () => whatsapp?.stop());
       await adim('tarayıcı', () => gate.services.tarayici?.kapat(), 3000);
       await adim('e-posta', () => email.stop());

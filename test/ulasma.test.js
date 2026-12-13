@@ -146,21 +146,29 @@ test('ulaşma: Telegram bağlı değilse o adım atlanır, zincir sonraki adıma
   assert.equal(ses.length, 1);
 });
 
-test('ulaşma: son çare kişi yetki kapısından geçer; gölge modda gönderilmez, içerik o kişiye gitmez', async () => {
-  const { store, say, u, ileri } = kur({ ulasma: { kisi: 'Annem', kisiDk: 20 } });
+// Efe'nin kararı (Persona 17): sahibin önceden seçtiği kişiye, diğer yollar denendikten sonra sabit "ulaşamıyorum" mesajı
+// onaysız gider; ulaşılamayan sahibine "yazayım mı?" diye sorulmaz. Modelin aynı kişiye yazması yine yetki kapısından geçer.
+test('ulaşma: son çare kişiye sabit mesaj onaysız gider, içerik gitmez; model aynı kişiye yazarsa gölgede kalır', async () => {
+  const { store, gate, say, u, ileri } = kur({ ulasma: { kisi: 'Annem', kisiDk: 20 } });
+  const giden = [];
+  gate.services = { ...(gate.services || {}), whatsapp: { state: { ok: true }, send: async (kisi, mesaj) => { giden.push({ kisi, mesaj }); return 'gönderildi'; } } };
   await say('Gizli acil içerik', { urgency: 'acil' });
   ileri(5 * DK); await u.tick();
   ileri(10 * DK); await u.tick();
   ileri(5 * DK);
   const r = await u.tick();
   assert.equal(r[0].ad, 'kisi');
-  assert.match(r[0].sonuc, /GÖLGE MOD/);
-  const a = store.recentActions(5).find((x) => x.tool === 'baskasina_mesaj');
-  assert.equal(a.status, 'golge');
-  assert.equal(a.args.kisi, 'Annem');
-  assert.doesNotMatch(a.args.mesaj, /Gizli/);
-  assert.match(a.args.mesaj, /Asaf, Efe'nin asistanı/);
+  assert.equal(giden.length, 1);
+  assert.equal(giden[0].kisi, 'Annem');
+  assert.doesNotMatch(giden[0].mesaj, /Gizli/);
+  assert.match(giden[0].mesaj, /Asaf, Efe'nin asistanı/);
+  assert.equal(store.recentActions(5).find((x) => x.tool === 'baskasina_mesaj').status, 'yapildi');
   assert.equal(u.acik().length, 0);
+  const m = await gate.execute('baskasina_mesaj', { kisi: 'Annem', mesaj: 'Efe iyi değil', neden: 'test' }, { trigger: 'olay' });
+  assert.match(m.text, /GÖLGE/);
+  const b = await gate.execute('baskasina_mesaj', { kisi: 'Can', mesaj: 'ulaşamıyorum', neden: 'test' }, { trigger: 'ulasma' });
+  assert.match(b.text, /GÖLGE/, 'seçilmemiş kişiye zincir de onaysız yazamaz');
+  assert.equal(giden.length, 1);
 });
 
 test('ulaşma: kişi acil servis olamaz (asla kademesi)', async () => {

@@ -10,6 +10,9 @@ export const DEFAULTS = {
   // Abonelik girisleri (OAuth izinleri, JSON; sifreli). Ayarlar > Model'deki giris dugmesi yazar, sahibi elle girmez.
   oauth: { chatgpt: '', copilot: '' },
   telegram: { token: '' },
+  discord: { token: '' },
+  // Sahibinden baskasi Discord/Telegram'dan yazinca kahya gibi konusur (mind/misafir.js); kapaliyken cevap yok
+  misafir: { acik: true },
   whatsapp: { enabled: false, blocked: [] },
   notifications: { enabled: false, skipApps: [] },
   calendar: { icalUrl: '', checkMinutes: 15 },
@@ -21,7 +24,7 @@ export const DEFAULTS = {
   oturum: { otoArsivGun: 0, araSaat: 3 }, // otoArsivGun 0 = kapali; araSaat: bu kadar sessizlikten sonra yeni konusma
   // Asagidakiler 2026-11-13'te ayar oldu (once kodda sabitti). Okuma: src/core/ayar.js ayar('bolum.alan')
   genel: { saatDilimi: 'Europe/Istanbul', ekNot: '', dil: 'tr' },
-  bildirim: { sessizBas: '00:00', sessizBit: '07:00', acilSessizde: true, saatteEnFazla: 4, telegram: 'normal', windows: true },
+  bildirim: { sessizBas: '00:00', sessizBit: '07:00', acilSessizde: true, saatteEnFazla: 4, telegram: 'normal', discord: 'normal', windows: true },
   hafiza: { gecmisMesaj: 20, baglamAnisi: 12, oncekiOzet: 5, yansitmaSaat: 6, taramaGun: 1, taramaSaat: 4, olaySaklamaGun: 30, yariOmurGun: 7, esikCanlilik: 0.15, odakGun: 3 },
   model: { dusunme: 'normal', kodaGec: true, yedek: '', zamanAsimiSn: 180, adimSiniri: 8 },
   algi: { basindaSn: 600, dosyaBeklemeSn: 4, yokSay: ['.crdownload', '.tmp', '.part', '.lnk'] },
@@ -62,6 +65,8 @@ export const RULES = {
   'bildirim.acilSessizde': { bool: true }, 'bildirim.windows': { bool: true },
   'bildirim.saatteEnFazla': { int: [1, 20] },
   'bildirim.telegram': { enum: ['normal', 'acil', 'hic'] },
+  'bildirim.discord': { enum: ['normal', 'acil', 'hic'] },
+  'misafir.acik': { bool: true },
   'hafiza.gecmisMesaj': { int: [4, 100] }, 'hafiza.baglamAnisi': { int: [0, 40] },
   'hafiza.oncekiOzet': { int: [0, 20] },
   'hafiza.yansitmaSaat': { int: [0, 72] }, 'hafiza.taramaGun': { int: [0, 30] }, 'hafiza.taramaSaat': { int: [0, 23] }, 'hafiza.olaySaklamaGun': { int: [7, 365] },
@@ -106,11 +111,11 @@ export function checkRule(k, v) {
   return v;
 }
 
-const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey', 'arama.token', 'web.braveKey', 'mcp.anahtarlar', 'llm.ollamaKey', 'oauth.chatgpt', 'oauth.copilot'];
+const SECRETS = ['llm.anthropicKey', 'llm.openaiKey', 'llm.geminiKey', 'telegram.token', 'discord.token', 'email.password', 'calendar.icalUrl', 'voice.elevenKey', 'arama.token', 'web.braveKey', 'mcp.anahtarlar', 'llm.ollamaKey', 'oauth.chatgpt', 'oauth.copilot'];
 const ENV = {
   'llm.provider': 'LLM_PROVIDER', 'llm.ollamaUrl': 'OLLAMA_URL', 'llm.ollamaModel': 'OLLAMA_MODEL',
   'llm.anthropicKey': 'ANTHROPIC_API_KEY', 'llm.openaiKey': 'OPENAI_API_KEY', 'llm.geminiKey': 'GEMINI_API_KEY', 'llm.fastModel': 'ANTHROPIC_FAST_MODEL', 'llm.deepModel': 'ANTHROPIC_DEEP_MODEL',
-  'telegram.token': 'TELEGRAM_BOT_TOKEN', 'voice.elevenKey': 'ELEVENLABS_API_KEY', 'web.braveKey': 'BRAVE_API_KEY', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES', museMinutes: 'MUSE_MINUTES',
+  'telegram.token': 'TELEGRAM_BOT_TOKEN', 'discord.token': 'DISCORD_BOT_TOKEN', 'voice.elevenKey': 'ELEVENLABS_API_KEY', 'web.braveKey': 'BRAVE_API_KEY', watchDirs: 'WATCH_DIRS', pulseMinutes: 'PULSE_MINUTES', museMinutes: 'MUSE_MINUTES',
 };
 
 // Arayuzun "varsayilana don" icin bildigi varsayilanlar: gizli alanlar yok (anahtarlar ve sifreler hic sifirlanmaz)

@@ -44,3 +44,14 @@ test('yillikDenetle: yil donumu araliktan (31 Aralik -> 1 Ocak)', () => {
   assert.equal(yillikDenetle(store, bus), 1);
   assert.match(olaylar[0].text, /2 gün sonra/);
 });
+
+// Persona 16 #1: "Kaan'in dogum gunu 9 Mart, Nurten'in 27 Kasim, Ozan'in 2 Agustos" -> yalniz ilk tarih taniniyordu
+test('yillikGunler: liste halinde yazilan ozel gunlerin hepsi bulunur; baska cumledeki tarih sayilmaz', () => {
+  const g = yillikGunler([
+    { id: 10, text: 'Ailenin doğum günleri: Kaan’ın doğum günü 9 Mart, Nurten’in 27 Kasım, Ozan’ın 2 Ağustos.' },
+    { id: 11, text: 'Toplantı 5 Mayıs. Yıldönümümüz 22 Eylül, ilk buluşmamız 3 Nisan.' },
+    { id: 12, text: 'Annemin doğum günü 1 Ocak, 15 Şubat’ta da ameliyat oldu ve hastanede uzun süre kaldı.' },
+  ]);
+  assert.deepEqual(g.map((x) => [x.gun, x.ay]), [[9, 3], [27, 11], [2, 8], [22, 9], [3, 4], [1, 1]]);
+  assert.match(g[2].metin, /Ozan’ın 2 Ağustos \(doğum günü\)/);
+});

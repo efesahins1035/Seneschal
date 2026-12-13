@@ -28,6 +28,8 @@ test('beceri: yazmak sorulur, izin metninde betiğin tamamı görünür; onaylan
   const b = B.getir(store, 'selamla');
   assert.equal(b.surum, 1);
   assert.equal(b.ozet, B.ozetle(TARIF.betik));
+  // Persona 17: düzenli istenen beceri zamana kurulmadı
+  assert.match(k.sonuc?.text || k.text || JSON.stringify(k), /kendine_not ile tekrar eden/);
 });
 
 test('beceri: geçersiz tarif sahibine sorulmaz, hata modele döner', async () => {

@@ -40,11 +40,13 @@ export const PERM_TOOLS = [
   ['beceri_yaz', 'Kendine yeni beceri (betik) yazıp kaydetmek'],
   ['beceri_calistir', 'Yazdığı becerileri çalıştırmak'],
   ['mcp_kur', 'Kendine yeni entegrasyon (MCP sunucusu) kurmak'],
+  ['misafire_yaz', 'Kendiliğinden bir misafire cevap yazmak'],
 ];
 
 // Sayilar Ayarlar'dan okunur (bildirim.saatteEnFazla, yetki.mesajGunluk, yetki.epostaGunluk)
 function limitOf(name) {
   if (name === 'sahibine_soyle') return { perHour: ayar('bildirim.saatteEnFazla') }; // proaktif bildirim (acil haric); sahibinin mesajina cevap sayilmaz
+  if (name === 'misafire_yaz') return { perDay: ayar('yetki.mesajGunluk') };
   if (name === 'baskasina_mesaj') return { perDay: ayar('yetki.mesajGunluk') };
   if (name === 'eposta_gonder') return { perDay: ayar('yetki.epostaGunluk') };
   return null;
@@ -128,6 +130,9 @@ export class Gate {
       await this.say(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, { urgency: this.quiet(false), kind: 'rapor', ...sayOpt });
       return { ok: false, text: "ENGELLENDİ: Acil servis/polis asla kendi kararınla aranmaz. Durumu sahibine açıkça anlat; gerekirse sahibine_soyle ile acil bildir." };
     }
+    // Onaylansa da yapilamayacak is izin sorusuna ya da golge rapora donusmez (asla kademesinden sonra: polis/acil servis her zaman kayda gecer; Discord'a mesaj "yap #29" diye hazirlanmisti)
+    const olmaz = tool.yapilamaz?.(args, { gate: this });
+    if (olmaz) return { ok: false, text: `YAPILAMAZ: ${olmaz}` };
     if (tool.museOnly && ctx?.trigger !== 'aklimdan') return { ok: false, text: 'Bu yetenek sadece kendi kendine düşünürken kullanılır.' };
     if (tool.birthOnly && !fromOwner) return { ok: false, text: 'Adını sadece sahibinle konuşurken koyabilirsin.' };
     if (tool.sahipOnly && !fromOwner) {
@@ -406,6 +411,7 @@ function tarayiciNe(a) {
 }
 
 function describe(name, a) {
+  if (name === 'misafire_yaz') return `Misafir ${a.kisi} kişisine (benim ağzımdan): "${a.mesaj}"`;
   if (name === 'baskasina_mesaj') return `${a.kisi} kişisine${a.kanal ? ` (${a.kanal})` : ''}: "${a.mesaj}"`;
   if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${kisaKomut(a.komut)}`;
   if (name === 'sayfa_oku') return `Şu sayfayı açmak istiyorum: ${a.url}`;

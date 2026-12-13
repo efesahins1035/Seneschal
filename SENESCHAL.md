@@ -75,6 +75,7 @@ Proaktif bir sistemi değerli yapan, ne zaman **yapmayacağını** bilmesidir. Y
 5. **Emin değilse sorar.** Belirsizlik yüksek ya da sonuç ağırsa tek eylem sahibine sormaktır. Sormanın bedeli küçük, yanlış eylemin bedeli büyüktür.
 6. **Gölge mod.** Başlangıçta hiçbir dışa dönük eylemi gerçekten yapmaz, "şunu yapardım" diye raporlar. Sahibinin "evet" ya da "saçmalama" tepkisinden öğrenir. Yetkiler güven geldikçe sahibi tarafından tek tek açılır.
 7. **Görünürlük ve fren.** Her eylem kayda geçer. Tek bir "sus" komutuyla bütün dışa dönük eylemler durur. Dışarıya gönderilen mesajlarda sıklık sınırı vardır.
+8. **Kapıdaki misafir.** Discord ya da Telegram'dan sahibinden başkası yazarsa kâhya gibi konuşur: kim olduğunu sorar, mesaj alır, sahibine iletir. Sahibinin bilgisini vermemesi modelin dikkatine bırakılmaz: misafir turunda önünde yalnız sahibinin verdiği seviyenin izin verdiği bilgi vardır (yabancı: hiçbir şey; tanıdık: müsait mi; yakın: bugünkü program). Herkes yabancı başlar; seviyeyi yalnız sahibi yükseltir. Misafir adına söz vermez, sahibinin adına bir şey yapmaz.
 
 ## 5. Bilinen sınırlar ve riskler
 

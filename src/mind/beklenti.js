@@ -7,8 +7,10 @@
 //   (zihin olayi dusunurken bunun beklenen sey oldugunu bilir).
 // - Gelmeyince: zamani gecince "beklenen olmadi" diye YENI bir olay dogar; ne yapilacagina zihin karar verir
 //   (cogu zaman sessiz not, bazen sahibine soylemek). Kural yok, muhakeme var.
-// Iki tur: 'soz' (biri soyledi ya da sahibi bekledigini soyledi; zihin `bekle` ile acar) ve 'duzen' (olay
-// gecmisinden kendisi fark eder: gunluk, haftalik, aylik tekrar). Sahibi iptal ettigi duzeni bir daha ogrenmez.
+// Uc tur: 'soz' (biri soyledi ya da sahibi bekledigini soyledi; zihin `bekle` ile acar), 'duzen' (olay
+// gecmisinden kendisi fark eder: gunluk, haftalik, aylik tekrar; sahibi iptal ettigi duzeni bir daha ogrenmez) ve
+// 'cevap' (sahibine bir sey soyledi, cevapsiz kalirsa ne yapacagini da not etti; sahibi herhangi bir kanaldan
+// yazinca kapanir, yazmazsa 'cevapsiz' olayi dogar ve isi kendisi yapabiliyorsa yapar).
 // Mahremiyet: kapida atilan (sahibinin okunmasini istemedigi) kisilerin olaylari hic kaydedilmedigi icin
 // onlardan duzen de ogrenilmez.
 import { TZ } from '../core/zaman.js';
@@ -75,6 +77,12 @@ export function guncelle(store, id, { durum, son } = {}) {
 
 export const bekleyenler = (store, limit = 30) => db(store).prepare("SELECT * FROM beklentiler WHERE durum = 'bekliyor' ORDER BY son LIMIT ?").all(limit);
 export const getir = (store, id) => db(store).prepare('SELECT * FROM beklentiler WHERE id = ?').get(id) || null;
+// Sahibine soyledigi ve cevapsiz kalirsa kendisinin yapacagi is (sahibine_soyle -> cevapsizsa)
+export function cevapBekle(store, { mesaj, yapacagim, son }) {
+  const ne = `Sahibine "${String(mesaj || '').replace(/\s+/g, ' ').trim().slice(0, 90)}" dedin; cevapsız kalırsa: ${String(yapacagim || '').trim()}`;
+  return ekle(store, { ne, son, tur: 'cevap' });
+}
+
 export const sonKapananlar = (store, gun = 2) => db(store).prepare("SELECT * FROM beklentiler WHERE durum IN ('geldi', 'gelmedi', 'soldu') AND updated >= ? ORDER BY updated DESC LIMIT 10").all(store.now() - gun * GUN);
 export const hepsi = (store) => db(store).prepare('SELECT * FROM beklentiler ORDER BY id').all();
 
@@ -91,7 +99,7 @@ function icerik(ev) {
 
 // Olay bu beklentiyi karsiliyor mu? Kimden ya da anahtar en az biri verilmis olmali (yoksa sadece zamaninda bakilir).
 export function karsilar(b, ev) {
-  if (!ev || IC.has(String(ev.source || '').split(':')[0])) return false;
+  if (!ev || b.tur === 'cevap' || IC.has(String(ev.source || '').split(':')[0])) return false;
   if (!b.kimden && !b.anahtar) return false;
   if (b.kaynak && norm(ev.source).replace(/ /g, '') !== b.kaynak) return false;
   if (b.kimden) {
@@ -112,6 +120,12 @@ export function karsilar(b, ev) {
 // Yeni olay geldiginde: karsiladigi beklentiler kapanir (duzen bir sonraki tura gecer). Olayin metnine not duser.
 export function olayGeldi(store, ev) {
   if (!ev?.id) return [];
+  // Sahibi herhangi bir kanaldan yazdi: cevap bekleyen her sey kapanir (konusma onun elinde; kendiliginden yapilmaz)
+  if (ev.kind === 'sahip_mesaji') {
+    const acik = db(store).prepare("SELECT id FROM beklentiler WHERE durum = 'bekliyor' AND tur = 'cevap'").all();
+    for (const b of acik) db(store).prepare("UPDATE beklentiler SET durum = 'geldi', olay_id = ?, updated = ? WHERE id = ?").run(ev.id, store.now(), b.id);
+    return acik.map((b) => b.id);
+  }
   const tutan = bekleyenler(store, 200).filter((b) => b.ts <= ev.ts && karsilar(b, ev));
   if (!tutan.length) return [];
   const d = db(store);
@@ -144,6 +158,9 @@ export function denetle(store, bus, now = store.now()) {
         .run(b.son + b.periyot, kacan, soldu ? 'soldu' : 'bekliyor', now, b.id);
       // Sadece ilk kacista haber: duzen bozuldu; sonrakiler sessizce sayilir
       if (kacan === 1) bus.publish({ source: 'beklenti', kind: 'duzen_bozuldu', text: `Bir düzen bozuldu (#${b.id}): ${b.ne}. Bu sefer zamanında olmadı (beklenen: ${zamanMetni(b.son)}). Bu kendi fark ettiğin bir düzen; sahibine söylemeye değer mi, yoksa sadece not mu, sen karar ver. Önemsizse ya da artık geçerli değilse beklenti_guncelle ile iptal et.`, data: { beklenti: b.id, tur: b.tur } });
+    } else if (b.tur === 'cevap') {
+      d.prepare("UPDATE beklentiler SET durum = 'gelmedi', updated = ? WHERE id = ?").run(now, b.id);
+      bus.publish({ source: 'beklenti', kind: 'cevapsiz', text: `Cevap gelmedi (#${b.id}): ${b.ne}. Sahibin o zamandan beri hiç yazmadı. Bu iş bilgisayarında kalan ve geri alınabilir bir şeyse (taslak, not, özet, dosya düzenlemek) şimdi kendin yap; bitirince sahibine tek cümleyle ne yaptığını ve nerede olduğunu söyle. Başkasına dokunan bir şeyse (birine yazmak, göndermek, ödemek, silmek) yapma. Artık anlamsızsa hiçbir şey yapma.`, data: { beklenti: b.id, tur: b.tur } });
     } else {
       d.prepare("UPDATE beklentiler SET durum = 'gelmedi', updated = ? WHERE id = ?").run(now, b.id);
       bus.publish({ source: 'beklenti', kind: 'gelmedi', text: `Beklenen olmadı (#${b.id}): ${b.ne}. ${zamanMetni(b.son)} itibarıyla gelmesi gerekiyordu; o zamana kadar bir haber ya da işaret gelmedi. Olmadığı kesin değil: sahibine söylersen "haber gelmedi" de, "olmadı" deme. Ne yapılacağına sen karar ver (sahibine haber, hatırlatma, ya da sadece not). Beklemeye değerse bekle ile yeni bir süre aç.`, data: { beklenti: b.id, tur: b.tur } });
@@ -235,7 +252,7 @@ export function baglamMetni(store, now = store.now()) {
   const tarif = (b) => [b.kimden && `kimden: ${b.kimden}`, b.kaynak && `kaynak: ${b.kaynak}`, b.anahtar && `kelime: ${b.anahtar}`].filter(Boolean).join(', ');
   const kalan = (ts) => { const h = Math.round((ts - now) / SAAT); return h >= 48 ? `${Math.round(h / 24)} gün kaldı` : h >= 1 ? `${h} saat kaldı` : 'süresi doluyor'; };
   const out = [];
-  if (acik.length) out.push(`Beklentilerin (olması gereken ama henüz olmamış şeyler; gelince kendiliğinden kapanır, gelmezse sana olay olarak döner):\n${acik.map((b) => `- #${b.id} [${b.tur === 'duzen' ? 'fark ettiğin düzen' : 'söz'}] ${b.ne} — ${zamanMetni(b.son)} (${kalan(b.son)})${tarif(b) ? ` · ${tarif(b)}` : ''}`).join('\n')}`);
+  if (acik.length) out.push(`Beklentilerin (olması gereken ama henüz olmamış şeyler; gelince kendiliğinden kapanır, gelmezse sana olay olarak döner):\n${acik.map((b) => `- #${b.id} [${b.tur === 'duzen' ? 'fark ettiğin düzen' : b.tur === 'cevap' ? 'sahibinin cevabı' : 'söz'}] ${b.ne} — ${zamanMetni(b.son)} (${kalan(b.son)})${tarif(b) ? ` · ${tarif(b)}` : ''}`).join('\n')}`);
   if (kapanan.length) out.push(`Son kapanan beklentiler:\n${kapanan.map((b) => `- #${b.id} ${b.ne}: ${b.durum === 'geldi' ? 'geldi' : b.durum === 'soldu' ? 'düzen bitti (üst üste tutmadı)' : 'gelmedi'}`).join('\n')}`);
   return out.join('\n\n');
 }

@@ -4,6 +4,7 @@
 //   tools:    [{ name, description, parameters (JSON Schema) }]
 // deep=false: dikkat katmani (hizli/ucuz), deep=true: muhakeme (guclu).
 
+import { istekGovdesi } from './govde.js';
 import { ayar } from '../core/ayar.js';
 import { baglamKaydet } from '../core/olcum.js';
 import { log } from '../core/log.js';
@@ -75,7 +76,7 @@ export class OllamaProvider {
       } else msgs.push({ role: 'user', content: m.content, ...(m.images?.length ? { images: m.images.map((i) => i.data) } : {}) });
     }
     const stream = typeof onText === 'function' || typeof onThink === 'function';
-    const body = JSON.stringify({
+    const body = istekGovdesi({
       model: this.modelFor(role, deep),
       messages: msgs,
       tools: tools.map((t) => ({ type: 'function', function: t })),
@@ -221,7 +222,7 @@ export class AnthropicProvider {
     // ust duzeyde de otomatik onbellek (gecmisin buyuyen kismi). Okuma ~%90 ucuz.
     const apiTools = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
     if (apiTools.length) apiTools[apiTools.length - 1].cache_control = { type: 'ephemeral' };
-    const body = JSON.stringify({
+    const body = istekGovdesi({
       model: this.modelFor(role, deep),
       max_tokens: dusunme() === 'hizli' ? 1500 : dusunme() === 'derin' ? (deep ? 8192 : 3000) : deep ? 4096 : 1500,
       cache_control: { type: 'ephemeral' },
@@ -309,7 +310,7 @@ export class OpenAICompatProvider {
       } else msgs.push({ role: 'user', content: m.content });
     }
     // Sicaklik ve en fazla jeton verilmez: yeni akil yuruten modeller bunlari reddedebiliyor
-    const body = JSON.stringify({
+    const body = istekGovdesi({
       model: this.modelFor(role, deep),
       messages: msgs,
       ...(dusunme() === 'hizli' ? { reasoning_effort: 'low' } : dusunme() === 'derin' ? { reasoning_effort: 'high' } : {}),

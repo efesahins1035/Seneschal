@@ -97,7 +97,7 @@ test('gezinme: ağaç iki seviyeli ve sırası doğru; tek sayfalı başlıklar 
   deq(flatTree.find((t) => t.ust === 'Sohbet').alt, ['Davranış', 'Ekler']);
   deq(flatTree.find((t) => t.ust === 'Görünüm').alt, ['Tema', 'Karakter', 'Efektler']);
   deq(flatTree.find((t) => t.ust === 'Ses').alt, ['Okuma', 'ElevenLabs', 'Sınırlar']);
-  deq(flatTree.find((t) => t.ust === 'Kanallar').alt, ['Telegram', 'WhatsApp', 'E-posta', 'Takvim', 'Telefon', 'MCP']);
+  deq(flatTree.find((t) => t.ust === 'Kanallar').alt, ['Telegram', 'Discord', 'Misafirler', 'WhatsApp', 'E-posta', 'Takvim', 'Telefon', 'MCP']);
   assert.ok(tree.every((t) => t.icon), 'her ana başlığın simgesi var');
 });
 
@@ -158,7 +158,7 @@ test('şema: alan tanımları korunur (67 eski + yeniler), hiçbiri iki sayfada 
   const keys = h.ctx.SET_SCHEMA.flatMap((s) => s.fields.flatMap((f) => (f.key ? [f.key, ...(f.key2 ? [f.key2] : [])] : [])));
   assert.equal(new Set(keys).size, keys.length, 'aynı alan iki sayfada');
   // Sonradan eklenenler: kademeli ulasma (Bildirimler), MCP ve Telefon (Kanallar)
-  const YENI = ['ulasma.acik', 'ulasma.telegramDk', 'ulasma.sesDk', 'ulasma.kisi', 'ulasma.kisiDk', 'mcp.sunucular', 'arama.sid', 'arama.token', 'arama.from', 'arama.to', 'ulasma.aramaDk', 'arama.icerik', 'arama.gunluk', 'ulasma.habersizSaat', 'ses.yaziyaCevir', 'ses.sesliCevap', 'ses.sohbetDevam', 'mcp.anahtarlar', 'ses.uyanma', 'ses.saatteSesli', 'gizlilik.paylasimGizli', 'genel.dil', 'odak.modlar', 'llm.ollamaKey', 'notlar.klasor', 'mahremiyet.yetiskin', 'mahremiyet.konular', 'llm.chatgptModel', 'llm.chatgptCodeModel', 'llm.chatgptFastModel', 'llm.copilotModel', 'llm.copilotCodeModel', 'llm.copilotFastModel', 'guncelleme.denetle', 'hafiza.taramaGun', 'hafiza.taramaSaat', 'web.braveKey', 'mcp.izle', 'mcp.izleDakika'];
+  const YENI = ['ulasma.acik', 'ulasma.telegramDk', 'ulasma.sesDk', 'ulasma.kisi', 'ulasma.kisiDk', 'mcp.sunucular', 'arama.sid', 'arama.token', 'arama.from', 'arama.to', 'ulasma.aramaDk', 'arama.icerik', 'arama.gunluk', 'ulasma.habersizSaat', 'ses.yaziyaCevir', 'ses.sesliCevap', 'ses.sohbetDevam', 'mcp.anahtarlar', 'ses.uyanma', 'ses.saatteSesli', 'gizlilik.paylasimGizli', 'genel.dil', 'odak.modlar', 'llm.ollamaKey', 'notlar.klasor', 'mahremiyet.yetiskin', 'mahremiyet.konular', 'llm.chatgptModel', 'llm.chatgptCodeModel', 'llm.chatgptFastModel', 'llm.copilotModel', 'llm.copilotCodeModel', 'llm.copilotFastModel', 'guncelleme.denetle', 'hafiza.taramaGun', 'hafiza.taramaSaat', 'web.braveKey', 'mcp.izle', 'mcp.izleDakika', 'discord.token', 'bildirim.discord', 'misafir.acik'];
   deq([...keys].sort(), [...OLD_KEYS_67, ...YENI].filter((k, i, a) => a.indexOf(k) === i).sort());
   assert.equal(keys.length, 67 + YENI.length);
   for (const s of h.ctx.SET_SCHEMA) assert.equal(typeof s.lead, 'function', `${s.id}: açıklama yok`);

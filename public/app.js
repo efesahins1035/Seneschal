@@ -272,7 +272,7 @@ function renderStatus() {
   else setStatus('', 'Kontrol ediliyor…');
   $('#modelBanner').classList.toggle('show', m.ok === false);
   $('#modelBannerText').textContent = m.error ? `Şu an düşünemiyor: ${m.error}` : '';
-  $('#restartChannels').hidden = !['telegram', 'whatsapp', 'email', 'calendar', 'notifications'].some((k) => S.status[k]?.ok === false);
+  $('#restartChannels').hidden = !['telegram', 'discord', 'whatsapp', 'email', 'calendar', 'notifications'].some((k) => S.status[k]?.ok === false);
 }
 
 function render() {

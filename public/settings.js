@@ -232,6 +232,15 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     const r = (c) => `<div class="row-s"><div class="lbl"><b>${esc(c.name || '?')}</b><small>${c.gone ? 'listede yok' : c.isGroup ? 'grup' : 'kişi'}${c.blocked ? ' · okumuyor' : ''}</small></div>${toggleBtn(`data-wablock="${esc(c.id)}" data-waname="${esc(c.name || '')}"`, c.blocked)}</div>`;
     return WA_CHATS ? (rows.length ? rows.map(r).join('') : '<div class="row-s"><span class="why">Eşleşen sohbet yok.</span></div>') : '<div class="row-s"><span class="why">Sohbetler yükleniyor…</span></div>';
   }
+  // Misafirler (mind/misafir.js): seviye ve engel; son yazismalar acilir
+  let MISAFIR = null;
+  const SEVIYE = [['yabanci', 'Yabancı'], ['tanidik', 'Tanıdık'], ['yakin', 'Yakın']];
+  function misafirHtml() {
+    if (!MISAFIR) return '<div class="card"><div class="row-s"><span class="why">Yükleniyor…</span></div></div>';
+    if (!MISAFIR.misafirler.length) return '<div class="card"><div class="row-s"><span class="why">Henüz kimse yazmadı.</span></div></div>';
+    const satir = (m) => `<div class="row-s"><div class="lbl"><b>${esc(m.ad)}</b><small>${m.kanal === 'discord' ? 'Discord' : 'Telegram'}${m.kullanici ? ` · @${esc(m.kullanici)}` : ''}${m.engel ? ' · engelli' : ''}</small></div><div class="seg">${SEVIYE.map(([v, t]) => `<button type="button" data-misafir="${esc(m.anahtar)}" data-seviye="${v}" class="${m.seviye === v ? 'sel' : ''}">${t}</button>`).join('')}</div>${toggleBtn(`data-misafirengel="${esc(m.anahtar)}" title="Engelle"`, m.engel)}</div>${m.sohbet.length ? `<details class="misafir-sohbet"><summary>Son yazışma</summary>${m.sohbet.map((x) => `<p class="note"><b>${x.rol === 'misafir' ? esc(m.ad) : 'Seneschal'}:</b> ${esc(x.metin)}</p>`).join('')}</details>` : ''}`;
+    return `<h3 style="margin-top:22px">Yazanlar</h3><div class="card">${MISAFIR.misafirler.map(satir).join('')}</div>`;
+  }
   function waChatsHtml() {
     const st = S?.status || {};
     if (!ST.CFG.settings.whatsapp?.enabled || !st.whatsapp?.ok) return '';
@@ -556,13 +565,14 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       fields: [
         { type: 'timepair', key: 'bildirim.sessizBas', key2: 'bildirim.sessizBit', label: 'Sessiz saatler', label2: 'Sessiz saatler (bitiş)', desc: 'Bu saatlerde olaylar seni uyandırmaz; sabah akışta görürsün.' },
         { key: 'bildirim.telegram', type: 'select', label: 'Telefona (Telegram) ne gitsin', desc: 'Telefonuna hangi haberlerin düşeceğini seç.', options: [['normal', 'Önemli olanlar'], ['acil', 'Yalnız acil olanlar'], ['hic', 'Hiçbiri (yalnız cevaplar ve tehlike alarmı)']] },
+        { key: 'bildirim.discord', type: 'select', label: 'Discord\'a ne gitsin', desc: 'Discord bağlıysa hangi haberlerin oraya düşeceğini seç.', options: [['normal', 'Önemli olanlar'], ['acil', 'Yalnız acil olanlar'], ['hic', 'Hiçbiri (yalnız cevaplar ve tehlike alarmı)']], show: () => Boolean(S?.discord?.configured) },
         { key: 'odak.modlar', type: 'list', multiline: true, rows: 3, label: 'Çalışma modları', desc: 'Her satıra bir mod: ad ve o modda ne önemli.', placeholder: 'Ders: hocalar, sınavlar ve ödevler önemli; gerisi bekleyebilir' },
         { key: 'bildirim.windows', type: 'toggle', label: 'Bana masaüstü bildirimiyle haber versin', desc: 'Sana bir şey söylediğinde ekranın köşesinde küçük bir bildirim çıkar.' },
         { key: 'bildirim.acilSessizde', type: 'toggle', seviye: GEL, label: 'Acil olanlar sessiz saatte de gelsin', desc: 'Kapatırsan acil şeyler bile sabahı bekler.' },
         { key: 'ulasma.acik', type: 'toggle', label: 'Acil bir şeyi görmezsem tekrar ulaşsın', desc: 'Sırayla dener; yazınca ya da "Gördüm" deyince durur.' },
         { key: 'ulasma.telegramDk', type: 'number', min: 0, max: 120, int: true, strict: true, label: 'Telegram\'a tekrar yazsın (dakika sonra)', desc: '0: bu adım yok.', show: (c) => c.ulasma.acik },
         { key: 'ulasma.sesDk', type: 'number', min: 0, max: 240, int: true, strict: true, label: 'Bilgisayardan sesli seslensin (dakika sonra)', desc: 'İçeriği söylemez. 0: kapalı.', show: (c) => c.ulasma.acik },
-        { key: 'ulasma.kisi', type: 'text', label: 'Son çare: haber vereceği kişi', desc: 'Mesajın içeriği gitmez; "Başkasına mesaj" yetkisine uyar. Boş: kapalı.', placeholder: 'WhatsApp\'taki adıyla, ör. Annem', show: (c) => c.ulasma.acik },
+        { key: 'ulasma.kisi', type: 'text', label: 'Son çare: haber vereceği kişi', desc: 'Sana hiçbir yoldan ulaşamazsa ona onaysız yazar; mesajın içeriği gitmez. Boş: kapalı.', placeholder: 'WhatsApp\'taki adıyla, ör. Annem', show: (c) => c.ulasma.acik },
         { key: 'ulasma.habersizSaat', type: 'number', min: 0, max: 168, int: true, strict: true, label: 'Hiç haber alamazsa (saat)', desc: 'Bu kadar saat senden hiç haber gelmezse sorar. 0: kapalı.', show: (c) => c.ulasma.acik },
         { key: 'ulasma.kisiDk', type: 'number', min: 10, max: 720, int: true, strict: true, label: 'Kişiye haber (dakika sonra)', show: (c) => c.ulasma.acik && Boolean(c.ulasma.kisi) },
       ],
@@ -578,6 +588,27 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       fields: [
         { key: 'telegram.token', type: 'secret', label: 'Telegram bot anahtarı', desc: 'BotFather\'ın verdiği anahtar. Bu bilgisayarda şifreli saklanır.', placeholder: '123456:ABC…' },
       ],
+    },
+    {
+      id: 'discord', ust: 'kanallar', label: 'Discord',
+      lead: () => 'Discord\'dan özel mesajla konuşursunuz.',
+      head: () => {
+        const st = S?.status || {};
+        return `${statusbar(ST.CFG.settings.discord?.token?.set ? st.discord?.ok : null, `Bağlı · ${st.discord?.bot || ''}`, st.discord?.error || 'Bağlantı yok', '', true)}
+        <ol class="steps"><li>Discord Developer Portal'da bir uygulama aç; Bot sekmesinde <b>Message Content Intent</b>'i aç.</li><li>Bot anahtarını aşağıya yapıştır; kendiliğinden kaydolur.</li><li>Bota özel mesaj at. Yalnız uygulamanın sahibine cevap verir.</li></ol>`;
+      },
+      fields: [
+        { key: 'discord.token', type: 'secret', label: 'Discord bot anahtarı', desc: 'Developer Portal → Bot → Token. Bu bilgisayarda şifreli saklanır.', placeholder: 'MTE…' },
+      ],
+    },
+    {
+      id: 'misafirler', ust: 'kanallar', label: 'Misafirler',
+      lead: () => 'Discord ya da Telegram\'dan sana değil ona yazanlarla konuşur.',
+      foot: () => 'Herkes yabancı başlar. Yabancı senin hakkında hiçbir şey öğrenemez; tanıdık yalnız müsait olup olmadığını, yakın bugünkü programını da duyar.',
+      fields: [
+        { key: 'misafir.acik', type: 'toggle', label: 'Misafirlerle konuşsun', desc: 'Kapalıyken cevap vermez, yalnız sana haber verir.' },
+      ],
+      custom: () => misafirHtml(),
     },
     {
       id: 'whatsapp', ust: 'kanallar', label: 'WhatsApp',
@@ -778,7 +809,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   const secDot = (id) => {
     const st = S?.status || {};
     const cs = ST.CFG?.settings;
-    const ok = { 'model-saglayici': st.model?.ok, telegram: S?.telegram?.configured ? st.telegram?.ok : null, eposta: cs?.email?.enabled ? st.email?.ok : null, takvim: cs?.calendar?.icalUrl?.set ? st.calendar?.ok : null, whatsapp: cs?.whatsapp?.enabled ? st.whatsapp?.ok : null }[id];
+    const ok = { 'model-saglayici': st.model?.ok, telegram: S?.telegram?.configured ? st.telegram?.ok : null, discord: S?.discord?.configured ? st.discord?.ok : null, eposta: cs?.email?.enabled ? st.email?.ok : null, takvim: cs?.calendar?.icalUrl?.set ? st.calendar?.ok : null, whatsapp: cs?.whatsapp?.enabled ? st.whatsapp?.ok : null }[id];
     const t = SettingsNav.dotText(ok);
     return t ? `<span class="dotw"><i class="dot ${ok ? 'ok' : 'err'}"></i><span class="dot-t">${t}</span></span>` : '';
   };
@@ -884,6 +915,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     if (s.id === 'whatsapp' && $('#waSearch') && !WA_CHATS) {
       api('/api/whatsapp/chats').then((r) => { WA_CHATS = r; if (ST.sec === 'whatsapp') renderWaRows(); }).catch((e) => { WA_CHATS = { chats: [] }; toastErr(e); });
     }
+    if (s.id === 'misafirler') api('/api/misafirler').then((r) => { MISAFIR = r; const el = $('#setCustom'); if (el && ST.sec === 'misafirler') el.innerHTML = misafirHtml(); }).catch(toastErr);
     if (s.id === 'whatsapp') api('/api/kapi').then((r) => { KAPI = r; const el = $('#kapiRapor'); if (el) el.textContent = kapiText(); }).catch(() => { /* rapor yoksa not eksik kalir */ });
     if (s.id === 'oturum' && typeof window.renderArchivedSessions === 'function') { try { window.renderArchivedSessions($('#setArchivedSessions')); } catch { /* liste baska hattin isi */ } }
   }
@@ -978,7 +1010,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     if (hit(/^llm\./)) {
       api('/api/settings/test-model', {}).then((r) => { toast(r.ok ? 'Model bağlantısı tamam' : `Model: ${r.error}`, !r.ok); return refreshStatus(); }).catch(toastErr);
     }
-    if (hit(/^telegram\./)) { toast('Kaydedildi, bağlanıyor…'); setTimeout(refreshStatus, 2500); }
+    if (hit(/^(telegram|discord)\./)) { toast('Kaydedildi, bağlanıyor…'); setTimeout(refreshStatus, 2500); }
     if (ok.includes('calendar.icalUrl') && patch['calendar.icalUrl']) {
       api('/api/calendar/sync', {}).catch((e) => ({ ok: false, error: e.message })).then((r) => { toast(r.ok ? `Takvim bağlandı · ${r.count ?? 0} etkinlik` : `Eşitlenemedi: ${r.error}`, !r.ok); return refreshStatus(); });
     }
@@ -1317,6 +1349,10 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         if (pm.dataset.mode === 'izinli' && !await confirmDialog({ baslik: 'Sormadan yapabilsin mi?', govde: 'Bu işlemi bundan sonra sana sormadan yapacak. Dilediğin zaman geri alabilirsin.', onay: 'İzin ver', tehlikeli: true })) return;
         ST.CFG.perms = (await api('/api/perms', { tool: pm.dataset.perm, mode: pm.dataset.mode })).perms; renderBody(); toast('Yetki güncellendi'); return;
       }
+      const ms = t.closest('[data-misafir]');
+      if (ms) { await api('/api/misafir', { anahtar: ms.dataset.misafir, seviye: ms.dataset.seviye }); renderBody(); toast('Seviye güncellendi'); return; }
+      const me = t.closest('[data-misafirengel]');
+      if (me) { const on = !me.classList.contains('on'); await api('/api/misafir', { anahtar: me.dataset.misafirengel, engel: on }); renderBody(); toast(on ? 'Engellendi' : 'Engel kalktı'); return; }
       const wb = t.closest('[data-wablock]');
       if (wb) {
         const on = !wb.classList.contains('on');

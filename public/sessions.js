@@ -9,7 +9,7 @@
   let kapali = new Set();
   try { kapali = new Set(JSON.parse(localStorage.getItem('sess-kapali') || '[]')); } catch { /* gizli pencere */ }
   const kapaliKaydet = () => { try { localStorage.setItem('sess-kapali', JSON.stringify([...kapali])); } catch { /* onemsiz */ } };
-  const KANAL = { telegram: 'Telegram', whatsapp: 'WhatsApp', ses: 'Ses' }; // panel disi kanallar (kanal yoksa panel)
+  const KANAL = { telegram: 'Telegram', discord: 'Discord', whatsapp: 'WhatsApp', ses: 'Ses' }; // panel disi kanallar (kanal yoksa panel)
   const unread = new Set(); // baska kanaldan yeni mesaj gelen, henuz acilmamis oturumlar
   const SS = { list: [], arch: [], q: '', aktif: null, editing: null, menu: null, prefs: { ...DEFAULTS }, timer: 0, qTimer: 0, busy: false, again: false };
   try { Object.assign(SS.prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch { /* gizli pencere */ }

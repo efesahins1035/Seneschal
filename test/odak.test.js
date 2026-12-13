@@ -59,3 +59,26 @@ test('/api/odak ve Bugün şeridi: başlat, görün, bitir', async () => {
     assert.equal(st.bugun.odak, null);
   } finally { await app.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// Persona 16 #1: "Tez: yalnız danışmanım ve acil şeyler" modunda danışmanın e-postası da oturum sonuna kaldı
+test('sahibine_soyle: modun notuna uyan mesaj bekletilmez; notsuz modda isaret ise yaramaz', async () => {
+  setAyarKaynagi(() => ({ odak: { modlar: ['Tez: yalnız danışmanım ve acil şeyler', 'Okuma'] } }));
+  const s = openDb(':memory:');
+  s.now = () => Date.parse('2026-12-08T12:00:00+03:00');
+  odak.baslat(s, { mod: 'Tez', dakika: 120 });
+  assert.match(odak.oturumMetni(s), /odak_notuna_uyar: true/);
+  const soylenen = [];
+  const say = async (t) => { soylenen.push(t); return { yol: 'yaz' }; };
+  const gate = { store: s, services: { yer: { odak: () => null, birak: (b) => mola.birak(s, b) } } };
+  const arac = toolMap.get('sahibine_soyle');
+  assert.match(await arac.run({ mesaj: 'Selin sinemaya çağırıyor.' }, { say, gate, trigger: 'olay' }), /notuna \("yalnız danışmanım ve acil şeyler"\) uyuyorsa odak_notuna_uyar: true/);
+  await arac.run({ mesaj: 'Leyla Hoca veri setini gönderdi.', odak_notuna_uyar: true }, { say, gate, trigger: 'olay' });
+  assert.deepEqual(soylenen, ['Leyla Hoca veri setini gönderdi.']);
+  assert.equal(mola.bekleyenler(s).length, 1, 'Selin bekler');
+  // Notsuz modda isaret bekletmeyi delmez
+  odak.bitir(s);
+  odak.baslat(s, { mod: 'Okuma', dakika: 60 });
+  assert.match(await arac.run({ mesaj: 'Kulüp duyurusu.', odak_notuna_uyar: true }, { say, gate, trigger: 'olay' }), /bölmedin\. Oturum bitince söylenecek\. Tekrar söyleme\./);
+  assert.equal(soylenen.length, 1);
+  setAyarKaynagi(null);
+});

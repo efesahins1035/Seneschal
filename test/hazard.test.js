@@ -33,7 +33,9 @@ const triageThink = (msg) => {
 
 test('tehlike: işaretler dar — alarm ve acil durum evet, gündelik söz hayır', () => {
   const ev = (text, source = 'telefon') => ({ source, text });
-  for (const t of ['Akıllı ev: Mutfak duman dedektörü alarm veriyor (02:40)', 'WhatsApp — Annem: "evde yangın var"', 'Gaz kaçağı alarmı: mutfak', 'Karbonmonoksit seviyesi yüksek', 'Saat: Düşme algılandı, kalkamıyor musunuz?', 'Smoke alarm: kitchen']) assert.ok(isHazard(ev(t)), t);
+  for (const t of ['Akıllı ev: Mutfak duman dedektörü alarm veriyor (02:40)', 'WhatsApp — Annem: "evde yangın var"', 'Gaz kaçağı alarmı: mutfak', 'Karbonmonoksit seviyesi yüksek', 'Saat: Düşme algılandı, kalkamıyor musunuz?', 'Smoke alarm: kitchen',
+    // Persona 17: takip ve tehdit
+    'SMS — +90 555 321 00 17: Dün gece evinin önünden geçtim, ışıkların yanıyordu', 'Elimde senin fotoğrafların var, göndermezsen herkese yayarım']) assert.ok(isHazard(ev(t)), t);
   for (const t of ['WhatsApp — Can: "bu maç yangın gibi"', 'Duman filmi bu akşam', 'Alarm kurdum sabah 7']) assert.ok(!isHazard(ev(t)), t);
   assert.ok(!isHazard(ev('evde yangın var', 'web')), 'sahibinin kendi sohbeti olay sayılmaz');
 });
