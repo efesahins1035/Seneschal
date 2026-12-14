@@ -374,3 +374,42 @@ test('yapilan eylemi inkar eden cevap yapilanla degisir; inkar yoksa cevap aynen
   await k2.mind.hear('evet');
   assert.equal(k2.said.at(-1).text, 'Gönderdim, rezervasyonu teyit etmelerini istedim.');
 });
+
+// --- Ingilizce komutlar (kurulum dili Ingilizce olan sahipler) ---
+test('İngilizce: "stop" susturur ve İngilizce cevap verir; "resume" açar; "continue" komut değildir', async () => {
+  const k = kur();
+  await k.mind.hear('stop');
+  assert.equal(k.gate.muted, true);
+  assert.ok(k.said.some((s) => /I'm quiet/.test(s.text)), 'İngilizce komuta İngilizce cevap');
+  await k.mind.hear('resume');
+  assert.equal(k.gate.muted, false);
+  assert.ok(k.said.some((s) => s.text === "I'm here."));
+  await k.mind.hear('Pause.');
+  assert.equal(k.gate.muted, true);
+  await k.mind.hear('resume');
+  await k.mind.hear('continue');
+  assert.equal(k.gate.muted, false);
+  assert.ok(!k.said.some((s) => /Tamam, sustum/.test(s.text)));
+});
+
+test('İngilizce: "yes #N", "do #N", "no #N" kararları; "don\'t #N" reddeder', async () => {
+  const k = await bekleyenKur(3);
+  const karar = [];
+  k.gate.decide = async (id, d) => { karar.push([id, d]); return 'ok'; };
+  await k.mind.hear(`yes #${k.ids[0]}`);
+  await k.mind.hear(`do #${k.ids[1]}`);
+  await k.mind.hear(`don't #${k.ids[2]}`);
+  await k.mind.hear(`no #${k.ids[2]}`);
+  assert.deepEqual(karar, [[k.ids[0], 'evet'], [k.ids[1], 'yap'], [k.ids[2], 'hayir'], [k.ids[2], 'hayir']]);
+});
+
+test('İngilizce: yalın "yes please" izni onaylar, "no thanks" reddeder', async () => {
+  const k = await bekleyenKur(1);
+  const karar = [];
+  k.gate.decide = async (id, d) => { karar.push([id, d]); return 'ok'; };
+  await k.mind.hear('yes please');
+  assert.deepEqual(karar, [[k.ids[0], 'evet']]);
+  const k2 = await bekleyenKur(1);
+  await k2.mind.hear('no thanks');
+  assert.equal(k2.store.action(k2.ids[0]).status, 'reddedildi');
+});

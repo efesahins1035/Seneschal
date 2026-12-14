@@ -185,7 +185,7 @@ export class Gate {
     if (mode === 'izinli') return this.run(tool, args, ctx, base);
     // "Sor" modunda sahibi taslagi sohbette gorup bu turda acikca "evet / gonder" dediyse ikinci bir onay sorulmaz
     // (Hasan: "evet" dedi, ayrica panel onayi acildi, bakiciya talimat hic gitmedi). Tehlikeli eylemler yine sorulur.
-    const acikOnay = /^\s*(evet|gönder|gonder|onaylıyorum|onayla|olur|tamam)([\s,!.]+(gönder|gonder|yolla|at|yaz|evet|lütfen|lutfen))*[\s!.]*$/iu;
+    const acikOnay = /^\s*(evet|gönder|gonder|onaylıyorum|onayla|olur|tamam|yes|send it|approve|approved|go ahead)([\s,!.]+(gönder|gonder|yolla|at|yaz|evet|lütfen|lutfen|send it|yes|please))*[\s!.]*$/iu;
     if (mode === 'sor' && fromOwner && acikOnay.test(String(ctx.ownerText || '')) && risk?.level !== 'danger') return this.run(tool, args, ctx, base);
 
     // Ayni turda (ayni ctx) bir izin sorusu zaten acildiysa ikincisi acilmaz: sahibi once birinciye cevap versin

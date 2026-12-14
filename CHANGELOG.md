@@ -11,6 +11,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - Ayarlarda her anahtarın yanında ?: üstüne gelince nereden ve nasıl alınacağı görünür.
 - Pet: panel büyüyüp peti örtünce pet yandaki boşluğa geçer; panel tam ekransa panel öndeyken saklanır, sonra yerine döner.
 
+### Eklendi (2026-12-14)
+- Komutların İngilizcesi de tanınır: `stop` / `pause` susturur, `resume` açar; `yes #12`, `do #12`, `no #12`, `don't #12` ve izin sorusunun hemen ardından yalın `yes please` / `no thanks`. İngilizce komuta cevap İngilizce gelir.
+
 ## [0.6.0] - 2026-12-14
 
 ### Eklendi (2026-12-13)

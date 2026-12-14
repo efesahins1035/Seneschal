@@ -573,3 +573,13 @@ test('zihin B5: doğmamış Seneschal tehlike olayında acil bildirim gönderir'
   assert.equal(said.filter((s) => s.urgency === 'acil').length, 1);
   assert.equal(store.pendingEvents().length, 1, 'olay yeni kalır');
 });
+
+test('yetki kapısı: sor modunda sahibin aynı turdaki İngilizce açık onayı ("yes, send it") ikinci kez sordurmaz', async () => {
+  const { gate, store } = setup();
+  gate.setPerm('baskasina_mesaj', 'sor');
+  const args = { kisi: 'Ayşe', mesaj: 'geliyorum', neden: 'geç kaldı' };
+  await gate.execute('baskasina_mesaj', args, { trigger: 'sahip', ownerText: 'yes, send it' });
+  assert.notEqual(store.recentActions(1)[0].status, 'onay_bekliyor');
+  await gate.execute('baskasina_mesaj', args, { trigger: 'sahip', ownerText: 'yes but change the time' });
+  assert.equal(store.recentActions(1)[0].status, 'onay_bekliyor', 'koşullu cevap açık onay değildir');
+});

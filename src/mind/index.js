@@ -23,14 +23,17 @@ import { projeSec } from './proje-sec.js';
 const SENECHARM_ZAMAN_ASIMI = 3 * 60e3;
 
 const CMD = {
-  sus: /^\s*(sus|sessiz ol|kes sesini|dur)\s*[.!]*\s*$/i,
-  devam: /^\s*(devam|konuşabilirsin|konusabilirsin|sesini aç|sesini ac)\s*[.!]*\s*$/i,
+  // Ingilizce karsiliklar da tanınır (stop / resume / yes #12 ...): kurulum dili ne olursa olsun
+  sus: /^\s*(sus|sessiz ol|kes sesini|dur|stop|pause|be quiet|quiet|hush)\s*[.!]*\s*$/i,
+  devam: /^\s*(devam|konuşabilirsin|konusabilirsin|sesini aç|sesini ac|resume|unpause|you can talk)\s*[.!]*\s*$/i,
   // Kelime sonu Turkce harfleri de tanimali: \b "yapılmasın"i "yap" + "ılmasın" diye boler
-  karar: /^\s*(evet|onay(la)?|olur|yap|gönder|gonder|hayır|hayir|yapma|iptal)(?![\p{L}\p{N}])[\s,:]*#\s*(\d+)(?!\d)/iu,
+  karar: /^\s*(evet|onay(la)?|olur|yap|gönder|gonder|hayır|hayir|yapma|iptal|yes|ok|okay|approve|don'?t|do|send|no|cancel|decline)(?![\p{L}\p{N}'])[\s,:]*#\s*(\d+)(?!\d)/iu,
   // Numarasiz kisa cevap ("evet", "hayir kalsin"): yalniz tam 1 bekleyen izin varsa ona uygulanir
-  yalinEvet: /^\s*(evet|olur|onayla|onay|yap|gönder|gonder)([\s,]+(yap|et|gönder|gonder|lütfen|lutfen))?[\s.!]*$/iu,
-  yalinHayir: /^\s*(hayır|hayir|yapma|iptal|vazgeç|vazgec)([\s,]+(kalsın|kalsin|yapma|lütfen|lutfen|et))?[\s.!]*$/iu,
+  yalinEvet: /^\s*(evet|olur|onayla|onay|yap|gönder|gonder|yes|yeah|yep|approve|do it|send it|go ahead)([\s,]+(yap|et|gönder|gonder|lütfen|lutfen|please|do it|send it))?[\s.!]*$/iu,
+  yalinHayir: /^\s*(hayır|hayir|yapma|iptal|vazgeç|vazgec|no|nope|cancel|don'?t|never ?mind)([\s,]+(kalsın|kalsin|yapma|lütfen|lutfen|et|thanks|thank you|do it|send it))?[\s.!]*$/iu,
 };
+
+const INGILIZCE_KOMUT = /^\s*(stop|pause|be quiet|quiet|hush|resume|unpause|you can talk)\b/i;
 
 // Onayla gercekten yapilan eylemi model "yapilmadi / gonderilmedi / yap de" diye inkar ederse cevap yapilanla degisir.
 // Persona 15 #7: e-posta gitti, sistem notu acikti; model yine "henuz gonderilmedi, yap demen gerekiyor" dedi.
@@ -44,7 +47,7 @@ export function inkarDuzelt(metin, yapilan) {
 // Karar kelimesi -> gate.decide karari. yap: gercekten yap | evet: izin sorusunda yap | digerleri: yapma
 function kararOf(word) {
   const w = word.toLocaleLowerCase('tr');
-  return /^(yap|gönder|gonder)$/.test(w) ? 'yap' : /^(evet|onay|onayla|olur)$/.test(w) ? 'evet' : 'hayir';
+  return /^(yap|gönder|gonder|do|do it|send|send it)$/.test(w) ? 'yap' : /^(evet|onay|onayla|olur|yes|yeah|yep|ok|okay|approve|go ahead)$/.test(w) ? 'evet' : 'hayir';
 }
 
 // Adimin kisa ozeti: yetenegin en anlamli argumani (kisi, konu, sorgu...), uzun metinler kirpilir
@@ -182,12 +185,13 @@ export class Mind {
     if (CMD.sus.test(text)) {
       this.gate.setMuted(true);
       this.bus.ui({ type: 'state', sus: true });
+      if (INGILIZCE_KOMUT.test(text)) return reply("Okay, I'm quiet. No notifications and no outward actions; I'm only taking quiet notes. Say 'resume' and I'm back.");
       return reply("Tamam, sustum. Bildirim ve dışa dönük eylem yok; sadece sessizce not alıyorum. 'devam' dersen açılırım.");
     }
     if (CMD.devam.test(text)) {
       this.gate.setMuted(false);
       this.bus.ui({ type: 'state', sus: false });
-      return reply('Buradayım.');
+      return reply(INGILIZCE_KOMUT.test(text) ? "I'm here." : 'Buradayım.');
     }
     let note = '';
     let yapilan = null;
@@ -199,7 +203,7 @@ export class Mind {
       // Kelimenin tamami: "yapma" da "yap" ile baslar ama hayir demektir.
       // yap: gercekten yap | evet: izin sorusunda yap (golge raporda sadece "not ettim") | digerleri: yapma
       // Golge raporun hemen ardindan yalin "evet / gonder": sahibi gercekten yapilmasini istiyor ("yap #id" gibi)
-      const karar = hedef?.status === 'golge' && /^(evet|olur|onay|onayla|yap|gönder|gonder)$/i.test(String(yalin)) ? 'yap' : kararOf(k[1]);
+      const karar = hedef?.status === 'golge' && /^(evet|olur|onay|onayla|yap|gönder|gonder|yes|yeah|yep|approve|do it|send it|go ahead)$/i.test(String(yalin)) ? 'yap' : kararOf(k[1]);
       const out = await this.gate.decide(Number(k[3]), karar);
       // Persona 15: e-posta onayla gercekten gitti ("Gönderildi"), model adres tuhaf diye "dogrulayamiyorum" dedi ve 4 kez hatirlatti
       const yapildi = /onayıyla yapıldı/.test(String(out)) ? ' Bu eylem gerçekten yapıldı; sonucu olduğu gibi söyle, "yapılmadı" ya da "doğrulayamıyorum" deme. Bir kuşkun varsa yapıldığını söyledikten sonra ekle.' : '';
