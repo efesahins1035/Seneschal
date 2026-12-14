@@ -4,6 +4,25 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+## [0.6.0] - 2026-12-14
+
+### Eklendi (2026-12-13)
+- Discord kanalı: Seneschal sana Discord DM'den de yazar ve cevabını alır; onay "evet #N" ya da "yap #N" ile.
+- Misafir modu (kapıdaki kâhya): Telegram ya da Discord'dan sana yazan biri Seneschal'la konuşabilir. Yabancı hiçbir şey öğrenemez, tanıdık yalnız müsait olup olmadığını, yakın günün başlıklarını. Ayarlar → Misafirler.
+- Ulaşma kişisi: sana hiçbir yoldan ulaşamazsa, önceden seçtiğin kişiye onaysız "ulaşamıyorum, bakar mısın" yazar (Ayarlar). Mesajın içeriği gitmez.
+- Uyanma: adını duyunca kısa zil; yalnız ad denince "Efendim?". Adımı öğret kalibrasyonu; Türkçe olmayan ad da aday olur.
+- Pet ekran boyuna oranlı (tepside Küçük/Orta/Büyük) ve kenarlıksız tam ekran uygulamaların üstünde kalır.
+
+### Değişti ve düzeltildi (2026-12-13)
+- Bir emoji ortadan bölünce model isteği bozuluyor, arka plan zihni saatlerce duruyordu; düzeltildi.
+- Takip ve tehdit mesajları ("evinin önünden geçtim", "fotoğraflarını yayarım") her zaman acil; "onun mesajlarını getirme" dersi bunları susturamaz.
+- Telegram ve Discord ikisi bağlıyken bildirim yalnız son yazdığın kanala gider; acil ikisine.
+- Dünkü olay "bugün" sanılmaz; WhatsApp'ta eski mesajlar "eski" diye işaretlenir.
+- Aynı acil haber 48 saat içinde ikinci kez acil gitmez.
+- Düzenli istenen beceri (her ay, her hafta) kendiliğinden tekrar eden hatırlatmaya kurulur.
+- Desteklenmeyen kanala mesaj isteği izin sorusuna dönmeden geri çevrilir.
+- Slayt: alakasız görsel elenir; kart ve iki sütun düzenleri.
+
 ### Eklendi (2026-12-11)
 - Tarayıcı yan penceresi: Seneschal kendi tarayıcısında sayfa açınca panelin sağında canlı görüntüsü açılır. Sekmeleri görünür (en çok 8); sen de tıklayabilir, yazabilir, kaydırabilir, adres yazabilir, geri gidip yenileyebilir, yeni sekme açabilirsin. Kapalıyken palette ya da `/tarayici` ile açılır.
 - Açılış: Seneschal açılınca boş bir yeni sohbet açar ve seni yazılı ve sesli selamlar. Önceki açılışın sohbetinde yalnız selam kaldıysa silinir.
