@@ -4,7 +4,8 @@ name: Site
 on:
   push:
     branches: [cekirdek-v0]
-    paths: ["site/**", ".github/workflows/site.yml"]
+    # package.json: her surumde (surum numarasi degisince) site de yeniden yayinlanir
+    paths: ["site/**", ".github/workflows/site.yml", "package.json", "scripts/site-surum.js"]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +25,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # Sitedeki surum numarasi package.json'dan
+      - run: node scripts/site-surum.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

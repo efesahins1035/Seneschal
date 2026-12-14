@@ -19,4 +19,5 @@ A personal assistant that lives on one computer and decides for itself what matt
 - Behaviour that depends on the model's judgment: run `npm run degerlendir` (see [docs/TESTING.md](docs/TESTING.md)).
 - Use a separate instance for experiments: `SENESCHAL_DATA` and `PORT`.
 - Identifiers and comments are mostly Turkish; keep the surrounding style. User-facing text is short and plain.
+- Release: bump the root `package.json` version, add the CHANGELOG section, push, then tag `v<version>`; `surum.yml` builds the installer and installed apps update from it. The site redeploys on the version bump and takes its version number from `package.json` (`scripts/site-surum.js`). Update the site's content (`site/index.html`, `site/tr/index.html`, `site/belgeler.html`, `site/llms.txt`) for new user-facing features in the same release.
 - `ic/` is a local, git-ignored workspace (run logs, plans); never commit it.

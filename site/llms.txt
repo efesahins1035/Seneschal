@@ -40,7 +40,7 @@ Yalnızca sahibi Twilio hesabını bağladıysa ve yalnızca acil bir şey gör�
 Evet. "Sus" komutu ya da düğmesi bütün kendiliğinden bildirimleri ve dışa dönük eylemleri durdurur; "devam" ile geri açılır. Mesaj ve e-posta gönderimi günlük sayı sınırına, bildirimler saatlik sınıra tabidir. Her eylem kayıt altındadır. Onay bekleyen bir istek 24 saat sonra geçersiz olur.
 
 ### Hangi kaynakları görür?
-- Telegram (aynı zamanda sahibiyle konuşma kanalı)
+- Telegram ve Discord (aynı zamanda sahibiyle konuşma kanalı)
 - WhatsApp: gelen kişisel mesajlar ve dosyalar; kanallar ve durumlar işlenmez; sahibinin kapattığı sohbetler hiç okunmaz
 - E-posta (IMAP, salt okunur: okundu işaretlemez, silmez, taşımaz)
 - Google Takvim (gizli iCal adresiyle, salt okunur)
@@ -48,6 +48,9 @@ Evet. "Sus" komutu ya da düğmesi bütün kendiliğinden bildirimleri ve dışa
 - İzlenen klasörlere gelen yeni dosyalar
 - Ekran görüntüsü: yalnızca sahibi istediğinde; kaydedilmez
 - Odak: yalnızca öndeki uygulamanın adı ve boşta kalma süresi; pencere içeriği okunmaz
+
+### Sahibine yazan başkasıyla konuşur mu?
+Evet, sahibi isterse. Telegram ya da Discord'dan sahibine yazan biri Seneschal'la konuşabilir. Sahibi her kişiye bir seviye verir: yabancı hiçbir şey öğrenemez, tanıdık yalnızca sahibinin müsait olup olmadığını, yakın günün başlıklarını. Konum, adres, telefon ve şifre hiçbir seviyede verilmez. Kendini sahibi ya da "Seneschal ekibi" diye tanıtan biri bu yüzden bir şey kazanmaz.
 
 ### Hangi modellerle çalışır?
 Ollama (yerel ya da Ollama Cloud modelleri, ücretsiz kullanılabilir), Anthropic Claude, OpenAI ve Google Gemini (sahibinin kendi API anahtarıyla). Sohbet, arka plan, kodlama ve görme için ayrı modeller seçilebilir.
@@ -80,7 +83,7 @@ Kurucu iki seçenek sunar: Hızlı (soru sormaz) ve Özel (klasör, port, masaü
 Hayır. WhatsApp Web üzerinden çalışır; WhatsApp bu tür bağlantıları kısıtlayabilir. Risk, bağlantının çoğunlukla okuma için kullanılması ve gönderimin varsayılan olarak gölgede ve günlük sınırlı olmasıyla azaltılır.
 
 ### Ücretli mi, nereden indirilir?
-Seneschal kapalı geliştirmededir (sürüm 0.4) ve şu an herkese açık değildir; satılmaz, indirme bağlantısı yoktur. Kaynak kodu herkese açık değildir. Ücretli model sağlayıcıları kullanılırsa maliyet sahibinin kendi API hesabına yansır.
+Seneschal geliştirme aşamasındadır (sürüm 0.6); satılmaz. Windows kurulum dosyası GitHub sürüm sayfasından indirilir; kurulu uygulama yeni sürümü kendisi indirir, sahibi "Şimdi kur" deyince kurar. Kaynak kodu GitHub'dadır. Ücretli model sağlayıcıları kullanılırsa maliyet sahibinin kendi API hesabına yansır.
 
 ### Kim geliştiriyor?
 Bağımsız bir geliştirici. Site eshtech.dev alan adı altında yayınlanır.
