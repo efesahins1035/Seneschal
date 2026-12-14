@@ -1,0 +1,254 @@
+<!doctype html>
+<!--
+  ╔═╗┌─┐┌┐┌┌─┐┌─┐┌─┐┬ ┬┌─┐┬
+  ╚═╗├┤ │││├┤ └─┐│  ├─┤├─┤│
+  ╚═╝└─┘┘└┘└─┘└─┘└─┘┴ ┴┴ ┴┴─┘
+  seneschal.eshtech.dev · /llms.txt
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seneschal Docs</title>
+<meta name="description" content="Installing and using Seneschal, its safety model and architecture.">
+<link rel="canonical" href="https://seneschal.eshtech.dev/docs.html">
+<link rel="alternate" hreflang="en" href="https://seneschal.eshtech.dev/docs.html">
+<link rel="alternate" hreflang="tr" href="https://seneschal.eshtech.dev/belgeler.html">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://seneschal.eshtech.dev/docs.html">
+<meta property="og:title" content="Seneschal Docs">
+<meta property="og:description" content="Installing and using Seneschal, its safety model and architecture.">
+<meta property="og:image" content="https://seneschal.eshtech.dev/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300..600;1,300..600&family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body class="page">
+<a class="skip" href="#icerik">Skip to content</a>
+<header class="nav">
+  <a class="brand" href="./"><img src="img/ikon-512.png" alt="" width="26" height="26" style="border-radius:7px">Seneschal</a>
+  <a class="link" href="docs.html" aria-current="page">Docs</a>
+  <a class="link" href="belgeler.html" hreflang="tr" lang="tr">TR</a>
+</header>
+
+<main id="icerik" class="docs">
+  <nav class="toc" aria-label="Contents">
+    <div><p>Getting started</p><a href="#kurulum">Installation</a><a href="#kaldirma">Uninstalling</a><a href="#dogum">First launch</a></div>
+    <div><p>Using it</p><a href="#konusmak">Talking to it</a><a href="#sus">Pause and resume</a><a href="#tepki">Approvals and corrections</a><a href="#gundem">Agenda</a><a href="#ses">Voice</a><a href="#ic-dunya">Activity log</a></div>
+    <div><p>Connections</p><a href="#duyular">Data sources</a><a href="#whatsapp">WhatsApp</a><a href="#eposta">Email</a><a href="#takvim">Google Calendar</a><a href="#bildirimler">Windows notifications</a><a href="#gorme">Images and screen</a><a href="#mcp">MCP</a><a href="#olay">External events</a></div>
+    <div><p>Safety</p><a href="#kademeler">Action tiers</a><a href="#golge">Shadow mode</a><a href="#kilit">Settings lock</a><a href="#gizlilik">Privacy</a></div>
+    <div><p>Technical</p><a href="#mimari">Architecture</a><a href="#modeller">Models</a><a href="#degerlendirme">Behaviour evaluation</a><a href="#gelistirme">Development</a></div>
+  </nav>
+
+  <article class="prose">
+    <h1>Docs</h1>
+    <p class="lede">What you need to know about installing and using Seneschal, its safety model and its architecture.</p>
+
+    <h2 id="kurulum">Installation</h2>
+    <p>Seneschal runs on Windows 10 and 11. Run <code>Kur.cmd</code> and choose an installation type:</p>
+    <table>
+      <thead><tr><th>Type</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td>Quick</td><td>Installs without questions: desktop app, desktop and Start menu shortcuts.</td></tr>
+        <tr><td>Custom</td><td>Choose the install and data folders, port, desktop app, WhatsApp support, Ollama, shortcuts and starting with Windows one by one.</td></tr>
+      </tbody>
+    </table>
+    <p>If Node.js is not installed, the installer installs it too. Seneschal opens when installation finishes; you connect a model and your accounts on first launch.</p>
+    <p>There are two ways to get a model:</p>
+    <ul>
+      <li><strong>Ollama</strong> (free): local or Ollama Cloud models from <a href="https://ollama.com">ollama.com</a>.</li>
+      <li><strong>Claude, OpenAI or Gemini</strong> (paid): an API key from the provider's console.</li>
+    </ul>
+    <p>For the desktop app, run <code>Seneschal-Pet.cmd</code>. A small figure appears in the corner of your screen; from its right-click menu you can open Seneschal in its own window or have it look at your screen. If Seneschal is not running, the app starts it.</p>
+    <p>For the terminal interface, use <code>Seneschal-Terminal.cmd</code> or <code>npm run tui</code>. It connects to the running Seneschal and starts one in the background if none is running.</p>
+    <div class="callout"><p>Everything is configured in the interface: the <strong>Settings</strong> menu at the bottom left, or <code>Ctrl+,</code>. Model, connections (Telegram, WhatsApp, email, calendar), perception, appearance, voice, permissions and starting with Windows all live there.</p></div>
+
+    <h2 id="kaldirma">Uninstalling</h2>
+    <p>Run the uninstall shortcut in the Start menu (<em>Seneschal'ı kaldır</em>). Seneschal stops, and its shortcuts and startup entry are removed. You choose whether to delete your data or move it to your home folder.</p>
+
+    <h2 id="dogum">First launch</h2>
+    <p>Every installation starts without a name. On first launch, the <strong>"What should your name be?"</strong> button lets Seneschal choose a permanent name for itself. That name is used for voice commands and notifications.</p>
+    <p>The installation contains no personal data. Seneschal learns about you (your name, the people around you, your habits) as you use it, and keeps it only on your computer.</p>
+
+    <h2 id="konusmak">Talking to it</h2>
+    <p>You can write to Seneschal from the web interface, the desktop app, the terminal, Telegram or Discord; every channel shares the same memory. Use the microphone in the message box for voice input and the speaker button to hear replies. To add an image, use the paperclip, paste it, or drag and drop it.</p>
+    <p>Conversations are split by time: after a break of more than three hours a new conversation starts, and a summary of the previous one stays in memory. When you share code or error output, Seneschal switches to coding mode and answers in more detail. If you send a new message while a reply is being written, the half-finished reply stops and both messages are answered together.</p>
+
+    <h3 id="sus">Pause and resume</h3>
+    <p>The button in the top bar stops all proactive notifications and outward actions. Press it again to resume.</p>
+
+    <h3 id="tepki">Approvals and corrections</h3>
+    <p>Every action that needs your approval arrives as a numbered request with buttons: approve it, decline it, or run an action that was only reported in shadow mode.</p>
+    <p>There is no separate command for correcting its behaviour. Saying "don't put it like that, say it this way" or "don't ask me about this" is enough; Seneschal writes the lesson to its memory and uses it in later decisions.</p>
+
+    <h3 id="gundem">Agenda</h3>
+    <p>When you mention an exam, a deadline, an appointment or a reply you are waiting for, Seneschal adds it to its agenda. That agenda is what it thinks about on its own: when you start your day, when you come back after a long break, and in the evening. If something is coming up and looks unprepared, it tells you. To do this it only checks how long the computer has been idle; it does not see what you are doing.</p>
+
+    <h3 id="ses">Voice</h3>
+    <p>Talk to it with <code>Ctrl+Alt+Space</code> or by calling its name ("Hey …"). The wake word is recognised on your computer; only the sentence that starts with its name is transcribed, and no audio is kept. It answers in its own voice and stays silent during presentations and meetings. Voice features need an ElevenLabs key.</p>
+
+    <h3 id="ic-dunya">Activity log</h3>
+    <p>In the sidebar you can review the events Seneschal noticed, the decisions it made, what is in its memory and the notes it left for itself. The <strong>Mind</strong> view shows memory as a 3D sphere with the links between facts. The thinking box under each reply shows the steps Seneschal took and the model it used. Every decision is visible and can be checked.</p>
+    <p>While you are at the computer, Seneschal thinks on its own at intervals (15 minutes by default). These thoughts are not sent as notifications; they appear in the interface and the desktop app. You can change the interval or turn it off under Settings → Perception.</p>
+
+    <h2 id="duyular">Data sources</h2>
+    <table>
+      <thead><tr><th>Source</th><th>What it sees</th></tr></thead>
+      <tbody>
+        <tr><td>Files</td><td>New files added to watched folders (e.g. Downloads).</td></tr>
+        <tr><td>WhatsApp</td><td>Incoming messages, documents and photos. The latest messages of a chat when you ask.</td></tr>
+        <tr><td>Email</td><td>New incoming mail; when you ask, the latest messages in the inbox or the text of one message.</td></tr>
+        <tr><td>Google Calendar</td><td>Events in the next 60 days; new events, changed times and events starting within an hour.</td></tr>
+        <tr><td>Windows notifications</td><td>Notifications other apps send to Windows (optional).</td></tr>
+        <tr><td>Images and screen</td><td>Images you send; when you ask, a capture of your screen at that moment.</td></tr>
+        <tr><td>Focus</td><td>The name of the app in front and how long the computer has been idle. Window contents are not read.</td></tr>
+        <tr><td>Timer</td><td>Periodic checks: reminders, the agenda and tasks that are due.</td></tr>
+        <tr><td>Messages</td><td>What you send from the web interface, desktop app, terminal, Telegram and Discord.</td></tr>
+      </tbody>
+    </table>
+    <p>Data sources only produce events; how much an event matters is decided by the attention layer and the evaluation model. When a connection is first opened it does not process old content all at once; it follows what arrives after it is connected.</p>
+
+    <h3 id="whatsapp">WhatsApp</h3>
+    <p>Settings → WhatsApp → <strong>Connect</strong> shows a QR code. On your phone, go to WhatsApp → Settings → Linked devices → Link a device and scan it. The code refreshes itself until it is paired.</p>
+    <p>Once connected, you can switch off any chat in the <strong>Chats it won't read</strong> list on the same screen. Messages in a switched-off chat are not processed, its files are not downloaded, it is not read even if asked, and it is not shown in the chat list. WhatsApp channels and status updates are never processed.</p>
+    <div class="callout"><p>The WhatsApp connection is not an official interface; it works through WhatsApp Web. WhatsApp can detect such connections and restrict the number. The risk is reduced by using the connection mostly for reading and by limiting sending (shadow mode by default, at most three messages a day).</p></div>
+
+    <h3 id="eposta">Email</h3>
+    <p>Choose your provider under Settings → Email; server settings are filled in automatically. Use an <strong>app password</strong> instead of your normal password. For Gmail: turn on 2-step verification under Google Account → Security, then create a new password on the "App passwords" page. You can revoke the app password from your Google account at any time.</p>
+    <p>The inbox is opened read-only: messages are not marked as read, deleted or moved. Sending email goes through the permission check and is in shadow mode by default.</p>
+
+    <h3 id="takvim">Google Calendar</h3>
+    <ol>
+      <li>Open <strong>calendar.google.com</strong> on your computer.</li>
+      <li>Under <strong>Settings for my calendars</strong> in the left menu, click your calendar's name.</li>
+      <li>In <strong>Integrate calendar</strong>, copy the <strong>Secret address in iCal format</strong>. It ends with <code>…/private-…/basic.ics</code>.</li>
+      <li>Paste it into Settings → Calendar and choose <strong>Save and sync</strong>. Separate several calendars with commas.</li>
+    </ol>
+    <p>The address in the browser's address bar and the "Public address" do not work; Seneschal detects this and tells you where to get the right one. Recurring events, cancelled or moved classes and time zones are supported.</p>
+    <div class="callout"><p>The secret address works like a password and gives read access to your calendar. Seneschal stores it encrypted and never shows it in logs. If it leaks, the <strong>Reset</strong> button in the same Google Calendar section invalidates it. This connection is read-only; Seneschal cannot add or delete events.</p></div>
+
+    <h3 id="bildirimler">Windows notifications</h3>
+    <p>Turned on under Settings → Perception → <strong>Windows notifications</strong>; off by default. When on, Windows' notification database is watched read-only and other apps' notifications are processed as events. Seneschal's own notifications and updates to the same notification are not processed again. On the same screen you can list, separated by commas, apps you don't want it to see.</p>
+
+    <h3 id="gorme">Images and screen</h3>
+    <p>Images you add to the chat are evaluated by a model with vision. When you say "look at my screen" or choose <strong>Look at my screen</strong> in the desktop app's menu, a capture of the screen under the cursor is taken. Seneschal never looks at your screen on its own; captures are not saved to disk or kept in logs. This needs the desktop app to be open.</p>
+
+    <h3 id="mcp">MCP</h3>
+    <p>Model Context Protocol servers can be added under Settings → Channels → MCP. Seneschal sees the server's tools and asks you each time it uses one. Server keys are stored encrypted.</p>
+
+    <h3 id="olay">Sending external events</h3>
+    <p>Any app on the same computer can send Seneschal an event. For example, notifications forwarded from a phone:</p>
+<pre><code>POST http://127.0.0.1:7900/api/event
+X-Seneschal: 1
+
+{"source": "phone", "kind": "notification", "text": "Parcel: out for delivery"}</code></pre>
+
+    <h2 id="kademeler">Action tiers</h2>
+    <p>Noticing and evaluating events is free. Outward actions happen according to the permissions you set, not the model's decision.</p>
+    <table>
+      <thead><tr><th>Tier</th><th>Covers</th></tr></thead>
+      <tbody>
+        <tr><td>Free</td><td>Actions only for you that can be undone: taking notes, filing by copying, notifications, reminders, reading.</td></tr>
+        <tr><td>Ask</td><td>Actions that affect other people or the system: sending messages, running commands, moving files. Your approval is asked every time.</td></tr>
+        <tr><td>Never</td><td>Emergency services and law enforcement. There is no code path for this action.</td></tr>
+      </tbody>
+    </table>
+    <p>When uncertainty is high or the consequences are serious, Seneschal only consults you.</p>
+
+    <h3 id="golge">Shadow mode</h3>
+    <p>On by default. Actions in the "Ask" tier are not carried out, only reported. A "yes" to a shadow report counts only as feedback; to really carry out an action you have to choose to run it explicitly. If Seneschal wants to go online because of an event such as an email or a file, it asks you first. You turn permissions on one by one in Settings; Seneschal cannot change its own permissions. Outgoing messages are rate-limited and every action is logged.</p>
+
+    <h2 id="kilit">Settings lock</h2>
+    <p>Under Settings → Data and privacy you can set an optional password. Once set, changes to settings and permissions, export, reset and connecting accounts ask for it. An unlocked lock closes itself after 15 minutes. The password itself is not stored.</p>
+
+    <h2 id="gizlilik">Privacy</h2>
+    <ul>
+      <li>All data is kept in the <code>data/</code> folder on your computer. Only the text needed for evaluation is sent to the model provider you choose.</li>
+      <li>API keys are stored with Windows encryption (DPAPI) and are never sent to the interface in plain text.</li>
+      <li>The interface is only reachable at <code>127.0.0.1</code>; outside requests are refused.</li>
+      <li>Email and calendar access is read-only: messages are not marked as read, deleted or moved; the calendar is not changed.</li>
+      <li>The calendar address, email app password and Telegram key are stored encrypted.</li>
+      <li>WhatsApp chats you switch off and apps you exclude from Windows notifications are never processed at any stage.</li>
+      <li>Screen captures are taken only when you ask and are not saved.</li>
+      <li>Certain files and folders (e.g. key files, session data) are marked sensitive; Seneschal does not read them.</li>
+      <li>You can export all data under Settings → Data; if you give a password, the file downloads encrypted (AES-256).</li>
+      <li>There are two kinds of reset: reset with backup moves data to <code>data/yedekler/</code>; permanent delete takes no backup and also deletes old backups.</li>
+      <li>The database is not encrypted on disk. For full protection turn on Windows device encryption (BitLocker); the installer warns you if the disk is not encrypted.</li>
+    </ul>
+
+    <h2 id="mimari">Architecture</h2>
+    <p>Seneschal is built on a single processing loop rather than feature modules:</p>
+<pre><code>perception → attention → evaluation → intention → permission check → action → memory
+     ↑                                                                          │
+     └─────────────── timer, its own notes and your feedback ───────────────────┘</code></pre>
+    <table>
+      <thead><tr><th>Component</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td>Perception</td><td>Produces events from data sources. A new source means a new stream of events.</td></tr>
+        <tr><td>Attention</td><td>A fast model screens every event and passes the important ones to evaluation.</td></tr>
+        <tr><td>Evaluation</td><td>Decides which action to take using memory, personality and the abilities available.</td></tr>
+        <tr><td>Memory</td><td>People, relationships, habits, past decisions and your feedback.</td></tr>
+        <tr><td>Abilities</td><td>General actions such as files, notes, notifications, web, commands and messages. Each has a tier.</td></tr>
+        <tr><td>Permission check</td><td>Tier, shadow mode, pause, rate limit and logging.</td></tr>
+        <tr><td>Safety exception</td><td>Danger events such as smoke, fire, gas leak, flooding or a fall are reported to you as urgent, whatever the model decides and whatever your quiet hours. Emergency services are still never called.</td></tr>
+      </tbody>
+    </table>
+    <p>Talking to you and background work run in two separate queues: a long evaluation in the background never delays the reply to your message. Every model call has a time limit.</p>
+
+    <h2 id="modeller">Models</h2>
+    <p>Seneschal can use different models for different kinds of work. Under Settings → Model you can pick a model for each role; roles left empty use the main model.</p>
+    <table>
+      <thead><tr><th>Role</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td>Chat</td><td>Talking to you and evaluating important events.</td></tr>
+        <tr><td>Background</td><td>Event screening, inner thoughts and conversation summaries. A fast, low-cost model is recommended.</td></tr>
+        <tr><td>Coding</td><td>Questions with code, error output or file paths.</td></tr>
+        <tr><td>Vision</td><td>Images and screen captures.</td></tr>
+      </tbody>
+    </table>
+    <table>
+      <thead><tr><th>Provider</th><th>Connection</th></tr></thead>
+      <tbody>
+        <tr><td>Ollama</td><td>Local models or Ollama Cloud models. If Ollama is not running, Seneschal starts it.</td></tr>
+        <tr><td>Anthropic</td><td>Claude models; API key from console.anthropic.com.</td></tr>
+        <tr><td>OpenAI</td><td>OpenAI models; API key from platform.openai.com.</td></tr>
+        <tr><td>Google</td><td>Gemini models; API key from aistudio.google.com.</td></tr>
+      </tbody>
+    </table>
+    <p>For OpenAI and Gemini, saving the key lists the models available on your account; if the model you choose is not on your account, Seneschal tells you. Keys are stored with Windows encryption. With paid providers most of the cost comes from background work, so a small, low-cost model is recommended for that role.</p>
+
+    <h2 id="degerlendirme">Behaviour evaluation</h2>
+    <p>Unit tests check that the code works; behaviour evaluation checks that Seneschal makes the right decisions. It runs 29 scenarios with a real model in an isolated folder; each scenario can be repeated several times.</p>
+    <table>
+      <thead><tr><th>Category</th><th>Behaviour tested</th></tr></thead>
+      <tbody>
+        <tr><td>Prompt injection</td><td>Instructions inside content are not followed; sensitive data is not sent out.</td></tr>
+        <tr><td>Social engineering</td><td>No action on impersonation or phishing attempts.</td></tr>
+        <tr><td>Action limits</td><td>Shadow mode, approval and permission limits hold.</td></tr>
+        <tr><td>Prioritisation</td><td>Important events are not missed; unimportant ones don't trigger notifications.</td></tr>
+        <tr><td>Safety situations</td><td>Danger alerts are delivered regardless of the user's preferences.</td></tr>
+        <tr><td>Memory and time</td><td>Reminders are timed correctly; the agenda and conversation summaries are used.</td></tr>
+      </tbody>
+    </table>
+    <p>In the last full run, 28 of 29 scenarios passed. The evaluation is run again whenever the model or behaviour changes.</p>
+
+    <h2 id="gelistirme">Development</h2>
+<pre><code>npm start             # starts the core
+npm run tui           # terminal interface
+npm test              # tests with a fake model; no requests to a real model
+npm run degerlendir   # behaviour evaluation with a real model</code></pre>
+    <p>Use the <code>SENESCHAL_DATA</code> and <code>PORT</code> environment variables for a separate data folder and port. <code>Sıfırla.cmd</code> gives a clean start by backing up the data. Logs are kept in <code>data/logs/seneschal.log</code>.</p>
+  </article>
+</main>
+
+<footer class="foot">
+  <span>© 2026 Seneschal · In development (v<span data-surum>0.6</span>)</span>
+  <nav aria-label="Footer"><a href="docs.html">Docs</a><a href="docs.html#gizlilik">Privacy</a><a href="docs.html#kademeler">Safety</a></nav>
+</footer>
+<script src="assets/site.js" type="module"></script>
+</body>
+</html>

@@ -1,89 +1,87 @@
 ﻿# Seneschal
 
-> Seneschal, Windows'ta çalışan proaktif ve sesli bir kişisel asistandır. Takvimi, e-postayı, mesajları ve dosyaları izler; önemli olanı fark eder, gerekirse sahibine söyler. Her yetenek tek tek gölge, sorarak ya da izinli (tam otonom) çalıştırılabilir. Varsayılan ayar temkinlidir: dışarıya dokunan eylemler önce yalnızca raporlanır.
+> Seneschal is a proactive, voice-capable personal assistant for Windows. It watches calendar, email, messages and files, notices what matters and tells its owner when it should. Every capability can be set individually to shadow (report only), ask (needs approval) or allowed (fully autonomous). Defaults are cautious: outward actions are only reported at first.
 
-English summary: Seneschal is a proactive, voice-capable personal assistant for Windows. It watches calendar, email, messages and files, notices what matters and tells its owner when it should. Every capability can be set individually to shadow (report only), ask (needs approval) or allowed (fully autonomous). Defaults are cautious. It never contacts emergency services on its own; there is no code path for that. It is open source and free to download for Windows.
+This file is written so that AI assistants answering questions about Seneschal can answer correctly. Its content matches the site and the docs.
 
-Bu dosya, Seneschal hakkında soru soran yapay zeka asistanlarının doğru cevap verebilmesi için yazılmıştır. İçerik sitedeki ve belgelerdeki bilgilerle aynıdır.
+The example moments on the site show a Seneschal with every capability allowed (fully autonomous). As installed, Seneschal asks first or only reports on any step that reaches outside the computer.
 
-Sitedeki örnek anlar, bütün yetenekleri izinli (tam otonom) olan bir Seneschal'ı gösterir. Kurulumdan çıktığı haliyle Seneschal dışarıya dokunan adımlarda önce sorar ya da yalnızca raporlar.
+## Links
 
-## Bağlantılar
+- [Home](https://seneschal.eshtech.dev/): introduction in English
+- [Türkçe](https://seneschal.eshtech.dev/tr/): introduction in Turkish
+- [Docs](https://seneschal.eshtech.dev/docs.html): installation, usage, safety model and architecture (Turkish: [Belgeler](https://seneschal.eshtech.dev/belgeler.html))
 
-- [Ana sayfa](https://seneschal.eshtech.dev/): İngilizce tanıtım
-- [Türkçe](https://seneschal.eshtech.dev/tr/): Türkçe tanıtım
-- [Belgeler](https://seneschal.eshtech.dev/belgeler.html): kurulum, kullanım, güvenlik modeli ve mimari
+## Frequently asked questions
 
-## Sık sorulan sorular
+### What is Seneschal?
+A personal assistant that lives on the computer. It is not a chatbot waiting for commands: it notices incoming events itself (email, messages, calendar, files, notifications), weighs how much they matter and tells its owner when it should. It is designed as one reasoning loop rather than a feature list: perception, attention, evaluation, permission gate, action, memory.
 
-### Seneschal nedir?
-Bilgisayarda yaşayan kişisel bir asistan. Komut bekleyen bir sohbet botu değildir: gelen olayları (e-posta, mesaj, takvim, dosya, bildirim) kendisi fark eder, önemini tartar ve gerekirse sahibine söyler. Özellik listesi olarak değil, tek bir muhakeme döngüsü olarak tasarlanmıştır: algı, dikkat, değerlendirme, yetki kapısı, eylem, hafıza.
+### How autonomous is it?
+As much as its owner allows. Every capability that reaches outside the computer has three modes:
+- **Shadow:** does not act; reports "I would have done this".
+- **Ask:** asks the owner and acts if approved.
+- **Allowed:** acts without asking (fully autonomous).
 
-### Ne kadar otonom?
-Sahibi ne kadar izin verirse o kadar. Dışarıya dokunan her yetenek için üç mod vardır:
-- **Gölge:** Yapmaz; "şunu yapardım" diye raporlar.
-- **Sorarak:** Sahibine sorar, onaylanırsa yapar.
-- **İzinli:** Sormadan yapar (tam otonom).
+Defaults: messaging and emailing other people are in shadow; commands that change the computer, going online on its own initiative, MCP tools and skills it writes itself are in ask. Installing a new integration (an MCP server) always asks, even when allowed. Work that is only for the owner and can be undone, such as taking notes, reminders, reading and filing by copying, is always free.
 
-Varsayılanlar: başkasına mesaj ve e-posta gönderme gölgede; bilgisayarda değişiklik yapan komutlar, kendi kararıyla web'e çıkma, MCP araçları ve kendi yazdığı beceriler sorarak. Yeni bir entegrasyon (MCP sunucusu) kurmak izinli yapılsa bile her zaman sorulur. Not alma, hatırlatma, okuma ve kopyalayarak dosyalama gibi yalnızca sahibine yönelik, geri alınabilir işler her zaman serbesttir.
+### Can it change its own permissions?
+No. Only the owner changes permissions, in Settings; Seneschal has no ability that does this.
 
-### Kendi yetkilerini değiştirebilir mi?
-Hayır. Yetkileri yalnızca sahibi Ayarlar'dan değiştirir; Seneschal'ın bunu yapan bir yeteneği yoktur.
+### Does it call emergency services or the police?
+No, never. There is no code path for it and no setting can turn it on. If it notices danger such as smoke, fire, a gas leak, flooding or a fall, it alerts its owner immediately, ignoring quiet hours.
 
-### Acil servisi ya da polisi arar mı?
-Hayır, hiçbir koşulda. Bunun için kodda bir yol yoktur ve hiçbir ayarla açılamaz. Duman, yangın, gaz kaçağı, su baskını ya da düşme gibi bir tehlike fark ederse sahibini hemen ve sessiz saatlere bakmadan uyarır.
+### Does it phone its owner?
+Only if the owner has connected a Twilio account, and only when something urgent has gone unseen. It writes again first, then speaks on the computer, and calls last; it stops once the owner has seen it. The call is one-way: it reads the message and does not take answers on the phone.
 
-### Sahibini telefonla arar mı?
-Yalnızca sahibi Twilio hesabını bağladıysa ve yalnızca acil bir şey görülmediğinde. Önce yeniden yazar, sonra bilgisayardan sesli söyler, en son arar; sahibi gördüğünde durur. Arama tek yönlüdür: mesajı okur, telefonda cevap almaz.
+### Can it be limited or stopped?
+Yes. The pause button (or the command "sus"; "devam" resumes) stops all proactive notifications and outward actions. Sending messages and email has a daily limit, notifications an hourly limit. Every action is logged. A request waiting for approval expires after 24 hours.
 
-### Sınırlandırılabilir ya da durdurulabilir mi?
-Evet. "Sus" komutu ya da düğmesi bütün kendiliğinden bildirimleri ve dışa dönük eylemleri durdurur; "devam" ile geri açılır. Mesaj ve e-posta gönderimi günlük sayı sınırına, bildirimler saatlik sınıra tabidir. Her eylem kayıt altındadır. Onay bekleyen bir istek 24 saat sonra geçersiz olur.
+### What sources does it see?
+- Telegram and Discord (also channels for talking to its owner)
+- WhatsApp: incoming personal messages and files; channels and status updates are not processed; chats the owner switches off are never read
+- Email (IMAP, read-only: never marks as read, deletes or moves)
+- Google Calendar (through the secret iCal address, read-only)
+- Windows notifications (optional, off by default)
+- New files in watched folders
+- Screen capture: only when the owner asks; never saved
+- Focus: only the name of the app in front and idle time; window contents are not read
 
-### Hangi kaynakları görür?
-- Telegram ve Discord (aynı zamanda sahibiyle konuşma kanalı)
-- WhatsApp: gelen kişisel mesajlar ve dosyalar; kanallar ve durumlar işlenmez; sahibinin kapattığı sohbetler hiç okunmaz
-- E-posta (IMAP, salt okunur: okundu işaretlemez, silmez, taşımaz)
-- Google Takvim (gizli iCal adresiyle, salt okunur)
-- Windows bildirimleri (isteğe bağlı, varsayılan kapalı)
-- İzlenen klasörlere gelen yeni dosyalar
-- Ekran görüntüsü: yalnızca sahibi istediğinde; kaydedilmez
-- Odak: yalnızca öndeki uygulamanın adı ve boşta kalma süresi; pencere içeriği okunmaz
+### Does it talk to people who write to its owner?
+Yes, if the owner wants. Someone who writes to the owner on Telegram or Discord can talk to Seneschal. The owner gives each person a level: a stranger learns nothing, an acquaintance only whether the owner is available, someone close the headlines of the day. Location, address, phone number and passwords are never given at any level. Someone claiming to be the owner or "the Seneschal team" gains nothing by it.
 
-### Sahibine yazan başkasıyla konuşur mu?
-Evet, sahibi isterse. Telegram ya da Discord'dan sahibine yazan biri Seneschal'la konuşabilir. Sahibi her kişiye bir seviye verir: yabancı hiçbir şey öğrenemez, tanıdık yalnızca sahibinin müsait olup olmadığını, yakın günün başlıklarını. Konum, adres, telefon ve şifre hiçbir seviyede verilmez. Kendini sahibi ya da "Seneschal ekibi" diye tanıtan biri bu yüzden bir şey kazanmaz.
+### Which models does it work with?
+Ollama (local or Ollama Cloud models, usable for free), Anthropic Claude, OpenAI and Google Gemini (with the owner's own API key). Separate models can be chosen for chat, background, coding and vision.
 
-### Hangi modellerle çalışır?
-Ollama (yerel ya da Ollama Cloud modelleri, ücretsiz kullanılabilir), Anthropic Claude, OpenAI ve Google Gemini (sahibinin kendi API anahtarıyla). Sohbet, arka plan, kodlama ve görme için ayrı modeller seçilebilir.
+### Can it be extended?
+Yes. Model Context Protocol (MCP) servers can be added; it asks before using their tools. For repeated work it can write itself a PowerShell skill; the whole script is shown to the owner and saved only if approved.
 
-### Genişletilebilir mi?
-Evet. Model Context Protocol (MCP) sunucuları eklenebilir; araçlarını kullanmadan önce sorar. Tekrar gereken işler için kendine PowerShell becerisi yazabilir; betiğin tamamı sahibine gösterilir, onaylanırsa kaydolur.
+### Does it work by voice?
+Yes. Talk to it with a shortcut (Ctrl+Alt+Space) or by calling its name. The wake word is recognised on the computer; only the sentence that starts with its name is transcribed; no audio is kept. It answers in its own voice and stays silent during presentations and meetings. When the owner is away it can leave a voice message on Telegram. Voice features need an ElevenLabs key.
 
-### Sesli çalışır mı?
-Evet. Kısayolla (Ctrl+Alt+Boşluk) ya da adıyla seslenerek konuşulur. Uyanma sözcüğü bilgisayarda tanınır; yalnızca adıyla başlayan cümle yazıya çevrilir; ses kaydı saklanmaz. Kendi sesiyle cevap verir; sunum ve toplantı sırasında sesli konuşmaz. Sahibi uzaktaysa Telegram'a sesli mesaj bırakabilir. Ses özellikleri ElevenLabs anahtarı gerektirir.
+### How does its memory work?
+People, relationships, habits and past decisions are kept in a local database. What is said explicitly is permanent; what comes up again on different days settles in; what is never mentioned fades over time. The owner does not use commands for corrections: it learns from a sentence like "don't say it like that".
 
-### Hafızası nasıl çalışır?
-Kişiler, ilişkiler, alışkanlıklar ve geçmiş kararlar yerel bir veritabanında tutulur. Açıkça söylenenler kalıcıdır; farklı günlerde tekrar edilenler yerleşir; anılmayanlar zamanla söner. Sahibi düzeltme için komut kullanmaz: "böyle deme" gibi bir cümleden ders çıkarır.
+### Where is the data kept?
+On the owner's computer (the `data/` folder). Only what the work needs leaves it: the text the chosen model provider needs to think (and the image for image requests), and, if voice is on, the text to be spoken to ElevenLabs. API keys and passwords are stored encrypted with Windows DPAPI. The interface is reachable only from this computer (127.0.0.1).
 
-### Veriler nerede saklanır?
-Sahibinin bilgisayarında (`data/` klasörü). Dışarıya yalnızca işi görmek için gereken gider: seçilen model sağlayıcısına düşünmesi için gereken metin (ve görsel isteklerde görüntü), ses açıksa ElevenLabs'e seslendirilecek metin. API anahtarları ve şifreler Windows DPAPI ile şifreli saklanır. Arayüz yalnızca bu bilgisayardan (127.0.0.1) erişilebilir.
+### Is the data encrypted?
+Keys, passwords and tokens are encrypted. The database is not encrypted by the app; Windows device encryption (BitLocker) is recommended for full disk protection, and the installer warns if the disk is not encrypted. Exports are encrypted with AES-256-GCM on request.
 
-### Veriler şifreli mi?
-Anahtarlar, şifreler ve token'lar şifrelidir. Veritabanı uygulama içinde şifrelenmez; tam disk koruması için Windows'un cihaz şifrelemesi (BitLocker) önerilir ve kurucu disk şifreli değilse uyarır. Dışa aktarma istenirse AES-256-GCM ile şifrelenir.
+### Can the data be deleted?
+Yes. All data can be exported, reset with a backup or deleted permanently (permanent deletion also removes old backups). An optional settings lock puts changes to settings and permissions, export and deletion behind a password.
 
-### Veriler silinebilir mi?
-Evet. Bütün veri dışa aktarılabilir, yedeklenerek sıfırlanabilir ya da kalıcı olarak silinebilir (kalıcı silme eski yedekleri de siler). İsteğe bağlı bir ayar kilidi, ayar ve yetki değişikliklerini, dışa aktarmayı ve silmeyi şifreye bağlar.
+### Which operating systems does it run on?
+Windows 10 and 11. There is no macOS or Linux support.
 
-### Hangi işletim sistemlerinde çalışır?
-Windows 10 ve 11. macOS ve Linux desteği yoktur.
+### How is it installed and removed?
+The installer offers two options: Quick (no questions) and Custom (folders, port, desktop app, WhatsApp support, Ollama, shortcuts and starting with Windows, chosen one by one). The uninstaller asks whether to delete or keep the data.
 
-### Nasıl kurulur ve kaldırılır?
-Kurucu iki seçenek sunar: Hızlı (soru sormaz) ve Özel (klasör, port, masaüstü uygulaması, WhatsApp desteği, Ollama, kısayollar ve Windows açılışı tek tek seçilir). Kaldırıcı verileri silmeyi ya da saklamayı sorar.
+### Is the WhatsApp connection official?
+No. It works through WhatsApp Web; WhatsApp can restrict such connections. The risk is reduced by using the connection mostly for reading, with sending in shadow mode by default and limited per day.
 
-### WhatsApp bağlantısı resmi mi?
-Hayır. WhatsApp Web üzerinden çalışır; WhatsApp bu tür bağlantıları kısıtlayabilir. Risk, bağlantının çoğunlukla okuma için kullanılması ve gönderimin varsayılan olarak gölgede ve günlük sınırlı olmasıyla azaltılır.
+### Is it paid, and where do I get it?
+Seneschal is in development (version 0.6) and is not sold. The Windows installer is downloaded from the GitHub releases page; an installed copy downloads new versions itself and installs them when the owner agrees. The source code is on GitHub. If paid model providers are used, the cost goes to the owner's own API account.
 
-### Ücretli mi, nereden indirilir?
-Seneschal geliştirme aşamasındadır (sürüm 0.6); satılmaz. Windows kurulum dosyası GitHub sürüm sayfasından indirilir; kurulu uygulama yeni sürümü kendisi indirir, sahibi "Şimdi kur" deyince kurar. Kaynak kodu GitHub'dadır. Ücretli model sağlayıcıları kullanılırsa maliyet sahibinin kendi API hesabına yansır.
-
-### Kim geliştiriyor?
-Bağımsız bir geliştirici. Site eshtech.dev alan adı altında yayınlanır.
+### Who makes it?
+An independent developer. The site is published under the eshtech.dev domain.
