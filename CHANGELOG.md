@@ -4,6 +4,13 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Eklendi ve düzeltildi (2026-12-14, ilk dış kullanıcıdan)
+- Ad sonradan değişir: Ayarlar → Genel → Adı, ya da sohbette yeni adı söyleyince. Eski adı anan hafıza kayıtları silinir; uyanma sözcüğü yeni adla yeniden öğretilir. Seneschal adını kendi kendine değiştiremez.
+- "Sohbeti dosya olarak kaydet" denince sohbet Belgeler\Seneschal klasörüne Markdown olarak yazılır; betik verilmez.
+- Aynı başlıkta kısa tekrar ("X'i pek sevmiyor") yeni hafıza kaydı açmaz.
+- Ayarlarda her anahtarın yanında ?: üstüne gelince nereden ve nasıl alınacağı görünür.
+- Pet: panel büyüyüp peti örtünce pet yandaki boşluğa geçer; panel tam ekransa panel öndeyken saklanır, sonra yerine döner.
+
 ## [0.6.0] - 2026-12-14
 
 ### Eklendi (2026-12-13)

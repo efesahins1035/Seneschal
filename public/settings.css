@@ -184,3 +184,15 @@ kbd { font: var(--fs-xs) var(--mono); color: var(--ink-2); background: var(--rai
 .sag-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .sag-ad { font-weight: 600; min-width: 64px; }
 .sag-durum { color: var(--muted, #999); font-size: 12.5px; flex: 1 1 auto; min-width: 0; }
+
+/* Anahtar yardimi: etiketin yanindaki ? isareti; ustune gelince ya da odaklaninca adimlar */
+.yardim { position: relative; display: inline-grid; place-items: center; width: 17px; height: 17px; margin-left: 6px; padding: 0; vertical-align: 1px;
+  border: 1px solid var(--line-2); border-radius: 50%; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 1; cursor: help; }
+.yardim:hover, .yardim:focus-visible { color: var(--ink); border-color: currentColor; outline: none; }
+.yardim-bal { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-30%); z-index: 50; width: 290px; padding: 10px 12px;
+  border-radius: 10px; background: var(--raise); color: var(--ink); border: 1px solid var(--line-2);
+  box-shadow: 0 8px 24px rgba(0,0,0,.28); font-size: var(--fs-sm, 13px); font-weight: 400; line-height: 1.45; text-align: left; white-space: normal;
+  opacity: 0; visibility: hidden; transition: opacity .12s; pointer-events: none; }
+.yardim-bal b { display: block; font-weight: 600; margin-bottom: 4px; }
+.yardim-bal ol { margin: 0; padding-left: 18px; }
+.yardim:hover .yardim-bal, .yardim:focus-visible .yardim-bal, .yardim:focus .yardim-bal { opacity: 1; visibility: visible; }

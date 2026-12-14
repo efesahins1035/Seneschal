@@ -17,7 +17,7 @@ export const GRUPLAR = {
   iliski: ['varlik_tani', 'iliski_kur', 'varlik_birlestir', 'iliski_sil'],
   gorunum: ['kiyafet_sec'],
   misafir: ['misafir_seviye', 'misafire_yaz'],
-  sohbet: ['sohbet_projesi'], // yalniz sahibiyle konusurken: sohbeti projesine oturtmak
+  sohbet: ['sohbet_projesi', 'sohbeti_kaydet', 'adimi_degistir'], // yalniz sahibiyle konusurken: sohbeti projesine oturtmak, dokumunu kaydetmek, adini degistirmek
 };
 const GRUBU = new Map(Object.entries(GRUPLAR).flatMap(([g, ad]) => ad.map((a) => [a, g])));
 export const grubuOf = (ad) => GRUBU.get(ad) || null;

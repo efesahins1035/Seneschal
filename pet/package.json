@@ -33,6 +33,7 @@
     },
     "files": [
       "main.js",
+      "kenar.js",
       "preload.js",
       "uyanma-preload.js",
       "pet.html",

@@ -140,9 +140,26 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   const statusbar = (ok, okText, errText, extra = '', retry = false) => `<div class="statusbar"><i class="dot ${ok === true ? 'ok' : ok === false ? 'err' : ''}"></i><span>${esc(ok === true ? okText : ok === false ? errText : 'Henüz bağlanmadı')}</span>${extra}${retry && ok === false ? '<button class="btn" type="button" data-act="restartCh">Yeniden bağlan</button>' : ''}</div>`;
 
   // Satir: sol baslik + gri aciklama, sag kontrol (genis editorler altta tam genislik). id: setting-field-<id>
+  // Anahtar nereden alinir: etiketin yanindaki ? isaretinin ustune gelince (ya da odaklaninca) adimlar gorunur
+  const YARDIM = {
+    'llm.anthropicKey': ['console.anthropic.com\'a gir.', 'Settings → API Keys → Create Key.', 'Kullanım ücretli: Billing\'den kredi yükle.', 'Anahtar bir kez gösterilir; hemen kopyala.'],
+    'llm.openaiKey': ['platform.openai.com\'a gir.', 'API keys → Create new secret key.', 'Kullanım ücretli: Billing\'den kredi yükle.', 'ChatGPT aboneliği bunun yerine geçmez; onun için sağlayıcıda ChatGPT\'yi seç.'],
+    'llm.geminiKey': ['aistudio.google.com\'a Google hesabınla gir.', 'Get API key → Create API key.', 'Ücretsiz kullanım hakkı vardır.'],
+    'llm.ollamaKey': ['ollama.com\'da hesap aç.', 'Settings → Keys → Add.', 'Bilgisayarındaki Ollama için gerekmez.'],
+    'web.braveKey': ['brave.com/search/api\'de hesap aç.', 'Bir plan seç.', 'API Keys\'ten anahtarı kopyala.'],
+    'voice.elevenKey': ['elevenlabs.io\'da hesap aç.', 'Sol altta profil → API Keys → Create.', 'Ücretsiz planla başlayabilirsin.'],
+    'telegram.token': ['Telegram\'da @BotFather\'ı aç.', '/newbot yaz; bota bir ad ve kullanıcı adı ver.', 'Verdiği anahtarı buraya yapıştır.'],
+    'discord.token': ['discord.com/developers/applications\'a gir.', 'New Application → soldan Bot.', 'Reset Token → kopyala, buraya yapıştır.'],
+    'email.password': ['Google Hesabı → Güvenlik.', '2 Adımlı Doğrulama açık olmalı.', '"Uygulama şifreleri"nden yeni şifre oluştur.', '16 haneli şifreyi buraya yapıştır.'],
+    'calendar.icalUrl': ['Google Takvim → Ayarlar.', 'Soldan takvimini seç.', '"iCal biçiminde gizli adres"i kopyala.'],
+    'arama.token': ['console.twilio.com\'a gir.', 'Ana sayfada Account Info bölümü.', 'Auth Token\'ı göster ve kopyala.'],
+    'mcp.anahtarlar': ['Anahtarı sunucunun kendi sitesi verir.', 'Ör. GitHub: Settings → Developer settings → Personal access tokens.'],
+  };
+  const yardimHtml = (id) => (YARDIM[id] ? `<button type="button" class="yardim" aria-label="Nasıl alınır?">?<span class="yardim-bal" role="tooltip"><b>Nasıl alınır?</b><ol>${YARDIM[id].map((x) => `<li>${esc(x)}</li>`).join('')}</ol></span></button>` : '');
+
   function row(id, label, desc, ctl, o = {}) {
     const d = [desc, o.locked ? '(.env dosyasında tanımlı)' : ''].filter(Boolean).join(' ');
-    return `<div class="row-s sf${o.wide ? ' stack' : ''}${o.cls ? ` ${o.cls}` : ''}${o.locked ? ' locked' : ''}" id="setting-field-${esc(id)}" data-field="${esc(id)}"><div class="lbl"><b>${esc(label)}</b>${d ? `<small>${esc(d)}</small>` : ''}<div class="sf-err" role="alert"></div>${o.warn ? `<div class="sf-warn">${esc(o.warn)}</div>` : ''}</div>${ctl ? `<div class="sf-ctl${o.ta ? ' sf-ctl-ta' : ''}">${ctl}</div>` : ''}</div>`;
+    return `<div class="row-s sf${o.wide ? ' stack' : ''}${o.cls ? ` ${o.cls}` : ''}${o.locked ? ' locked' : ''}" id="setting-field-${esc(id)}" data-field="${esc(id)}"><div class="lbl"><b>${esc(label)}${yardimHtml(id)}</b>${d ? `<small>${esc(d)}</small>` : ''}<div class="sf-err" role="alert"></div>${o.warn ? `<div class="sf-warn">${esc(o.warn)}</div>` : ''}</div>${ctl ? `<div class="sf-ctl${o.ta ? ' sf-ctl-ta' : ''}">${ctl}</div>` : ''}</div>`;
   }
 
   const EMAIL_PRESETS = {
@@ -384,6 +401,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       id: 'genel', label: 'Genel', icon: 'genel',
       lead: () => `${esc(S?.kimlik?.ad || 'Henüz doğmadı')}${S?.kimlik?.dogum ? ` · ${dt(S.kimlik.dogum)} doğdu` : ''}${S?.kimlik?.neden ? `<br><i>“${esc(S.kimlik.neden)}”</i>` : ''}`,
       fields: [
+        { type: 'custom', id: 'ad', label: 'Adı', desc: 'Değiştirirsen eski adını unutur; uyanma sözcüğünü yeniden öğret.', show: () => Boolean(S?.kimlik?.ad), render: () => `<input id="fAd" maxlength="12" placeholder="${esc(S?.kimlik?.ad || '')}" style="width:140px"><button class="btn" type="button" data-act="adDegistir">Değiştir</button>` },
         { type: 'custom', id: 'autostart', label: 'Windows açılınca başlat', desc: 'Pencere açmadan arka planda çalışır.', show: () => Boolean(ST.CFG.autostart?.supported), render: () => toggleBtn('data-act="autostart"', ST.CFG.autostart?.on) },
         { key: 'genel.dil', type: 'select', label: 'Dil', desc: 'Seneschal seninle bu dilde konuşur.', options: [['tr', 'Türkçe'], ['en', 'English']] },
         { key: 'genel.saatDilimi', type: 'select', seviye: GEL, options: tzOptions, label: 'Saat dilimi', desc: 'Saatleri ve hatırlatmaları hangi bölgeye göre hesaplasın.' },
@@ -1155,6 +1173,12 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     testModel: async (b) => { b.disabled = true; b.textContent = 'Deneniyor…'; await flushNow(); const r = await api('/api/settings/test-model', {}); toast(r.ok ? 'Bağlantı tamam' : String(r.error || 'Model yanıt vermedi'), !r.ok); await reopen(); },
     restartCh: async (b) => { b.disabled = true; await window.restartChannels(); await reopen(); },
     gnDenetle: async (b) => { b.disabled = true; try { await api('/api/guncelleme/denetle', {}); } catch (e) { toastErr(e); } await reopen(); },
+    adDegistir: async (b) => {
+      const ad = ($('#fAd')?.value || '').trim();
+      if (!ad) return;
+      b.disabled = true;
+      try { const r = await api('/api/kimlik/ad', { ad }); toast(`Adı artık ${r.yeni}.`); await reopen(); } catch (e) { toastErr(e); b.disabled = false; }
+    },
     gnKur: async (b) => { b.disabled = true; try { await api('/api/guncelleme/kur', {}); toast('Kuruluyor; Seneschal birazdan yeniden açılır.'); } catch (e) { toastErr(e); b.disabled = false; } },
     oaBasla: async (b) => { b.disabled = true; try { await api('/api/oauth/basla', { p: b.dataset.p }); } catch (e) { toastErr(e); } await reopen(); },
     oaVazgec: async (b) => { await api('/api/oauth/vazgec', { p: b.dataset.p }); await reopen(); },

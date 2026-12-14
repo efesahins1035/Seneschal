@@ -176,6 +176,14 @@ const benzerlik = (a, b) => {
   let k = 0; for (const x of A) if (B.has(x)) k++;
   return k / (A.size + B.size - k);
 };
+// Kisa kayit uzun olanin icinde mi: yeni metnin kelimelerinin kaci eskide var ("X adini pek sevmiyor" / "X, asistanin adini sevmiyor ve degismesini istiyor")
+const icerilme = (eski, yeni) => {
+  if (sayilar(eski) !== sayilar(yeni)) return 0;
+  const A = new Set(kelimeler(eski).map(kok)); const B = new Set(kelimeler(yeni).map(kok));
+  if (B.size < 3) return 0;
+  let k = 0; for (const x of B) if (A.has(x)) k++;
+  return k / B.size;
+};
 
 // Oturum basligi: kontrol / sifir genislik / bidi karakterleri atilir, bosluklar daralir
 export function cleanTitle(s, max = 80) {
@@ -273,12 +281,17 @@ export class Store {
         const esik = kind === 'tepki' ? (c.subject === subject || benzerlik(c.subject, subject) >= 0.5 ? 0.3 : 0.45) : 0.6;
         const sk = benzerlik(c.text, text); if (sk >= esik && sk > en) { en = sk; dup = c; }
       }
+      // Ayni baslikta biri digerinin kisa tekrariysa ikinci kayit acilmaz; ayrintili olan metin kalir
+      if (!dup && kind !== 'tepki' && subject) {
+        const kisa = adaylar.find((c) => icerilme(c.text, text) >= 0.8);
+        dup = kisa ? { ...kisa, altKume: true } : adaylar.find((c) => icerilme(text, c.text) >= 0.8) || null;
+      }
     }
     if (dup) {
       // metin farkliysa (olumsuzluk/zitlik dahil) eski metin kalmaz: yeni bilgi kazanir
       // Sahip disindan (olay, ic dusunce) gelen birlesme eski metnin ozel adini ya da sayisini dusuremez: eski metin kalir
       const koru = !String(kaynak).startsWith('sahip') && dup.text !== text && dusenAyrintilar(dup.text, text).length > 0;
-      const eski = dup.text !== text && !koru ? dup.text : null;
+      const eski = dup.text !== text && !koru && !dup.altKume ? dup.text : null;
       if (eski !== null) this.db.prepare('UPDATE memories SET text = ?, updated = ? WHERE id = ?').run(text, t, dup.id);
       this.db.prepare('UPDATE memories SET weight = MIN(3, MAX(weight, ?) + 0.2) WHERE id = ?').run(weight, dup.id);
       if (core) this.db.prepare(hemen ? 'UPDATE memories SET core = 1 WHERE id = ?' : 'UPDATE memories SET cekirdek_aday = 1 WHERE id = ?').run(dup.id);

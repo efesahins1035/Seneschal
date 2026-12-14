@@ -117,3 +117,18 @@ test('hafizayi_guncelle: kaynak, kayit acildigindan beri sahibin soyledikleridir
   assert.match(guncelle.run({ id, bilgi: 'Ev sahibi Sema Hanım; Vişnelik’teki evin kirası 18.500 TL, her ayın 10’unda.' }, { store, trigger: 'icsel' }), /güncellendi/);
   assert.match(guncelle.run({ id, bilgi: 'Ev sahibi Sema Hanım; Vişnelik’teki evin kirası 19.000 TL, her ayın 10’unda.' }, { store, trigger: 'icsel' }), /kaynağı olmayan sayı/);
 });
+
+// Gercek kullanim (2026-12-14): ayni baslikta "X adini sevmiyor" iki kez, biri digerinin kisa tekrari olarak kaydedildi
+test('aynı başlıkta kısa tekrar yeni kayıt açmaz; ayrıntılı metin kalır, ayrıntılı gelen kısayı geçer', () => {
+  const store = openDb(':memory:');
+  const uzun = 'Deniz, asistanın Lale adını sevmiyor ve adının değişmesini istiyor.';
+  const id = store.remember({ kind: 'tercih', subject: 'Lale adı', text: uzun, kaynak: 'sahip_sohbet' });
+  assert.equal(store.remember({ kind: 'tercih', subject: 'Lale adı', text: 'Deniz, Lale adını pek sevmiyor.', kaynak: 'sahip_sohbet' }), id);
+  assert.deepEqual(store.allMemories().map((m) => m.text), [uzun]);
+  const k = store.remember({ kind: 'tercih', subject: 'kahve', text: 'Kahveyi sütlü ve şekersiz içer.', kaynak: 'sahip_sohbet' });
+  assert.equal(store.remember({ kind: 'tercih', subject: 'kahve', text: 'Kahveyi sütlü ve şekersiz içer, sabahları büyük boy ister.', kaynak: 'sahip_sohbet' }), k);
+  assert.match(store.allMemories().find((m) => m.id === k).text, /büyük boy/);
+  // Farkli sayi farkli bilgi; baska baslik birlesmez
+  store.remember({ kind: 'tercih', subject: 'kahve', text: 'Günde 2 kahveyi sütlü ve şekersiz içer.', kaynak: 'sahip_sohbet' });
+  assert.equal(store.allMemories().filter((m) => m.subject === 'kahve').length, 2);
+});

@@ -12,7 +12,7 @@ import os from 'node:os';
 import zlib from 'node:zlib';
 import { classifyCommand } from './safety.js';
 import { powershell, expandPath, htmlToText, clip, fmtSize } from './system.js';
-import { nameSelf, setOwnerName, identity } from '../core/identity.js';
+import { nameSelf, setOwnerName, identity, renameByOwner } from '../core/identity.js';
 import { KAPUSON, UST, AKSESUAR, RENK } from '../look/wardrobe.js';
 import { lookState, wear, dislike, outfitText } from '../look/index.js';
 import { whenText, calItemText as itemText, disIcerik } from '../mind/context.js';
@@ -206,6 +206,19 @@ export const tools = [
     parameters: { type: 'object', properties: { ad: { type: 'string' }, neden: { type: 'string' } }, required: ['ad', 'neden'] },
     tier: 'serbest', birthOnly: true,
     run({ ad, neden }, { store }) { return `Adın artık ${nameSelf(store, ad, neden)}.`; },
+  },
+  {
+    name: 'adimi_degistir',
+    description: 'Sahibin adını değiştirmeni istedi ve yeni adı söyledi (ya da birlikte seçtiniz): yeni adını kaydet. Kendiliğinden adını değiştirmezsin. Bu araç olmadan "artık X diyeceğim" deme; adın değişmez.',
+    parameters: { type: 'object', properties: { ad: { type: 'string' } }, required: ['ad'] },
+    tier: 'serbest', sahipOnly: true,
+    run({ ad }, { store, ownerText }) {
+      // Yeni ad sahibinin bu mesajinda gecmeli: model adini kendi secip degistiremez
+      const katla = (x) => trFold(String(x || '').trim().replace(/^["'“”]+|["'“”.!]+$/g, ''));
+      if (!katla(ad) || !katla(ownerText).split(/[^\p{L}]+/u).includes(katla(ad))) return `Yeni ad sahibinin mesajında geçmiyor; adın ${identity(store).ad} olarak kaldı. Sahibine hangi adı istediğini sor.`;
+      const r = renameByOwner(store, ad);
+      return `Adın artık ${r.yeni} (eskisi ${r.eski}). Eski adı anan ${r.silinen} hafıza kaydı silindi; uyanma sözcüğü yeni adla öğrenilmeli (Ayarlar → Ses).`;
+    },
   },
   {
     name: 'sahibimin_adi',
@@ -966,6 +979,26 @@ export const tools = [
       const n = sunum ? g.md.split(/^\s*---\s*$/m).filter((x) => x.trim()).length : 0;
       const gorsel = g.bulunan || g.bulunamayan.length ? ` ${g.bulunan} görsel eklendi${g.bulunamayan.length ? `; bulunamayan: ${g.bulunamayan.join(', ')}` : ''}.` : '';
       return `Kaydedildi: ${dest}${sunum ? ` (${n} slayt; tarayıcıda açılır, oklarla gezilir).${gorsel}` : ''}`;
+    },
+  },
+  {
+    // Gercek kullanim (2026-12-14): "sohbeti dokuman olarak at" denince model sahibine calistirsin diye PowerShell betigi yazdi
+    name: 'sohbeti_kaydet',
+    description: 'Sahibin bu sohbetin dökümünü (kaydını, logunu) dosya olarak isterse: sohbeti olduğu gibi Belgeler\\Seneschal klasörüne Markdown dosyası olarak kaydeder. Sohbeti kendin yeniden yazma, betik verme.',
+    parameters: { type: 'object', properties: { ad: { type: 'string', description: 'kısa dosya adı, uzantısız (isteğe bağlı)' } } },
+    tier: 'serbest', sahipOnly: true,
+    async run({ ad }, { store, oturum = null }) {
+      const id = oturum ?? store.activeSession()?.id;
+      const md = id != null ? store.exportSession(id) : null;
+      if (!md) return 'Kaydedilecek bir sohbet bulamadım.';
+      const dir = path.join(os.homedir(), 'Documents', 'Seneschal');
+      await fs.mkdir(dir, { recursive: true });
+      const gun = new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(new Date(store.now()));
+      const temizAd = String(ad || `Sohbet ${gun}`).replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || `Sohbet ${gun}`;
+      let dest = path.join(dir, `${temizAd}.md`);
+      if (fss.existsSync(dest)) { const p = path.parse(dest); dest = path.join(p.dir, `${p.name} (${Date.now().toString(36)})${p.ext}`); }
+      await fs.writeFile(dest, md, { encoding: 'utf8', flag: 'wx' });
+      return `Kaydedildi: ${dest}`;
     },
   },
   {
@@ -1814,6 +1847,8 @@ function yonelme(ad) {
 
 const INSAN = {
   adimi_koy: (a) => `Kendine bir ad koydu: ${kisa(a.ad, 30)}`,
+  adimi_degistir: (a) => `Adını değiştirdi: ${kisa(a.ad, 30)}`,
+  sohbeti_kaydet: () => 'Sohbeti dosyaya kaydetti',
   sahibimin_adi: (a) => `Adını öğrendi: ${kisa(a.ad, 30)}`,
   hatirla: (a) => `Hafızasına yazdı: ${kisa(a.konu || a.bilgi, 50)}`,
   hafizayi_guncelle: () => 'Hafızasındaki bir bilgiyi düzeltti',
@@ -1855,7 +1890,7 @@ const INSAN = {
   baskasina_mesaj: (a) => `${yonelme(a.kisi)} mesaj: ${kisa(a.mesaj, 60)}`,
 };
 // Hafiza ve kendine bakim isleri: arayuzde varsayilan gizlenir ("Ic isler" filtresiyle acilir)
-const IC_ARACLAR = new Set(['adimi_koy', 'sahibimin_adi', 'hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'tepki_kaydet', 'kendime_not', 'gundem_ekle', 'gundem_guncelle', 'kiyafet_sec', 'onayla']);
+const IC_ARACLAR = new Set(['adimi_koy', 'adimi_degistir', 'sahibimin_adi', 'hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'tepki_kaydet', 'kendime_not', 'gundem_ekle', 'gundem_guncelle', 'kiyafet_sec', 'onayla']);
 
 export const insanCumlesi = (ad, args = {}) => (INSAN[ad] ? INSAN[ad](args || {}) : 'Bir iş yaptı');
 export const icIs = (ad) => IC_ARACLAR.has(ad);

@@ -3,6 +3,7 @@
 // Seneschal calismiyorsa arka planda baslatir. Ctrl+Alt+S ile aninda gizlenir/gorunur.
 const { app, BrowserWindow, ipcMain, screen, Menu, Tray, globalShortcut, nativeImage, shell, desktopCapturer } = require('electron');
 const path = require('node:path');
+const { ortuyor, kenarYeri } = require('./kenar.js');
 const fs = require('node:fs');
 const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
@@ -65,7 +66,7 @@ function loadCfg() {
 }
 function saveCfg() {
   if (!alive()) return;
-  const [x, y] = win.getPosition();
+  const [x, y] = kenarda ? [kenarda.x, kenarda.y] : win.getPosition(); // kenara cekildiyse asil yeri kalir
   cfg.x = x; cfg.y = y;
   try { fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2)); } catch { /* onemsiz */ }
 }
@@ -258,6 +259,7 @@ ipcMain.on('drag', (_e, phase, sx, sy) => {
     moveTo(sx - drag.dx, sy - drag.dy);
   } else if (phase === 'end') {
     drag = null;
+    kenarda = null; elleBirakildi = Date.now(); // sahibin biraktigi yer gecerli
     pauseUntil = Date.now() + 30000; // birakildigi yerde biraz dursun
     saveCfg();
   }
@@ -268,7 +270,7 @@ let walk = null; // { to, dir }
 function stopWalk() { if (walk) { walk = null; send({ type: 'walk', on: false }); } }
 const walkTimer = setInterval(() => {
   if (quitting || !alive() || !win.isVisible()) return;
-  const busy = drag || live.thinking || live.sleepy || !live.connected || !cfg.wander;
+  const busy = drag || kenarda || live.thinking || live.sleepy || !live.connected || !cfg.wander;
   if (busy) return stopWalk();
   const now = Date.now();
   if (!walk) {
@@ -291,6 +293,34 @@ const walkTimer = setInterval(() => {
     saveCfg();
   } else moveTo(nx, y);
 }, 40);
+
+// ---------- panel buyuyunce pet kenara cekilir (Efe, 2026-12-14) ----------
+// Panel petin ustune gelirse (buyutuldu, tasindi) pet panelin yanindaki bosluga gecer; yer yoksa (tam ekran)
+// panel onde kaldikca saklanir. Panel kuculunce, kapaninca, arkaya gecince ya da simge durumuna inince eski yerine doner.
+// Sahibin gizlemesine ve sunum gizlemesine dokunmaz; elle birakildiktan sonraki dakikada karismaz.
+let kenarda = null; // { x, y, gizli }
+let elleBirakildi = 0;
+let panelOdakZamani = 0;
+function panelKenar() {
+  if (quitting || !alive() || drag || gizlendi || otoGizli || gecici || Date.now() - elleBirakildi < 60000) return;
+  // Panel yalniz ondeyken sayilir (arkada kalan tam ekran panel peti saklatmaz); acilir liste gibi kisa odak
+  // kayiplarinda pet gidip gelmesin diye odak 2 sn daha surmus sayilir
+  const acik = panel && !panel.isDestroyed() && panel.isVisible() && !panel.isMinimized();
+  if (acik && panel.isFocused()) panelOdakZamani = Date.now();
+  const pb = acik && Date.now() - panelOdakZamani < 2000 ? panel.getBounds() : null;
+  const [x, y] = kenarda ? [kenarda.x, kenarda.y] : win.getPosition();
+  if (!ortuyor({ x, y, width: W, height: H }, pb)) {
+    if (kenarda) { const k = kenarda; kenarda = null; moveTo(k.x, k.y); if (k.gizli) win.showInactive(); }
+    return;
+  }
+  if (kenarda) return;
+  stopWalk();
+  kenarda = { x, y, gizli: false };
+  const yeni = kenarYeri({ x, y, width: W, height: H }, pb, workArea());
+  if (yeni) moveTo(yeni.x, yeni.y);
+  else { kenarda.gizli = true; win.hide(); }
+}
+setInterval(panelKenar, 500).unref?.();
 
 // ---------- gece ve "sus": uyur ----------
 function updateSleepy() {

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { identity, isBorn, nameByOwner } from '../core/identity.js';
+import { identity, isBorn, nameByOwner, renameByOwner } from '../core/identity.js';
 import { log } from '../core/log.js';
 import { focusText } from '../senses/rhythm.js';
 import { mindGraph } from '../mind/graph.js';
@@ -145,7 +145,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
   const oncekiCalici = caliciAyarla(calici);
   // Ayar kilidi kuruluysa bu uclar acik kilit anahtari (X-Seneschal-Kilit) ister
   const KILITLI = new Set(['POST /api/settings', 'POST /api/perms', 'POST /api/export', 'POST /api/reset', 'POST /api/autostart',
-    'POST /api/oauth/basla', 'POST /api/oauth/cikis', 'POST /api/guncelleme/kur', 'POST /api/whatsapp/logout', 'POST /api/telegram/claim', 'POST /api/misafir']);
+    'POST /api/oauth/basla', 'POST /api/oauth/cikis', 'POST /api/guncelleme/kur', 'POST /api/whatsapp/logout', 'POST /api/telegram/claim', 'POST /api/misafir', 'POST /api/kimlik/ad']);
   const kilitAnahtari = (req) => String(req.headers['x-seneschal-kilit'] || '');
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
 
@@ -199,7 +199,11 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
   let kal = null; // { asama: 'ad' | 'cumle', adlar: [{ vosk, yazi }], cumleler: [vosk], t }
   const KAL_SURE = 10 * 60 * 1000;
   const kalDurum = () => { if (kal && Date.now() - kal.t > KAL_SURE) kal = null; return kal ? { asama: kal.asama, adlar: kal.adlar, cumleler: kal.cumleler } : null; };
-  const uyanmaDurum = () => { const v = app.settings.get().ses || {}; return { acik: Boolean(v.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(app.store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme, kalibre: kalDurum()?.asama || null, bicim: v.uyanmaBicim || [], ogrenilen: (v.uyanmaBicim || []).length + (v.uyanmaYazi || []).length }; };
+  // Kalibrasyon hangi adla ogrenildiyse yalniz o adda gecerli (ad sonradan degisebilir); eski kurulumlarda ad yazili degil
+  const kalibreGecerli = (v) => !v.uyanmaAd || v.uyanmaAd === identity(app.store).ad;
+  const uyanmaBicim = (v) => (kalibreGecerli(v) ? v.uyanmaBicim || [] : []);
+  const uyanmaYazi = (v) => (kalibreGecerli(v) ? v.uyanmaYazi || [] : []);
+  const uyanmaDurum = () => { const v = app.settings.get().ses || {}; return { acik: Boolean(v.uyanma), hazir: fs.existsSync(UYANMA_MODEL), ad: identity(app.store).ad || null, model: '/ses/vosk-tr.tar.gz', indirme, kalibre: kalDurum()?.asama || null, bicim: uyanmaBicim(v), ogrenilen: uyanmaBicim(v).length + uyanmaYazi(v).length }; };
   const sesYaziVar = () => (({ ses } = {}) => Boolean(ses?.yaziyaCevir && yaziMotoru(app.settings.get())))(app.settings.get());
   // Pet'in ihtiyaci olan kucuk durum (tam /api/state gercek veride ~150 KB; olculdu)
   const odakDurum = () => { const o = odak.aktif(app.store); return { aktif: o ? { mod: o.mod, bitis: o.bitis } : null, modlar: odak.modlar().map((m) => m.ad) }; };
@@ -289,6 +293,14 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
   const tarayici = () => { const t = app.gate.services.tarayici; if (!t) throw new Error('Tarayıcı bu kurulumda yok.'); return t; };
   const routes = {
     'POST /api/dogum': (b = {}) => dogum({ ad: b.ad ?? null }),
+    // Sahibi adi sonradan degistirir (Ayarlar → Genel)
+    'POST /api/kimlik/ad': ({ ad } = {}) => {
+      if (!isBorn(app.store)) throw Object.assign(new Error('Henüz doğmadı.'), { code: 409 });
+      let r;
+      try { r = renameByOwner(app.store, ad); } catch (e) { throw Object.assign(new Error(e.message), { code: 400 }); }
+      bus.ui({ type: 'refresh' });
+      return { ok: true, ...r };
+    },
     // Doğum durumu (karsilama ekrani bunu yoklar; yoklama yeni tur baslatmaz). hata: model cevap veremedi, mesaj bekliyor
     'GET /api/dogum': () => {
       const store = app.store;
@@ -395,7 +407,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       const olcum = { t0, yaziBitti: Date.now() };
       if (uyanma) {
         const ad = identity(app.store).ad;
-        const d = ad && text ? globalThis.AdEsle.dogrula(text, ad, v.ses.uyanmaYazi) : { ok: false, komut: '' };
+        const d = ad && text ? globalThis.AdEsle.dogrula(text, ad, uyanmaYazi(v.ses)) : { ok: false, komut: '' };
         if (!d.ok) return { ok: true, uyandi: false, text: '' };
         // Petin "adini duydum"u Senecharm acikken onun sohbetine gider
         if (d.komut && gonder) mind.hear(d.komut, 'web', { sesli: true, olcum, oturum: ayriSohbet(kanal || (mind.senecharmAcik?.() ? 'senecharm' : null)) });
@@ -488,7 +500,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       else if (islem === 'bitir' && kal) {
         const ad = identity(app.store).ad || '';
         const { bicim, yazi } = globalThis.AdEsle.kalibreSonuc(kal, ad);
-        settings.update({ ses: { uyanmaBicim: bicim, uyanmaYazi: yazi } });
+        settings.update({ ses: { uyanmaBicim: bicim, uyanmaYazi: yazi, uyanmaAd: ad } });
         log.info(`Uyanma kalibrasyonu: ${kal.adlar.length} ad, ${kal.cumleler.length} cümle; ${bicim.length + yazi.length} biçim`);
         kal = null;
         bus.ui({ type: 'refresh' });
