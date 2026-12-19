@@ -111,5 +111,11 @@
     return null;
   }
 
-  root.Yardim = { AG_HATASI, httpMesaji, istek, apiCagri, kilit, toastSuresi, onayUygun, sifirlaUygun, micHata, agHatasi, yuklemeDurumu, hataMetni, kisalt, gonderici, guard, odakDongusu };
+  // Ustteki "yeni surum hazir" seridi: kurulu uygulamada pet indirmeyi bitirdiyse ve sahibi bu surumu "Sonra" ile gecmediyse
+  function guncellemeSerit(g, gecilen) {
+    const s = g && g.paket && g.pet && g.pet.durum === 'hazir' ? (g.pet.surum || g.son || '') : null;
+    if (s == null || (s && s === gecilen)) return null;
+    return { surum: s, metin: `Yeni sürüm hazır${s ? ` (${s})` : ''}. Kurulsun mu? Seneschal kapanıp yeniden açılır.` };
+  }
+  root.Yardim = { guncellemeSerit, AG_HATASI, httpMesaji, istek, apiCagri, kilit, toastSuresi, onayUygun, sifirlaUygun, micHata, agHatasi, yuklemeDurumu, hataMetni, kisalt, gonderici, guard, odakDongusu };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -153,3 +153,14 @@ test('kisalt: uzun metin kesilir', () => {
   assert.equal(Y.kisalt('a'.repeat(20), 10), 'aaaaaaaaa…');
   assert.equal(Y.kisalt(null, 5), '');
 });
+
+test('guncellemeSerit: yalniz kurulu uygulamada indirme bitince; "Sonra" denen surum bir daha cikmaz', () => {
+  const hazir = { paket: true, son: '0.6.1', pet: { durum: 'hazir', surum: '0.6.1' } };
+  assert.match(Y.guncellemeSerit(hazir, '').metin, /Yeni sürüm hazır \(0\.6\.1\)/);
+  assert.equal(Y.guncellemeSerit(hazir, '').surum, '0.6.1');
+  assert.equal(Y.guncellemeSerit(hazir, '0.6.1'), null); // gecildi
+  assert.ok(Y.guncellemeSerit({ ...hazir, pet: { durum: 'hazir', surum: '0.6.2' } }, '0.6.1')); // daha yeni surum yine sorulur
+  assert.equal(Y.guncellemeSerit({ ...hazir, pet: { durum: 'indiriliyor', yuzde: 40 } }, ''), null);
+  assert.equal(Y.guncellemeSerit({ ...hazir, paket: false }, ''), null); // git/betik kurulumu kuramaz
+  assert.equal(Y.guncellemeSerit(null, ''), null);
+});

@@ -1,7 +1,7 @@
 // Seneschal peti: masaustunde seffaf, her zaman ustte, suruklenebilir kucuk bir pencere.
 // Seneschal'in canli akisina (/api/stream) baglanir; ne yaptigini ve dusundugunu balonla gosterir.
 // Seneschal calismiyorsa arka planda baslatir. Ctrl+Alt+S ile aninda gizlenir/gorunur.
-const { app, BrowserWindow, ipcMain, screen, Menu, Tray, globalShortcut, nativeImage, shell, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Menu, Tray, globalShortcut, nativeImage, shell, desktopCapturer, Notification } = require('electron');
 const path = require('node:path');
 const { ortuyor, kenarYeri } = require('./kenar.js');
 const fs = require('node:fs');
@@ -337,6 +337,7 @@ const sleepyTimer = setInterval(updateSleepy, 60e3);
 let guncelleyici = null;
 let guncelleniyor = false;
 let guncellemeZaman = null;
+let bildirilenSurum = null;
 const bildirGuncelleme = (b) => fetch(`${BASE}/api/guncelleme/pet`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Seneschal': '1' }, body: JSON.stringify(b), signal: AbortSignal.timeout(5000) }).catch(() => {});
 function guncellemeHazirla() {
   if (!PAKET || guncelleyici) return;
@@ -347,7 +348,15 @@ function guncellemeHazirla() {
   guncelleyici.logger = null;
   guncelleyici.on('update-not-available', () => bildirGuncelleme({ durum: 'yok' }));
   guncelleyici.on('download-progress', (p) => bildirGuncelleme({ durum: 'indiriliyor', yuzde: p.percent }));
-  guncelleyici.on('update-downloaded', (i) => bildirGuncelleme({ durum: 'hazir', surum: i.version }));
+  guncelleyici.on('update-downloaded', (i) => {
+    bildirGuncelleme({ durum: 'hazir', surum: i.version });
+    // Kendiliginden kurulmaz; sahibi panelin ustundeki "Kur" ile onaylar. Panel kapaliysa haberi bu bildirimden alir (surum basina bir kez)
+    if (bildirilenSurum === i.version || !Notification.isSupported()) return;
+    bildirilenSurum = i.version;
+    const n = new Notification({ title: 'Seneschal', body: `Yeni sürüm hazır (${i.version}). Kurmak için paneli aç.`, silent: true });
+    n.on('click', () => openPanel());
+    n.show();
+  });
   guncelleyici.on('error', (e) => bildirGuncelleme({ durum: 'hata', hata: e?.message || String(e) }));
 }
 function guncellemeDenetle(acik) {

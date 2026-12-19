@@ -1066,6 +1066,16 @@ async function susAyarla(dakika) {
   await load();
 }
 $('#sus').onclick = (e) => guard(e.currentTarget, () => susAyarla(susDurum().acik ? null : 0));
+// Guncelleme hazir: ustte serit (indirme petin isi; kurulum yalniz sahibi "Kur" deyince)
+let GN = null;
+function gnSerit(g) {
+  GN = Yardim.guncellemeSerit(g, store.get('gnGecilen', ''));
+  $('#gnBanner').classList.toggle('show', Boolean(GN));
+  if (GN) $('#gnBannerText').textContent = GN.metin;
+}
+api('/api/guncelleme').then(gnSerit).catch(() => {});
+$('#gnSonra').onclick = () => { if (GN) store.set('gnGecilen', GN.surum); gnSerit(null); };
+$('#gnKur').onclick = (e) => guard(e.currentTarget, async () => { await api('/api/guncelleme/kur', {}); $('#gnBannerText').textContent = 'Kuruluyor; Seneschal birazdan yeniden açılır.'; $('#gnKur').hidden = true; $('#gnSonra').hidden = true; });
 $('#susOff').onclick = (e) => guard(e.currentTarget, () => susAyarla(null));
 function susMenuKapat() { const m = $('#susMenu'); m.hidden = true; $('#susMore').setAttribute('aria-expanded', 'false'); }
 $('#susMore').onclick = (e) => {
@@ -1411,6 +1421,7 @@ function stream() {
     }
     // Zihin kuresi canli: yeni olay disaridan iceri ucar; ani/gundem degisince harita tazelenir
     if (ZK?.globe && (p.type === 'event' || p.type === 'thought' || p.type === 'refresh' || p.type === 'muse')) { if (p.type === 'event') ZK.globe.spawn(); zihinSoon(); }
+    if (p.type === 'guncelleme') { gnSerit(p.durum); return; }
     if (p.type === 'gorunmez') { if (S) S.gorunmez = p; return; } // sunum/paylasim: sesli okuma durur
     if (p.type === 'look') { LOOK = p; applyTilsim(p); ZK?.globe?.setColor(p.tilsim); if (typeof settingsOnLook === 'function') settingsOnLook(); return; }
     if (p.type === 'think') { if (thinking.cevap) { liveThink += p.delta; renderLive(); } return; }

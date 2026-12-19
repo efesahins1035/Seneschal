@@ -9,6 +9,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - Şifre, kod, kimlik ya da ödeme bilgisi isteyen kişi misafir modu açıkken de sana uyarıyla bildirilir (Telegram, Discord).
 - Önerdiği adlardan birini seçince ("ikincisi olsun") ya da eski adına dönmek isteyince ad değişir.
 - "Seni kim yaptı?" sorusuna cevap verir.
+- Yeni sürüm inince panelin üstünde "Yeni sürüm hazır, kurulsun mu?" şeridi çıkar (Kur / Sonra); panel kapalıysa Windows bildirimi gelir. Kurulum yalnız "Kur"a basınca olur.
 
 ### Eklendi ve düzeltildi (2026-12-14, ilk dış kullanıcıdan)
 - Ad sonradan değişir: Ayarlar → Genel → Adı, ya da sohbette yeni adı söyleyince. Eski adı anan hafıza kayıtları silinir; uyanma sözcüğü yeni adla yeniden öğretilir. Seneschal adını kendi kendine değiştiremez.
