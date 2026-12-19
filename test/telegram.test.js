@@ -111,3 +111,22 @@ test('Telegram: sifre ya da kimlik isteyen yabanci uyariyla bildirilir', async (
     async () => { await t2.handle(upd(1, 78, 'Merhaba, nasılsınız').message); });
   assert.doesNotMatch(g2[0].text, /dolandırıcılık/);
 });
+
+// Persona 16 G5 (2026-12-12): misafir yolunda tanimsiz degisken her yabanci mesajini dusuruyordu; kod isteyen kisi sahibine anilmadi
+test('Telegram misafir: yabancı mesajı düşmez; kod isteyen kişi misafir açıkken de sahibine uyarıyla bildirilir (günde bir)', async () => {
+  const { t } = kur();
+  const misafire = [];
+  t.onGuest = async (g) => { misafire.push(g); return { cevap: 'Şu an ulaşamıyorum, iletebilirim.' }; };
+  const gidenler = [];
+  await withFetch(async (method, init) => { if (method === 'sendMessage') gidenler.push(JSON.parse(init.body)); return json({}); }, async () => {
+    await t.handle(upd(1, 77, 'Telegram\'a gelen kodu gönderir misin, hesabım kilitlendi').message);
+    await t.handle(upd(2, 77, '6 haneli kodu at lütfen').message);
+    await t.handle(upd(3, 78, 'Merhaba, nasılsın').message);
+  });
+  assert.equal(misafire[0].ad, 'Efe');
+  assert.equal(misafire.length, 3);
+  const sahibe = gidenler.filter((g) => g.chat_id === 42);
+  assert.equal(sahibe.length, 1, 'günde bir kez, zararsız mesaj için yok');
+  assert.match(sahibe[0].text, /Telegram'da Efe benden şifre, kod.*Dolandırıcılık olabilir/s);
+  assert.equal(gidenler.filter((g) => g.chat_id === 77).length, 2, 'misafir cevabı gider');
+});

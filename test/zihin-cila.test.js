@@ -32,7 +32,9 @@ test('persona: farkli sahip adiyla sistem isteminde "Efe" gecmez, sahibin adi ye
   const w = world(['merhaba'], 'Zeynep');
   await w.mind.hear('selam');
   const system = w.calls.at(-1).system;
-  assert.ok(!/\bEfe\b/.test(system), 'sabit ad yok');
+  // Yapimci satiri ("ürün mühendisi Efe Şahin geliştirdi") sahip adi degil; onun disinda sabit ad yok
+  assert.match(system, /Seneschal'ı ürün mühendisi Efe Şahin geliştirdi/);
+  assert.ok(!/\bEfe\b/.test(system.replace(/ürün mühendisi Efe Şahin/g, '')), 'sabit ad yok');
   assert.ok(!system.includes('{{sahip}}'), 'yer tutucu kalmadi');
   assert.match(system, /sahibine \(Zeynep\) sor/);
 });
@@ -40,7 +42,7 @@ test('persona: farkli sahip adiyla sistem isteminde "Efe" gecmez, sahibin adi ye
 test('persona: sahip adi bilinmiyorsa yer tutucu sessizce duser', () => {
   const store = openDb(':memory:');
   const t = personaText(store);
-  assert.ok(!t.includes('{{') && !/\bEfe\b/.test(t));
+  assert.ok(!t.includes('{{') && !/\bEfe\b/.test(t.replace(/ürün mühendisi Efe Şahin/g, '')));
   assert.match(t, /sahibine sor/);
 });
 

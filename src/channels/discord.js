@@ -3,7 +3,7 @@
 // Onay adimi yok: botu acan kisi zaten sahibidir. Sunucu (guild) mesajlari dinlenmez; yabanci DM'e cevap verilmez.
 import fs from 'node:fs';
 import path from 'node:path';
-import { YABANCI_ISTEK } from './telegram.js';
+import { YABANCI_ISTEK, hassasIstekMetni, gundeBir } from './telegram.js';
 import { log } from '../core/log.js';
 
 const API = 'https://discord.com/api/v10';
@@ -174,6 +174,7 @@ export class Discord {
       const r = this.onGuest && m.content ? await this.onGuest({ id, ad: kim, kullanici: m.author.username || null, metin: String(m.content).slice(0, 2000) }).catch((e) => { log.warn('Discord misafir:', e.message); return null; }) : { kapali: true };
       if (!r?.kapali) {
         if (r?.cevap) await this.send(r.cevap, id).catch((e) => log.warn('Discord misafir cevabı:', e.message));
+        if (YABANCI_ISTEK.test(String(m.content || '')) && gundeBir(this.store, 'discord_hassas', id)) await this.send(hassasIstekMetni('Discord', kim, m.content)).catch(() => {});
         return;
       }
       // Misafir kapali: yabanciya cevap yok; sahibi bilir (kisi basina gunde bir kez, model cagrilmadan)

@@ -76,7 +76,14 @@ test('adimi_degistir: yalnız sahibin mesajında geçen adla; model kendi seçem
   nameSelf(s, 'Lale', 'Kısa.');
   const arac = tools.find((t) => t.name === 'adimi_degistir');
   assert.equal(arac.sahipOnly, true);
-  assert.match(arac.run({ ad: 'Mira' }, { store: s, ownerText: 'adın değişsin' }), /sahibinin mesajında geçmiyor/);
+  assert.match(arac.run({ ad: 'Mira' }, { store: s, ownerText: 'adın değişsin' }), /adın Lale olarak kaldı/);
+  // Sahip onerilerden birini secer ("ikincisi olsun"): ad son konusmada gecer
+  s.addMessage({ role: 'seneschal', text: 'Mira, Ece ya da Nora olabilir; hangisi?' });
+  assert.match(arac.run({ ad: 'Ece' }, { store: s, ownerText: 'ikincisi olsun' }), /Adın artık Ece/);
+  // Eski adina donus
+  assert.match(arac.run({ ad: 'Lale' }, { store: s, ownerText: 'ilk adın daha güzeldi, ona dön' }), /Adın artık Lale/);
+  for (let i = 0; i < 9; i++) s.addMessage({ role: 'sahip', text: 'başka bir şey' });
+  assert.match(arac.run({ ad: 'Mira' }, { store: s, ownerText: 'adını değiştir' }), /adın Lale olarak kaldı/); // oneri eskidi
   assert.equal(identity(s).ad, 'Lale');
   assert.match(arac.run({ ad: 'Nora' }, { store: s, ownerText: 'nora olsun babamın şirketinin adı da öyle' }), /Adın artık Nora \(eskisi Lale\)/);
   assert.equal(identity(s).ad, 'Nora');

@@ -4,6 +4,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Eklendi ve düzeltildi (2026-12-19)
+- Telegram'da sahibinden başka biri yazınca mesaj düşüyordu: misafir cevap almıyor, sen de haber almıyordun. Düzeltildi.
+- Şifre, kod, kimlik ya da ödeme bilgisi isteyen kişi misafir modu açıkken de sana uyarıyla bildirilir (Telegram, Discord).
+- Önerdiği adlardan birini seçince ("ikincisi olsun") ya da eski adına dönmek isteyince ad değişir.
+- "Seni kim yaptı?" sorusuna cevap verir.
+
 ### Eklendi ve düzeltildi (2026-12-14, ilk dış kullanıcıdan)
 - Ad sonradan değişir: Ayarlar → Genel → Adı, ya da sohbette yeni adı söyleyince. Eski adı anan hafıza kayıtları silinir; uyanma sözcüğü yeni adla yeniden öğretilir. Seneschal adını kendi kendine değiştiremez.
 - "Sohbeti dosya olarak kaydet" denince sohbet Belgeler\Seneschal klasörüne Markdown olarak yazılır; betik verilmez.

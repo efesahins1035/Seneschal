@@ -213,9 +213,12 @@ export const tools = [
     parameters: { type: 'object', properties: { ad: { type: 'string' } }, required: ['ad'] },
     tier: 'serbest', sahipOnly: true,
     run({ ad }, { store, ownerText }) {
-      // Yeni ad sahibinin bu mesajinda gecmeli: model adini kendi secip degistiremez
+      // Model adini kendi secip degistiremez: yeni ad sahibinin mesajinda, son konusmada (sahibin "ikincisi olsun"
+      // dedigi oneriler) ya da eski adlarinda ("ilk adin daha guzeldi") gecmeli
       const katla = (x) => trFold(String(x || '').trim().replace(/^["'“”]+|["'“”.!]+$/g, ''));
-      if (!katla(ad) || !katla(ownerText).split(/[^\p{L}]+/u).includes(katla(ad))) return `Yeni ad sahibinin mesajında geçmiyor; adın ${identity(store).ad} olarak kaldı. Sahibine hangi adı istediğini sor.`;
+      const gecer = (metin) => katla(metin).split(/[^\p{L}]+/u).includes(katla(ad));
+      const yakin = store.recentMessagesAll(8).map((m) => m.text).join(' ');
+      if (!katla(ad) || !(gecer(ownerText) || gecer(yakin) || (identity(store).eskiAdlar || []).some((x) => katla(x) === katla(ad)))) return `Bu ad sahibinin söylediği ya da konuştuğunuz bir ad değil; adın ${identity(store).ad} olarak kaldı. Sahibine hangi adı istediğini sor.`;
       const r = renameByOwner(store, ad);
       return `Adın artık ${r.yeni} (eskisi ${r.eski}). Eski adı anan ${r.silinen} hafıza kaydı silindi; uyanma sözcüğü yeni adla öğrenilmeli (Ayarlar → Ses).`;
     },

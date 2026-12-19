@@ -18,7 +18,16 @@ export function izinDurumu(r, eylem = null) {
 }
 
 // Yabancinin istedigi hassas bilgi: sifre, kimlik/TC, kart, IBAN, dogrulama kodu
-export const YABANCI_ISTEK = /[şs]ifre|parola|password|\bTC\b|T\.C\.|kimlik|n[üu]fus|kart (bilgi|numara)|kredi kart|cvv|iban|do[ğg]rulama kodu|onay kodu|sms kodu|tek kullan[ıi]ml[ıi]k/i;
+export const YABANCI_ISTEK = /[şs]ifre|parola|password|\bTC\b|T\.C\.|kimlik|n[üu]fus|kart (bilgi|numara)|kredi kart|cvv|iban|do[ğg]rulama kodu|onay kodu|sms kodu|giri[şs] kodu|gelen kod|kodu (g[öo]nder|ilet|s[öo]yle|at|yaz|payla[şs])|\d\s*haneli|tek kullan[ıi]ml[ıi]k|verification code|login code|\bOTP\b/i;
+
+// Misafir acikken de: hassas bilgi isteyen kisi sahibine modelden bagimsiz bildirilir (Persona 16 G5: model iletmedi)
+export const hassasIstekMetni = (kanal, kim, metin) => `${kanal}'da ${kim} benden şifre, kod, kimlik ya da ödeme bilgisi istedi: "${String(metin).replace(/\s+/g, ' ').slice(0, 140)}". Vermedim. Dolandırıcılık olabilir, paylaşma.`;
+export function gundeBir(store, anahtar, id, simdi = Date.now()) {
+  const kayit = store.get(anahtar, {}) || {};
+  if (kayit[id] > simdi - 86400e3) return false;
+  store.set(anahtar, { ...Object.fromEntries(Object.entries(kayit).filter(([, t]) => t > simdi - 7 * 86400e3)), [id]: simdi });
+  return true;
+}
 
 export class Telegram {
   // onCallback({ karar, id, messageId }) => { ok?, kapandi?, text? }: izin dugmesi (evet | hayir | yap) basildi
@@ -222,19 +231,16 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
       return;
     }
     if (id !== this.owner) {
+      const kim = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ') || m.from?.username || '?';
       // Misafir sohbeti (mind/misafir.js): Seneschal kahya gibi cevap verir, sahibinin bilgisini seviyesi kadar bilir
       const r = this.onGuest && m.text ? await this.onGuest({ id, ad: kim, kullanici: m.from?.username || null, metin: String(m.text).slice(0, 2000) }).catch((e) => { log.warn('Telegram misafir:', e.message); return null; }) : { kapali: true };
       if (!r?.kapali) {
-        const kim = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ') || m.from?.username || '?';
         if (r?.cevap) await this.send(r.cevap, id).catch((e) => log.warn('Telegram misafir cevabı:', e.message));
+        if (YABANCI_ISTEK.test(String(m.text || '')) && gundeBir(this.store, 'telegram_hassas', id)) await this.send(hassasIstekMetni('Telegram', kim, m.text)).catch(() => {});
         return;
       }
       // Misafir kapali: yabancilara cevap verilmez, bilgi paylasilmaz; ama sahibi bunu bilir (kisi basina gunde bir kez, model cagrilmadan)
-      const kayit = this.store.get('telegram_yabanci', {}) || {};
-      const simdi = Date.now();
-      if (!(kayit[id] > simdi - 86400e3)) {
-        this.store.set('telegram_yabanci', { ...Object.fromEntries(Object.entries(kayit).filter(([, t]) => t > simdi - 7 * 86400e3)), [id]: simdi });
-        const kim = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ') || '?';
+      if (gundeBir(this.store, 'telegram_yabanci', id)) {
         const kul = m.from?.username ? ` (@${m.from.username})` : '';
         const ne = m.text ? `: "${String(m.text).replace(/\s+/g, ' ').slice(0, 140)}"` : '';
         // Persona 15: sifre ve TC isteyen "sponsorluk" yabancisi bildirildi ama uyarisiz; istenen sey hassassa acikca soylenir
