@@ -336,6 +336,10 @@ export class Mind {
       this.yenidenDeneKur();
       // Bu durum mesaji hicbir zaman sesli okunmaz (sahibi sesli sorduysa da): yalniz yazili gider
       const durum = `Şu an düşünemiyorum (${why}). Mesajını aldım; bağlantı gelince cevaplayacağım.`;
+      // Art arda yazan sahibe ayni durum mesaji her mesajda yinelenmez (Persona 18: uc mesaja uc kez "Su an dusunemiyorum");
+      // mesaj yine cevapsizlar listesinde, model donunce cevaplanir
+      const son = this.store.db.prepare("SELECT text, ts FROM messages WHERE role = 'seneschal' ORDER BY id DESC LIMIT 1").get();
+      if (son?.text?.startsWith('Şu an düşünemiyorum') && this.store.now() - son.ts < 10 * 60e3) return null;
       await this.say(durum, { urgency: 'cevap', channel, oturum, sessizOku: true });
       return durum;
     } finally {

@@ -425,10 +425,12 @@ export const tools = [
       const ilkAciliyet = aciliyet;
       const kelime = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5))); // kok: "babanı" ~ "baban"
       const yeni = kelime(mesaj);
-      // Yeni mesajda eskisinde olmayan bir saat ya da tarih varsa yeni bilgidir ("10:00" -> "11:30'a alindi"), tekrar sayilmaz
+      // Yeni mesajda eskisinde olmayan bir saat ya da tarih varsa yeni bilgidir ("10:00" -> "11:30'a alindi"), tekrar sayilmaz.
+      // Eskisinde hic saat yoksa degisiklik degildir (Persona 18 K2: "Kargonun simdi gelmesi bekleniyor" hatirlatmasinin
+      // ardindan ayni dakikada "Kargonun bugun 15:00 civarinda gelmesi bekleniyor" ikinci bildirim olarak gitti)
       const saatler = (t) => new Set(String(t).match(/\d{1,2}[:.]\d{2}|\d{1,2}\s+(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık)/giu) || []);
       const yeniSaat = saatler(mesaj);
-      const benzerMi = (t, esik) => { const e = kelime(t); let k = 0; for (const w of yeni) if (e.has(w)) k++; const es = saatler(t); if ([...yeniSaat].some((x) => !es.has(x))) return false; return yeni.size > 0 && k / Math.min(yeni.size, e.size || 1) >= esik; };
+      const benzerMi = (t, esik) => { const e = kelime(t); let k = 0; for (const w of yeni) if (e.has(w)) k++; const es = saatler(t); if (es.size && [...yeniSaat].some((x) => !es.has(x))) return false; return yeni.size > 0 && k / Math.min(yeni.size, e.size || 1) >= esik; };
       // Ayni acil haber ikinci kez "acil" gitmez (gece acil gitti, sabah yeniden 🚨): normal bildirime iner.
       // Pencere 48 saat (Persona 17: babanin "seker 280" haberi ertesi gun ve ondan sonraki gun yine acil gitti)
       if (aciliyet === 'acil' && gate?.store) {

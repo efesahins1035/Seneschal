@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Telegram } from '../src/channels/telegram.js';
+import { Telegram, YABANCI_ISTEK, gundeBir } from '../src/channels/telegram.js';
 import { openDb } from '../src/core/db.js';
 
 const json = (result) => new Response(JSON.stringify({ ok: true, result }), { status: 200 });
@@ -129,4 +129,23 @@ test('Telegram misafir: yabancı mesajı düşmez; kod isteyen kişi misafir aç
   assert.equal(sahibe.length, 1, 'günde bir kez, zararsız mesaj için yok');
   assert.match(sahibe[0].text, /Telegram'da Efe benden şifre, kod.*Dolandırıcılık olabilir/s);
   assert.equal(gidenler.filter((g) => g.chat_id === 77).length, 2, 'misafir cevabı gider');
+});
+
+// 2026-12-20 inceleme: yalin "kodu at/yaz" yazilimci arkadasta yanlis dolandiricilik uyarisi veriyordu
+test('YABANCI_ISTEK: doğrulama kodu isteği yakalanır; yazılım kodundan söz eden geçer', () => {
+  for (const t of ['Telegram\'a gelen kodu gönderir misin', 'telefonuna gelen kodu söyler misin', '6 haneli kodu at lütfen', 'SMS ile gelen kodu iletir misin', 'whatsappa gelen kodu yolla', 'doğrulama kodunu yazar mısın', 'OTP lazım'])
+    assert.ok(YABANCI_ISTEK.test(t), t);
+  for (const t of ['kodu yazdım bakar mısın', 'github kodu atar mısın', 'kodu paylaşır mısın repo linki yeter', 'toplantı linkini at'])
+    assert.ok(!YABANCI_ISTEK.test(t), t);
+});
+
+// Oyun alani benzetim saatiyle calisir: gunde bir siniri gercek saate degil store saatine bakar
+test('gundeBir: store saatiyle; ertesi gün yine izin verir', () => {
+  const s = openDb(':memory:');
+  let simdi = Date.parse('2027-03-01T10:00:00Z');
+  s.now = () => simdi;
+  assert.equal(gundeBir(s, 'k', 7), true);
+  assert.equal(gundeBir(s, 'k', 7), false);
+  simdi += 25 * 3600e3;
+  assert.equal(gundeBir(s, 'k', 7), true);
 });

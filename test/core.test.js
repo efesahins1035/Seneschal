@@ -583,3 +583,14 @@ test('yetki kapısı: sor modunda sahibin aynı turdaki İngilizce açık onayı
   await gate.execute('baskasina_mesaj', args, { trigger: 'sahip', ownerText: 'yes but change the time' });
   assert.equal(store.recentActions(1)[0].status, 'onay_bekliyor', 'koşullu cevap açık onay değildir');
 });
+
+// Persona 18 (2026-12-20): model kesikken art arda yazilan her mesaja ayni "Su an dusunemiyorum" gidiyordu
+test('zihin: model kesikken art arda mesajlara durum mesajı bir kez gider; mesajlar cevapsızlarda kalır', async () => {
+  const hata = () => { throw new Error('fetch failed'); };
+  const { mind, store, said } = setup([hata, hata, hata, hata, hata, hata]);
+  await mind.hear('yarın 10da hatırlat');
+  await mind.hear('yok 11de');
+  await mind.hear('hatta cuma');
+  assert.equal(said.filter((s) => /düşünemiyorum/.test(s.text)).length, 1);
+  assert.equal(store.get('cevapsiz').length, 3);
+});

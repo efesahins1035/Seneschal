@@ -230,3 +230,15 @@ test('tarihi gecip kapanmis gundem isi kendiliginden durtulmez; sahibi yeniden a
   store.addMessage({ role: 'sahip', text: 'Anadolu Nakliyat teklifi için ikinci bir fiyat soracağım' });
   assert.doesNotMatch(await soyle(), /kapanmış bir iş/);
 });
+
+// Persona 18 K2 (2026-12-20): zamanli hatirlatma gittikten sonra arka plan zihni ayni seyi saat ekleyerek yeniden soyledi
+test('az once giden haber saat eklenerek yeniden soylenmez; saat degisikligi ise yeni bilgidir', async () => {
+  const { store, gate, say, said } = kur();
+  store.addMessage({ role: 'seneschal', text: 'Kargonun şimdi gelmesi bekleniyor.' });
+  const r = await arac('sahibine_soyle').run({ mesaj: 'Kargonun bugün 15:00 civarında gelmesi bekleniyor.' }, { say, gate, trigger: 'olay', event: { id: 9, source: 'ritim', kind: 'gun_basi' } });
+  assert.match(r, /zaten söyledin/);
+  assert.equal(said.length, 0);
+  store.addMessage({ role: 'seneschal', text: 'Diş randevun yarın saat 10:00 olarak görünüyor, unutma.' });
+  const r2 = await arac('sahibine_soyle').run({ mesaj: 'Diş randevun yarın saat 11:30 olarak değişti, unutma.' }, { say, gate, trigger: 'olay', event: { id: 10, source: 'whatsapp', kind: 'mesaj' } });
+  assert.doesNotMatch(r2, /Söylenmedi/);
+});

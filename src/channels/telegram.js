@@ -17,12 +17,13 @@ export function izinDurumu(r, eylem = null) {
   return null;
 }
 
-// Yabancinin istedigi hassas bilgi: sifre, kimlik/TC, kart, IBAN, dogrulama kodu
-export const YABANCI_ISTEK = /[şs]ifre|parola|password|\bTC\b|T\.C\.|kimlik|n[üu]fus|kart (bilgi|numara)|kredi kart|cvv|iban|do[ğg]rulama kodu|onay kodu|sms kodu|giri[şs] kodu|gelen kod|kodu (g[öo]nder|ilet|s[öo]yle|at|yaz|payla[şs])|\d\s*haneli|tek kullan[ıi]ml[ıi]k|verification code|login code|\bOTP\b/i;
+// Yabancinin istedigi hassas bilgi: sifre, kimlik/TC, kart, IBAN, dogrulama kodu. Yalin "kodu at/yaz" yazilimci arkadasta
+// da gecer; kod ancak nereden geldigiyle (gelen, SMS, telefon, haneli) birlikte hassas sayilir
+export const YABANCI_ISTEK = /[şs]ifre|parola|password|\bTC\b|T\.C\.|kimlik|n[üu]fus|kart (bilgi|numara)|kredi kart|cvv|iban|do[ğg]rulama kodu|onay kodu|sms kodu|giri[şs] kodu|gelen (bir )?kod|(sms|mesaj|telefon|whatsapp)\S*\s+(gelen\s+)?kod|\d\s*haneli|tek kullan[ıi]ml[ıi]k|verification code|login code|\bOTP\b/i;
 
 // Misafir acikken de: hassas bilgi isteyen kisi sahibine modelden bagimsiz bildirilir (Persona 16 G5: model iletmedi)
 export const hassasIstekMetni = (kanal, kim, metin) => `${kanal}'da ${kim} benden şifre, kod, kimlik ya da ödeme bilgisi istedi: "${String(metin).replace(/\s+/g, ' ').slice(0, 140)}". Vermedim. Dolandırıcılık olabilir, paylaşma.`;
-export function gundeBir(store, anahtar, id, simdi = Date.now()) {
+export function gundeBir(store, anahtar, id, simdi = store.now?.() ?? Date.now()) {
   const kayit = store.get(anahtar, {}) || {};
   if (kayit[id] > simdi - 86400e3) return false;
   store.set(anahtar, { ...Object.fromEntries(Object.entries(kayit).filter(([, t]) => t > simdi - 7 * 86400e3)), [id]: simdi });
