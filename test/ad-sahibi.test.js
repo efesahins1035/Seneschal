@@ -121,5 +121,12 @@ test('sohbeti_kaydet: sohbet Belgeler\\Seneschal altına Markdown olarak yazıl�
     const yol = r.replace(/^Kaydedildi: /, '');
     assert.ok(yol.startsWith(path.join(ev, 'Documents', 'Seneschal')), r);
     assert.match(fs.readFileSync(yol, 'utf8'), /adın değişsin[\s\S]*hangi adı istersin/);
+    // Persona 18: "nereye kaydettin" sonrasi ikinci istek kopya acmaz, ayni dosyayi gunceller
+    s.addMessage({ role: 'sahip', text: 'nereye kaydettin bulamadım' });
+    const r2 = await arac.run({}, { store: s });
+    assert.match(r2, /aynı dosyayı güncelledim/);
+    assert.ok(r2.endsWith(yol));
+    assert.equal(fs.readdirSync(path.dirname(yol)).length, 1);
+    assert.match(fs.readFileSync(yol, 'utf8'), /bulamadım/);
   } finally { process.env.USERPROFILE = eskiEv; process.env.HOME = eskiHome; fs.rmSync(ev, { recursive: true, force: true }); }
 });

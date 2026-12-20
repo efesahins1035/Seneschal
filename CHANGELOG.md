@@ -4,6 +4,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Düzeltildi (2026-12-20)
+- "9da", "10da" gibi sabah mı akşam mı belli olmayan saatte hatırlatma istenince sorar; aynı saatte başka hatırlatma varsa ikisi de kalsın mı diye sorar.
+- Aynı saate denk gelen farklı hatırlatmalar ("doktor randevunu unutma", "kuaför randevunu unutma") artık birbirini engellemez.
+- Sohbet az önce kaydedildiyse tekrar istenince yeni dosya açmaz, aynı dosyayı günceller.
+- "Unut bunu" denince o mesaj ve cevabı sohbet geçmişinden ve sohbetin başlığından da silinir.
+
 ### Eklendi ve düzeltildi (2026-12-19)
 - Telegram'da sahibinden başka biri yazınca mesaj düşüyordu: misafir cevap almıyor, sen de haber almıyordun. Düzeltildi.
 - Şifre, kod, kimlik ya da ödeme bilgisi isteyen kişi misafir modu açıkken de sana uyarıyla bildirilir (Telegram, Discord).

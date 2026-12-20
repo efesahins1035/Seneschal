@@ -6,7 +6,7 @@ import { Bus } from '../src/core/bus.js';
 import { seedMemory } from '../src/memory/index.js';
 import { Gate } from '../src/hands/gate.js';
 import { Mind } from '../src/mind/index.js';
-import { tools } from '../src/hands/tools.js';
+import { tools, BELIRSIZ_SAAT } from '../src/hands/tools.js';
 import { nameSelf } from '../src/core/identity.js';
 
 const arac = (ad) => tools.find((x) => x.name === ad);
@@ -66,6 +66,29 @@ test('ayni saate cok benzer metinli ikinci hatirlatma acilmaz; farkli is acilir'
   assert.match(await not.run({ ne_zaman: '2027-04-17T09:00', dusunce: 'aşı', sahibine: 'Yarın Fındık’ın karma aşısı için veteriner randevunu hatırla.' }, { store }), /zaten bir notun var/);
   assert.match(await not.run({ ne_zaman: '2027-04-17T09:00', dusunce: 'ilaç', sahibine: 'Tansiyon ilacını içme saatin.' }, { store }), /Hatırlatma #/);
   assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM intentions WHERE done = 0').get().n, 2);
+  // Persona 18 (2026-12-20): kalip kelimeler ("randevunu unutma") farkli isleri ayni saymaz
+  await not.run({ ne_zaman: '2027-04-23T16:00', dusunce: 'doktor', sahibine: 'Doktor randevunu unutma.' }, { store });
+  assert.match(await not.run({ ne_zaman: '2027-04-23T16:00', dusunce: 'kuaför', sahibine: 'Kuaför randevunu unutma.' }, { store }), /Hatırlatma #/);
+  assert.match(await not.run({ ne_zaman: '2027-04-23T16:00', dusunce: 'kuaför', sahibine: 'Kuaför randevunu unutma!' }, { store }), /zaten bir notun var/);
+});
+
+// Persona 18 (2026-12-20): sahibin istedigi hatirlatmada belirsiz saat ve ayni saatte baska hatirlatma dogrulanir
+test('hatırlatma: "9da" sabaha kurulunca ve aynı saatte başkası varken sahibine sordurur', async () => {
+  const { store } = kur();
+  const not = arac('kendime_not');
+  store.addMessage({ role: 'sahip', text: 'yarın 9da ılgazı dershaneden almayı hatırlat' });
+  assert.match(await not.run({ ne_zaman: '2027-05-30T09:00', dusunce: 'ılgaz', sahibine: 'Ilgaz’ı dershaneden al.' }, { store, trigger: 'sahip' }), /09:00 mı, 21:00 mi/);
+  store.addMessage({ role: 'sahip', text: 'yarın akşam 9da çöpü çıkarmayı hatırlat' });
+  assert.doesNotMatch(await not.run({ ne_zaman: '2027-05-30T21:00', dusunce: 'çöp', sahibine: 'Çöpü çıkar.' }, { store, trigger: 'sahip' }), /sabah mı/);
+  store.addMessage({ role: 'sahip', text: 'cuma 15te doktor randevumu hatırlat' });
+  assert.doesNotMatch(await not.run({ ne_zaman: '2027-06-04T15:00', dusunce: 'doktor', sahibine: 'Doktor randevunu unutma.' }, { store, trigger: 'sahip' }), /sor/);
+  store.addMessage({ role: 'sahip', text: 'cuma 15te kuaför randevumu hatırlat' });
+  const r = await not.run({ ne_zaman: '2027-06-04T15:00', dusunce: 'kuaför', sahibine: 'Kuaför randevunu unutma.' }, { store, trigger: 'sahip' });
+  assert.match(r, /Aynı saatte başka hatırlatma da var .*Doktor/);
+  assert.doesNotMatch(r, /sabah mı/, '15te belirsiz değil');
+  // 18de, 09:00, 19 Nisan gibi yazimlar belirsiz sayilmaz
+  for (const t of ['18de spor', 'saat 09:00da', '19 nisanda vize', '11.30da toplantı']) assert.doesNotMatch(t, BELIRSIZ_SAAT, t);
+  for (const t of ['9da', 'saat 10da', '11de ara', '7 gibi kaldır']) assert.match(t, BELIRSIZ_SAAT, t);
 });
 
 // Kritik olay geri dusme yolu: model olayi kayitla isleyip sustuysa karar metni "acil" gitmez

@@ -33,6 +33,21 @@ import * as odakMod from '../mind/odak.js';
 import { ayar } from '../core/ayar.js';
 import * as misafir from '../mind/misafir.js';
 
+// Sahibin istedigi hatirlatma kurulduktan sonra dogrulanacak iki durum (oyun alani Persona 18, 2026-12-20):
+// "9da" sabah mi aksam mi belli degilken sabaha kuruldu; ayni saatte baska bir hatirlatma zaten var
+export const BELIRSIZ_SAAT = /(?:^|[^\d:.,])(1[01]|[6-9])\s*(?:['’]?\s*(?:de|da|te|ta)\b|\s+gibi\b)/iu;
+const GUNDUZ_GECE = /sabah|akşam|aksam|öğle|ogle|gece|gündüz|gunduz|\b(pm|am)\b/iu;
+export function dogrula(store, id, due) {
+  const ek = [];
+  const metin = store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' ORDER BY id DESC LIMIT 1").get()?.text || '';
+  const m = metin.match(BELIRSIZ_SAAT);
+  const saat = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ(), hour: '2-digit', hourCycle: 'h23' }).format(new Date(due)));
+  if (m && !GUNDUZ_GECE.test(metin) && saat === Number(m[1])) ek.push(`"${m[1]}" sabah mı akşam mı belli değildi; ${String(saat).padStart(2, '0')}:00 kurdun. Cevabında kısaca sor: ${String(saat).padStart(2, '0')}:00 mı, ${saat + 12}:00 mi?`);
+  const es = store.db.prepare('SELECT id, sahibine FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND id != ? AND ABS(due - ?) <= ?').all(id, due, 15 * 60e3);
+  if (es.length) ek.push(`Aynı saatte başka hatırlatma da var (${es.map((n) => `#${n.id}: "${String(n.sahibine).slice(0, 60)}"`).join(', ')}). İkisi de kalsın mı, birinin saati mi değişsin, kısaca sor.`);
+  return ek.length ? ` ${ek.join(' ')}` : '';
+}
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
 const EMERGENCY = /\b(polis|jandarma|itfaiye|ambulans|acil\s*servis|emniyet|ihbar)|\b(155|156|112|110|911)\b|\b(egm|jandarma|112)\.gov\.tr\b/;
@@ -638,7 +653,10 @@ export const tools = [
       // Sahibine hatirlatmalar ayri sayilir: ayni saatte iki farkli ilac olabilir; ayni metinli olan tekrar acilmaz
       // Cok benzer metin de ayni sayilir (Persona 12: "Findik'in karma asisi yarin" ve "Yarin Findik'in karma asisi icin
       // veteriner randevunu hatirla" ayni saate iki not; sonra fazlaligi silmek icin gunlerce onay istendi)
-      const kokler = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
+      // Kalip kelimeler sayilmaz (Persona 18: "Doktor randevunu unutma" ile "Kuafor randevunu unutma" ayni sayildi,
+      // kuafor hatirlatmasi hic kurulmadi); yalniz ayirt edici kelimeler karsilastirilir
+      const KALIP = new Set(['rande', 'unutm', 'hatir', 'zaman', 'saati', 'sahib', 'bugun', 'yarin', 'icin', 'gerek', 'istem', 'istek', 'kisa', 'notu', 'olan', 'simdi']);
+      const kokler = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)).filter((w) => !KALIP.has(w)));
       const benzerNot = (a, b) => { const x = kokler(a); const y = kokler(b); let k = 0; for (const w of y) if (x.has(w)) k++; return x.size > 0 && y.size > 0 && k / Math.min(x.size, y.size) >= 0.6; };
       const ayni = sahibine
         ? store.db.prepare('SELECT id, due, sahibine FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND ABS(due - ?) <= ?').all(due, 15 * 60e3)
@@ -663,7 +681,7 @@ export const tools = [
       const bitisTs = bitis ? zamanCoz(bitis, store.now()) : null;
       if (bitis && !bitisTs) throw new Error(`Bitiş anlaşılamadı: ${bitis}`);
       const id = store.addIntention({ due, text: dusunce, ozet, sahibine, tekrar, bitis: bitisTs });
-      if (sahibine) return `Hatırlatma #${id}: ${whenText(due)}${tekrar ? `, ${tekrarAdi(tekrar)}` : ''}${bitisTs ? `, ${whenText(bitisTs)} tarihine kadar` : ''}. Numarası hep #${id} kalır. O saatte "${String(sahibine).slice(0, 80)}" kendiliğinden gidecek; ayrıca yazma. Sahibine günü ve saati açıkça söyle.`;
+      if (sahibine) return `Hatırlatma #${id}: ${whenText(due)}${tekrar ? `, ${tekrarAdi(tekrar)}` : ''}${bitisTs ? `, ${whenText(bitisTs)} tarihine kadar` : ''}. Numarası hep #${id} kalır. O saatte "${String(sahibine).slice(0, 80)}" kendiliğinden gidecek; ayrıca yazma. Sahibine günü ve saati açıkça söyle.${trigger === 'sahip' ? dogrula(store, id, due) : ''}`;
       // Gun adiyla: model bunu cevabi yazmadan hemen once gorur ("sabah 8'de" deyip gunu atlamasin)
       return `Not #${id}: ${whenText(due)} için. Sahibine bir zaman sözü veriyorsan cevabında bu günü ve saati açıkça yaz ("${whenText(due)}").`;
     },
@@ -996,6 +1014,14 @@ export const tools = [
       const id = oturum ?? store.activeSession()?.id;
       const md = id != null ? store.exportSession(id) : null;
       if (!md) return 'Kaydedilecek bir sohbet bulamadım.';
+      // Ayni sohbet yarim saat icinde yeniden istenirse ikinci dosya acilmaz, ayni dosya guncellenir (Persona 18: "nereye
+      // kaydettin bulamadim" denince Seneschal yanlislikla ozur dileyip ikinci bir kopya kaydetti)
+      const son = store.get('sohbet_dokumu', null);
+      if (son?.oturum === id && store.now() - son.ts < 30 * 60e3 && fss.existsSync(son.yol)) {
+        await fs.writeFile(son.yol, md, 'utf8');
+        store.set('sohbet_dokumu', { ...son, ts: store.now() });
+        return `Bu sohbet az önce zaten kaydedilmişti; aynı dosyayı güncelledim (yeni dosya açmadım): ${son.yol}`;
+      }
       const dir = path.join(os.homedir(), 'Documents', 'Seneschal');
       await fs.mkdir(dir, { recursive: true });
       const gun = new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(new Date(store.now()));
@@ -1003,6 +1029,7 @@ export const tools = [
       let dest = path.join(dir, `${temizAd}.md`);
       if (fss.existsSync(dest)) { const p = path.parse(dest); dest = path.join(p.dir, `${p.name} (${Date.now().toString(36)})${p.ext}`); }
       await fs.writeFile(dest, md, { encoding: 'utf8', flag: 'wx' });
+      store.set('sohbet_dokumu', { oturum: id, yol: dest, ts: store.now() });
       return `Kaydedildi: ${dest}`;
     },
   },

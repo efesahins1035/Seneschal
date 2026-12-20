@@ -29,6 +29,8 @@ const CMD = {
   // Kelime sonu Turkce harfleri de tanimali: \b "yapılmasın"i "yap" + "ılmasın" diye boler
   karar: /^\s*(evet|onay(la)?|olur|yap|gönder|gonder|hayır|hayir|yapma|iptal|yes|ok|okay|approve|don'?t|do|send|no|cancel|decline)(?![\p{L}\p{N}'])[\s,:]*#\s*(\d+)(?!\d)/iu,
   // Numarasiz kisa cevap ("evet", "hayir kalsin"): yalniz tam 1 bekleyen izin varsa ona uygulanir
+  // "unut bunu", "soylemedim say": onceki mesaj sohbet gecmisinden de silinir (store.unutMesaj)
+  unut: /(^|[^\p{L}])(unut (bunu|onu|şunu|sunu|bunları|bunlari|söylediğimi|soyledigimi|dediğimi|dedigimi)|(bunu|onu) unut|söylemedim say|soylemedim say|duymamış ol|duymamis ol|forget (that|this|what i said))(?![\p{L}])/iu,
   yalinEvet: /^\s*(evet|olur|onayla|onay|yap|gönder|gonder|yes|yeah|yep|approve|do it|send it|go ahead)([\s,]+(yap|et|gönder|gonder|lütfen|lutfen|please|do it|send it))?[\s.!]*$/iu,
   yalinHayir: /^\s*(hayır|hayir|yapma|iptal|vazgeç|vazgec|no|nope|cancel|don'?t|never ?mind)([\s,]+(kalsın|kalsin|yapma|lütfen|lutfen|et|thanks|thank you|do it|send it))?[\s.!]*$/iu,
 };
@@ -129,6 +131,7 @@ export class Mind {
     this.bus.ui({ type: 'message', role: 'sahip', text, channel, ekler, oturum: msg.oturum ?? null, ...(sesli ? { sesli: true } : {}) });
     // "sus" sira beklemez: o anda susar (cevabi sonra gelir)
     if (CMD.sus.test(text)) { this.gate.setMuted(true); this.bus.ui({ type: 'state', sus: true }); }
+    if (CMD.unut.test(text) && this.store.unutMesaj(msg.id)) this.bus.ui({ type: 'refresh' });
     this.inbox.push({ text, channel, id: msg.id, ekler, oturum: msg.oturum, sesli: Boolean(sesli), olcum });
     // Araya girme: cevap yazilirken yeni mesaj gelirse yarim cevap kesilir; hepsi birlikte okunup bastan cevaplanir
     // (insan gibi: "dur, sunu da soyleyeyim" denince eski cevabi bitirmekte israr etmez)

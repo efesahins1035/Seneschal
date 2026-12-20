@@ -742,6 +742,25 @@ export class Store {
     }
     return ms.length;
   }
+  // Sahibi "unut bunu / soylemedim say" dedi: bu mesajdan onceki son sahip mesaji ve araya giren cevaplar silinir
+  // (metin yerine not kalir). Hafizada_ara, donem ozeti ve sohbet dokumu sohbet gecmisini de okur (Persona 18 B5:
+  // "unut" denen sir uc ay sonra ozette yeniden anildi). Doner: unutulan mesaj sayisi.
+  unutMesaj(unutId, { pencereMs = 30 * 60e3 } = {}) {
+    const u = this.db.prepare('SELECT id, ts, oturum FROM messages WHERE id = ?').get(Number(unutId));
+    if (!u) return 0;
+    const onceki = this.db.prepare("SELECT id, ts FROM messages WHERE role = 'sahip' AND id < ? AND oturum IS ? ORDER BY id DESC LIMIT 1").get(u.id, u.oturum);
+    if (!onceki || u.ts - onceki.ts > pencereMs) return 0;
+    const NOT = '[Sahibin bunu unutmamı istedi.]';
+    const r = this.db.prepare('UPDATE messages SET text = ?, text_fold = ?, meta = NULL WHERE id >= ? AND id < ? AND oturum IS ?').run(NOT, trFold(NOT), onceki.id, u.id, u.oturum);
+    // Otomatik sohbet basligi unutulan mesajdan alinmis olabilir (oyun alani P18: sir basliktan geri geldi):
+    // unutulanlar ve unut komutu disindaki ilk sahip mesajindan yeniden kurulur, yoksa bos kalir
+    if (u.oturum != null && r.changes) {
+      const kalan = this.db.prepare("SELECT text FROM messages WHERE oturum = ? AND role = 'sahip' AND (id < ? OR id > ?) ORDER BY id LIMIT 1").get(u.oturum, onceki.id, u.id);
+      const b = kalan ? autoTitle(kalan.text) : null;
+      this.db.prepare("UPDATE oturumlar SET baslik = ?, baslik_fold = ? WHERE id = ? AND baslik_kaynak = 'oto'").run(b || null, b ? trFold(b) : null, u.oturum);
+    }
+    return r.changes;
+  }
   // Sahibinin mesajina verilen cevabin dusuncesi ve adimlari (arayuzde "Dusundu" kutusu)
   setMessageMeta(id, meta) {
     const old = P(this.db.prepare('SELECT meta FROM messages WHERE id = ?').get(id)?.meta) || {};

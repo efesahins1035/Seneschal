@@ -594,3 +594,35 @@ test('zihin: model kesikken art arda mesajlara durum mesajı bir kez gider; mesa
   assert.equal(said.filter((s) => /düşünemiyorum/.test(s.text)).length, 1);
   assert.equal(store.get('cevapsiz').length, 3);
 });
+
+// Persona 18 B5 (2026-12-20): "unut bunu" denen sir hafizada yoktu ama sohbet gecmisinden uc ay sonra ozete girdi
+test('zihin: "unut bunu" önceki mesajı ve cevabını sohbet geçmişinden de siler; arama bulamaz', async () => {
+  const { mind, store } = setup([() => ({ text: 'Can sıkıcı bir haber, kimseye söylemem.' }), () => ({ text: 'Söylememiş sayıyorum.' })]);
+  store.addMessage({ role: 'sahip', text: 'bugün hava güzel' });
+  await mind.hear('istatistik sınavından kaldım kimse bilmiyor');
+  await mind.hear('yok unut bunu, söylemedim say');
+  const metinler = store.db.prepare('SELECT text FROM messages ORDER BY id').all().map((m) => m.text);
+  assert.ok(!metinler.some((t) => /istatistik|Can sıkıcı/.test(t)), metinler.join(' | '));
+  assert.ok(metinler.includes('bugün hava güzel'), 'daha eskisi kalır');
+  assert.ok(metinler.includes('yok unut bunu, söylemedim say'));
+  const { tools } = await import('../src/hands/tools.js');
+  const r = tools.find((t) => t.name === 'hafizada_ara').run({ sorgu: 'istatistik sınav' }, { store });
+  assert.doesNotMatch(r, /istatistik sınavından kaldım/);
+});
+
+// Persona 18 3 aylik kosu #2: mesajlar silindi ama otomatik sohbet basligi sirri tasiyordu
+test('zihin: "unut bunu" sırrın açtığı sohbetin otomatik başlığını da temizler', async () => {
+  const { mind, store } = setup([() => ({ text: 'Kimseye söylemem.' }), () => ({ text: 'Tamam.' })]);
+  await mind.hear('istatistik sınavından kaldım kimse bilmiyor');
+  const sid = store.activeSession().id;
+  assert.match(store.getSession(sid).baslik || '', /istatistik/);
+  await mind.hear('yok unut bunu, söylemedim say');
+  assert.doesNotMatch(store.getSession(sid).baslik || '', /istatistik/);
+});
+
+test('zihin: "unut" geçen sıradan cümle mesaj silmez', async () => {
+  const { mind, store } = setup([() => ({ text: 'Tamam.' }), () => ({ text: 'Olur.' })]);
+  await mind.hear('yarın 9da toplantı var');
+  await mind.hear('sakın unutma bunu');
+  assert.ok(store.db.prepare('SELECT text FROM messages').all().some((m) => m.text === 'yarın 9da toplantı var'));
+});
