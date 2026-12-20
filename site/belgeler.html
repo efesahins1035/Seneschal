@@ -67,25 +67,31 @@
     <p>Terminal arayüzü için <code>Seneschal-Terminal.cmd</code> dosyasını ya da <code>npm run tui</code> komutunu kullanabilirsiniz. Terminal arayüzü çalışan Seneschal örneğine bağlanır; çalışan bir örnek yoksa arka planda başlatır.</p>
     <div class="callout"><p>Tüm ayarlar arayüzden yapılandırılır: sol alttaki <strong>Ayarlar</strong> menüsü veya <code>Ctrl+,</code>. Model, bağlantılar (Telegram, WhatsApp, e-posta, takvim), algı, görünüm, ses, yetkiler ve Windows ile otomatik başlatma bu menüdedir.</p></div>
 
+    <h3 id="guncelleme">Güncelleme</h3>
+    <p>Yeni sürüm arka planda iner. Hazır olunca panelin üstünde <strong>"Yeni sürüm hazır. Kurulsun mu?"</strong> şeridi çıkar; panel kapalıysa Windows bildirimi gelir. Kurulum yalnız <strong>Kur</strong>'a bastığınızda olur; Seneschal kapanıp yeniden açılır. <strong>Sonra</strong> derseniz o sürüm için bir daha sorulmaz.</p>
+
     <h2 id="kaldirma">Kaldırma</h2>
     <p>Başlat menüsündeki <strong>Seneschal'ı kaldır</strong> kısayolunu çalıştırın. Seneschal durdurulur, kısayolları ve açılış kaydı kaldırılır. Verilerinizi silmeyi ya da ev klasörünüze taşıyıp saklamayı seçersiniz.</p>
 
     <h2 id="dogum">İlk açılış</h2>
-    <p>Her kurulum isimsiz başlar. İlk açılışta arayüzdeki <strong>"Adın ne olmalı?"</strong> düğmesiyle Seneschal kendine kalıcı bir ad seçer. Bu ad, sesli komutlarda ve bildirimlerde kullanılır.</p>
+    <p>Her kurulum isimsiz başlar. İlk açılışta arayüzdeki <strong>"Adın ne olmalı?"</strong> düğmesiyle Seneschal kendine kalıcı bir ad seçer. Bu ad, sesli komutlarda ve bildirimlerde kullanılır. Adı sonradan Ayarlar → Genel → <strong>Adı</strong> bölümünden ya da sohbette yeni adı söyleyerek değiştirebilirsiniz; Seneschal adını kendi kendine değiştirmez.</p>
     <p>Kurulum kişisel veri içermez. Seneschal sizinle ilgili bilgileri (adınız, çevreniz, alışkanlıklarınız) kullanım sırasında öğrenir ve yalnızca yerel olarak saklar.</p>
 
     <h2 id="konusmak">Etkileşim</h2>
     <p>Seneschal'a web arayüzünden, masaüstü uygulamasından, terminalden, Telegram veya Discord üzerinden yazabilirsiniz; tüm kanallar aynı hafızayı paylaşır. Mesaj kutusundaki mikrofonla sesli giriş yapabilir, hoparlör düğmesiyle yanıtları sesli dinleyebilirsiniz. Görsel eklemek için ataş simgesini kullanın, görseli yapıştırın veya sürükleyip bırakın.</p>
     <p>Konuşmalar zamana göre ayrılır: üç saatten uzun bir aradan sonra yeni bir konuşma başlar ve öncekinin özeti hafızada kalır. Kod veya hata çıktısı paylaştığınızda Seneschal kodlama moduna geçer ve daha ayrıntılı yanıt verir. Bir yanıt yazılırken yeni bir mesaj gönderirseniz yarım yanıt kesilir ve iki mesaj birlikte yanıtlanır.</p>
+    <p>Bir şeyi söyledikten hemen sonra <code>unut bunu</code> derseniz o mesaj ve yanıtı sohbet geçmişinden silinir. "Sohbeti dosya olarak kaydet" derseniz konuşma Belgeler\Seneschal klasörüne Markdown olarak yazılır.</p>
+    <p>Hatırlatma isterken saat belirsizse ("9'da") sabah mı akşam mı diye sorar; aynı saatte başka bir hatırlatma varsa ikisinin de kalıp kalmayacağını sorar.</p>
 
     <h3 id="sus">Durdurma ve devam</h3>
-    <p>Üst çubuktaki düğme veya <code>sus</code> komutu, tüm proaktif bildirimleri ve dışa dönük eylemleri durdurur. <code>devam</code> komutuyla normal çalışmaya dönülür.</p>
+    <p>Üst çubuktaki düğme veya <code>sus</code> komutu, tüm proaktif bildirimleri ve dışa dönük eylemleri durdurur. <code>devam</code> komutuyla normal çalışmaya dönülür. İngilizcesi de tanınır: <code>stop</code> / <code>pause</code> ve <code>resume</code>.</p>
 
     <h3 id="tepki">Onay ve düzeltme</h3>
     <p>Onayınızı gerektiren her işlem numaralı bir istek olarak iletilir. Mesajdaki düğmeleri kullanabilir veya aşağıdaki komutları yazabilirsiniz:</p>
 <pre><code>evet #12        izin sorusunu onaylar
 hayır #12       işlemi reddeder
 yap #12         gölge raporu gerçekten uygular</code></pre>
+    <p>İngilizcesi de tanınır: <code>yes #12</code>, <code>no #12</code>, <code>do #12</code>. İngilizce komuta yanıt İngilizce gelir.</p>
     <p>Davranışını düzeltmek için ayrı bir komut yoktur. "Böyle deme, şöyle de" ya da "bunu bana sorma" demeniz yeterlidir; Seneschal bundan çıkardığı dersi hafızasına yazar ve sonraki kararlarında kullanır.</p>
 
     <h3 id="gundem">Gündem</h3>
@@ -249,7 +255,7 @@ npm run degerlendir   # gerçek modelle davranış değerlendirmesi</code></pre>
 </main>
 
 <footer class="foot">
-  <span>© 2026 Seneschal · Geliştirme aşamasında (v<span data-surum>0.6</span>)</span>
+  <span>© 2026 Seneschal · Geliştirme aşamasında (v<span data-surum>0.7</span>)</span>
   <nav aria-label="Alt bilgi"><a href="belgeler.html">Belgeler</a><a href="belgeler.html#gizlilik">Gizlilik</a><a href="belgeler.html#kademeler">Güvenlik</a></nav>
 </footer>
 <script src="assets/site.js" type="module"></script>

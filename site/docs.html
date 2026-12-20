@@ -67,22 +67,27 @@
     <p>For the terminal interface, use <code>Seneschal-Terminal.cmd</code> or <code>npm run tui</code>. It connects to the running Seneschal and starts one in the background if none is running.</p>
     <div class="callout"><p>Everything is configured in the interface: the <strong>Settings</strong> menu at the bottom left, or <code>Ctrl+,</code>. Model, connections (Telegram, WhatsApp, email, calendar), perception, appearance, voice, permissions and starting with Windows all live there.</p></div>
 
+    <h3 id="guncelleme">Updates</h3>
+    <p>New versions download in the background. When one is ready, a <strong>"New version ready. Install?"</strong> bar appears at the top of the panel; if the panel is closed, a Windows notification appears. It installs only when you press <strong>Install</strong>; Seneschal closes and reopens. Press <strong>Later</strong> and you are not asked again for that version.</p>
+
     <h2 id="kaldirma">Uninstalling</h2>
     <p>Run the uninstall shortcut in the Start menu (<em>Seneschal'ı kaldır</em>). Seneschal stops, and its shortcuts and startup entry are removed. You choose whether to delete your data or move it to your home folder.</p>
 
     <h2 id="dogum">First launch</h2>
-    <p>Every installation starts without a name. On first launch, the <strong>"What should your name be?"</strong> button lets Seneschal choose a permanent name for itself. That name is used for voice commands and notifications.</p>
+    <p>Every installation starts without a name. On first launch, the <strong>"What should your name be?"</strong> button lets Seneschal choose a permanent name for itself. That name is used for voice commands and notifications. You can change it later under Settings → General → <strong>Name</strong>, or by telling it the new name in chat; Seneschal never renames itself.</p>
     <p>The installation contains no personal data. Seneschal learns about you (your name, the people around you, your habits) as you use it, and keeps it only on your computer.</p>
 
     <h2 id="konusmak">Talking to it</h2>
     <p>You can write to Seneschal from the web interface, the desktop app, the terminal, Telegram or Discord; every channel shares the same memory. Use the microphone in the message box for voice input and the speaker button to hear replies. To add an image, use the paperclip, paste it, or drag and drop it.</p>
     <p>Conversations are split by time: after a break of more than three hours a new conversation starts, and a summary of the previous one stays in memory. When you share code or error output, Seneschal switches to coding mode and answers in more detail. If you send a new message while a reply is being written, the half-finished reply stops and both messages are answered together.</p>
+    <p>Say <code>forget that</code> right after telling it something, and that message and its reply are removed from the chat history. Ask it to save the chat as a file and the conversation is written to Documents\Seneschal as Markdown.</p>
+    <p>When you ask for a reminder and the time is unclear ("at 9"), it asks whether you mean morning or evening; if another reminder is already set for that time, it asks whether both should stay.</p>
 
     <h3 id="sus">Pause and resume</h3>
-    <p>The button in the top bar stops all proactive notifications and outward actions. Press it again to resume.</p>
+    <p>The button in the top bar, or <code>stop</code> / <code>pause</code>, stops all proactive notifications and outward actions. Press it again or type <code>resume</code> to continue.</p>
 
     <h3 id="tepki">Approvals and corrections</h3>
-    <p>Every action that needs your approval arrives as a numbered request with buttons: approve it, decline it, or run an action that was only reported in shadow mode.</p>
+    <p>Every action that needs your approval arrives as a numbered request with buttons: approve it, decline it, or run an action that was only reported in shadow mode. You can also type <code>yes #12</code>, <code>no #12</code> or <code>do #12</code>.</p>
     <p>There is no separate command for correcting its behaviour. Saying "don't put it like that, say it this way" or "don't ask me about this" is enough; Seneschal writes the lesson to its memory and uses it in later decisions.</p>
 
     <h3 id="gundem">Agenda</h3>
@@ -246,7 +251,7 @@ npm run degerlendir   # behaviour evaluation with a real model</code></pre>
 </main>
 
 <footer class="foot">
-  <span>© 2026 Seneschal · In development (v<span data-surum>0.6</span>)</span>
+  <span>© 2026 Seneschal · In development (v<span data-surum>0.7</span>)</span>
   <nav aria-label="Footer"><a href="docs.html">Docs</a><a href="docs.html#gizlilik">Privacy</a><a href="docs.html#kademeler">Safety</a></nav>
 </footer>
 <script src="assets/site.js" type="module"></script>

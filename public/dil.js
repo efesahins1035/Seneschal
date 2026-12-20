@@ -58,6 +58,7 @@
       'Yaz…': 'Write…', 'Ara…': 'Search…', 'Zihinde ara…': 'Search the mind…', 'Ayarlarda ara…': 'Search settings…',
       'Kaydet': 'Save', 'Vazgeç': 'Cancel', 'Sil': 'Delete', 'Kapat': 'Close', 'Bitir': 'End', 'Şimdi söyle': 'Say it now',
       'Arana bıraktıklarım': 'Saved for your break', 'Ölçüm yok.': 'No measurement yet.', 'Bağlam': 'Context', 'Bugün': 'Today', 'Son düşünce': 'Last thought', 'Düşünme': 'Thoughts', 'Girdi / çıktı': 'Input / output', 'Odak': 'Focus', 'Gördüklerim': 'What I saw', 'Sıradakiler': 'Up next',
+      'Sonra': 'Later', 'Kur': 'Install', 'Şimdi kur': 'Install now', 'Kuruluyor; Seneschal birazdan yeniden açılır.': 'Installing; Seneschal will reopen shortly.',
     },
   };
   let dil = 'tr';

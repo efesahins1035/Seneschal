@@ -1071,7 +1071,8 @@ let GN = null;
 function gnSerit(g) {
   GN = Yardim.guncellemeSerit(g, store.get('gnGecilen', ''));
   $('#gnBanner').classList.toggle('show', Boolean(GN));
-  if (GN) $('#gnBannerText').textContent = GN.metin;
+  // Metin surum numarasini tasir; dil sozlugu tam eslesmeyle cevirdiginden Ingilizcesi burada kurulur
+  if (GN) $('#gnBannerText').textContent = window.Dil?.dil === 'en' ? `New version ready${GN.surum ? ` (${GN.surum})` : ''}. Install? Seneschal will close and reopen.` : GN.metin;
 }
 api('/api/guncelleme').then(gnSerit).catch(() => {});
 $('#gnSonra').onclick = () => { if (GN) store.set('gnGecilen', GN.surum); gnSerit(null); };

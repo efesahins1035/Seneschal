@@ -35,7 +35,7 @@ No, never. There is no code path for it and no setting can turn it on. If it not
 Only if the owner has connected a Twilio account, and only when something urgent has gone unseen. It writes again first, then speaks on the computer, and calls last; it stops once the owner has seen it. The call is one-way: it reads the message and does not take answers on the phone.
 
 ### Can it be limited or stopped?
-Yes. The pause button (or the command "sus"; "devam" resumes) stops all proactive notifications and outward actions. Sending messages and email has a daily limit, notifications an hourly limit. Every action is logged. A request waiting for approval expires after 24 hours.
+Yes. The pause button (or the command "sus" / "stop"; "devam" / "resume" resumes) stops all proactive notifications and outward actions. Sending messages and email has a daily limit, notifications an hourly limit. Every action is logged. A request waiting for approval expires after 24 hours.
 
 ### What sources does it see?
 - Telegram and Discord (also channels for talking to its owner)
@@ -60,7 +60,7 @@ Yes. Model Context Protocol (MCP) servers can be added; it asks before using the
 Yes. Talk to it with a shortcut (Ctrl+Alt+Space) or by calling its name. The wake word is recognised on the computer; only the sentence that starts with its name is transcribed; no audio is kept. It answers in its own voice and stays silent during presentations and meetings. When the owner is away it can leave a voice message on Telegram. Voice features need an ElevenLabs key.
 
 ### How does its memory work?
-People, relationships, habits and past decisions are kept in a local database. What is said explicitly is permanent; what comes up again on different days settles in; what is never mentioned fades over time. The owner does not use commands for corrections: it learns from a sentence like "don't say it like that".
+People, relationships, habits and past decisions are kept in a local database. What is said explicitly is permanent; what comes up again on different days settles in; what is never mentioned fades over time. The owner does not use commands for corrections: it learns from a sentence like "don't say it like that". Saying "forget that" right after something removes that message and its reply from the chat history.
 
 ### Where is the data kept?
 On the owner's computer (the `data/` folder). Only what the work needs leaves it: the text the chosen model provider needs to think (and the image for image requests), and, if voice is on, the text to be spoken to ElevenLabs. API keys and passwords are stored encrypted with Windows DPAPI. The interface is reachable only from this computer (127.0.0.1).
@@ -81,7 +81,7 @@ The installer offers two options: Quick (no questions) and Custom (folders, port
 No. It works through WhatsApp Web; WhatsApp can restrict such connections. The risk is reduced by using the connection mostly for reading, with sending in shadow mode by default and limited per day.
 
 ### Is it paid, and where do I get it?
-Seneschal is in development (version 0.6) and is not sold. The Windows installer is downloaded from the GitHub releases page; an installed copy downloads new versions itself and installs them when the owner agrees. The source code is on GitHub. If paid model providers are used, the cost goes to the owner's own API account.
+Seneschal is in development (version 0.7) and is not sold. The Windows installer is downloaded from the GitHub releases page; an installed copy downloads new versions itself, shows a "New version ready" bar, and installs only when the owner presses Install. The source code is on GitHub. If paid model providers are used, the cost goes to the owner's own API account.
 
 ### Who makes it?
 An independent developer. The site is published under the eshtech.dev domain.
