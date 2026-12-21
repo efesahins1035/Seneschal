@@ -22,15 +22,6 @@ const kurulu = () => {
   return kok;
 };
 
-test('whisper: WAV suresi ve ses baglami (kisa seste kucuk, 30 sn ve ustunde tam pencere)', () => {
-  assert.equal(w.wavSure(wav(3)), 3);
-  assert.equal(w.wavSure(Buffer.from('degil')), null);
-  assert.equal(w.audioCtx(3), 384);
-  assert.equal(w.audioCtx(10), 628);
-  assert.equal(w.audioCtx(40), 1500);
-  assert.equal(w.audioCtx(null), null);
-});
-
 test('whisper: durum program ve modeli alt klasorde bulur; cevir dogru argumanlarla calistirir', async () => {
   const kok = kurulu();
   try {
@@ -40,7 +31,8 @@ test('whisper: durum program ve modeli alt klasorde bulur; cevir dogru argumanla
     const t = await w.cevir({ kok, data: wav(3), terimler: ['Loris', 'Atlas'], calistirFn: async (exe, a) => { args = a; return '\n Merhaba Loris \n'; } });
     assert.equal(t, 'Merhaba Loris');
     assert.equal(args[args.indexOf('-l') + 1], 'tr');
-    assert.equal(args[args.indexOf('-ac') + 1], '384');
+    // Kisaltilmis ses baglami Turkcede cumleyi tekrarlatiyordu: verilmez
+    assert.equal(args.includes('-ac'), false);
     assert.equal(args[args.indexOf('--prompt') + 1], 'Loris, Atlas');
     // Sessizlikte ipucunu tekrar ederse bos sayilir
     assert.equal(await w.cevir({ kok, data: wav(1), terimler: ['Loris'], calistirFn: async () => 'Loris.' }), null);
@@ -65,22 +57,41 @@ test('whisper: indirme ozeti tutmazsa dosya birakilmaz', async () => {
   } finally { fs.rmSync(kok, { recursive: true, force: true }); }
 });
 
-test('yazi motoru: otomatikte Whisper hazirsa o, degilse ElevenLabs; zorunlu secim yoksa null', () => {
+test('yazi motoru: otomatikte anahtar varsa ElevenLabs, yoksa Whisper; zorunlu secim yoksa null', () => {
   const hazir = () => ({ hazir: true }); const yok = () => ({ hazir: false });
-  assert.equal(motor({ ses: {}, voice: { elevenKey: 'k' } }, 'k', hazir), 'whisper');
+  assert.equal(motor({ ses: {}, voice: { elevenKey: 'k' } }, 'k', hazir), 'elevenlabs');
   assert.equal(motor({ ses: {}, voice: { elevenKey: 'k' } }, 'k', yok), 'elevenlabs');
+  assert.equal(motor({ ses: {}, voice: {} }, 'k', hazir), 'whisper');
+  assert.equal(motor({ ses: { yaziMotoru: 'whisper' }, voice: { elevenKey: 'k' } }, 'k', hazir), 'whisper');
   assert.equal(motor({ ses: {}, voice: {} }, 'k', yok), null);
   assert.equal(motor({ ses: { yaziMotoru: 'elevenlabs' }, voice: { elevenKey: 'k' } }, 'k', hazir), 'elevenlabs');
   assert.equal(motor({ ses: { yaziMotoru: 'whisper' }, voice: { elevenKey: 'k' } }, 'k', yok), null);
 });
 
-test('yazi motoru: Whisper WAV olmayani cevremezse anahtar varsa ElevenLabs dener; bos WAV icin denemez', async () => {
+test('yazi motoru: Whisper yolunda ElevenLabs hic denenmez (zorunlu Whisper ya da anahtar yok)', async () => {
   const store = { get: () => null, db: { prepare: () => ({ all: () => [] }) } };
-  const settings = { get: () => ({ ses: {}, voice: { elevenKey: 'k' } }) };
   const ww = { durum: () => ({ hazir: true }), cevir: async () => null };
   let eleven = 0;
   const e = async () => { eleven++; return 'eleven'; };
-  assert.equal(await yaziyaCevir({ settings, store, data: Buffer.from('OggS'), w: ww, eleven: e }), 'eleven');
-  assert.equal(await yaziyaCevir({ settings, store, data: wav(1), w: ww, eleven: e }), null);
-  assert.equal(eleven, 1);
+  const zorunlu = { get: () => ({ ses: { yaziMotoru: 'whisper' }, voice: { elevenKey: 'k' } }) };
+  const anahtarsiz = { get: () => ({ ses: {}, voice: {} }) };
+  assert.equal(await yaziyaCevir({ settings: zorunlu, store, data: Buffer.from('OggS'), w: ww, eleven: e }), null);
+  assert.equal(await yaziyaCevir({ settings: anahtarsiz, store, data: wav(1), w: ww, eleven: e }), null);
+  assert.equal(eleven, 0);
+});
+
+test('yazi motoru: otomatikte ElevenLabs hata verirse Whisper dener; bos sonucta denemez; zorunluysa hata gecer', async () => {
+  const store = { get: () => null, db: { prepare: () => ({ all: () => [] }) } };
+  let whisperSay = 0;
+  const ww = { durum: () => ({ hazir: true }), cevir: async () => { whisperSay++; return 'whisper'; } };
+  const ayar = (ses) => ({ get: () => ({ ses, voice: { elevenKey: 'k' } }) });
+  const bozuk = async () => { throw new Error('HTTP 401'); };
+  assert.equal(await yaziyaCevir({ settings: ayar({}), store, data: wav(1), w: ww, eleven: async () => 'scribe' }), 'scribe');
+  assert.equal(whisperSay, 0);
+  assert.equal(await yaziyaCevir({ settings: ayar({}), store, data: wav(1), w: ww, eleven: bozuk }), 'whisper');
+  assert.equal(await yaziyaCevir({ settings: ayar({}), store, data: wav(1), w: ww, eleven: async () => null }), null);
+  assert.equal(whisperSay, 1);
+  await assert.rejects(yaziyaCevir({ settings: ayar({ yaziMotoru: 'elevenlabs' }), store, data: wav(1), w: ww, eleven: bozuk }), /401/);
+  const yokW = { durum: () => ({ hazir: false }), cevir: async () => 'x' };
+  await assert.rejects(yaziyaCevir({ settings: ayar({}), store, data: wav(1), w: yokW, eleven: bozuk }), /401/);
 });

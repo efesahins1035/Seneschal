@@ -94,22 +94,6 @@ export async function indir({ kok, model = 'turbo', fetchFn = fetch, ac = null, 
   return durum(kok, model);
 }
 
-// WAV suresi (sn): data parcasinin boyu / bayt hizi. Okunamazsa null.
-export function wavSure(buf) {
-  if (!buf || buf.length < 44) return null;
-  const hiz = buf.readUInt32LE(28);
-  let i = 12;
-  while (i + 8 <= buf.length) {
-    const ad = buf.toString('ascii', i, i + 4);
-    const boy = buf.readUInt32LE(i + 4);
-    if (ad === 'data') return hiz ? Math.min(boy, buf.length - i - 8) / hiz : null;
-    i += 8 + boy + (boy % 2);
-  }
-  return null;
-}
-// Ses baglami: saniyede 50 cerceve + pay; en az 384, en cok 1500 (tam pencere). Sure bilinmiyorsa null (varsayilan).
-export const audioCtx = (sn) => (sn == null || !Number.isFinite(sn) ? null : Math.min(1500, Math.max(384, Math.ceil(sn * 50) + 128)));
-
 // WAV mi (RIFF....WAVE)?
 const wavMi = (buf) => buf.length > 44 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE';
 
@@ -133,10 +117,9 @@ export async function cevir({ kok, model = 'turbo', data = null, file = null, di
     }
     const ipucu = terimler.slice(0, 40).join(', ');
     const esler = Math.max(2, Math.min(12, (os.availableParallelism?.() || os.cpus().length) - 1));
-    // Kodlayici her sesi 30 sn'ye tamamlar (sure cogunlukla burada gider): kisa seste baglami sesin boyuna indir
-    // (olculdu, 3 sn ses, Ryzen 6800H: 10 sn -> 3 sn; metin ayni). 30 sn = 1500 cerceve.
-    const ac = audioCtx(wavSure(fs.readFileSync(wav)));
-    const args = ['-m', modelYolu, '-f', wav, '-l', dil || 'auto', '-nt', '-np', '-t', String(esler), ...(ac ? ['-ac', String(ac)] : []), ...(ipucu ? ['--prompt', ipucu] : [])];
+    // Ses baglami (-ac) kisaltilmaz: hizlandiriyordu ama Turkcede cumleyi tekrar tekrar yazdiriyordu
+    // (olculdu 2026-12-21, 25 cumle: kelime hatasi %71 -> %19).
+    const args = ['-m', modelYolu, '-f', wav, '-l', dil || 'auto', '-nt', '-np', '-t', String(esler), ...(ipucu ? ['--prompt', ipucu] : [])];
     const out = await calistirFn(program, args, { timeout: 120000 });
     const metin = out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
     // Sessizlikte Whisper bazen ipucunu ya da kalip bir cumleyi "duyar": bos say
