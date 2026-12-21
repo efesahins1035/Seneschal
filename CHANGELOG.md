@@ -4,6 +4,15 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+## [0.7.1] - 2026-12-21 - Yazıya çevirme düzeltmeleri #1
+
+### Düzeltildi
+- Konuşulanı yanlış yazıya çeviriyordu: bilgisayardaki çeviri kısa cümleleri bozup tekrar tekrar yazıyordu. Düzeltildi; 25 cümlelik ölçümde kelime hatası %71'den %19'a indi.
+- ElevenLabs bağlıysa yazıya çevirmeyi artık ElevenLabs yapar (ölçümde %7,7 kelime hatası, cümle başına 0,6 sn). Ulaşılamazsa bilgisayardaki çeviriye geçer.
+
+### Eklendi
+- Ayarlar → Ses → ElevenLabs: "Yazıya çeviren" seçimi (ElevenLabs, olmazsa bu bilgisayar / yalnız ElevenLabs / yalnız bu bilgisayar).
+
 ## [0.7.0] - 2026-12-20
 
 ### Düzeltildi (2026-12-20)

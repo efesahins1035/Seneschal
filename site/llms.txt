@@ -57,7 +57,7 @@ Ollama (local or Ollama Cloud models, usable for free), Anthropic Claude, OpenAI
 Yes. Model Context Protocol (MCP) servers can be added; it asks before using their tools. For repeated work it can write itself a PowerShell skill; the whole script is shown to the owner and saved only if approved.
 
 ### Does it work by voice?
-Yes. Talk to it with a shortcut (Ctrl+Alt+Space) or by calling its name. The wake word is recognised on the computer; only the sentence that starts with its name is transcribed; no audio is kept. It answers in its own voice and stays silent during presentations and meetings. When the owner is away it can leave a voice message on Telegram. Voice features need an ElevenLabs key.
+Yes. Talk to it with a shortcut (Ctrl+Alt+Space) or by calling its name. The wake word is recognised on the computer; only the sentence that starts with its name is transcribed; no audio is kept. It answers in its own voice and stays silent during presentations and meetings. When the owner is away it can leave a voice message on Telegram. Voice features need an ElevenLabs key. Speech is transcribed by ElevenLabs; if it is unreachable, a local speech model on the computer takes over. Settings → Voice can keep transcription on the computer only.
 
 ### How does its memory work?
 People, relationships, habits and past decisions are kept in a local database. What is said explicitly is permanent; what comes up again on different days settles in; what is never mentioned fades over time. The owner does not use commands for corrections: it learns from a sentence like "don't say it like that". Saying "forget that" right after something removes that message and its reply from the chat history.
