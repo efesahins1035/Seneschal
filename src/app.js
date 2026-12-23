@@ -6,7 +6,7 @@ import { kilitKur } from './core/kilit.js';
 import path from 'node:path';
 import { openDb } from './core/db.js';
 import { Bus } from './core/bus.js';
-import { Kapi, YETISKIN } from './core/kapi.js';
+import { Kapi, YETISKIN, norm } from './core/kapi.js';
 import { Settings } from './core/settings.js';
 import { setAyarKaynagi } from './core/ayar.js';
 import { log } from './core/log.js';
@@ -39,6 +39,7 @@ import { WindowsNotifications } from './senses/notifications.js';
 import { Calendar } from './senses/calendar.js';
 import { lookView } from './look/index.js';
 import { tidyIfDue } from './core/maintenance.js';
+import { gunlukYedek, yedekleriYenile } from './core/yedek.js';
 import { ScreenBridge } from './hands/screen.js';
 
 // Disa aktarim onay metni: arayuzde sahibi yazar (sifirlamadaki "SIFIRLA" deseni)
@@ -143,6 +144,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   // Coken sunucu kendiliginden yeniden baglanir; durum arayuze gider
   const mcp = new Mcp({ surum: VERSION, onDegisti: (d) => { status.mcp = d; bus.ui({ type: 'status', status }); } });
   gate.services = { email, calendar, kapi, mcp, settings };
+  // Sahibinin unutturdugu sey gunluk yedeklerde de kalmaz
+  gate.services.unutuldu = () => { try { yedekleriYenile(app.store, dataDir); } catch (e) { log.warn('Yedek:', e.message); } };
   // Bagli MCP sunucularinin salt okunur araclarini izler: yeni ogeler olay olur (sus acikken durur)
   const mcpIzle = new McpIzleme({ bus, store: { get: (k, d) => store.get(k, d), set: (k, v) => store.set(k, v) }, mcp, liste: () => settings.get().mcp.izle, dakika: () => settings.get().mcp.izleDakika, susuk: () => gate.muted, onStatus: (d) => { status.mcpIzle = d; bus.ui({ type: 'status', status }); } });
   // Sahibinin su anki hali (zihin kanal secerken bakar): basinda mi, ortam (sunum/toplanti)
@@ -373,10 +376,12 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     return { ok: true, chats, blocked };
   };
   app.whatsappBlock = ({ id, name, on }) => {
-    const list = settings.get().whatsapp.blocked.filter((c) => c.id !== id);
+    // Ayni kimlik ya da ayni adli kimliksiz kayit yenilenir/kalkar; baska kisilerin kayitlarina dokunulmaz
+    const n = norm(name);
+    const list = settings.get().whatsapp.blocked.filter((c) => (c.id ? c.id !== id : !n || norm(c.name) !== n));
     if (on) list.push({ id, name });
     settings.update({ 'whatsapp.blocked': list });
-    return { ok: true, blocked: list };
+    return { ok: true, blocked: settings.get().whatsapp.blocked };
   };
   // Kapinin raporu: kac kisi kapali, kac olay atildi (sadece sayilar)
   app.kapiRapor = () => kapi.rapor();
@@ -538,7 +543,10 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     }, 30e3);
     app.ulasmaTimer.unref?.();
     // Bakim: gunde bir (acilista ve 6 saatte bir kontrol)
-    const bakim = () => { try { const r = tidyIfDue(app.store); if (r) log.info('Bakım:', JSON.stringify(r)); const g = settings.get().oturum?.otoArsivGun || 0; if (g) { const n = app.store.archiveIdle(g); if (n) log.info('Oturum arşivi:', n); } } catch (e) { log.warn('Bakım:', e.message); } };
+    const bakim = () => {
+      try { const y = gunlukYedek(app.store, dataDir); if (y) log.info('Yedek:', path.basename(y)); } catch (e) { log.warn('Yedek:', e.message); }
+      try { const r = tidyIfDue(app.store); if (r) log.info('Bakım:', JSON.stringify(r)); const g = settings.get().oturum?.otoArsivGun || 0; if (g) { const n = app.store.archiveIdle(g); if (n) log.info('Oturum arşivi:', n); } } catch (e) { log.warn('Bakım:', e.message); }
+    };
     bakim();
     app.tidyTimer = setInterval(bakim, 6 * 3600e3);
     app.tidyTimer.unref?.();

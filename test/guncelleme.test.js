@@ -1,3 +1,4 @@
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -57,7 +58,7 @@ test('güncelleme: kurulu uygulamada ancak pet indirdiyse kurulabilir; petin bil
 
 test('güncelleme API: durum ayarlarda görünür; pet bildirir; hazır değilken ya da pet kapalıyken kurulmaz', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-gun-'));
-  const port = 22000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const base = `http://127.0.0.1:${port}`;

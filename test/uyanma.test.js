@@ -1,4 +1,5 @@
 // Sesli uyanma: ad eslestirme (public/ad-esle.js) ve /api/ses uyanma yolu.
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -40,7 +41,7 @@ test('sıkı doğrulama: ad (ya da bir harf değişmiş hali) ile başlamalı; k
 
 test('/api/ses uyanma: adla başlamayan yazı atılır; adla başlayan komut sesli mesaj olur; yalnız ad dinlemeye geçirir', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-uyan-'));
-  const port = 24000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   nameSelf(app.store, 'Nüra', 'test');

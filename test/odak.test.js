@@ -1,4 +1,5 @@
 // Calisma modlari + odak oturumu (mind/odak.js): mod notu muhakemeye girer, oturumda acil olmayan bekler, bitince tek mesaj.
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -44,7 +45,7 @@ test('sahibine_soyle: oturumda acil olmayan bekler, acil hemen gider', async () 
 
 test('/api/odak ve Bugün şeridi: başlat, görün, bitir', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-odak-'));
-  const port = 28100 + Math.floor(Math.random() * 800);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const post = async (b) => (await fetch(`http://127.0.0.1:${port}/api/odak`, { method: 'POST', headers: { 'x-seneschal': '1' }, body: JSON.stringify(b) })).json();

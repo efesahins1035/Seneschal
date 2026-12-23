@@ -24,6 +24,7 @@ import { trFold, dusenAyrintilar, projeAdi } from '../core/db.js';
 const zamanCoz = (s, now) => parseWhen(tarihYalnizMi(s) ? saatsizYap(s) : s, now);
 import * as beklenti from '../mind/beklenti.js';
 import { yanlisYillikGun } from '../mind/yillik.js';
+import { bankaKontrolu, iceriksizHaber } from '../mind/gurultu.js';
 import * as iliski from '../memory/iliski.js';
 import { tzToUtc } from '../senses/ical.js';
 import * as beceri from './beceri.js';
@@ -335,7 +336,7 @@ export const tools = [
     description: 'Hafızadan yanlış ya da artık geçersiz bir bilgiyi sil (id ile). Sahibin bir şeyi unutmanı isterse de kullan.',
     parameters: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
     tier: 'serbest',
-    run(args, { store, trigger }) {
+    run(args, { store, trigger, gate }) {
       const { id } = args;
       // Konu kayda girsin (arayuzde "Bir bilgiyi unuttu: <konu>"); silmeden once okunur
       const m = store.db.prepare('SELECT subject, text, updated FROM memories WHERE id = ?').get(Number(id));
@@ -350,7 +351,9 @@ export const tools = [
           .some((s) => { const e = icerik(s.text); return k.filter((x) => e.has(x)).length >= 2; });
         if (!kopya && !sahipKonustu) return `Silinmedi: #${id} bu bilginin hafızadaki tek kaydı ve sahibin o konuda yeni bir şey demedi. Eskidiğini düşünüyorsan sahibine sor.`;
       }
-      return store.forget(Number(id)) ? `#${id} unutuldu.` : `#${id} bulunamadı.`;
+      if (!store.forget(Number(id))) return `#${id} bulunamadı.`;
+      if (trigger === 'sahip') gate?.services?.unutuldu?.();
+      return `#${id} unutuldu.`;
     },
   },
   {
@@ -437,6 +440,7 @@ export const tools = [
       const zamanli = event?.source === 'kendim' && event?.kind === 'not_zamani';
       // Olmayan seyi haber vermek ("takviminde etkinlik yok", "takvim bagli degil") gurultudur
       if (aciliyet !== 'acil' && /takvim/iu.test(mesaj) && /(yok|görünmüyor|bağlı değil|boş)/iu.test(mesaj) && String(mesaj).length < 200) return 'Gönderilmedi: boş takvim haber değildir; söylenecek bir şey yoksa sus.';
+      if (aciliyet !== 'acil' && trigger !== 'sahip' && iceriksizHaber(mesaj)) return 'Gönderilmedi: kimden ve ne olduğu yazmıyor. Ayrıntıyı biliyorsan onu yaz, bilmiyorsan sus.';
       const ilkAciliyet = aciliyet;
       const kelime = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5))); // kok: "babanı" ~ "baban"
       const yeni = kelime(mesaj);
@@ -475,6 +479,7 @@ export const tools = [
         // Kendiliginden takip (yeni bir olay yok: aklindan gecen, gun ritmi, beklenti): ayni konu 24 saatte bir kez.
         // "Murat'la gorustun mu", "teklife cevap verdin mi" gunde bes kez sorulmaz. Zamanli not (sahibinin istedigi saat) haric.
         const kendiliginden = !zamanli && (!event || ['kendim', 'ritim', 'beklenti', 'saat', 'gorunum'].includes(event.source));
+        if (kendiliginden && bankaKontrolu(mesaj)) return 'Söylenmedi: harcama ya da havale bildirimi geldiğinde haber verildi; "doğrula" diye takip etme. Mesajda başka bir konu varsa yalnız onu yaz.';
         if (kendiliginden) {
           const gun = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 40").all(gate.store.now() - 24 * 3600e3).map((m) => m.text)
             .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
@@ -629,6 +634,7 @@ export const tools = [
     parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin arayüzde okuyacağı tek satırlık özet, ona 'sen' diye hitap ederek (ör. \"13:00'te sana dünkü sunumu soracağım\")." }, sahibine: { type: 'string', description: "Sahibe o saatte gidecek hatırlatma metni (ör. 'İnsülin saatin: 14 ünite.')." }, tekrar: { type: 'string', enum: ['gunluk', 'haftalik', 'aylik'] }, bitis: { type: 'string', description: "Tekrar eden hatırlatmanın son günü (ör. 7 günlük ilaç için 2026-12-17); yoksa süresiz." } }, required: ['ne_zaman', 'dusunce'] },
     tier: 'serbest',
     run({ ne_zaman, dusunce, ozet, sahibine, tekrar: tekrarIstek, bitis }, { store, trigger }) {
+      if (trigger && trigger !== 'sahip' && bankaKontrolu(`${dusunce} ${sahibine || ''}`)) return 'Kurulmadı: sıradan harcama ya da havale takip işi değildir.';
       const due = parseWhen(ne_zaman, store.now());
       if (!due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
       const yanlis = sahibine && trigger !== 'sahip' && yanlisYillikGun(store, sahibine, due);
@@ -726,6 +732,7 @@ export const tools = [
     parameters: { type: 'object', properties: { baslik: { type: 'string' }, ne_zaman: { type: 'string' }, not: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin okuyacağı kısa özet, ona 'sen' diye hitap ederek." } }, required: ['baslik'] },
     tier: 'serbest',
     run({ baslik, ne_zaman, not, ozet }, { store, trigger }) {
+      if (trigger && trigger !== 'sahip' && bankaKontrolu(baslik)) return 'Açmadın: sıradan harcama ya da havale gündem işi değildir. Şüpheli bir şey varsa sahibine bir kez söylemek yeter.';
       const due = ne_zaman ? zamanCoz(ne_zaman, store.now()) : null;
       if (ne_zaman && /^\d{4}-\d{1,2}$/.test(String(ne_zaman).trim())) throw new Error(`Yalnız ay verildi (${ne_zaman}), gün değil. Gün belli değilse ne_zaman'ı boş bırak, ayı nota yaz; "ay sonu" dendiyse o ayın son gününü yaz.`);
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);

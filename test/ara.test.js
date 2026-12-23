@@ -1,4 +1,5 @@
 // Liste aramasi: db.search (beyaz listeli, parametreli, LIKE joker kacisli) ve GET /api/ara
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -73,7 +74,7 @@ test('ara: gün filtresi ve limit', () => {
 test('ara: GET /api/ara (bilinmeyen tür 400, sonuç doğru)', async () => {
   const { startWeb } = await import('../src/channels/web.js');
   const store = seeded();
-  const port = 17990 + Math.floor(Math.random() * 9);
+  const port = await bosPort();
   const app = { store, bus: new Bus(store), gate: { muted: false, permList: () => [] }, version: 't', llm: { name: 'x' },
     settings: { get: () => ({}), view: () => ({}) }, status: { startedAt: Date.now() }, watchedDirs: () => [], dataDir: os.tmpdir() };
   const server = await startWeb({ port, app });

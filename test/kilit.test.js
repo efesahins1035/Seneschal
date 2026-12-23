@@ -1,4 +1,5 @@
 // Ayar kilidi, sifreli disa aktarma ve kalici sifirlama.
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -90,7 +91,7 @@ test('coz.js: sifreli dosyayi acar', () => {
 
 async function kur() {
   const dir = tmp('kilit-sunucu');
-  const port = 23000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const base = `http://127.0.0.1:${port}`;

@@ -1,4 +1,5 @@
 // Kapanis: acik SSE baglantisi varken app.stop() takilmaz (server.close baglantilari beklerdi).
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ import { createApp } from '../src/app.js';
 
 test('kapanis: acik SSE baglantisiyla stop() 3 sn icinde doner', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-kapanis-'));
-  const port = 18000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const res = await new Promise((resolve, reject) => {
@@ -27,7 +28,7 @@ test('kapanis: acik SSE baglantisiyla stop() 3 sn icinde doner', async () => {
 
 test('kapanis: takilan adimlar olsa bile butce icinde biter ve DB kapanir', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-kapanis-'));
-  const port = 18000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, kapanisButcesi: 1500, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   // Gercek durdurma yine calisir (arka plan isi DB kapaninca sarkmasin) ama sonuc hic donmez
@@ -43,7 +44,7 @@ test('kapanis: takilan adimlar olsa bile butce icinde biter ve DB kapanir', asyn
 
 test('kapanis: ikinci kopya (port dolu) calisan kopyanin yarida kalan eylemlerine dokunmaz', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-kapanis-'));
-  const port = 18000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const env = { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' };
   const a = await createApp({ dataDir: dir, port, env, notify: async () => {} });
   await a.start();

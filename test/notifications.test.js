@@ -115,6 +115,9 @@ test('bildirim duyusu: tek tek bildirim elenebilir (engelli WhatsApp sohbeti)', 
 test('ayarlar: engelli WhatsApp sohbetleri kimlik+ad olarak saklanır', () => {
   const s = new Settings({ secure: false, env: {} });
   assert.deepEqual(s.get().whatsapp.blocked, []);
-  s.update({ 'whatsapp.blocked': [{ id: 'g@g.us', name: 'Proje' }, { name: 'kimliksiz' }] });
-  assert.deepEqual(s.get().whatsapp.blocked, [{ id: 'g@g.us', name: 'Proje' }]);
+  s.update({ 'whatsapp.blocked': [{ id: 'g@g.us', name: 'Proje' }, { name: 'Kimliksiz Kişi' }] });
+  const beklenen = [{ id: 'g@g.us', name: 'Proje' }, { id: '', name: 'Kimliksiz Kişi' }];
+  assert.deepEqual(s.get().whatsapp.blocked, beklenen, 'B44: adla engellenen sessizce atılmaz');
+  assert.throws(() => s.update({ 'whatsapp.blocked': [{ name: ' ' }] }), /en az 2 harf/);
+  assert.deepEqual(s.get().whatsapp.blocked, beklenen);
 });

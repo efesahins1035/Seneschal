@@ -1,4 +1,5 @@
 // "Ne zaman": odaklanmis sahibi bolmeden ilk arasinda soylemek (mind/mola.js).
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/core/db.js';
@@ -62,7 +63,7 @@ import { createApp } from '../src/app.js';
 
 test('Bugün şeridi: arana bıraktıkları görünür; "Şimdi söyle" hepsini söyler ve listeyi boşaltır', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-mola-'));
-  const port = 26000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const base = `http://127.0.0.1:${port}`;

@@ -1,4 +1,5 @@
 // Dogumda ad istege bagli (Efe'nin karari, 2026-11-23): sahibi isterse adi kendisi koyar; ayni kurallar; kimin koydugu kayitta.
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ test('sahibin koyduğu ad: aynı kurallar, kimin koyduğu kayıtta ve muhakemede
 
 test('/api/dogum: ad verilirse sahibin koyduğu ad olur; geçersizse 400 ve doğmaz', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-ad-'));
-  const port = 27000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const post = async (b) => { const r = await fetch(`http://127.0.0.1:${port}/api/dogum`, { method: 'POST', headers: { 'x-seneschal': '1' }, body: JSON.stringify(b) }); return { status: r.status, j: await r.json() }; };
@@ -91,7 +92,7 @@ test('adimi_degistir: yalnız sahibin mesajında geçen adla; model kendi seçem
 
 test('/api/kimlik/ad: ad değişir; eski adla öğrenilmiş uyanma biçimleri kullanılmaz', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-ad2-'));
-  const port = 27000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const istek = async (yol, b) => { const r = await fetch(`http://127.0.0.1:${port}${yol}`, { method: b ? 'POST' : 'GET', headers: { 'x-seneschal': '1' }, ...(b ? { body: JSON.stringify(b) } : {}) }); return { status: r.status, j: await r.json() }; };

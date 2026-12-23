@@ -1,4 +1,5 @@
 ﻿// Senecharm'in kendi sohbeti: mesajlari panelin acik sohbetine dusmez, panelin aktif sohbeti degismez
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -26,7 +27,7 @@ test('web: kanal=senecharm mesaji kendi sohbetine gider, state?kanal=senecharm o
   store.addMessage({ role: 'sahip', text: 'panel' });
   const duyulan = [];
   const mind = { hear: (text, ch, o = {}) => { duyulan.push({ text, ...o }); store.addMessage({ role: 'sahip', text, channel: ch, oturum: o.oturum }); return Promise.resolve(); } };
-  const port = 18030 + Math.floor(Math.random() * 9);
+  const port = await bosPort();
   const app = { store, mind, bus: new Bus(store), gate: { muted: false, permList: () => [] }, version: 't', llm: { name: 'x' },
     settings: { get: () => ({}), view: () => ({}) }, status: { startedAt: Date.now() }, watchedDirs: () => [], dataDir: os.tmpdir() };
   const server = await startWeb({ port, app });

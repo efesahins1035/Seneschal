@@ -23,6 +23,19 @@
       "uyarilar": [
         "GHSA-c859-jr93-m5j4"
       ]
+    },
+    {
+      "kok": "domutils",
+      "neden": "mailparser -> html-to-text -> htmlparser2 10.x zinciri domutils 3.x istiyor; duzeltme yalnizca 4.1 ve sonrasinda. htmlparser2 domutils'i yalniz getFeed (RSS) ve DomUtils disa aktarimi icin yukluyor; html-to-text, selderee ve Seneschal bunlari cagirmiyor. Ust paketler guncellenince kaldir.",
+      "bitis": "2027-03-23",
+      "uyarilar": [
+        "GHSA-42h4-gpjh-8xhf",
+        "GHSA-qx47-vpjg-465w",
+        "GHSA-f3vc-4w2g-4762",
+        "GHSA-5pwf-qwq7-cwxj",
+        "GHSA-pvqx-4ghw-x6gp",
+        "GHSA-67qx-9g9r-35qr"
+      ]
     }
   ]
 }

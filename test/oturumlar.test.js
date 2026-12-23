@@ -1,4 +1,5 @@
 // Sohbet oturumlari: arayuz listesi + gecmis penceresi. Uzun hafiza (memories, konusmalar ozetleri) ortak kalir.
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -206,7 +207,7 @@ test('oturum: web rotaları (liste, yeni, seç, ad, arşiv, sabit, dışa; sil o
   const w = world();
   w.msg('sahip', 'merhaba dünya');
   const a = w.store.activeSession().id;
-  const port = 17900 + Math.floor(Math.random() * 90);
+  const port = await bosPort();
   const app = {
     store: w.store, bus: new Bus(w.store), gate: { muted: false, permList: () => [] }, mind: w.mind, version: 't', llm: { name: 'x' },
     settings: { get: () => ({ museMinutes: 0 }), view: () => ({}) }, status: { startedAt: Date.now() }, watchedDirs: () => [], dataDir: os.tmpdir(),

@@ -131,7 +131,7 @@ export class Mind {
     this.bus.ui({ type: 'message', role: 'sahip', text, channel, ekler, oturum: msg.oturum ?? null, ...(sesli ? { sesli: true } : {}) });
     // "sus" sira beklemez: o anda susar (cevabi sonra gelir)
     if (CMD.sus.test(text)) { this.gate.setMuted(true); this.bus.ui({ type: 'state', sus: true }); }
-    if (CMD.unut.test(text) && this.store.unutMesaj(msg.id)) this.bus.ui({ type: 'refresh' });
+    if (CMD.unut.test(text) && this.store.unutMesaj(msg.id)) { this.gate?.services?.unutuldu?.(); this.bus.ui({ type: 'refresh' }); }
     this.inbox.push({ text, channel, id: msg.id, ekler, oturum: msg.oturum, sesli: Boolean(sesli), olcum });
     // Araya girme: cevap yazilirken yeni mesaj gelirse yarim cevap kesilir; hepsi birlikte okunup bastan cevaplanir
     // (insan gibi: "dur, sunu da soyleyeyim" denince eski cevabi bitirmekte israr etmez)
@@ -518,7 +518,12 @@ export class Mind {
       if (sonraki) this.store.db.prepare('UPDATE intentions SET due = ? WHERE id = ?').run(sonraki, it.id);
       else this.store.finishIntention(it.id);
       const gec = now - it.due > 30 * 60e3 ? ` (${whenText(it.due)} için kurmuştum; geç kaldım)` : '';
-      await this.say(`${it.sahibine}${gec}`, { urgency: 'normal' });
+      const once = this.store.lastMessageId();
+      try { await this.say(`${it.sahibine}${gec}`, { urgency: 'normal' }); } catch (e) {
+        // Mesaj hic yazilamadiysa hatirlatma kaybolmaz, sonraki turda yeniden denenir; yazildiysa ikinci kez gitmez
+        if (this.store.lastMessageId() === once) this.store.db.prepare('UPDATE intentions SET due = ?, done = 0 WHERE id = ?').run(it.due, it.id);
+        log.warn('Hatırlatma:', e.message);
+      }
     }
   }
 

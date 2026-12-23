@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { protect, unprotectMany, mask } from './secret.js';
 import { anahtarlariCoz } from '../hands/mcp-anahtar.js';
+import { norm } from './kapi.js';
 
 export const DEFAULTS = {
   llm: { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434', ollamaModel: 'glm-5.3:cloud', ollamaFastModel: '', ollamaCodeModel: '', ollamaVisionModel: 'glm-5.3-flash:cloud', ollamaKey: '', anthropicKey: '', fastModel: 'claude-haiku-5-5', deepModel: 'claude-sonnet-5-5', openaiKey: '', openaiModel: '', openaiFastModel: '', openaiCodeModel: '', geminiKey: '', geminiModel: '', geminiFastModel: '', geminiCodeModel: '', chatgptModel: '', chatgptFastModel: '', chatgptCodeModel: '', copilotModel: '', copilotFastModel: '', copilotCodeModel: '' },
@@ -232,7 +233,11 @@ export class Settings extends EventEmitter {
       if (k === 'email.checkMinutes') val = Math.max(1, Math.min(120, Number(v) || 5));
       if (k === 'email.imapPort' || k === 'email.smtpPort') val = Number(v) || getAt(DEFAULTS, k);
       if (k === 'email.enabled' || k === 'whatsapp.enabled' || k === 'notifications.enabled') val = Boolean(v);
-      if (k === 'whatsapp.blocked') val = (Array.isArray(v) ? v : []).filter((c) => c && c.id).map((c) => ({ id: String(c.id).slice(0, 120), name: String(c.name || '').slice(0, 120) })).slice(0, 500);
+      if (k === 'whatsapp.blocked') {
+        // Kimliksiz (yalniz adli) kisi de gecerli: kapi adla eslestirir. Eslesemeyecek girdi sessizce atilmaz, hata olur (B44)
+        val = (Array.isArray(v) ? v : []).filter(Boolean).map((c) => ({ id: String(c.id || '').slice(0, 120), name: String(c.name || '').slice(0, 120) })).slice(0, 500);
+        if (val.some((c) => !c.id && norm(c.name).length < 2)) throw new Error('Engellenecek kişinin adı en az 2 harf olmalı');
+      }
       if (k === 'notifications.skipApps') val = (Array.isArray(v) ? v : String(v).split(/[,;\n]/)).map((s) => String(s).trim()).filter(Boolean).slice(0, 50);
       if (k === 'oturum.otoArsivGun') {
         const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;

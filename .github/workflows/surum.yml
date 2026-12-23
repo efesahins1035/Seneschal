@@ -10,7 +10,14 @@ permissions:
   contents: write
 
 jobs:
+  # Testler ve bagimlilik kapisi gecmeden kurulum dosyasi yayinlanmaz
+  kontrol:
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+
   kurulum:
+    needs: kontrol
     name: Windows kurulum dosyasi
     runs-on: windows-latest
     env:
@@ -29,7 +36,7 @@ jobs:
         run: |
           SURUM=$(node -p "require('./package.json').version")
           [ "v$SURUM" = "$GITHUB_REF_NAME" ] || { echo "Etiket $GITHUB_REF_NAME, package.json $SURUM: ayni olmali"; exit 1; }
-      # Sunucu yalniz uretim bagimliliklariyla paketlenir; testler ayri is akisinda (test.yml)
+      # Sunucu yalniz uretim bagimliliklariyla paketlenir; testler 'kontrol' isinde
       - run: npm ci --omit=dev
       - run: npm ci
         working-directory: pet

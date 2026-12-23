@@ -742,6 +742,7 @@ export class Store {
     }
     return ms.length;
   }
+  lastMessageId() { return this.db.prepare('SELECT MAX(id) AS n FROM messages').get().n || 0; }
   // Sahibi "unut bunu / soylemedim say" dedi: bu mesajdan onceki son sahip mesaji ve araya giren cevaplar silinir
   // (metin yerine not kalir). Hafizada_ara, donem ozeti ve sohbet dokumu sohbet gecmisini de okur (Persona 18 B5:
   // "unut" denen sir uc ay sonra ozette yeniden anildi). Doner: unutulan mesaj sayisi.

@@ -1,4 +1,5 @@
 // Bilgisayarda konusma: kayit karari (public/kayit.js), sesli cevabin hoparlore gitmesi, /api/ses ucu.
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -61,7 +62,7 @@ test('yazılı soruya cevap okunmaz; sunum/toplantıda sesli cevap da okunmaz', 
 
 test('/api/ses: ElevenLabs yoksa 409; varsa yazıya çevirir, gonder ile sesli mesaj olarak sohbete düşer', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-konus-'));
-  const port = 22000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   // Makinede yerel Whisper kurulu olabilir; bu test ElevenLabs yolunu sinar

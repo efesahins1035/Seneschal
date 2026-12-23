@@ -1,5 +1,6 @@
 // Baglam olcumu: toplam token saglayicinin kendi sayisidir (4 saglayici), bolum dagilimi karakter payidir ve
 // toplama birebir esittir; saglayici bildirmezse "tahmin" diye isaretlenir; Ollama penceresi dolunca uyarir.
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -148,7 +149,7 @@ import { createApp } from '../src/app.js';
 test('/api/gosterge: son ölçüm saklanır; yeniden başlayınca (bellek boş) saklanan gösterilir', async () => {
   baglamSifirla();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-gos-'));
-  const port = 29100 + Math.floor(Math.random() * 500);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const al = async () => (await fetch(`http://127.0.0.1:${port}/api/gosterge`)).json();

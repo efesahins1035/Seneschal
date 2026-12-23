@@ -1,4 +1,5 @@
 // Sahibine ozel arayuz (ozel/, git disi) ve sistem paneli ucu: yalniz yerelden; ozel dosya public'ten once gelir.
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -22,7 +23,7 @@ test('ozel klasordeki sayfa uzantisiz adla sunulur, disina cikilamaz; /api/siste
   fs.mkdirSync(ozel);
   fs.writeFileSync(path.join(ozel, 'sayfa.html'), '<script src="sayfa.js"></script>');
   fs.writeFileSync(path.join(dir, 'gizli.html'), 'gizli');
-  const port = 21000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0', SENESCHAL_OZEL: ozel }, notify: async () => {} });
   await app.start();
   try {

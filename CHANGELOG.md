@@ -4,6 +4,20 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Düzeltildi
+- WhatsApp'ta sohbeti görünmeyen, yalnız adı bilinen kişi de engellenir; eskiden kayıt sessizce düşüyordu.
+- "Önemli bir mesaj geldi" deyip kimden ve ne olduğunu söylemeyen bildirim gitmez.
+- Sıradan harcama ve havaleler için günlerce "doğrula" demez.
+- Tanımadığı misafire senin meşgul olup olmadığın ya da takvimin hakkında bir şey söylemez.
+- Hatırlatma gönderilirken hata olursa kaybolmaz, yeniden denenir.
+
+### Eklendi
+- Hafızanın günlük yedeği alınır, son 7 gün saklanır. Unutturduğun şey yedeklerde de kalmaz.
+
+### Geliştirme
+- Sürüm, testler ve bağımlılık denetimi geçmeden yayınlanmaz.
+- `semver` ve `unzipper` güvenlik düzeltmeleri.
+
 ## [0.7.1] - 2026-12-21 - Yazıya çevirme düzeltmeleri #1
 
 ### Düzeltildi

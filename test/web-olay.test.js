@@ -1,4 +1,5 @@
 // POST /api/event: ic kaynak adlari disaridan taklit edilemez; /api/ekran buyuk govdeyi (pet JPEG) kabul eder.
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ import { disKaynak } from '../src/mind/context.js';
 
 async function kur() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-olay-'));
-  const port = 20000 + Math.floor(Math.random() * 1000);
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const post = (p, b) => fetch(`http://127.0.0.1:${port}${p}`, { method: 'POST', headers: { 'x-seneschal': '1' }, body: JSON.stringify(b) });

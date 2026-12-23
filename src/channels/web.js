@@ -804,6 +804,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       }
       if (req.method === 'POST' && (m = p.match(/^\/api\/memory\/(\d+)\/forget$/))) {
         const ok = app.store.forget(Number(m[1]));
+        if (ok) app.gate?.services?.unutuldu?.();
         bus.ui({ type: 'refresh' });
         return json(res, 200, { ok });
       }

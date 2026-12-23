@@ -1,3 +1,4 @@
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,10 +53,9 @@ test('ayarlar: Windows şifrelemesiyle saklanır', { skip: process.platform !== 
   assert.equal(new Settings({ file, env: {} }).get().telegram.token, '123:gizli-token');
 });
 
-let nextPort = 0;
 async function startTestApp() {
   const dir = tmp();
-  const port = 18300 + (process.pid % 20) * 2 + (nextPort++); // 79xx: gercek Seneschal ve deneme ornekleriyle cakisiyordu
+  const port = await bosPort();
   const app = await createApp({ dataDir: dir, port, env: { LLM_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:1', PULSE_MINUTES: '0', WATCH_DIRS: dir, SENESCHAL_RITIM: '0' }, notify: async () => {} });
   await app.start();
   const base = `http://127.0.0.1:${port}`;

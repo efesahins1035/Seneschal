@@ -3,6 +3,8 @@ name: test
 on:
   push:
   pull_request:
+  # surum.yml yayindan once ayni isleri kosar
+  workflow_call:
 
 permissions:
   contents: read

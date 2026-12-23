@@ -16,10 +16,18 @@
 
 ## Kabul edilen risk: WhatsApp zinciri (bitiş 2027-02-23)
 - 16 uyarı (11 yüksek, 5 orta) tek kökten gelir: `whatsapp-web.js` 1.34.7 → `puppeteer`, `archiver`.
-- E-posta (`nodemailer`, `mailparser`, `imapflow`) ve `pet/` temiz.
 - `npm audit` 1.34.2'ye geri dönüşü öneriyor. Bu, eski bir WhatsApp Web uyumluluğu demek; uygulanmadı.
 - Uyarıların çoğu Puppeteer'ın tarayıcı indirme ve proxy yolundadır (`extract-zip`, `basic-ftp`, `proxy-agent`). Seneschal tarayıcı indirmez (`PUPPETEER_SKIP_DOWNLOAD`), sistemdeki tarayıcıyı kullanır.
 - WhatsApp isteğe bağlıdır. Kullanılmayacaksa bağlantısı açılmaz; zincir yüklü kalır ama çalışmaz.
+
+## Kabul edilen risk: domutils (bitiş 2027-03-23)
+- `mailparser` → `html-to-text` → `htmlparser2` 10.x eski `domutils` 3.x'i getirir; düzeltme yalnız 4.1 ve sonrasında.
+- Açık işlevleri (RSS okuma, ağaç arama) e-posta okurken çağrılmaz.
+
+## Yedek
+- Veritabanının günlük yedeği `data/yedekler/gunluk/` altında 7 gün durur; veritabanı gibi şifresizdir.
+- Sahibi bir şeyi unutturunca eski günlük yedekler silinir, güncel hâlden yenisi alınır. Kalıcı silme bütün yedekleri de siler.
+- Geri yüklemek için: Seneschal'ı kapat, `data/seneschal.db-wal` ve `-shm` dosyalarını sil, yedeği `data/seneschal.db` adıyla koy.
 
 ## Dağıtım notu
 - Üretimde WhatsApp kapalıysa risk yalnız diskte duran koddur.

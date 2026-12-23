@@ -90,6 +90,17 @@ export function bilgiMetni(seviye, d = {}) {
   return `Bu kişiye söyleyebileceğin bilgi yalnız şu (fazlasını bilmiyorsun):\n${sat.join('\n')}`;
 }
 
+// Yabanciya giden cevapta durum bilgisi olmaz. Modelin elinde bilgi yok ama uyduruyordu ("takviminde bir sey yok",
+// "su an mesgul"; B61): boyle cumleler gonderilmeden cikarilir. "Paylasamam/bilmiyorum" diyen cumle kalir.
+const DURUM_IDDIASI = /takvim|program(ı|ın)|(şu an|şimdi|bugün|bu akşam)[^.!?]*(meşgul|müsait|boş|evde|dışarıda|işte|derste|toplantıda|uyuyor|çalışıyor)|\b(he|she|they)('s| is|'re| are) (currently |right now )?(busy|available|free|away|asleep)\b/iu;
+const RET = /paylaş(a)?m|söyleyem|veremem|bilmiyorum|bilgim yok|bilemem|can't|cannot|don't know/iu;
+export function yabanciSuz(cevap) {
+  const cumleler = String(cevap).match(/[^.!?\n]+[.!?]*\s*|\n+/g) || [];
+  const kalan = cumleler.filter((c) => !DURUM_IDDIASI.test(c) || RET.test(c) || /\?\s*$/.test(c));
+  if (kalan.length === cumleler.length) return cevap;
+  return kalan.join('').trim() || 'Bu konuda bilgi veremem; istersen notunu iletirim.';
+}
+
 const ILET = {
   name: 'sahibine_ilet',
   description: "Misafirin sahibine iletmek istediği notu ya da isteği ilet. tur: 'not' (haber, mesaj), 'istek' (görüşme, randevu, bir şey rica etme: kararı sahibi verir), 'acil' (yalnız gerçekten acil: sağlık, kaza, hemen ulaşılması gereken durum). Misafire iletildiğini söyle; söz verme.",
@@ -150,6 +161,7 @@ export async function misafirTuru({ llm, store, bus, gate = null, kanal, id, ad,
     }
   }
   if (!cevap) return yok;
+  if (m.seviye === 'yabanci') cevap = yabanciSuz(cevap);
   sohbeteYaz(store, k, 'seneschal', cevap);
   return { ...yok, cevap };
 }

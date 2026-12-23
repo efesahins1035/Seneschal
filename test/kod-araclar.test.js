@@ -1,4 +1,5 @@
 // Dogum ekrani "Kodu kim yazsin?": GET /api/kod/araclar kurulu kodlama araclarini ve secili olani verir
+import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -8,7 +9,7 @@ import { Bus } from '../src/core/bus.js';
 test('GET /api/kod/araclar: kurulu araclar ve ayardaki secim', async () => {
   const { startWeb } = await import('../src/channels/web.js');
   const store = openDb(':memory:');
-  const port = 18010 + Math.floor(Math.random() * 9);
+  const port = await bosPort();
   const app = { store, bus: new Bus(store), gate: { muted: false, permList: () => [] }, version: 't', llm: { name: 'x' },
     settings: { get: () => ({ kod: { arac: 'codex' } }), view: () => ({}) }, status: { startedAt: Date.now() }, watchedDirs: () => [], dataDir: os.tmpdir(),
     kodKurulular: () => ['claude', 'codex'] };

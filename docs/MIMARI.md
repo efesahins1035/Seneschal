@@ -1,4 +1,4 @@
-# Seneschal mimarisi (v0.3+)
+# Seneschal mimarisi
 
 Bu doküman `SENESCHAL.md`'deki vizyonun koda dökülmüş hâlidir. İlke: **modül yok, döngü var.**
 Seneschal'ın tek bir davranışı vardır ve her şey bunun sonucudur:
