@@ -2,8 +2,13 @@
 // Bicim: "dpapi:<base64>" ya da duz deger.
 import { execFileSync } from 'node:child_process';
 
-const PS = (script, input) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-  `[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; Add-Type -AssemblyName System.Security; ${script}`], { env: { ...process.env, SEN_IN: input }, windowsHide: true, timeout: 15000 }).toString().trim();
+// Soguk acilista PowerShell sureyi asabiliyor (ikinci acilis hizli): yalniz zaman asiminda bir kez daha denenir
+export function zamanAsimindaTekrar(calis) {
+  try { return calis(); } catch (e) { if (e?.code !== 'ETIMEDOUT') throw e; return calis(); }
+}
+
+const PS = (script, input) => zamanAsimindaTekrar(() => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+  `[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; Add-Type -AssemblyName System.Security; ${script}`], { env: { ...process.env, SEN_IN: input }, windowsHide: true, timeout: 15000 }).toString().trim());
 
 // Windows'ta sifreleme basarisizsa duz metne DUSMEZ: hata firlatir, kayit reddedilir.
 export function protect(plain, ps = PS) {

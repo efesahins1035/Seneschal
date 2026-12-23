@@ -10,6 +10,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - Sıradan harcama ve havaleler için günlerce "doğrula" demez.
 - Tanımadığı misafire senin meşgul olup olmadığın ya da takvimin hakkında bir şey söylemez.
 - Hatırlatma gönderilirken hata olursa kaybolmaz, yeniden denenir.
+- Yavaş açılan bilgisayarda anahtar kaydetme zaman aşımına uğrarsa bir kez daha denenir.
 
 ### Eklendi
 - Hafızanın günlük yedeği alınır, son 7 gün saklanır. Unutturduğun şey yedeklerde de kalmaz.
