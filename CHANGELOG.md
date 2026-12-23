@@ -4,6 +4,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+## [0.7.2] - 2026-12-23
+
 ### Düzeltildi
 - WhatsApp'ta sohbeti görünmeyen, yalnız adı bilinen kişi de engellenir; eskiden kayıt sessizce düşüyordu.
 - "Önemli bir mesaj geldi" deyip kimden ve ne olduğunu söylemeyen bildirim gitmez.

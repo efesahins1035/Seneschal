@@ -182,6 +182,7 @@ X-Seneschal: 1
       <li>Certain files and folders (e.g. key files, session data) are marked sensitive; Seneschal does not read them.</li>
       <li>You can export all data under Settings → Data; if you give a password, the file downloads encrypted (AES-256).</li>
       <li>There are two kinds of reset: reset with backup moves data to <code>data/yedekler/</code>; permanent delete takes no backup and also deletes old backups.</li>
+      <li>The database is backed up every day to <code>data/yedekler/gunluk/</code>, and the last 7 days are kept. Anything you ask Seneschal to forget is removed from these backups too.</li>
       <li>The database is not encrypted on disk. For full protection turn on Windows device encryption (BitLocker); the installer warns you if the disk is not encrypted.</li>
     </ul>
 

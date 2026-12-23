@@ -69,7 +69,7 @@ On the owner's computer (the `data/` folder). Only what the work needs leaves it
 Keys, passwords and tokens are encrypted. The database is not encrypted by the app; Windows device encryption (BitLocker) is recommended for full disk protection, and the installer warns if the disk is not encrypted. Exports are encrypted with AES-256-GCM on request.
 
 ### Can the data be deleted?
-Yes. All data can be exported, reset with a backup or deleted permanently (permanent deletion also removes old backups). An optional settings lock puts changes to settings and permissions, export and deletion behind a password.
+Yes. All data can be exported, reset with a backup or deleted permanently (permanent deletion also removes old backups). The database is backed up locally every day and the last 7 days are kept; anything you ask it to forget is removed from those backups too. An optional settings lock puts changes to settings and permissions, export and deletion behind a password.
 
 ### Which operating systems does it run on?
 Windows 10 and 11. There is no macOS or Linux support.

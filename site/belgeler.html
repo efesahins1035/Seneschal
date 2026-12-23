@@ -186,6 +186,7 @@ X-Seneschal: 1
       <li>Belirli dosya ve klasörler (ör. anahtar dosyaları, oturum verileri) hassas olarak işaretlidir; Seneschal bunları okumaz.</li>
       <li>Ayarlar → Veri bölümünden tüm verileri dışa aktarabilirsiniz; şifre verirseniz dosya şifreli (AES-256) iner.</li>
       <li>Sıfırlama iki türlüdür: yedekleyerek sıfırlama verileri <code>data/yedekler/</code> klasörüne taşır; kalıcı silme yedek almaz ve eski yedekleri de siler.</li>
+      <li>Veritabanı her gün <code>data/yedekler/gunluk/</code> klasörüne yedeklenir ve son 7 günün yedeği saklanır. Unutturduğunuz bilgiler bu yedeklerden de silinir.</li>
       <li>Veritabanı diskte şifrelenmez. Tam koruma için Windows'un cihaz şifrelemesini (BitLocker) açın; kurucu disk şifreli değilse uyarır.</li>
     </ul>
 
