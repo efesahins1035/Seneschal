@@ -645,7 +645,17 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       return { ok: true };
     },
     // Iliskiler: kim kimdir. Sahibi bakar, duzeltir, siler, birlestirir, bilgi ekler.
-    'GET /api/iliskiler': () => ({ varliklar: iliski.liste(app.store) }),
+    'GET /api/iliskiler': () => ({ varliklar: iliski.liste(app.store), foto: iliski.fotolar(app.store), now: app.store.now() }),
+    'POST /api/iliski/foto': async ({ id, veri } = {}) => {
+      iliski.fotoYaz(app.store, Number(id), veri || null);
+      bus.ui({ type: 'refresh' });
+      return { ok: true };
+    },
+    'POST /api/iliski/halka': async ({ id, halka } = {}) => {
+      iliski.halkaYaz(app.store, Number(id), halka ?? null);
+      bus.ui({ type: 'refresh' });
+      return { ok: true };
+    },
     'POST /api/iliski/sil': async ({ tur, id, deger } = {}) => {
       if (!iliski.sil(app.store, { tur: String(tur || ''), id: Number(id), deger: deger == null ? null : String(deger) })) throw new Error('Bulunamadı');
       bus.ui({ type: 'refresh' });

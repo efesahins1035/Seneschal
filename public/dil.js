@@ -54,6 +54,12 @@
       'Sohbet': 'Chat', 'Takvim': 'Calendar', 'İç dünya': 'Inner world', 'Zihin': 'Mind', 'Aklından geçenler': 'Musings',
       'Gördükleri': 'Seen', 'Yaptıkları': 'Actions', 'Hafıza': 'Memory', 'Gündem': 'Agenda', 'Beklentiler': 'Expectations',
       'İlişkiler': 'Relationships', 'Ayarlar': 'Settings', 'Yeni sohbet': 'New chat', 'Sohbetler': 'Chats', 'Sus': 'Quiet',
+      // iliskiler
+      'Sen': 'You', 'aile': 'family', 'arkadaşlar': 'friends', 'iş, okul, çevre': 'work, school, others', 'Tümü': 'All', 'Eşleşen yok.': 'No matches.',
+      'Yalnız gruplarda görülenler': 'Only seen in groups', 'Kurumlar ve yerler': 'Organizations and places', 'Henüz kimseyi tanımıyor.': "Doesn't know anyone yet.", 'Henüz bir şey bilmiyor.': 'Knows nothing yet.',
+      'Daha fazla': 'More', 'kendisi fark etti': 'noticed on its own', 'Fotoğraf seç': 'Choose a photo', 'Fotoğrafı kaldır': 'Remove photo', 'Bildiğin bir şey ekle…': 'Add something you know…', 'Ekle': 'Add',
+      'Halkası': 'Circle', 'Halkası: kendisi seçsin': 'Circle: automatic', 'Başka biriyle aynı…': 'Same as someone else…', 'az önce': 'just now', 'bugün': 'today', 'dün': 'yesterday',
+      'kişi': 'person', 'iş yeri': 'workplace', 'kurum': 'organization', 'yer': 'place', 'şey': 'thing',
       // yer tutucular ve sik dugmeler
       'Yaz…': 'Write…', 'Ara…': 'Search…', 'Zihinde ara…': 'Search the mind…', 'Ayarlarda ara…': 'Search settings…',
       'Kaydet': 'Save', 'Vazgeç': 'Cancel', 'Sil': 'Delete', 'Kapat': 'Close', 'Bitir': 'End', 'Şimdi söyle': 'Say it now',

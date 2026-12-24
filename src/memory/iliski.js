@@ -24,7 +24,9 @@ CREATE TABLE IF NOT EXISTS baglar (
   a INTEGER NOT NULL, tur TEXT NOT NULL, b INTEGER NOT NULL, notu TEXT, kaynak TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS baglar_a ON baglar(a);
-CREATE INDEX IF NOT EXISTS baglar_b ON baglar(b);`;
+CREATE INDEX IF NOT EXISTS baglar_b ON baglar(b);
+-- Portre: sahibinin ekledigi kucuk fotograf (data URL). Ayri tablo: modele giden kartlara karismasin
+CREATE TABLE IF NOT EXISTS varlik_foto (varlik INTEGER PRIMARY KEY, veri TEXT NOT NULL);`;
 
 // kisi: gercek insan. ajan: kisilik atfedilen (baskasinin asistani/botu, adi ve karakteri olan bir yapay zeka).
 // isyeri/kurum/yer/sey: kisi DEGIL; yalniz sahibinin hayatinda bir kisiye bagliysa ya da sahibi ondan soz ediyorsa.
@@ -38,6 +40,7 @@ function db(store) {
   if (!hazir.has(store.db)) {
     store.db.exec(SCHEMA);
     try { store.db.exec("ALTER TABLE varliklar ADD COLUMN etiketler TEXT NOT NULL DEFAULT '[]'"); } catch { /* zaten var */ }
+    try { store.db.exec('ALTER TABLE varliklar ADD COLUMN halka INTEGER'); } catch { /* zaten var */ } // elle secilen yakinlik (0-2)
     hazir.add(store.db);
   }
   return store.db;
@@ -255,8 +258,27 @@ export function birlestir(store, aId, bId) {
   // Birlesince ayni hale gelen tekrar baglar
   d.prepare('DELETE FROM baglar WHERE id NOT IN (SELECT MIN(id) FROM baglar GROUP BY a, b, lower(tur))').run();
   d.prepare('DELETE FROM varlik_bilgi WHERE id NOT IN (SELECT MIN(id) FROM varlik_bilgi GROUP BY varlik, lower(bilgi))').run();
+  d.prepare('UPDATE OR IGNORE varlik_foto SET varlik = ? WHERE varlik = ?').run(a.id, b.id); // kalanin fotografi varsa o durur
+  d.prepare('DELETE FROM varlik_foto WHERE varlik = ?').run(b.id);
+  if (a.halka == null && b.halka != null) d.prepare('UPDATE varliklar SET halka = ? WHERE id = ?').run(b.halka, a.id);
   d.prepare('DELETE FROM varliklar WHERE id = ?').run(b.id);
   return getir(store, a.id);
+}
+
+// Ekran icin: portre ve halka. Ikisi de yalniz sahibinin secimi; model gormez, degistirmez.
+const FOTO_EN_COK = 300_000;
+export function fotoYaz(store, id, veri) {
+  if (!getir(store, id)) throw new Error('Varlık bulunamadı');
+  if (!veri) return db(store).prepare('DELETE FROM varlik_foto WHERE varlik = ?').run(Number(id)).changes > 0;
+  if (String(veri).length > FOTO_EN_COK) throw new Error('Görsel çok büyük');
+  if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(String(veri))) throw new Error('Görsel okunamadı');
+  db(store).prepare('INSERT INTO varlik_foto(varlik, veri) VALUES (?, ?) ON CONFLICT(varlik) DO UPDATE SET veri = excluded.veri').run(Number(id), String(veri));
+  return true;
+}
+export const fotolar = (store) => Object.fromEntries(db(store).prepare('SELECT varlik, veri FROM varlik_foto').all().map((r) => [r.varlik, r.veri]));
+export function halkaYaz(store, id, halka) {
+  if (halka !== null && ![0, 1, 2].includes(halka)) throw new Error('Halka: 0 | 1 | 2 ya da boş');
+  if (!db(store).prepare('UPDATE varliklar SET halka = ? WHERE id = ?').run(halka, Number(id)).changes) throw new Error('Varlık bulunamadı');
 }
 
 // Silmek: tur = varlik | bilgi | bag | kimlik (kimlik: varlik id + deger)
@@ -276,6 +298,7 @@ export function sil(store, { tur, id, deger = null }) {
     const v = getir(store, id);
     if (!v || v.tur === 'sahip') return false;
     d.prepare('DELETE FROM varlik_bilgi WHERE varlik = ?').run(v.id);
+    d.prepare('DELETE FROM varlik_foto WHERE varlik = ?').run(v.id);
     d.prepare('DELETE FROM baglar WHERE a = ? OR b = ?').run(v.id, v.id);
     d.prepare('DELETE FROM varliklar WHERE id = ?').run(v.id);
     return true;

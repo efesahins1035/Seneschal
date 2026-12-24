@@ -2,13 +2,12 @@
 // Beklentiler ve Iliskiler ekranlari. app.js'in yardimcilarini (api, esc, dt, toast, guard, confirmDialog, adSor) kullanir.
 (() => {
   const BK = { veri: null };
-  const IL = { veri: null, q: '', acik: new Set() };
+  const IL = { veri: null, foto: {}, now: 0, q: '', kisi: null, tumu: false, daha: false, surum: 0 };
   const KISI_T = new Set(['kisi', 'ajan', 'sahip']);
   const TUR = { kisi: 'kişi', ajan: 'ajan', isyeri: 'iş yeri', kurum: 'kurum', yer: 'yer', sey: 'şey', sahip: 'sen' };
   const KANAL = { whatsapp: 'WhatsApp', eposta: 'E-posta', telegram: 'Telegram', bildirim: 'Bildirim', telefon: 'Telefon' };
   const DURUM = { bekliyor: 'bekliyor', geldi: 'geldi', gelmedi: 'gelmedi', iptal: 'iptal', soldu: 'düzen bitti' };
   const norm = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
-  const kaynakIsareti = (k) => (String(k || '').startsWith('olay') ? '<span class="chip" title="Bir olaydan (mesaj, e-posta) kendisi çıkardı">olaydan</span>' : '');
 
   function kalan(ts, now) {
     const d = ts - now;
@@ -38,86 +37,210 @@
   }
 
   // ---------- iliskiler ----------
+  // Ortada sahibi, cevresinde halka halka insanlari. Birine basinca bilinenler onun etrafinda acilir; sabit bolme
+  // yoktur, ne biliniyorsa o cikar. Model cagrilmaz: her sey kayitli varliklardan cizilir. Yerlesim: iliski-gor.js
+  const G = window.IliskiGor;
+  const GUN = 864e5;
+  const T = (s) => window.Dil?.ceviri?.(s) || s;
+  const bul = (id) => (IL.veri || []).find((v) => v.id === id);
+  const zayifMi = (v) => v.tur === 'kisi' && !v.baglar.length && !v.kimlikler.length && v.bilgiler.length > 0 && v.bilgiler.every((b) => String(b.kaynak).startsWith('olay'));
+  const neyi = (v) => (v.tur === 'sahip' ? '' : G.kim(v, window.Dil?.dil || 'tr') || (KISI_T.has(v.tur) ? '' : T(TUR[v.tur] || v.tur)));
+  const adi = (v) => (v.tur === 'sahip' ? T('Sen') : v.ad);
+  // Son bir gunde bir sey ogrenildiyse kemer isikli durur
+  const yeniMi = (v) => v.bilgiler.some((b) => IL.now - b.ts < GUN);
+
+  function kemer(v) {
+    const f = IL.foto[v.id];
+    return `<span class="ig-kemer ${v.tur === 'sahip' ? 'rs' : `r${v.id % 8}`}${f ? '' : KISI_T.has(v.tur) ? ' bos' : ''}">${f ? `<img src="${esc(f)}" alt="">` : `<i data-dil-yok>${esc(G.basHarf(adi(v)))}</i>`}</span>`;
+  }
+
   function eslesir(v, q) {
-    if (!q) return true;
     const n = norm(q);
     return [v.ad, ...v.adlar, ...(v.etiketler || []), ...v.kimlikler.map((k) => k.deger), ...v.bilgiler.map((b) => b.bilgi), ...v.baglar.map((g) => `${g.a_ad} ${g.tur} ${g.b_ad}`)].some((x) => norm(x).includes(n));
   }
-  function bagSatiri(g, id) {
-    const metin = g.a === id
-      ? `${esc(g.tur)} → <a href="#" data-ilgit="${g.b}">${esc(g.b_ad)}</a>`
-      : `<a href="#" data-ilgit="${g.a}">${esc(g.a_ad)}</a> → ${esc(g.tur)} → bu`;
-    return `<li>${metin}${g.notu ? ` <span class="why">(${esc(g.notu)})</span>` : ''} ${kaynakIsareti(g.kaynak)}<button class="x" title="Bu bağı sil" data-ilsil="bag" data-id="${g.id}">✕</button></li>`;
-  }
-  function kart(v) {
-    const ac = IL.acik.has(v.id);
-    // Kapaliyken: anahtar kelimeler ve baglar. Anahtar kelime yoksa son bilgi (tam haliyle; ayrinti acinca)
-    const et = v.etiketler || [];
-    const ozet = [...v.baglar.slice(0, 2).map((g) => (g.a === v.id ? `${g.tur} → ${g.b_ad}` : `${g.a_ad} → ${g.tur} → bu`)), ...(et.length ? [] : v.bilgiler.slice(-1).map((b) => b.bilgi))].join(' · ');
-    return `<div class="row iliski${ac ? ' acik' : ''}" id="varlik-${v.id}">
-      <div class="h" data-iltoggle="${v.id}" style="cursor:pointer"><b>${esc(v.ad)}</b><span class="chip">${esc(TUR[v.tur] || v.tur)}</span>${et.map((t) => `<span class="chip il-etiket">${esc(t)}</span>`).join('')}${v.adlar.map((a) => `<span class="chip">${esc(a)}</span>`).join('')}${v.kimlikler.map((k) => `<span class="chip gold" title="${esc(KANAL[k.kanal] || k.kanal)} kimliği">${esc(KANAL[k.kanal] || k.kanal)}: ${esc(k.deger)}</span>`).join('')}<span class="spacer"></span><span>${v.baglar.length} bağ · ${v.bilgiler.length} bilgi</span></div>
-      ${ac ? `
-        ${v.kimlikler.length ? `<div class="list-sub">Kimlikleri</div><ul class="il-list">${v.kimlikler.map((k) => `<li>${esc(KANAL[k.kanal] || k.kanal)}: ${esc(k.deger)}<button class="x" title="Bu kimlik bu kişi değil" data-ilsil="kimlik" data-id="${v.id}" data-deger="${esc(k.deger)}">✕</button></li>`).join('')}</ul>` : ''}
-        ${v.baglar.length ? `<div class="list-sub">Bağları</div><ul class="il-list">${v.baglar.map((g) => bagSatiri(g, v.id)).join('')}</ul>` : ''}
-        ${v.bilgiler.length ? (() => { const li = (b) => `<li>${esc(b.bilgi)} ${kaynakIsareti(b.kaynak)}<button class="x" title="Bu bilgiyi sil" data-ilsil="bilgi" data-id="${b.id}">✕</button></li>`; const son = v.bilgiler.slice(-5); const eski = v.bilgiler.slice(0, -5); return `<div class="list-sub">Bildikleri</div><ul class="il-list">${son.map(li).join('')}</ul>${eski.length ? `<details class="il-eski"><summary>+${eski.length} eski bilgi</summary><ul class="il-list">${eski.map(li).join('')}</ul></details>` : ''}`; })() : ''}
-        <div class="acts"><button class="btn mini" data-ilbilgi="${v.id}">Bilgi ekle</button><button class="btn mini" data-ilbirles="${v.id}">${KISI_T.has(v.tur) ? 'Başka biriyle aynı kişi…' : 'Başka bir kayıtla aynı…'}</button>${v.tur === 'sahip' ? '' : `<button class="btn mini danger" data-ilsil="varlik" data-id="${v.id}">Sil</button>`}</div>`
-      : ozet ? `<div class="why">${esc(ozet)}</div>` : ''}
-    </div>`;
-  }
-  async function renderIliski({ yukle = true } = {}) {
-    const page = $('#iliskiPage');
-    if (yukle || !IL.veri) {
-      if (!IL.veri) page.innerHTML = '<div class="empty">Yükleniyor…</div>';
-      try { IL.veri = (await api('/api/iliskiler')).varliklar; } catch (e) { toastErr(e); return; }
-    }
-    const list = IL.veri;
-    // Kisiler (gercek insanlar ve kisilik atfedilenler) ayri; kurum, hizmet ve yerler altta, kapali
-    const KISI = new Set(['kisi', 'ajan', 'sahip']);
-    const zayifMi = (v) => v.tur === 'kisi' && !v.baglar.length && !v.kimlikler.length && v.bilgiler.length > 0 && v.bilgiler.every((b) => String(b.kaynak).startsWith('olay'));
-    $('#n-iliski').textContent = list.filter((v) => (v.tur === 'kisi' || v.tur === 'ajan') && !zayifMi(v)).length || '';
-    const sirali = list.filter((v) => eslesir(v, IL.q)).sort((a, b) => (a.tur === 'sahip' ? -1 : b.tur === 'sahip' ? 1 : b.updated - a.updated));
-    // Yalniz disaridan (grup mesaji, e-posta) bir kez gorulen, sahibine hicbir bagi ve kanal kimligi olmayan kisiler
-    // tanidik sayilmaz: altta, kapali durur (eski kayitlar; yenileri artik boyle acilmaz)
-    const zayif = zayifMi;
-    const shown = sirali.filter((v) => KISI.has(v.tur) && !zayif(v));
-    const gorulen = sirali.filter((v) => KISI.has(v.tur) && zayif(v));
-    const diger = sirali.filter((v) => !KISI.has(v.tur));
-    const odak = document.activeElement?.id === 'ilq';
-    page.innerHTML = `<div class="wards-head"><div><h2>İlişkiler</h2><p>Kim kimdir, kimin nesi, neyin sahibi. Konuştukça ve gördükçe öğrenir; bir kişinin WhatsApp'ını bir kez tanıyınca ondan gelen her mesajda kim olduğunu bilir. Yanlışı sil, eksiği ekle.</p></div></div>
-      <input id="ilq" type="search" placeholder="Kişi, iş yeri, bilgi ara…" value="${esc(IL.q)}" style="width:100%;margin-bottom:12px;padding:9px 12px;border:1px solid var(--line-2);border-radius:9px;background:var(--panel);font-size:var(--fs-md)">
-      ${shown.map(kart).join('') || `<div class="empty">${IL.q ? 'Eşleşen kişi yok.' : 'Henüz kimseyi tanımıyor. Ona insanlarından bahsettikçe ya da mesajlarından anladıkça burada bir ağ oluşur.'}</div>`}
-      ${gorulen.length ? `<details class="il-diger"${IL.q ? ' open' : ''}><summary>Yalnız gruplarda görülenler (${gorulen.length})</summary>${gorulen.map(kart).join('')}</details>` : ''}
-      ${diger.length ? `<details class="il-diger"${IL.q ? ' open' : ''}><summary>Kurumlar, hizmetler ve yerler (${diger.length})</summary>${diger.map(kart).join('')}</details>` : ''}`;
-    if (odak) { const i = $('#ilq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+
+  const basHtml = () => `<div class="ig-bas"><h2>İlişkiler</h2><span></span><input id="ilq" type="search" placeholder="Ara…" aria-label="Ara…" value="${esc(IL.q)}"></div>`;
+
+  // Halkalar: cekirdek aile, sonra en son hareket gorenler onde; sigmayanlar ve kisi olmayanlar "Tümü" listesinde
+  function halkalarHtml(w, h) {
+    const kisiler = IL.veri.filter((v) => (v.tur === 'kisi' || v.tur === 'ajan') && !zayifMi(v)).sort(G.oncelik);
+    const sahip = IL.veri.find((v) => v.tur === 'sahip');
+    const gr = [[], [], []];
+    for (const v of kisiler) gr[G.halka(v)].push(v);
+    const y = G.yerlestir(w, h, gr);
+    const el = y.r.map(([a, b]) => `<ellipse cx="${y.merkez[0]}" cy="${y.merkez[1]}" rx="${a}" ry="${b}"/>`).join('');
+    const dugme = (v, x, yy, ph, s = '') => `<button class="ig-kisi ${s}${yeniMi(v) ? ' yeni' : ''}" data-ilac="${v.id}" style="left:${x.toFixed(1)}px;top:${(yy - ph / 2).toFixed(1)}px;--h:${ph}px">${kemer(v)}<b data-dil-yok>${esc(adi(v))}</b></button>`;
+    const kalan = IL.veri.length - (sahip ? 1 : 0) - y.yer.length;
+    return `<div class="ig-sahne${y.dar ? ' dar' : ''}"><svg class="ig-halka" width="${w}" height="${h}" aria-hidden="true">${el}</svg>
+      ${y.etiketler.map((e) => `<span class="ig-et" style="left:${e.x.toFixed(1)}px;top:${e.y.toFixed(1)}px">${e.ad}</span>`).join('')}
+      ${sahip ? dugme(sahip, y.merkez[0], y.merkez[1], y.sh, 'sen') : `<div class="ig-kisi sen" style="left:${y.merkez[0]}px;top:${y.merkez[1] - y.sh / 2}px;--h:${y.sh}px"><span class="ig-kemer rs bos"><i>${esc(G.basHarf(T('Sen')))}</i></span><b>Sen</b></div>`}
+      ${y.yer.map((p) => dugme(bul(p.id), p.x, p.y, y.ph)).join('')}
+      ${kisiler.length ? '' : '<p class="ig-bos">Henüz kimseyi tanımıyor.</p>'}
+      ${kalan > 0 ? `<button class="btn mini ig-tumu" data-iltumu="1"><span>Tümü</span> ${IL.veri.length - (sahip ? 1 : 0)}</button>` : ''}</div>`;
   }
 
-  document.addEventListener('input', (e) => { if (e.target.id === 'ilq') { IL.q = e.target.value; renderIliski({ yukle: false }); } });
+  // Liste: arama ve "Tümü"
+  function listeHtml() {
+    const l = IL.veri.filter((v) => v.tur !== 'sahip' && (!IL.q || eslesir(v, IL.q))).sort((a, b) => a.ad.localeCompare(b.ad, 'tr'));
+    const satir = (v) => { const o = neyi(v) || v.bilgiler.at(-1)?.bilgi || ''; return `<button class="ig-satir" data-ilac="${v.id}">${kemer(v)}<span><b data-dil-yok>${esc(v.ad)}</b>${o ? `<small data-dil-yok>${esc(o)}</small>` : ''}</span></button>`; };
+    const grup = (baslik, x) => (x.length ? `${baslik ? `<div class="list-sub">${baslik}</div>` : ''}${x.map(satir).join('')}` : '');
+    const kisi = l.filter((v) => KISI_T.has(v.tur));
+    return `<div class="ig-liste">${IL.q ? '' : '<button class="ig-geri" data-ilgeri="1"><span aria-hidden="true">‹</span> <span>İlişkiler</span></button>'}
+      ${grup('', kisi.filter((v) => !zayifMi(v)))}${grup('Yalnız gruplarda görülenler', kisi.filter(zayifMi))}${grup('Kurumlar ve yerler', l.filter((v) => !KISI_T.has(v.tur)))}
+      ${l.length ? '' : '<div class="empty">Eşleşen yok.</div>'}</div>`;
+  }
+
+  // Kisi: bilinenler cumle cumle (en yeni once). Kisi olmayanlarla bagi da bir cumledir; insanlar altta portre.
+  function cumleler(v) {
+    const git = (id, ad) => `<a href="#" data-ilac="${id}">${esc(ad)}</a>`;
+    const l = v.bilgiler.map((b) => ({ ts: b.ts, html: esc(b.bilgi), kaynak: b.kaynak, tur: 'bilgi', id: b.id }));
+    for (const g of v.baglar) {
+      const oteki = g.a === v.id ? [g.b, g.b_ad, g.b_tur] : [g.a, g.a_ad, g.a_tur];
+      if (KISI_T.has(oteki[2]) && (oteki[2] !== 'sahip' || g.a === v.id)) continue; // portrede ya da adin altinda
+      l.push({ ts: g.ts, html: `${git(oteki[0], oteki[1])} · ${esc(g.tur)}${g.notu ? ` (${esc(g.notu)})` : ''}`, kaynak: g.kaynak, tur: 'bag', id: g.id });
+    }
+    return l.sort((a, b) => b.ts - a.ts || b.id - a.id);
+  }
+  const cumleHtml = (c) => `<li class="ig-cumle${IL.now - c.ts < GUN ? ' yeni' : ''}"><div><span data-dil-yok>${c.html}</span><small><span>${G.zaman(c.ts, IL.now)}</span>${String(c.kaynak).startsWith('olay') ? ' · <span>kendisi fark etti</span>' : ''}</small></div><button class="x" title="Sil" aria-label="Sil" data-ilsil="${c.tur}" data-id="${c.id}">✕</button></li>`;
+
+  function kisiHtml(v, w) {
+    const c = cumleler(v);
+    const ust = c.slice(0, 6), kalan = c.slice(6);
+    const yan = w >= 820;
+    const yakin = new Map();
+    for (const g of v.baglar) {
+      const [id, tur] = g.a === v.id ? [g.b, g.b_tur] : [g.a, g.a_tur];
+      if (KISI_T.has(tur) && tur !== 'sahip' && !yakin.has(id) && bul(id)) yakin.set(id, G.karsi(g, v.id));
+    }
+    const yk = v.tur === 'sahip' ? [] : [...yakin].slice(0, 6);
+    const ul = (x, s) => `<ul class="ig-cumleler ${s}">${x.map(cumleHtml).join('')}</ul>`;
+    const kisiBag = v.baglar.filter((g) => KISI_T.has(g.a_tur) && KISI_T.has(g.b_tur));
+    const sec = KISI_T.has(v.tur) && v.tur !== 'sahip';
+    return `<div class="ig-kisi-sayfa${yan ? ' yan' : ''}"><svg class="ig-ip" aria-hidden="true"></svg>
+      <button class="ig-geri" data-ilgeri="1"><span aria-hidden="true">‹</span> <span>İlişkiler</span></button>
+      <div class="ig-orta">
+        ${yan ? ul(ust.filter((_, i) => i % 2 === 0), 'sol') : ''}
+        <div class="ig-yuz${yeniMi(v) ? ' yeni' : ''}"><button class="ig-foto" data-ilfoto="${v.id}" title="Fotoğraf seç" aria-label="Fotoğraf seç">${kemer(v)}</button><h2 data-dil-yok>${esc(adi(v))}</h2><em data-dil-yok>${esc(neyi(v))}</em></div>
+        ${yan ? ul(ust.filter((_, i) => i % 2 === 1), 'sag') : ul(ust, 'tek')}
+      </div>
+      ${c.length ? '' : '<p class="ig-bos">Henüz bir şey bilmiyor.</p>'}
+      ${yk.length ? `<div class="ig-yakin">${yk.map(([id, t]) => `<button class="ig-kisi" data-ilac="${id}" style="--h:64px">${kemer(bul(id))}<b data-dil-yok>${esc(bul(id).ad)}</b><em data-dil-yok>${esc(t)}</em></button>`).join('')}</div>` : ''}
+      <details class="ig-daha"${IL.daha ? ' open' : ''}><summary>Daha fazla</summary>
+        ${kalan.length ? ul(kalan, 'tek') : ''}
+        ${v.adlar.length || v.etiketler?.length ? `<p class="why">${esc([...v.adlar, ...(v.etiketler || [])].join(' · '))}</p>` : ''}
+        ${kisiBag.length ? `<ul class="il-list">${kisiBag.map((g) => `<li>${esc(g.a_ad)} → ${esc(g.tur)} → ${esc(g.b_ad)}<button class="x" title="Bu bağı sil" aria-label="Sil" data-ilsil="bag" data-id="${g.id}">✕</button></li>`).join('')}</ul>` : ''}
+        ${v.kimlikler.length ? `<ul class="il-list">${v.kimlikler.map((k) => `<li>${esc(KANAL[k.kanal] || k.kanal)}: ${esc(k.deger)}<button class="x" title="Bu kimlik bu kişi değil" aria-label="Sil" data-ilsil="kimlik" data-id="${v.id}" data-deger="${esc(k.deger)}">✕</button></li>`).join('')}</ul>` : ''}
+        <div class="acts">${sec ? `<select id="ilHalka" aria-label="Halkası" data-id="${v.id}"><option value="">Halkası: kendisi seçsin</option>${G.HALKALAR.map((a, i) => `<option value="${i}"${v.halka === i ? ' selected' : ''}>${esc(T(a))}</option>`).join('')}</select>` : ''}
+          ${IL.foto[v.id] ? `<button class="btn mini" data-ilfotosil="${v.id}">Fotoğrafı kaldır</button>` : ''}
+          <button class="btn mini" data-ilbirles="${v.id}">Başka biriyle aynı…</button>
+          ${v.tur === 'sahip' ? '' : `<button class="btn mini danger" data-ilsil="varlik" data-id="${v.id}">Sil</button>`}</div>
+      </details>
+      <form class="ig-soyle" data-id="${v.id}"><input id="ilSoyle" maxlength="160" autocomplete="off" placeholder="Bildiğin bir şey ekle…" aria-label="Bildiğin bir şey ekle…"><button class="btn mini primary">Ekle</button></form>
+    </div>`;
+  }
+
+  // Genis ekranda portreden cumlelere ince ipler
+  function ipler() {
+    const s = $('.ig-kisi-sayfa.yan'); if (!s) return;
+    const svg = s.querySelector('.ig-ip'), k = s.getBoundingClientRect(), p = s.querySelector('.ig-foto').getBoundingClientRect();
+    svg.setAttribute('width', s.scrollWidth); svg.setAttribute('height', s.scrollHeight);
+    svg.innerHTML = [...s.querySelectorAll('.ig-orta > .ig-cumleler .ig-cumle')].map((c) => {
+      const r = c.getBoundingClientRect(), sol = r.right < p.left;
+      const x = (sol ? r.right + 12 : r.left - 12) - k.left, y = r.top + 13 - k.top;
+      const px = (sol ? p.left - 6 : p.right + 6) - k.left, py = Math.min(p.bottom - 14, Math.max(p.top + p.height * 0.35, r.top + 13)) - k.top;
+      const m = (x + px) / 2;
+      return `<g class="${c.classList.contains('yeni') ? 'yeni' : ''}"><path d="M${px} ${py}C${m} ${py} ${m} ${y} ${x} ${y}"/><circle cx="${x}" cy="${y}" r="3.5"/></g>`;
+    }).join('');
+  }
+
+  function ciz(zorla = false) {
+    const page = $('#iliskiPage');
+    if (!IL.veri || !page.clientWidth) return;
+    const v = IL.kisi ? bul(IL.kisi) : null;
+    if (IL.kisi && !v) IL.kisi = null;
+    const mod = v ? `k${v.id}` : IL.q || IL.tumu ? 'liste' : 'halka';
+    // Ayni sey yeniden cizilmez: arka plandaki her yenilemede ekran titremesin, yazilan silinmesin
+    const imza = `${mod}|${page.clientWidth}x${mod === 'halka' ? page.clientHeight : ''}|${IL.q}|${IL.surum}`;
+    if (!zorla && imza === IL.imza) return;
+    const odak = document.activeElement?.id;
+    const yarim = IL.mod === mod ? $('#ilSoyle')?.value : '';
+    const kay = IL.mod === mod ? page.scrollTop : 0;
+    page.classList.toggle('gir', IL.mod !== mod);
+    IL.imza = imza; IL.mod = mod;
+    if (v) page.innerHTML = kisiHtml(v, page.clientWidth);
+    else {
+      page.innerHTML = basHtml() + (mod === 'liste' ? listeHtml() : '');
+      if (mod === 'halka') page.insertAdjacentHTML('beforeend', halkalarHtml(page.clientWidth, Math.max(400, page.clientHeight - $('.ig-bas').offsetHeight)));
+    }
+    page.scrollTop = kay;
+    if (yarim) $('#ilSoyle').value = yarim;
+    if (odak === 'ilq' || odak === 'ilSoyle') { const i = $(`#${odak}`); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    ipler();
+  }
+
+  async function renderIliski({ yukle = true } = {}) {
+    if (yukle || !IL.veri) {
+      if (!IL.veri) $('#iliskiPage').innerHTML = '<div class="empty">Yükleniyor…</div>';
+      try {
+        const r = await api('/api/iliskiler');
+        const ham = JSON.stringify([r.varliklar, r.foto]);
+        if (ham !== IL.ham) { IL.ham = ham; IL.surum++; }
+        IL.veri = r.varliklar; IL.foto = r.foto || {}; IL.now = r.now || Date.now();
+      } catch (e) { toastErr(e); return; }
+    }
+    $('#n-iliski').textContent = IL.veri.filter((v) => (v.tur === 'kisi' || v.tur === 'ajan') && !zayifMi(v)).length || '';
+    ciz();
+  }
+  function ac(id) { IL.kisi = id; IL.daha = false; ciz(); $('#iliskiPage').scrollTop = 0; $('#iliskiPage .ig-geri')?.focus({ preventScroll: true }); }
+  function geri() { const id = IL.kisi; if (IL.kisi) IL.kisi = null; else IL.tumu = false; ciz(); if (id) $(`#iliskiPage [data-ilac="${id}"]`)?.focus({ preventScroll: true }); }
+
+  // Portre kemerin oranina kirpilir ve kucultulur; tarayicida yapilir, disari bir sey gitmez
+  async function portre(file) {
+    const b = await createImageBitmap(file);
+    const o = 20 / 27, kw = Math.min(b.width, b.height * o), kh = kw / o;
+    const c = document.createElement('canvas'); c.width = 320; c.height = 432;
+    c.getContext('2d').drawImage(b, (b.width - kw) / 2, (b.height - kh) * 0.3, kw, kh, 0, 0, 320, 432);
+    return c.toDataURL('image/jpeg', 0.85);
+  }
+  function fotoSec(id) {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/png,image/jpeg,image/webp';
+    i.onchange = async () => {
+      if (!i.files[0]) return;
+      let veri; try { veri = await portre(i.files[0]); } catch { toast('Görsel okunamadı.', true); return; }
+      try { await api('/api/iliski/foto', { id, veri }); await renderIliski(); } catch (e) { toastErr(e); }
+    };
+    i.click();
+  }
+
+  let boyut = null;
+  new ResizeObserver(() => { clearTimeout(boyut); boyut = setTimeout(() => { if (document.body.dataset.view === 'iliski') ciz(); }, 80); }).observe($('#iliskiPage'));
+  document.addEventListener('input', (e) => { if (e.target.id === 'ilq') { IL.q = e.target.value; ciz(); } });
+  document.addEventListener('change', (e) => { if (e.target.id === 'ilHalka') guard(e.target, async () => { const d = e.target.value; await api('/api/iliski/halka', { id: Number(e.target.dataset.id), halka: d === '' ? null : Number(d) }); await renderIliski(); }); });
+  document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('ig-daha')) { IL.daha = e.target.open; ipler(); } }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.dataset.view === 'iliski' && !document.querySelector('dialog[open]') && (IL.kisi || IL.tumu)) geri(); });
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest('.ig-soyle'); if (!f) return;
+    e.preventDefault();
+    const i = $('#ilSoyle'), bilgi = i.value.trim();
+    if (bilgi) guard(f.querySelector('button'), async () => { await api('/api/iliski/bilgi', { id: Number(f.dataset.id), bilgi }); i.value = ''; await renderIliski(); });
+  });
   document.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-bgeldi],[data-biptal],[data-iltoggle],[data-ilgit],[data-ilsil],[data-ilbilgi],[data-ilbirles]');
+    const t = e.target.closest('[data-bgeldi],[data-biptal],[data-ilac],[data-ilgeri],[data-iltumu],[data-ilfoto],[data-ilfotosil],[data-ilsil],[data-ilbirles]');
     if (!t) return;
     if (t.dataset.bgeldi) return guard(t, async () => { await api('/api/beklenti/durum', { id: Number(t.dataset.bgeldi), durum: 'geldi' }); toast('Geldi olarak işaretlendi'); await renderBeklenti(); });
     if (t.dataset.biptal) {
       if (t.dataset.bduzen && !(await confirmDialog({ baslik: 'Bu düzeni takip etmesin mi?', govde: 'Bir daha bu düzeni öğrenmeye çalışmaz.', onay: 'Takip etme' }))) return;
       return guard(t, async () => { await api('/api/beklenti/durum', { id: Number(t.dataset.biptal), durum: 'iptal' }); toast('Artık beklemiyor'); await renderBeklenti(); });
     }
-    if (t.dataset.iltoggle) { const id = Number(t.dataset.iltoggle); if (IL.acik.has(id)) IL.acik.delete(id); else IL.acik.add(id); return renderIliski({ yukle: false }); }
-    if (t.dataset.ilgit) {
-      e.preventDefault();
-      const id = Number(t.dataset.ilgit);
-      IL.acik.add(id); IL.q = '';
-      await renderIliski({ yukle: false });
-      $(`#varlik-${id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      return;
-    }
+    if (t.dataset.ilac) { e.preventDefault(); return ac(Number(t.dataset.ilac)); }
+    if (t.dataset.ilgeri) return geri();
+    if (t.dataset.iltumu) { IL.tumu = true; return ciz(); }
+    if (t.dataset.ilfoto) return fotoSec(Number(t.dataset.ilfoto));
+    if (t.dataset.ilfotosil) return guard(t, async () => { await api('/api/iliski/foto', { id: Number(t.dataset.ilfotosil), veri: null }); await renderIliski(); });
     if (t.dataset.ilsil) {
       const tur = t.dataset.ilsil;
       if (tur === 'varlik' && !(await confirmDialog({ baslik: 'Bu kaydı sil?', govde: 'Bütün bilgileri, kimlikleri ve bağlarıyla birlikte silinir.', onay: 'Sil', tehlikeli: true }))) return;
       return guard(t, async () => { await api('/api/iliski/sil', { tur, id: Number(t.dataset.id), deger: t.dataset.deger }); toast('Silindi'); await renderIliski(); });
-    }
-    if (t.dataset.ilbilgi) {
-      const bilgi = await adSor({ baslik: 'Ne biliyorsun?', etiket: 'Bilgi', ipucu: 'ör. Salı günleri dükkanı kapalı' });
-      if (bilgi) await guard(t, async () => { await api('/api/iliski/bilgi', { id: Number(t.dataset.ilbilgi), bilgi }); toast('Eklendi'); await renderIliski(); });
-      return;
     }
     if (t.dataset.ilbirles) {
       const id = Number(t.dataset.ilbirles);

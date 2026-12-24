@@ -4,6 +4,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+### Eklendi
+- İlişkiler ekranı baştan yapıldı: ortada sen, çevrende halka halka ailen, arkadaşların ve diğerleri. Birine basınca bilinenler onun etrafında açılır.
+- İstediğin kişiye fotoğraf ekleyebilir, halkasını kendin seçebilirsin.
+
 ## [0.7.2] - 2026-12-23
 
 ### Düzeltildi
