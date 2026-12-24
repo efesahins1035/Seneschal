@@ -46,11 +46,64 @@ export function aksamZamani(now, saat = 20) {
   return hedef;
 }
 
+// Metinde bugun icin gecen, henuz gelmemis ilk saat (ms). Oncesinde yarin, gun ya da ay adi olan saat bugunun degildir.
+const BASKA_GUN = /(yarın|ertesi|dün|haftaya|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar|ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık|tomorrow|yesterday)/iu;
+export function bugunkuSaat(metin, now) {
+  let en = null;
+  for (const cumle of String(metin).split(/(?<=[.!?;])\s+|\n/u)) {
+    for (const m of cumle.matchAll(/(?<![\d.,:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/gu)) {
+      if (BASKA_GUN.test(cumle.slice(0, m.index))) continue;
+      const gece = aksamZamani(now, 0) - 86400e3; // bugunun basi, sahibin saat diliminde
+      const t = gece + (Number(m[1]) * 60 + Number(m[2])) * 60e3;
+      if (t > now && (en === null || t < en)) en = t;
+    }
+  }
+  return en;
+}
+
+// Kalan sure soylendigi ana gore: "50 dakika kaldı" 20 dakika bekleyince "30 dakika kaldı"; suresi gectiyse yazildigi saat eklenir
+export function kalanDuzelt(metin, yazildi, now) {
+  const gecen = Math.round((now - yazildi) / 60e3);
+  if (gecen < 5) return metin;
+  let bayat = false;
+  const yeni = String(metin).replace(/(?<![\d.,:])(\d{1,3}) (dakika|dk|saat)(?= (?:kaldı|sonra|var)(?!\p{L}))/giu, (hepsi, n, birim) => {
+    const kalan = Number(n) * (/saat/i.test(birim) ? 60 : 1) - gecen;
+    if (kalan <= 0) { bayat = true; return hepsi; }
+    return kalan >= 60 && kalan % 60 === 0 ? `${kalan / 60} saat` : kalan > 90 ? `${Math.floor(kalan / 60)} saat ${kalan % 60} dakika` : `${kalan} dakika`;
+  });
+  if (!bayat) return yeni;
+  const saat = new Date(yazildi).toLocaleTimeString('tr-TR', { timeZone: TZ(), hour: '2-digit', minute: '2-digit' });
+  return `(${saat} için yazılmıştı) ${metin}`;
+}
+
+// Dogrudan soylenen mesaj bekleyenlerden birini de anlatmissa bekleyen duser. Yalniz ayni tutar geciyorsa (Persona 17: ayni
+// harcama ayni dakikada iki mesajla soruldu): benzer cumle baska bir haber olabilir, tutar ise olayin kendisidir.
+const tutarlar = (t) => (String(t).match(/\d[\d.]*(?:,\d{2})?(?=\s*(?:TL|₺|lira))/giu) || []).map((x) => x.replace(/\./g, ''));
+const kokler = (t) => new Set((String(t).toLocaleLowerCase('tr').match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
+export function ayniTutar(yeni, eski) {
+  const t = tutarlar(eski), y = new Set(tutarlar(yeni));
+  if (!t.length || !t.every((x) => y.has(x))) return false;
+  const e = [...kokler(eski)], k = kokler(yeni);
+  const ortak = e.filter((w) => k.has(w)).length;
+  return ortak >= 3 && ortak / e.length >= 0.25;
+}
+export function soylendi(store, mesaj) {
+  const l = bekleyenler(store);
+  if (!l.length) return 0;
+  const kalan = l.filter((b) => !ayniTutar(mesaj, b.mesaj));
+  if (kalan.length !== l.length) store.set(ANAHTAR, kalan);
+  return l.length - kalan.length;
+}
+
 // aksam: sahibin "aksam toplu soyle" dedigi turden soz; molayi beklemez, aksam saatinde toplu gider (12 saat bayatlama kurali yok)
-export function birak(store, { mesaj, yol = 'yaz', olay = null, enGecDk = EN_GEC_DK, aksam = false }) {
+export function birak(store, { mesaj, yol = 'yaz', olay = null, enGecDk = null, aksam = false }) {
   const now = store.now();
   const dk = Math.max(10, Math.min(8 * 60, Number(enGecDk) || EN_GEC_DK));
-  const son = aksam ? aksamZamani(now) : now + dk * 60e3;
+  let son = aksam ? aksamZamani(now) : now + dk * 60e3;
+  // Mesajda bugun icin bir saat geciyorsa o saatten once soylenir (Persona 17: "17:00'ye 50 dakika kaldı" 19:00'da gitti).
+  // Sahibin actigi odak oturumu (enGecDk verilir) bundan etkilenmez.
+  const anilan = aksam || enGecDk ? null : bugunkuSaat(mesaj, now);
+  if (anilan) son = Math.min(son, Math.max(now, anilan - 15 * 60e3));
   const liste = [...bekleyenler(store), { mesaj: String(mesaj).slice(0, 2000), yol, olay, ts: now, son, ...(aksam ? { aksam: true } : {}) }].slice(-30);
   store.set(ANAHTAR, liste);
   return liste.length;
@@ -64,7 +117,7 @@ export function teslimAl(store, { mola = false, now = store.now() } = {}) {
   if (!al.length) return [];
   store.set(ANAHTAR, liste.filter((b) => !al.includes(b)));
   // 12 saatten eski soz bayattir ("14:00'te vardiyan var" ertesi gun): soylenmez
-  return al.filter((b) => b.aksam || now - b.ts <= ESKI_MS).map((b) => ({ ...b, mesaj: zamanKaydir(b.mesaj, b.ts, now) }));
+  return al.filter((b) => b.aksam || now - b.ts <= ESKI_MS).map((b) => ({ ...b, mesaj: zamanKaydir(kalanDuzelt(b.mesaj, b.ts, now), b.ts, now) }));
 }
 
 // Molada birden cok soz birikmisse tek mesaj (art arda bildirim yagmasin). Hepsi sesliyse sesli; tek kaynak varsa o.

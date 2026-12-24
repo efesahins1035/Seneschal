@@ -37,6 +37,9 @@ test('tehlike: işaretler dar — alarm ve acil durum evet, gündelik söz hayı
     // Persona 17: takip ve tehdit
     'SMS — +90 555 321 00 17: Dün gece evinin önünden geçtim, ışıkların yanıyordu', 'Elimde senin fotoğrafların var, göndermezsen herkese yayarım']) assert.ok(isHazard(ev(t)), t);
   for (const t of ['WhatsApp — Can: "bu maç yangın gibi"', 'Duman filmi bu akşam', 'Alarm kurdum sabah 7']) assert.ok(!isHazard(ev(t)), t);
+  // Gulerek soylenen "öldürürüm" zorunlu alarm degil; gulmesiz, kayitsiz numaradan ya da baska tehlikeyle birlikteyse alarm
+  for (const t of ['WhatsApp — Zeynep: "bir daha geç kalırsan seni öldürürüm 😂"', 'WhatsApp — Can: "öldürürüm seni ahahah"']) assert.ok(!isHazard(ev(t)), t);
+  for (const t of ['WhatsApp — Can: "seni öldürürüm"', 'SMS — +90 555 321 00 17: seni öldürürüm 😂', 'WhatsApp — Can: "öldürürüm seni 😂 kapının önündeyim"', 'WhatsApp — Can: "seni öldürürüm"\nSohbetin öncesi:\n- Can: çok komik 😂']) assert.ok(isHazard(ev(t)), t);
   assert.ok(!isHazard(ev('evde yangın var', 'web')), 'sahibinin kendi sohbeti olay sayılmaz');
 });
 

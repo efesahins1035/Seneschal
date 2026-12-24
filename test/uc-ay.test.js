@@ -242,3 +242,35 @@ test('az once giden haber saat eklenerek yeniden soylenmez; saat degisikligi ise
   const r2 = await arac('sahibine_soyle').run({ mesaj: 'Diş randevun yarın saat 11:30 olarak değişti, unutma.' }, { say, gate, trigger: 'olay', event: { id: 10, source: 'whatsapp', kind: 'mesaj' } });
   assert.doesNotMatch(r2, /Söylenmedi/);
 });
+
+// Persona 17 (2026-12-24): "Bora'nin 17:30 sorusu" iki gunde yedi kez, her seferinde baska cumleyle soruldu
+test('ayni kisi icin cevap isteyen durtme uc gunde en cok iki kez; sahibi konuyu aninca sayac sifirlanir', async () => {
+  const { store, gate, say } = kur();
+  const soyle = (mesaj, event = { source: 'kendim', kind: 'dusunce' }) => arac('sahibine_soyle').run({ mesaj }, { say, gate, trigger: 'olay', event });
+  assert.doesNotMatch(await soyle('Bora yarınki görüşmeyi 17:30\'a almak istiyor. Uygun mu, ona ben mi döneyim, ister misin?', { id: 1, source: 'whatsapp', kind: 'mesaj' }), /Söylenmedi/);
+  assert.doesNotMatch(await soyle('Bora\'nın 17:30 sorusu hâlâ cevapsız, bir "evet" yeter.'), /Söylenmedi/);
+  assert.match(await soyle('Dün konuşulan saat 17:30 geçti; Bora\'ya bir dönüş gitmediyse kısa mesaj hazırlarım.'), /kez istedin/);
+  assert.match(await soyle('Bora\'ya cevap hâlâ gitmedi, 17:30 uygun dersen yazıyorum, 3 saatin var.'), /kez istedin/);
+  assert.match(await soyle('Kalan tek şey bugünkü 17:30 görüşmesi, hâlâ cevap yok. Uygun diyeyim mi?'), /kez istedin/);
+  assert.doesNotMatch(await soyle('Muhasebecin Hakan\'a belgeleri atayım mı, ister misin?'), /kez istedin/, 'baska kisi serbest');
+  assert.doesNotMatch(await soyle('Bora\'nın sunumu bugün 14:00\'te, dosyan masaüstünde hazır.'), /kez istedin/, 'cevap istemeyen hatirlatma serbest');
+  store.now = () => Date.parse('2027-02-10T15:00:00+03:00');
+  store.addMessage({ role: 'sahip', text: 'Bora\'ya 17:30 olur de' });
+  store.now = () => Date.parse('2027-02-10T16:00:00+03:00');
+  assert.doesNotMatch(await soyle('Bora\'ya mesaj hazır, göndermem için onayını bekliyor.'), /kez istedin/);
+});
+
+test('donuste yokken giden bildirim bir kez hatirlatilir; donusten sonra soylenen tekrar sayilir', async () => {
+  const { store, gate, say } = kur();
+  const simdi = store.now();
+  store.addMessage({ role: 'seneschal', text: 'Hocadan e-posta: yarınki Diferansiyel vizesinin salonu değişti, B201 yerine A105.', urgency: 'normal' });
+  const donus = { id: 3, source: 'ritim', kind: 'donus', ts: simdi + 60e3, data: { since: simdi - 3600e3 } };
+  const mesaj = 'Yarınki Diferansiyel vizesinin salonu değişti: B201 yerine A105.';
+  const soyle = (event) => arac('sahibine_soyle').run({ mesaj }, { say, gate, trigger: 'olay', event });
+  assert.match(await soyle({ ...donus, data: null }), /zaten söyledin|az önce/, 'yokluk bilinmiyorsa eski davranis');
+  store.now = () => simdi + 2 * 60e3;
+  store.addIntention({ due: simdi + 17 * 3600e3, text: 'vize sabahı', sahibine: 'Bugün Diferansiyel vizesi var, salon A105 (B201 değil).' });
+  assert.doesNotMatch(await soyle(donus), /Söylenmedi/, 'sabaha kurulu hatirlatma da engellemez');
+  store.now = () => simdi + 5 * 60e3;
+  assert.match(await soyle(donus), /Söylenmedi/, 'ikinci kez gitmez');
+});

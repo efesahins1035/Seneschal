@@ -40,6 +40,8 @@ test('misafir: yabanci sahibin hakkinda hicbir sey gormez; seviye yukselince yal
   r = await misafirTuru(llm, store, bus, 'Ece', 'Müsait mi?');
   assert.equal(r.yeni, false);
   assert.match(llm.istekler[1].system, /Şu an meşgul/);
+  assert.match(llm.istekler[1].system, /yeniden sorma/, 'tanitilan kisiye kimligi yeniden sorulmaz');
+  assert.doesNotMatch(s1, /yeniden sorma/);
   assert.doesNotMatch(llm.istekler[1].system, /Fizik/, 'tanidik program gormez');
 
   misafir.seviyeVer(store, k, 'yakin');
@@ -125,10 +127,24 @@ test('misafire_yaz: sahibi istediyse yazar; yazmamis kisiye ya da kendiliginden 
   r = await gate.execute('misafire_yaz', { kisi: '@ece_k', mesaj: 'Hatırlatma', neden: 'istek' }, { trigger: 'olay' });
   assert.match(r.text, /GÖLGE MOD/);
   assert.equal(giden.length, 1);
-  // Seviye yalniz sahip turunda
+  // Seviye yalniz sahip turunda; taninan kisi icin bekleyen "tanimiyorum" mesaji duser, haberi kalir
+  store.set('mola_bekleyen', [{ mesaj: 'Ece diye biri yazdı; kim olduğunu doğrulayamadım.' }, { mesaj: 'Ece cuma görüşmek istiyor.' }, { mesaj: 'Can diye biri yazdı, tanımıyorum.' }]);
   r = await gate.execute('misafir_seviye', { kisi: 'Ece', seviye: 'yakin' }, { trigger: 'olay' });
   assert.equal(r.ok, false);
   r = await gate.execute('misafir_seviye', { kisi: 'Ece', seviye: 'yakin' }, { trigger: 'sahip' });
   assert.match(r.text, /yakın/);
+  assert.deepEqual(store.get('mola_bekleyen').map((b) => b.mesaj), ['Ece cuma görüşmek istiyor.', 'Can diye biri yazdı, tanımıyorum.']);
   assert.equal(misafir.liste(store)[misafir.anahtar('discord', '42')].seviye, 'yakin');
+});
+
+test('misafir: listede göründüğü biçimle ("Zeynep (@zeyno.k)") bulunur; seviye verilince ilişkisindeki "doğrulanmadı" düşer', async () => {
+  const { store } = kur();
+  const I = await import('../src/memory/iliski.js');
+  misafir.kaydet(store, { kanal: 'discord', id: '1', ad: 'Zeynep', kullanici: 'zeyno.k' });
+  misafir.kaydet(store, { kanal: 'discord', id: '2', ad: 'Zeynep', kullanici: 'baska' });
+  const l = misafir.bul(store, 'Zeynep (@zeyno.k)');
+  assert.deepEqual(l.map((m) => m.id), ['1']);
+  const v = I.tani(store, { ad: 'Zeynep', bilgi: 'Kendini kanka olarak tanıtıyor; kimliği doğrulanmadı.', kaynak: 'olay:misafir' });
+  misafir.seviyeVer(store, l[0].anahtar, 'yakin');
+  assert.doesNotMatch(I.kart(store, v.id), /doğrulanmadı/);
 });

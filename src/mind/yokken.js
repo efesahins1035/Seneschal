@@ -16,7 +16,7 @@ export function yokkenOzeti(store, since, now = store.now()) {
   const parcalar = [];
   if (msj.length) {
     const gorulmemis = msj.filter((m) => { const meta = P(m.meta) || {}; return !meta.tepki; });
-    parcalar.push(`sana ${msj.length} şey söyledin${msj.some((m) => m.urgency === 'acil') ? ' (acil olan var)' : ''}: ${gorulmemis.slice(-3).map((m) => `"${kisa(m.text, 70)}"`).join(', ') || 'hepsine tepki verdi'}`);
+    parcalar.push(`sana ${msj.length} şey söyledin${msj.some((m) => m.urgency === 'acil') ? ' (acil olan var)' : ''}: ${gorulmemis.slice(-3).map((m) => `"${kisa(m.text, 160)}"`).join(', ') || 'hepsine tepki verdi'}${gorulmemis.length ? ' (bilgisayar başında değildi, gördüğü belli değil)' : ''}`);
   }
   if (olay.length) {
     const say = {};

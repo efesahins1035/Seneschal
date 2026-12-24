@@ -6,6 +6,8 @@ import path from 'node:path';
 import { watchFiles } from '../src/senses/files.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Yuklu makinede olay gecikebilir: gelmesi beklenen olay icin sabit sure degil, en cok 5 sn
+const bekle = async (olduMu) => { for (const t0 = Date.now(); !olduMu() && Date.now() - t0 < 5000;) await wait(25); };
 
 test('dosya duyusu: klasörü açmak (dokunup değiştirmemek) yeni dosya sayılmaz; yeni ve değişen dosya sayılır', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-izle-'));
@@ -22,11 +24,13 @@ test('dosya duyusu: klasörü açmak (dokunup değiştirmemek) yeni dosya sayıl
     await wait(300);
     assert.equal(events.length, 0, 'var olan dosya yeni sayılmadı');
     fs.writeFileSync(path.join(dir, 'ödev.pdf'), '%PDF');
-    await wait(300);
+    await bekle(() => events.length >= 1);
+    await wait(150); // fazladan olay da yakalansin
     assert.equal(events.length, 1);
     assert.match(events[0].text, /ödev\.pdf/);
     fs.writeFileSync(eski, 'y'.repeat(200)); // icerigi gercekten degisti
-    await wait(300);
+    await bekle(() => events.length >= 2);
+    await wait(150); // fazladan olay da yakalansin
     assert.equal(events.length, 2);
     assert.match(events[1].text, /eski foto\.png/);
   } finally { w.close(); }

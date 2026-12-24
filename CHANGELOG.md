@@ -8,6 +8,17 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 - İlişkiler ekranı baştan yapıldı: ortada sen, çevrende halka halka ailen, arkadaşların ve diğerleri. Birine basınca bilinenler onun etrafında açılır.
 - İstediğin kişiye fotoğraf ekleyebilir, halkasını kendin seçebilirsin.
 
+### Düzeltildi
+- Yakın birinin gülerek yazdığı "öldürürüm 😂" artık acil alarm vermez.
+- Bilgisayara döndüğünde, sen yokken gelen önemli haberi bir kez hatırlatabilir; eskiden tekrar sayıp susuyordu.
+- Aynı kişi için cevabını üç günde en çok iki kez ister.
+- Yakın ya da tanıdık yaptığın kişiye kim olduğunu yeniden sormaz.
+- İlişkilerde annen, baban ve eşin her zaman ailende görünür; müşterin olan firma seni onun müşterisi yapmaz.
+- WhatsApp adında parantez olan kişiler tanınır, Discord hesabı da kişiye bağlanabilir.
+- Aynı bilgi bir kişiye iki kez yazılmaz; sen birini tanıtınca "doğrulanmadı" bilgisi silinir.
+- İşini bölmemek için bekletilen mesaj, içinde geçen saatten önce söylenir.
+- Aynı harcamayı iki ayrı mesajla sormaz.
+
 ## [0.7.2] - 2026-12-23
 
 ### Düzeltildi

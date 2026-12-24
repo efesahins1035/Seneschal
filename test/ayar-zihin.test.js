@@ -359,7 +359,8 @@ test('algi.dosyaBeklemeSn: settleMs verilmezse ayardan okunur', async () => {
   const w = watchFiles({ bus: { publish: (e) => events.push(e) }, dirs: [dir] });
   try {
     fs.writeFileSync(path.join(dir, 'a.pdf'), '%PDF');
-    await new Promise((r) => setTimeout(r, 400));
+    // Yuklu makinede olay gecikebilir; en cok 3 sn beklenir (varsayilan 4 sn yine yakalanir)
+    for (const t0 = Date.now(); !events.length && Date.now() - t0 < 3000;) await new Promise((r) => setTimeout(r, 50));
     assert.equal(events.length, 1, 'varsayılan 4 sn olsaydı henüz olay olmazdı');
   } finally { w.close(); }
 });

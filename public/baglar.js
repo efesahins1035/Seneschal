@@ -5,7 +5,7 @@
   const IL = { veri: null, foto: {}, now: 0, q: '', kisi: null, tumu: false, daha: false, surum: 0 };
   const KISI_T = new Set(['kisi', 'ajan', 'sahip']);
   const TUR = { kisi: 'kişi', ajan: 'ajan', isyeri: 'iş yeri', kurum: 'kurum', yer: 'yer', sey: 'şey', sahip: 'sen' };
-  const KANAL = { whatsapp: 'WhatsApp', eposta: 'E-posta', telegram: 'Telegram', bildirim: 'Bildirim', telefon: 'Telefon' };
+  const KANAL = { whatsapp: 'WhatsApp', eposta: 'E-posta', telegram: 'Telegram', discord: 'Discord', bildirim: 'Bildirim', telefon: 'Telefon' };
   const DURUM = { bekliyor: 'bekliyor', geldi: 'geldi', gelmedi: 'gelmedi', iptal: 'iptal', soldu: 'düzen bitti' };
   const norm = (s) => String(s || '').toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 

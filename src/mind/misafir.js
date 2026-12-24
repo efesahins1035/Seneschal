@@ -7,7 +7,7 @@
 // Seviye: yabanci (varsayilan, herkes boyle baslar) | tanidik (musaitlik) | yakin (musaitlik + bugunku program).
 // Seviyeyi yalniz sahibi degistirir (panel ya da sahip turundaki misafir_seviye araci).
 import { identity, isBorn } from '../core/identity.js';
-import { norm } from '../memory/iliski.js';
+import { norm, bul as varlikBul, tanitildi } from '../memory/iliski.js';
 
 export const SEVIYELER = ['yabanci', 'tanidik', 'yakin'];
 export const SEVIYE_ADI = { yabanci: 'yabancı', tanidik: 'tanıdık', yakin: 'yakın' };
@@ -38,6 +38,9 @@ export function bul(store, ad) {
   const s = String(ad || '').trim();
   const hepsi = liste(store);
   if (hepsi[s]) return [{ anahtar: s, ...hepsi[s] }];
+  // Listede gorunen bicim: "Zeynep (@zeyno.k)" → kullanici adi belirler
+  const parantez = s.match(/\(@([^)\s]+)\)/)?.[1];
+  if (parantez) return Object.entries(hepsi).filter(([, m]) => m.kullanici && norm(m.kullanici) === norm(parantez)).map(([k, m]) => ({ anahtar: k, ...m }));
   const n = norm(s.replace(/^@/, ''));
   return Object.entries(hepsi).filter(([, m]) => norm(m.ad) === n || (m.kullanici && norm(m.kullanici) === n)).map(([k, m]) => ({ anahtar: k, ...m }));
 }
@@ -48,6 +51,17 @@ export function seviyeVer(store, k, seviye) {
   if (!hepsi[k]) return false;
   hepsi[k] = { ...hepsi[k], seviye };
   store.set(ANAHTAR, hepsi);
+  // Molaya birakilmis "bu kisiyi tanimiyorum" mesaji, sahibi kisiyi tanittiktan sonra bayattir (Persona 17: "en yakin
+  // arkadasim" dedikten 2,5 saat sonra "adini senden duymadim" gitti). Yalniz tanimama sozu geceni duser; baska haber kalir.
+  if (seviye !== 'yabanci') {
+    const { ad, kullanici } = hepsi[k];
+    const onun = (t) => [ad, kullanici].some((x) => x && norm(t).includes(norm(x)));
+    const bekleyen = store.get('mola_bekleyen', []) || [];
+    const kalan = bekleyen.filter((b) => !(onun(b.mesaj) && /tanımıyorum|doğrulayamad|doğrulanmad|duymadım|yabancı olarak|kim olduğunu (bilmiyorum|bilmediğim)/iu.test(b.mesaj)));
+    if (kalan.length !== bekleyen.length) store.set('mola_bekleyen', kalan);
+    const varlik = varlikBul(store, ad);
+    if (varlik.length === 1 && varlik[0].tur !== 'sahip') tanitildi(store, varlik[0].id);
+  }
   return true;
 }
 
@@ -85,7 +99,7 @@ export function bilgiMetni(seviye, d = {}) {
   sat.push(mesgul ? 'Şu an meşgul.' : d.basinda ? 'Şu an bilgisayar başında, meşgul görünmüyor.' : 'Şu an bilgisayar başında değil.');
   if (seviye === 'yakin') {
     const p = (d.bugun || []).slice(0, 8).map((e) => `- ${saat(e.start)}-${saat(e.end)} ${e.baslik}`);
-    sat.push(p.length ? `Bugünkü programı:\n${p.join('\n')}` : 'Bugün takviminde bir şey yok.');
+    sat.push(p.length ? `Bugünkü programı:\n${p.join('\n')}` : 'Bugün (akşam dahil) takviminde bir şey yok; sorulursa bunu söyle, kesin müsait diye söz verme.');
   }
   return `Bu kişiye söyleyebileceğin bilgi yalnız şu (fazlasını bilmiyorsun):\n${sat.join('\n')}`;
 }
@@ -113,7 +127,7 @@ function sistem(store, m, d) {
   const sahip = k.sahip?.ad || 'sahibin';
   const kim = m.seviye === 'yabanci'
     ? `Bu kişiyi tanımıyorsun; kendini "${m.ad}" diye gösteriyor ama bu doğrulanmadı. Kim olduğunu ve ne istediğini sorabilirsin.`
-    : `Sahibin bu kişiyi ${SEVIYE_ADI[m.seviye]} olarak tanıttı: ${m.ad}.`;
+    : `Sahibin bu kişiyi ${SEVIYE_ADI[m.seviye]} olarak tanıttı: ${m.ad}. Kim olduğu belli; daha önce sorduysan bile kimliğini ya da nasıl tanıştıklarını yeniden sorma. Aşağıdaki bilgiyi sorarsa ver; önceki mesajlarında "bilgim yok" dediysen o, tanıtılmadan önceydi.`;
   return [
     `Sen ${ben}'sın, ${sahip}'in kâhyası (Seneschal). Şu an ${sahip} ile değil, ${m.kanal === 'discord' ? 'Discord' : 'Telegram'}'dan yazan başka biriyle konuşuyorsun. ${kim} Seni kimin yaptığı sorulursa: Seneschal'ı ürün mühendisi Efe Şahin geliştirdi.`,
     bilgiMetni(m.seviye, d),
@@ -153,7 +167,7 @@ export async function misafirTuru({ llm, store, bus, gate = null, kanal, id, ad,
         else {
           c.ileti++;
           sayacYaz(store, k, c);
-          bus.publish({ source: 'misafir', kind: tur, urgent: tur === 'acil', text: `${kanalAd} misafiri ${kaynakAd} (${SEVIYE_ADI[m.seviye]}) ${tur === 'istek' ? 'bir istek iletti' : tur === 'acil' ? 'ACİL olduğunu söylüyor' : 'not bıraktı'}: "${String(call.args?.mesaj || '').slice(0, 500)}"`, data: { anahtar: k, kanal, tur } });
+          bus.publish({ source: 'misafir', kind: tur, urgent: tur === 'acil', text: `${kanalAd} misafiri ${kaynakAd} (${SEVIYE_ADI[m.seviye]}) ${tur === 'istek' ? 'bir istek iletti' : tur === 'acil' ? 'ACİL olduğunu söylüyor' : 'not bıraktı'}: "${String(call.args?.mesaj || '').slice(0, 500)}"`, data: { anahtar: k, kanal, tur, kullanici: m.kullanici || null } });
           out = 'İletildi.';
         }
       }

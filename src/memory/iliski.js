@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS varlik_foto (varlik INTEGER PRIMARY KEY, veri TEXT NO
 // isyeri/kurum/yer/sey: kisi DEGIL; yalniz sahibinin hayatinda bir kisiye bagliysa ya da sahibi ondan soz ediyorsa.
 export const TURLER = ['kisi', 'ajan', 'isyeri', 'kurum', 'yer', 'sey', 'sahip'];
 export const KISI_TURLERI = new Set(['kisi', 'ajan', 'sahip']);
-const KANALLAR = ['whatsapp', 'eposta', 'telegram', 'bildirim', 'telefon'];
+export const KANALLAR = ['whatsapp', 'eposta', 'telegram', 'discord', 'bildirim', 'telefon'];
 const SAHIP_ADLARI = ['sahibim', 'sahip', 'ben', 'bana', 'benim'];
 
 const hazir = new WeakSet();
@@ -97,48 +97,104 @@ export function kimlikTutar(k, deger) {
   if (kd.length >= 7 && dd.length >= 7) return kd.slice(-10) === dd.slice(-10);
   const ka = adres(k.deger);
   if (ka) return adres(deger) === ka;
-  const ad = norm(String(deger).replace(/<[^>]*>/g, ' ').replace(/\([^)]*\)/g, ' '));
-  return ad.length >= 2 && ad === norm(k.deger);
+  // Kayitli ad parantezli olabilir ("Bora (Kuzey)"): once oldugu gibi, sonra parantezsiz karsilastirilir. Basdaki @ onemsiz
+  const sade = (s) => norm(s).replace(/^@/, '');
+  const tam = sade(String(deger).replace(/<[^>]*>/g, ' '));
+  const kayit = sade(k.deger);
+  return kayit.length >= 2 && (tam === kayit || sade(String(deger).replace(/<[^>]*>/g, ' ').replace(/\([^)]*\)/g, ' ')) === kayit);
 }
 
 // "babası", "kardeşi": kimin oldugu belli olmayan iyelikli akrabalik adi. Sahibinin agzindan yazilir ("Babam", WhatsApp'taki "Annem" gibi).
 const KIMIN_AKRABASI = /^(baba|anne|kardeş|abla|abi|ağabey|eş|koca|karı|dede|nine|babaanne|anneanne|amca|dayı|teyze|hala|oğul|kız|sevgili|kuzen|yeğen)(sı|si|su|sü|ı|i|u|ü)$/iu;
 // Kanal adi bir anahtar kelime ya da bag degildir ("WhatsApp kişisi", "e-posta göndereni")
-export const KANAL_ETIKETI = /^(whatsapp|telegram|e ?-?posta|mail|sms|bildirim|rehber)( (kisisi|gondericisi|gondereni|kullanicisi|kontagi|baglantisi|numarasi))?$/;
-// Sahibine gore akrabalik adi: "Babam", "Annem", "Hasan'ın babası" -> 'baba' / 'anne' (tekil akrabalar; kardes, kuzen coklu olabilir)
-const TEKIL_AKRABA = ['baba', 'anne', 'babaanne', 'anneanne', 'dede', 'eş', 'koca', 'karı'];
-export function akrabaKoku(ad) {
+export const KANAL_ETIKETI = /^(whatsapp|telegram|e ?-?posta|mail|sms|discord|bildirim|rehber)( (kisisi|gondericisi|gondereni|kullanicisi|kontagi|baglantisi|numarasi))?$/;
+// Sahibine gore akrabalik adi: "Babam", "Annem", sahibin adi Hasan ise "Hasan'ın babası" -> 'baba' / 'anne' (tekil akrabalar;
+// kardes, kuzen coklu olabilir). "Zeynep'in annesi" sahibinin annesi degildir.
+const TEKIL_AKRABA = { baba: ['Babam', 'babası'], anne: ['Annem', 'annesi'], babaanne: ['Babaannem', 'babaannesi'], anneanne: ['Anneannem', 'anneannesi'], dede: ['Dedem', 'dedesi'], eş: ['Eşim', 'eşi'], koca: ['Kocam', 'kocası'], karı: ['Karım', 'karısı'] };
+export function akrabaKoku(ad, sahipAd = null) {
   const t = String(ad || '').toLocaleLowerCase('tr').trim();
-  const m = t.match(/^(babaanne|anneanne|baba|anne|dede|eş|koca|karı)(m|ım|im)$/u) || t.match(/['’]?n?[ıiuü]n\s+(babaanne|anneanne|baba|anne|dede|eş|koca|karı)(s[ıi]|[ıi])$/u);
-  return m && TEKIL_AKRABA.includes(m[1]) ? m[1] : null;
+  const benim = t.match(/^(babaanne|anneanne|baba|anne|dede|eş|koca|karı)(m|ım|im)$/u);
+  if (benim) return benim[1];
+  const onun = t.match(/^(.+?)['’]?n?[ıiuü]n\s+(babaanne|anneanne|baba|anne|dede|eş|koca|karı)(s[ıi]|[ıi])$/u);
+  if (!onun) return null;
+  const kimin = norm(onun[1]);
+  const sahip = norm(sahipAd);
+  return kimin === 'sahibim' || (sahip && (kimin === sahip || kimin === sahip.split(' ')[0])) ? onun[2] : null;
+}
+const sahipAdi = (store) => store.get('kimlik', null)?.sahip?.ad || null;
+const kokuBu = (store) => { const ad = sahipAdi(store); return (v) => [v.ad, ...v.adlar].map((x) => akrabaKoku(x, ad)).find(Boolean) || null; };
+
+// "Annem" ya da "Ada'nın annesi" diye kaydedilen kisi sahibinin annesidir: bag modele birakilmaz (Persona 17: anne yalniz
+// babaya baglandi, ekranda ailenin disinda kaldi). O akrabalik zaten baskasindaysa dokunulmaz.
+function akrabaBagla(store, v, kaynak) {
+  const kok = v.tur === 'kisi' ? kokuBu(store)(v) : null;
+  if (!kok) return;
+  const sahip = sahipVarlik(store);
+  const d = db(store);
+  if (d.prepare('SELECT 1 FROM baglar WHERE b = ? AND lower(tur) LIKE ?').get(sahip.id, `${kok}%`)) return;
+  const t = store.now();
+  d.prepare('INSERT INTO baglar(ts, updated, a, tur, b, notu, kaynak) VALUES (?, ?, ?, ?, ?, NULL, ?)').run(t, t, v.id, TEKIL_AKRABA[kok][1], sahip.id, kaynak);
 }
 
-function kur(store, { ad, tur = 'kisi' }) {
+function kur(store, { ad, tur = 'kisi', kaynak = 'sahip' }) {
   const t = store.now();
-  const temiz = kirp(ad, 120);
+  let temiz = kirp(ad, 120);
   if (!temiz) throw new Error('Ad boş olamaz.');
   if (KIMIN_AKRABASI.test(temiz)) throw new Error(`"${temiz}" bir ad değil (kimin?). Sahibinin akrabasıysa onun ağzından yaz ("Babam", "Ablam") ya da adını kullan; sonra iliski_kur ile sahibine bağla.`);
   // Ayni akraba ikinci kez kurulmasin (Hasan: "Babam", "Hasan'ın babası", "Behçet amca" uc ayri kayit oldu)
-  const kok = akrabaKoku(temiz);
+  const kok = akrabaKoku(temiz, sahipAdi(store));
+  const buKok = kokuBu(store);
   if (kok) {
     const sahip = sahipVarlik(store);
-    const var_ = hepsiHam(store).find((v) => v.id !== sahip.id && (akrabaKoku(v.ad) === kok || v.adlar.some((x) => akrabaKoku(x) === kok)
+    const var_ = hepsiHam(store).find((v) => v.id !== sahip.id && (buKok(v) === kok
       || db(store).prepare('SELECT 1 FROM baglar WHERE a = ? AND b = ? AND lower(tur) LIKE ?').get(v.id, sahip.id, `${kok}%`)));
     if (var_) throw new Error(`Sahibinin bu akrabası zaten kayıtlı: #${var_.id} ${var_.ad}. Yeni kayıt açma; ona ekle (ad: "#${var_.id}", takma: "${temiz}").`);
+    temiz = TEKIL_AKRABA[kok][0];
   }
   const tr = TURLER.includes(tur) && tur !== 'sahip' ? tur : 'kisi';
-  return getir(store, Number(db(store).prepare('INSERT INTO varliklar(ts, updated, ad, tur) VALUES (?, ?, ?, ?)').run(t, t, temiz, tr).lastInsertRowid));
+  const v = getir(store, Number(db(store).prepare('INSERT INTO varliklar(ts, updated, ad, tur) VALUES (?, ?, ?, ?)').run(t, t, temiz, tr).lastInsertRowid));
+  akrabaBagla(store, v, kaynak);
+  return v;
 }
 
 // Bulamazsa kurar; birden fazla eslesirse hata (hangisi oldugunu soylesin)
-function tekBulKur(store, ad, tur) {
+function tekBulKur(store, ad, tur, kaynak) {
   const l = bul(store, ad);
   if (l.length > 1) throw new Error(`"${ad}" birden fazla varlıkla eşleşiyor (${l.slice(0, 4).map((v) => `#${v.id} ${v.ad}`).join(', ')}); #id ile söyle.`);
   if (!l.length && /^#\d+$/.test(String(ad).trim())) throw new Error(`${ad} diye bir varlık yok.`);
-  return l[0] || kur(store, { ad, tur });
+  return l[0] || kur(store, { ad, tur, kaynak });
+}
+
+// Yon: "sahibim → müşterisi → Kuzey Ajans" yazildi ama Kuzey Ajans'in kendisi "müşteri" diye etiketli: bag ters kurulmus
+// (Persona 17). Yalniz etiket acikca karsi tarafi gosteriyorsa cevrilir.
+const rolKoku = (tur) => norm(tur).replace(/s[iu]$/, '');
+const tersMi = (a, tur, b) => a.tur === 'sahip' && rolKoku(tur) !== norm(tur) && (b.etiketler || []).some((e) => norm(e) === rolKoku(tur));
+function yonDuzelt(store, v) {
+  if (v.tur === 'sahip' || !v.etiketler?.length) return;
+  const d = db(store);
+  const sahip = sahipVarlik(store);
+  for (const g of d.prepare('SELECT * FROM baglar WHERE a = ? AND b = ?').all(sahip.id, v.id)) {
+    if (!tersMi(sahip, g.tur, v)) continue;
+    if (d.prepare('SELECT 1 FROM baglar WHERE a = ? AND b = ? AND lower(tur) = lower(?)').get(v.id, sahip.id, g.tur)) d.prepare('DELETE FROM baglar WHERE id = ?').run(g.id);
+    else d.prepare('UPDATE baglar SET a = ?, b = ?, updated = ? WHERE id = ?').run(v.id, sahip.id, store.now(), g.id);
+  }
+}
+
+// Sahibi kisiyi tanitinca "kimligi dogrulanmadi" bilgisi bayattir. Yalniz o cumlecik duser; satirda baska bilgi varsa kalir.
+const DOGRULANMADI = /doğrulanmad|doğrulayamad|doğrulanmam|kim olduğu (belli değil|bilinmiyor)|(olarak|diye) tanıtıyor/iu;
+export function tanitildi(store, id) {
+  const d = db(store);
+  for (const r of d.prepare("SELECT id, bilgi FROM varlik_bilgi WHERE varlik = ? AND kaynak LIKE 'olay%'").all(id)) {
+    if (!/doğrulanmad|doğrulayamad|doğrulanmam|kim olduğu (belli değil|bilinmiyor)/iu.test(r.bilgi)) continue;
+    const kalan = r.bilgi.split(/(?<=[;.!?])\s+/u).filter((c) => !DOGRULANMADI.test(c)).join(' ').replace(/;\s*$/, '.').trim();
+    if (kalan) d.prepare('UPDATE varlik_bilgi SET bilgi = ? WHERE id = ?').run(kalan, r.id);
+    else d.prepare('DELETE FROM varlik_bilgi WHERE id = ?').run(r.id);
+  }
 }
 
 function yaz(store, v) {
+  // Ayni kimlik iki kez durmasin (eski kayitlarda parantezli adlar birikti)
+  v.kimlikler = v.kimlikler.filter((k, i) => v.kimlikler.findIndex((x) => x.kanal === k.kanal && norm(x.deger) === norm(k.deger)) === i);
   db(store).prepare('UPDATE varliklar SET ad = ?, tur = ?, adlar = ?, kimlikler = ?, etiketler = ?, updated = ? WHERE id = ?')
     .run(v.ad, v.tur, JSON.stringify(v.adlar.slice(0, 20)), JSON.stringify(v.kimlikler.slice(0, 20)), JSON.stringify((v.etiketler || []).slice(0, ETIKET_EN_COK)), store.now(), v.id);
 }
@@ -155,10 +211,11 @@ function etiketEkle(v, yeni) {
 
 // Tanimak: varligi kur ya da bul; takma ad, kanal kimligi ve bilgi ekle. kaynak: 'sahip' | 'olay:<kaynak>'
 export function tani(store, { ad, tur, takma = [], kanal = null, deger = null, bilgi = null, etiketler = null, kaynak = 'sahip' }) {
-  const v = tekBulKur(store, ad, tur);
+  const v = tekBulKur(store, ad, tur, kaynak);
   if (etiketler) etiketEkle(v, etiketler);
   if (tur && TURLER.includes(tur) && tur !== 'sahip' && v.tur !== 'sahip') v.tur = tur;
   for (const t of (Array.isArray(takma) ? takma : String(takma || '').split(',')).map((x) => kirp(x, 80)).filter(Boolean)) {
+    if (KIMIN_AKRABASI.test(t)) continue; // "babası" bir ad degil
     if (norm(t) !== norm(v.ad) && !v.adlar.some((x) => norm(x) === norm(t))) v.adlar.push(t);
   }
   if (kanal || deger) {
@@ -172,6 +229,9 @@ export function tani(store, { ad, tur, takma = [], kanal = null, deger = null, b
     if (!v.kimlikler.some((x) => x.kanal === k && kimlikTutar(x, yeni.deger))) v.kimlikler.push(yeni);
   }
   yaz(store, v);
+  akrabaBagla(store, v, kaynak);
+  yonDuzelt(store, v);
+  if (kaynak === 'sahip' && (bilgi || etiketler)) tanitildi(store, v.id);
   if (bilgi) bilgiEkle(store, v.id, bilgi, kaynak);
   return getir(store, v.id);
 }
@@ -207,19 +267,42 @@ export function bilgiEkle(store, id, bilgi, kaynak = 'sahip') {
   const b = cumleKirp(bilgi, BILGI_EN_COK);
   if (!b) return null;
   const d = db(store);
-  const ayni = d.prepare('SELECT id FROM varlik_bilgi WHERE varlik = ? AND lower(bilgi) = lower(?)').get(id, b);
-  if (ayni) return Number(ayni.id);
+  // Ayni sey ikinci kez yazilmaz: noktalama farki, eskisinin parcasi ya da eskisini iceren daha dolu cumle (o eskisinin yerine
+  // gecer). Fark olumsuzluk ya da zaman bildiriyorsa ("artık", "değil") ayri bilgidir. Sahibinin sozu olaydan gelenle degismez.
+  const soz = (s) => new Set(norm(s).replace(/\./g, ' ').split(' ').filter(Boolean));
+  const icinde = (x, y) => [...x].every((w) => y.has(w)) && ![...y].some((w) => !x.has(w) && /^(degil|yok|artik|eskiden|hic|not|never|no)$/.test(w));
+  const yeni = soz(b);
+  const olaydan = String(kaynak).startsWith('olay');
+  for (const r of d.prepare('SELECT id, bilgi, kaynak FROM varlik_bilgi WHERE varlik = ? ORDER BY id DESC').all(id)) {
+    const eski = soz(r.bilgi);
+    if (icinde(yeni, eski)) return Number(r.id);
+    if (eski.size >= 2 && icinde(eski, yeni) && (!olaydan || String(r.kaynak).startsWith('olay'))) {
+      d.prepare('UPDATE varlik_bilgi SET ts = ?, bilgi = ?, kaynak = ? WHERE id = ?').run(store.now(), b, kaynak, r.id);
+      d.prepare('UPDATE varliklar SET updated = ? WHERE id = ?').run(store.now(), id);
+      return Number(r.id);
+    }
+  }
   d.prepare('UPDATE varliklar SET updated = ? WHERE id = ?').run(store.now(), id);
   return Number(d.prepare('INSERT INTO varlik_bilgi(ts, varlik, bilgi, kaynak) VALUES (?, ?, ?, ?)').run(store.now(), id, b, kaynak).lastInsertRowid);
 }
 
 // Bag: "a tur b" (Ahmet sahibi Yılmaz Kırtasiye). Yoksa varliklar kurulur; ayni bag tekrar acilmaz.
 export function bagla(store, { a, tur, b, aTur, bTur, notu = null, kaynak = 'sahip' }) {
-  const t = kirp(tur, 60);
+  // "müşterisi (Kuzey Ajans)": parantez bagin notudur; tur olarak kalirsa ayni bag ikinci kez acilir
+  const ek = String(tur || '').match(/^\s*(.+?)\s*\(([^()]+)\)\s*$/u);
+  const t = kirp(ek ? ek[1] : tur, 60);
+  if (ek && !notu) notu = ek[2];
   if (!t) throw new Error('Bağın türü boş olamaz (ör. sahibi, kardeşi, çalışıyor).');
   if (KANAL_ETIKETI.test(norm(t))) throw new Error(`"${t}" bir ilişki değil, kanal bilgisi (varlik_tani ile kimlik olarak yaz). Bağ ancak ilişki biliniyorsa kurulur: arkadaşı, hocası, sınıf arkadaşı…`);
-  const va = tekBulKur(store, a, aTur);
-  const vb = tekBulKur(store, b, bTur);
+  // ("annesi", "annesi", "sahibim"): kimin annesi oldugu belli, "Annem" diye kaydedilir
+  const akraba = String(a ?? '').toLocaleLowerCase('tr').trim().match(/^(babaanne|anneanne|baba|anne|dede|eş|koca|karı)(s[ıi]|[ıi])$/u)?.[1];
+  if (akraba && bul(store, b)[0]?.tur === 'sahip') {
+    const o = hepsiHam(store).find((v) => kokuBu(store)(v) === akraba);
+    a = o ? `#${o.id}` : TEKIL_AKRABA[akraba][0];
+  }
+  let va = tekBulKur(store, a, aTur, kaynak);
+  let vb = tekBulKur(store, b, bTur, kaynak);
+  if (tersMi(va, t, vb)) [va, vb] = [vb, va];
   if (va.id === vb.id) throw new Error('Bir varlık kendisine bağlanamaz.');
   // Tekil akraba bagi (babasi, annesi, esi...) sahibine ikinci kez baska biriyle kurulmaz: ayni kisi iki kayit olmasin
   // (Hasan: "Behçet amca" ve "babam" ikisi de babasi oldu). Ayniysa birlestirilir.
@@ -229,6 +312,7 @@ export function bagla(store, { a, tur, b, aTur, bTur, notu = null, kaynak = 'sah
     const baska = db(store).prepare('SELECT a FROM baglar WHERE b = ? AND a != ? AND lower(tur) LIKE ?').get(sahipId, va.id, `${tekil}%`);
     if (baska) { const o = getir(store, baska.a); throw new Error(`Sahibinin ${t} zaten kayıtlı: #${o.id} ${o.ad}. Aynı kişiyse varlik_birlestir ile birleştir (kalan: "#${o.id}", katılan: "#${va.id}").`); }
   }
+  if (kaynak === 'sahip' && vb.id === sahipId) tanitildi(store, va.id);
   const d = db(store);
   const now = store.now();
   const ayni = d.prepare('SELECT id FROM baglar WHERE a = ? AND b = ? AND lower(tur) = lower(?)').get(va.id, vb.id, t);
@@ -312,7 +396,7 @@ function baglari(store, id) {
     JOIN varliklar va ON va.id = g.a JOIN varliklar vb ON vb.id = g.b WHERE g.a = ? OR g.b = ? ORDER BY g.id`).all(id, id);
 }
 const TUR_ADI = { kisi: 'kişi', ajan: 'ajan (kişilik atfedilen)', isyeri: 'iş yeri', kurum: 'kurum', yer: 'yer', sey: 'şey', sahip: 'sahibin' };
-const KANAL_ADI = { whatsapp: 'WhatsApp', eposta: 'e-posta', telegram: 'Telegram', bildirim: 'bildirim', telefon: 'telefon' };
+const KANAL_ADI = { whatsapp: 'WhatsApp', eposta: 'e-posta', telegram: 'Telegram', discord: 'Discord', bildirim: 'bildirim', telefon: 'telefon' };
 const isaret = (k) => (String(k).startsWith('olay') ? ' (olaydan)' : '');
 
 // Bir bagin bu varliktan bakinca cumlesi: "Yılmaz Kırtasiye'nin sahibi" / "sahibi: Ahmet"
@@ -341,6 +425,11 @@ export function kart(store, id, { kisa = false } = {}) {
 // Olayin kimden alanlari hangi varliklar? (kanal kimligi once; yoksa ad/takma ad)
 export function olayinVarliklari(store, ev) {
   const d = ev?.data && typeof ev.data === 'object' ? ev.data : {};
+  // Misafir (Discord/Telegram'dan yazan): yalniz benzersiz kullanici adiyla taninir; gorunen adi herkes secebilir (taklit)
+  if (ev?.source === 'misafir') {
+    if (!d.kullanici) return [];
+    return hepsiHam(store).filter((v) => v.kimlikler.some((k) => k.kanal === d.kanal && kimlikTutar(k, d.kullanici))).map((v) => ({ v, kimlikle: true }));
+  }
   const alan = [d.kimden, d.sohbet, d.baslik, d.from, d.gonderen].filter(Boolean).map(String);
   if (!alan.length) return [];
   const kanal = { whatsapp: 'whatsapp', eposta: 'eposta', telegram: 'telegram', bildirim: 'bildirim' }[String(ev.source)] || null;
@@ -364,7 +453,7 @@ export function metindekiler(store, metin) {
 // Muhakeme baglami: bu olaylarin ve metnin ilgili oldugu varliklar (en fazla 5 kart). Kanal kimligiyle taninanlar isaretli.
 export function baglamMetni(store, { olaylar = [], metin = '', yalnizTanidiklar = false } = {}) {
   const sec = new Map();
-  for (const e of olaylar) for (const { v, kimlikle } of olayinVarliklari(store, e)) if (!sec.has(v.id)) sec.set(v.id, kimlikle ? `${KANAL_ADI[e.source] || e.source} kimliğinden tanıdın` : 'adından');
+  for (const e of olaylar) for (const { v, kimlikle } of olayinVarliklari(store, e)) if (!sec.has(v.id)) sec.set(v.id, kimlikle ? `${KANAL_ADI[e.source] || KANAL_ADI[e.data?.kanal] || e.source} kimliğinden tanıdın` : 'adından');
   for (const v of metindekiler(store, metin)) if (!sec.has(v.id)) sec.set(v.id, 'adı geçiyor');
   const ids = [...sec.keys()].slice(0, 5);
   // Olaydaki "kimden" taninmiyorsa: yeni biri olabilir

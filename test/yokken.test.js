@@ -19,6 +19,7 @@ test('yokken: söylediklerin, önemli olaylar ve bekleyen izinler; tepki verdikl
   store.addAction({ tool: 'baskasina_mesaj', args: { kisi: 'Ayşe', mesaj: 'tamam' }, tier: 'sorarak', status: 'onay_bekliyor' });
   const t = yokkenOzeti(store, since);
   assert.match(t, /sana 2 şey söyledin: "Hocadan e-posta: vize salonu değişti, A105\."/);
+  assert.match(t, /gördüğü belli değil/);
   assert.doesNotMatch(t, /Kargo/);
   assert.match(t, /önemli gördüğün 1 olay oldu \(1 WhatsApp\)/);
   assert.match(t, /1 izin sorun cevap bekliyor/);

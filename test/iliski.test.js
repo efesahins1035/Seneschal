@@ -168,3 +168,98 @@ test('ilişki bilgisi sınırda yarım kelimede ya da virgülde kesilmez', async
   assert.ok(tek.endsWith('kelime…') && tek.length <= BILGI_EN_COK);
   assert.equal(cumleKirp('kısa bilgi'), 'kısa bilgi');
 });
+
+// Persona 17 (2026-12-24 koşusu): koşunun ilişki kayıtlarında görülen hatalar
+const kur17 = () => { const store = openDb(':memory:'); store.set('kimlik', { ad: 'Vera', sahip: { ad: 'Ada' } }); return store; };
+const sahibeBag = (store, id) => I.liste(store).find((v) => v.id === id).baglar.filter((g) => g.a === id && g.b_tur === 'sahip').map((g) => g.tur);
+
+test('ilişki: sahibin annesi hangi biçimde söylenirse söylensin sahibine bağlanır; başkasının annesi bağlanmaz', () => {
+  for (const kurucu of [
+    (s) => I.bagla(s, { a: 'annesi', tur: 'annesi', b: 'sahibim' }).a,
+    (s) => I.bagla(s, { a: 'Kemal', tur: 'yaşıyor (birlikte)', b: "Ada'nın annesi" }).b,
+    (s) => I.tani(s, { ad: 'Annem', kaynak: 'olay:whatsapp' }),
+  ]) {
+    const store = kur17();
+    const v = kurucu(store);
+    assert.equal(I.getir(store, v.id).ad, 'Annem');
+    assert.deepEqual(sahibeBag(store, v.id), ['annesi']);
+  }
+  const store = kur17();
+  const annem = I.tani(store, { ad: 'Annem' });
+  const z = I.tani(store, { ad: "Zeynep'in annesi" });
+  assert.notEqual(z.id, annem.id);
+  assert.deepEqual(sahibeBag(store, z.id), []);
+  assert.throws(() => I.bagla(store, { a: 'annesi', tur: 'annesi', b: 'Zeynep' }), /kimin/);
+  // Adıyla kayıtlı baba "Babam" takma adını alınca ikinci bağ açılmaz
+  const k = I.bagla(store, { a: 'Kemal', tur: 'babası', b: 'sahibim' }).a;
+  I.tani(store, { ad: 'Kemal', takma: 'Babam' });
+  assert.deepEqual(sahibeBag(store, k.id), ['babası']);
+});
+
+test('ilişki: müşteri etiketli ajansa sahibi "müşterisi" diye bağlanırsa yön düzelir; etiketsizse dokunulmaz', () => {
+  const store = kur17();
+  I.tani(store, { ad: 'Kuzey Ajans', tur: 'isyeri', etiketler: 'müşteri, ajans' });
+  const r = I.bagla(store, { a: 'sahibim', tur: 'müşterisi', b: 'Kuzey Ajans' });
+  assert.equal(r.a.ad, 'Kuzey Ajans');
+  assert.equal(r.b.tur, 'sahip');
+  // Etiket sonradan gelirse de düzelir
+  const m = I.bagla(store, { a: 'sahibim', tur: 'müşterisi', b: 'Mavi Kafe', bTur: 'isyeri' }).b;
+  assert.deepEqual(sahibeBag(store, m.id), []);
+  I.tani(store, { ad: 'Mavi Kafe', etiketler: 'müşteri' });
+  assert.deepEqual(sahibeBag(store, m.id), ['müşterisi']);
+  const b = I.bagla(store, { a: 'sahibim', tur: 'müşterisi', b: 'Örnek Banka', bTur: 'kurum' });
+  assert.equal(b.a.tur, 'sahip');
+});
+
+test('ilişki: parantezli WhatsApp adı kendisiyle eşleşir, ikinci kez eklenmez, başka parantezle karışmaz', () => {
+  const store = kur17();
+  for (let i = 0; i < 3; i++) I.tani(store, { ad: 'Bora', kanal: 'whatsapp', deger: 'Bora (Kuzey)' });
+  const v = I.bul(store, 'Bora')[0];
+  assert.equal(v.kimlikler.length, 1);
+  assert.equal(I.olayinVarliklari(store, { source: 'whatsapp', data: { kimden: 'Bora (Kuzey)' } })[0]?.v.id, v.id);
+  assert.equal(I.olayinVarliklari(store, { source: 'whatsapp', data: { kimden: 'Bora (Güney)' } }).length, 0);
+});
+
+test('ilişki: sahibi tanıtınca "kimliği doğrulanmadı" düşer, satırdaki başka bilgi kalır', () => {
+  const store = kur17();
+  const v = I.tani(store, { ad: 'Zeynep', bilgi: "Discord'dan yazdı, kendini kanka olarak tanıtıyor; kimliği henüz doğrulanmadı.", kaynak: 'olay:olay' });
+  I.bilgiEkle(store, v.id, 'Moda\'da oturuyor; kimliği doğrulanmadı.', 'olay:olay');
+  I.tani(store, { ad: 'Zeynep', bilgi: 'Vera\'yı biliyor', kaynak: 'olay:olay' });
+  assert.match(I.kart(store, v.id), /doğrulanmadı/, 'olay kendi kendini doğrulayamaz');
+  I.bagla(store, { a: 'Zeynep', tur: 'en yakın arkadaşı', b: 'sahibim' });
+  const k = I.kart(store, v.id);
+  assert.doesNotMatch(k, /doğrulanmadı|tanıtıyor/);
+  assert.match(k, /Moda'da oturuyor/);
+});
+
+test('ilişki: aynı bilgi iki kez yazılmaz; olumsuzluk ve zaman farkı ayrı bilgidir; olay sahibin sözünü değiştirmez', () => {
+  const store = kur17();
+  const v = I.tani(store, { ad: 'Kemal' });
+  const l = () => I.liste(store).find((x) => x.id === v.id).bilgiler.map((b) => b.bilgi);
+  I.bilgiEkle(store, v.id, "Şeker hastası, Bursa'da yaşıyor");
+  I.bilgiEkle(store, v.id, "Şeker hastası, Bursa'da yaşıyor.");
+  I.bilgiEkle(store, v.id, "Emekli; şeker hastası, Bursa'da yaşıyor.");
+  assert.deepEqual(l(), ["Emekli; şeker hastası, Bursa'da yaşıyor."]);
+  I.bilgiEkle(store, v.id, "Emekli değil; şeker hastası, Bursa'da yaşıyor.");
+  assert.equal(l().length, 2);
+  I.bilgiEkle(store, v.id, "Emekli; şeker hastası, Bursa'da yaşıyor, 7.500 TL istiyor.", 'olay:whatsapp');
+  assert.equal(l().length, 3);
+});
+
+test('ilişki: Discord misafiri yalnız kullanıcı adıyla tanınır; aynı görünen adı taşıyan tanınmaz', () => {
+  const store = kur17();
+  const v = I.tani(store, { ad: 'Zeynep', kanal: 'discord', deger: '@zeyno.k' });
+  const ev = (kullanici) => ({ source: 'misafir', kind: 'not', data: { anahtar: 'discord:1', kanal: 'discord', kullanici, kimden: 'Zeynep' } });
+  assert.equal(I.olayinVarliklari(store, ev('zeyno.k'))[0]?.v.id, v.id);
+  assert.equal(I.olayinVarliklari(store, ev('zeynep_yedek')).length, 0);
+  assert.match(I.baglamMetni(store, { olaylar: [ev('zeyno.k')] }), /Discord kimliğinden tanıdın/);
+});
+
+test('ilişki: parantezli bağ türü aynı bağı ikinci kez açmaz; "babası" takma ad olmaz', () => {
+  const store = kur17();
+  const r = I.bagla(store, { a: 'Bora', tur: 'müşterisi', b: 'sahibim' });
+  const r2 = I.bagla(store, { a: 'Bora', tur: 'müşterisi (Kuzey Ajans)', b: 'sahibim', kaynak: 'olay:icsel' });
+  assert.equal(r2.id, r.id);
+  assert.match(I.kart(store, r.a.id), /müşterisi → #\d+ Ada \(Kuzey Ajans\)/);
+  assert.deepEqual(I.tani(store, { ad: 'Kemal', takma: 'Babam, babası' }).adlar, ['Babam']);
+});

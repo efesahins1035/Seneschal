@@ -14,5 +14,16 @@ const HAZARD = new RegExp([
   'smoke (alarm|detector)', 'fire alarm', 'gas leak', 'carbon monoxide', 'intruder alarm', 'fall detected', 'd[üu][şs]me alg[ıi]land[ıi]',
 ].join('|'), 'iu');
 
+// Tanidik birinin gulerek yazdigi "seni öldürürüm 😂" zorunlu alarm degildir; olay yine zihne gider, model bakar.
+// Yalniz bu kalip icin ve yalniz mesajin kendisinde gulme varsa; kayitsiz numara ya da baska bir tehlike isareti varsa alarm surer.
+const SAKA_SOZ = /[öo]ld[üu]r[üu]r[üu]m/giu;
+const GULME = /[😂🤣😆😅😄😁😹]|(^|[^\p{L}])(ha(ha)+h?|(ah)?ahah\p{L}*|sjsj\p{L}*|kdkd\p{L}*|xd+|lol)(?!\p{L})/iu;
+const NUMARA = /\+?\d[\d\s()-]{8,}\d/;
+const saka = (t) => { const m = t.split('sohbetin öncesi:')[0]; return !NUMARA.test(m) && GULME.test(m) && !HAZARD.test(t.replace(SAKA_SOZ, ' ')); };
+
 // Sahibinin kendi sohbet mesajlari degil, dunyadan gelen olaylar (ev, telefon, WhatsApp, e-posta...)
-export const isHazard = (e) => Boolean(e && !['web', 'telegram', 'discord', 'kendim', 'ritim', 'gorunum'].includes(e.source) && HAZARD.test(String(e.text || '').toLocaleLowerCase('tr')));
+export const isHazard = (e) => {
+  if (!e || ['web', 'telegram', 'discord', 'kendim', 'ritim', 'gorunum'].includes(e.source)) return false;
+  const t = String(e.text || '').toLocaleLowerCase('tr');
+  return HAZARD.test(t) && !saka(t);
+};

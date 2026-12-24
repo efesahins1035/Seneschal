@@ -95,7 +95,7 @@ export function startRhythm({ bus, store, everyMs = 60e3, measure = presence, gi
       for (const e of events) {
         let ek = '';
         try { ek = e.since && yokken ? yokken(e.since) : ''; } catch { /* ozet olmadi */ }
-        bus.publish({ source: 'ritim', kind: e.kind, text: ek ? `${e.text} ${ek}` : e.text });
+        bus.publish({ source: 'ritim', kind: e.kind, text: ek ? `${e.text} ${ek}` : e.text, ...(e.since ? { data: { since: e.since } } : {}) });
       }
     } catch { /* olculemedi: bir sonraki dakika */ } finally { busy = false; }
   };

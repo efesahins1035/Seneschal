@@ -33,6 +33,7 @@ import { kurulumSatiri, uzakMi } from './mcp.js';
 import * as odakMod from '../mind/odak.js';
 import { ayar } from '../core/ayar.js';
 import * as misafir from '../mind/misafir.js';
+import { soylendi, ayniTutar } from '../mind/mola.js';
 
 // Sahibin istedigi hatirlatma kurulduktan sonra dogrulanacak iki durum (oyun alani Persona 18, 2026-12-20):
 // "9da" sabah mi aksam mi belli degilken sabaha kuruldu; ayni saatte baska bir hatirlatma zaten var
@@ -185,6 +186,29 @@ export function gundemCapasi(store, mesaj) {
 }
 // Mesaj kalemlerden herhangi birine uyuyor mu (ayni isin kopya kalemleri tek sayilir)
 const capaUyarHerhangi = (kalem, metin) => (kalem.esler || [kalem]).some((g) => capaUyar(g, metin));
+
+// Sahibinden cevap bekleyen durtme ("Bora'nın 17:30 sorusu hâlâ cevapsız", '"at" demen yeter'): konusu kisi adi (kesme
+// isaretiyle ek alan ozel ad) ve saattir. Cumle her seferinde baska kuruldugu icin benzerlik ve gundem sayaci kaciriyordu
+// (Persona 17: ayni soru iki gunde yedi kez).
+const CEVAP_ISTER = /cevapsız|cevab?p?\p{L}* ([\p{L}\d:]+ )?(bekli|vermedi|yok|gitmedi|gelmedi)|(?<!\p{L})(dersen|demen|onay verirsen)(?!\p{L})|(diyeyim|diyelim) mi|(evet|at|gönder|yap)["”']? (de|yeter)|onayda|onayını bekli|ister misin|teyit|(ayım|eyim|ayam|eyem) mı|(ayım|eyim) mi|dönüş (git|yap)/iu;
+const OZEL_DEGIL = /^(ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık|pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar|whatsapp|telegram|discord)$/iu;
+const durtmeKonusu = (t) => new Set([
+  ...[...String(t).matchAll(/(?<!\p{L})(\p{Lu}\p{Ll}{2,})['’]\p{Ll}/gu)].map((m) => m[1]).filter((a) => !OZEL_DEGIL.test(a)).map(trFold),
+  ...(String(t).match(/(?<!\d)\d{1,2}:\d{2}(?!\d)/g) || []),
+]);
+export function durtmeSayisi(store, mesaj) {
+  if (!CEVAP_ISTER.test(mesaj)) return null;
+  const db = store.db;
+  const eski = db.prepare("SELECT ts, text FROM messages WHERE role = 'seneschal' AND ts >= ? AND urgency IN ('normal', 'acil') AND channel NOT IN ('rapor', 'onay') ORDER BY id DESC LIMIT 80").all(store.now() - 72 * 3600e3).filter((m) => CEVAP_ISTER.test(m.text));
+  let en = null;
+  for (const konu of durtmeKonusu(mesaj)) {
+    // Sahibi konuyu andiysa sayac ondan sonra baslar
+    const dedi = db.prepare("SELECT ts, text FROM messages WHERE role = 'sahip' AND ts >= ? ORDER BY id DESC LIMIT 200").all(store.now() - 72 * 3600e3).find((m) => trFold(m.text).includes(konu))?.ts ?? 0;
+    const n = eski.filter((m) => m.ts > dedi && durtmeKonusu(m.text).has(konu)).length;
+    if (!en || n > en.n) en = { konu, n };
+  }
+  return en;
+}
 
 // Sahibin konusu: giden mesajin, sahibin son 60 gunde yazdigi hangi mesajin konusunu surdurdugu (ortak icerik kokleri)
 const SIRADAN = new Set(['bugun', 'yarin', 'simdi', 'sonra', 'kadar', 'daha', 'gibi', 'bunu', 'buna', 'olan', 'olarak', 'hala', 'uygun', 'gerek', 'lazim', 'senin', 'benim', 'sana', 'bana', 'zaman', 'saat', 'hemen', 'gece', 'sabah', 'aksam', 'hafta', 'icin', 'ama', 'iyi', 'olur', 'olsun', 'var', 'yok', 'diye', 'gore', 'veya', 'ya', 'cok', 'biraz', 'ilk', 'son', 'yine', 'tekra', 'devam', 'durum', 'gorun', 'acik', 'kontr', 'unutm', 'halle', 'etmen', 'yapma', 'baska'].map((w) => w.slice(0, 5)));
@@ -466,13 +490,25 @@ export const tools = [
         const ayniMetin = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 3600e3)
           .some((m) => trFold(m.text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === trFold(mesaj).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
         if (ayniMetin) return 'Söylenmedi: aynı mesajı az önce gönderdin.';
+        // Bekletilen harcama haberi yeni gittiyse ayni tutar 6 saat icinde baska cumleyle yeniden sorulmaz
+        const ayniHarcama = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 15").all(gate.store.now() - 6 * 3600e3).some((m) => ayniTutar(m.text, mesaj));
+        if (ayniHarcama) return 'Söylenmedi: bu tutarı son saatlerde zaten haber verdin. Mesajda başka bir konu varsa yalnız onu yaz.';
       }
+      // Ayni kisi/saat icin cevap isteyen durtme uc gunde en cok iki kez (sahibi o konuda bir sey demediyse)
+      if (ilkAciliyet !== 'acil' && aciliyet !== 'sessiz' && trigger !== 'sahip' && !zamanli && gate?.store && (!event || ['kendim', 'ritim', 'beklenti', 'saat', 'gorunum'].includes(event.source))) {
+        const d = durtmeSayisi(gate.store, mesaj);
+        if (d && d.n >= 2) return `Söylenmedi: "${d.konu}" için cevabını üç günde ${d.n} kez istedin. Sahibin biliyor; o bir şey söyleyene kadar bu soruyu bırak. Mesajda başka bir konu varsa yalnız onu yaz.`;
+      }
+      // Donuste bir kez hatirlatma: sahibi yokken giden ve tepki almayan bildirim, donus aninda tekrar sayilmaz (ozet "tek
+      // cumleyle haber ver" diyor, tekrar engeli ise susturuyordu). Donusten sonra soylenen yine sayilir: ikinci kez gitmez.
+      const yoklukBasi = event?.source === 'ritim' && ['donus', 'gun_basi'].includes(event.kind) ? Number(event.data?.since) || 0 : 0;
+      const yokkenGitti = (m) => { if (!yoklukBasi || m.ts < yoklukBasi || m.ts > event.ts) return false; try { return !JSON.parse(m.meta || 'null')?.tepki; } catch { return true; } };
       // Ayni hatirlatma 6 saat icinde ikinci kez gitmez (jüri sabahi 08:00, 09:30, 10:00 ayni mesaj); bekleyen sozler de sayilir
       // (Kisa mesajlar karsilastirilmaz: "Grupta 3 yeni mesaj" gibi ayri olaylar birbirine benzer gorunur)
       // Zamanli not da kapsanir (iki ayri not ayni soruyu iki kez sordurmasin); "hatirlatacagim" sozu tekrar sayilmaz
       const cevapsizTuru = event?.source === 'beklenti' && event?.kind === 'cevapsiz';
       if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && yeni.size >= 5 && gate?.store && !cevapsizTuru) {
-        const once = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 15").all(gate.store.now() - 6 * 3600e3).map((m) => m.text)
+        const once = gate.store.db.prepare("SELECT ts, text, meta FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 15").all(gate.store.now() - 6 * 3600e3).filter((m) => !yokkenGitti(m)).map((m) => m.text)
           .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
         const bekleyen = (gate.store.get('mola_bekleyen', []) || []).map((b) => b.mesaj);
         if ([...once, ...bekleyen].some((t) => benzerMi(t, 0.6))) return 'Söylenmedi: bunu son saatlerde zaten söyledin (ya da söylemek üzere bekliyor). Yeni bir şey yoksa tekrar etme.';
@@ -481,7 +517,7 @@ export const tools = [
         const kendiliginden = !zamanli && (!event || ['kendim', 'ritim', 'beklenti', 'saat', 'gorunum'].includes(event.source));
         if (kendiliginden && bankaKontrolu(mesaj)) return 'Söylenmedi: harcama ya da havale bildirimi geldiğinde haber verildi; "doğrula" diye takip etme. Mesajda başka bir konu varsa yalnız onu yaz.';
         if (kendiliginden) {
-          const gun = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 40").all(gate.store.now() - 24 * 3600e3).map((m) => m.text)
+          const gun = gate.store.db.prepare("SELECT ts, text, meta FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 40").all(gate.store.now() - 24 * 3600e3).filter((m) => !yokkenGitti(m)).map((m) => m.text)
             .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
           if (gun.some((t) => benzerMi(t, 0.4))) return 'Söylenmedi: bu konuyu son 24 saatte zaten açtın. Sahibin bir şey demediyse yeniden dürtme; yeni bir gelişme olursa söylersin.';
           // Acik bir isin her sabah yeniden soylenmesi (Persona 8: prova cakismasi 10 kez, Persona 10: ayni son tarih 11 kez): uc gunde en cok iki kez
@@ -536,7 +572,9 @@ export const tools = [
           const kokBenzer = (t, esik) => { const e = kelime(t); let k = 0; for (const w of yeni) if (e.has(w)) k++; return e.size > 0 && k / Math.min(yeni.size, e.size) >= esik; };
           const kurulu = gate.store.db.prepare('SELECT id, due, sahibine FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND due <= ?').all(gate.store.now() + 36 * 3600e3)
             .find((r) => kokBenzer(r.sahibine, 0.5));
-          if (kurulu) return `Söylenmedi: bu, kurulu bir hatırlatma (#${kurulu.id}, sıradaki ${whenText(kurulu.due)}). Hatırlatma kendi saatinde gider; önceden duyurma, sonradan "yaptın mı, geç geldi" diye yoklama.`;
+          // Yokken giden haberin donuste bir kez anilmasi duyuru degildir (model ayni turda sabaha hatirlatma da kurmus olabilir)
+          const donusHaberi = yoklukBasi && gate.store.db.prepare("SELECT ts, text, meta FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 40").all(yoklukBasi).some((m) => yokkenGitti(m) && kokBenzer(m.text, 0.4));
+          if (kurulu && !donusHaberi) return `Söylenmedi: bu, kurulu bir hatırlatma (#${kurulu.id}, sıradaki ${whenText(kurulu.due)}). Hatırlatma kendi saatinde gider; önceden duyurma, sonradan "yaptın mı, geç geldi" diye yoklama.`;
         }
       }
       // Guvenlik sorusu ("kendine zarar vermeyi dusunuyor musun") kendiliginden gunlerce yeniden sorulmaz (Zeynep: 3 gun ust uste);
@@ -574,6 +612,7 @@ export const tools = [
         return `Sahibin ${odak.dk} dakikadır ${odak.app} ile çalışıyor; bölmedin. İlk arasında (en geç 2 saatte) söylenecek. Tekrar söyleme.`;
       }
       const r = await say(mesaj, { urgency: aciliyet, ...(oturum != null ? { oturum } : {}), ...(olay ? { olay } : {}), ...(yol === 'sesli' && aciliyet !== 'sessiz' ? { yol: 'sesli' } : {}) });
+      if (gate?.store) soylendi(gate.store, mesaj); // bekleyen ayni haber ikinci kez gitmesin
       if (yol === 'sesli' && aciliyet !== 'sessiz' && r?.yol !== 'sesli') return `Bilgisayardan sesli söyleyemedim (${r?.neden || 'şu an uygun değil'}); bildirim olarak gitti (Telegram kuruluysa telefonuna sesli mesaj).`;
       if (r?.yol === 'sesli') return 'Sahibine bilgisayardan sesli söyledin; yazılı hali panelde duruyor.';
       return aciliyet === 'acil' ? "Sahibine acil bildirim gitti. Görmezse sırayla tekrar ulaşılır (Telegram, sonra bilgisayardan sesli); bunu sen yapma, tekrar tekrar yazma." : "Sahibine iletildi.";
@@ -831,7 +870,7 @@ export const tools = [
   {
     name: 'varlik_tani',
     description: "Sahibinin dünyasındaki bir kişiyi, iş yerini, kurumu ya da yeri tanı ve onun hakkında öğrendiğini yaz. Kullan: (1) Bir göndericinin kim olduğunu anladığında kanal kimliğini bağla (WhatsApp'taki 'Ahmet Yılmaz' aslında sahibinin 'amcam' dediği kişi → ad: 'amcam' ya da #id, kanal: whatsapp, deger: 'Ahmet Yılmaz' ya da numarası); bir kez bağlanınca o kanaldan geldiğinde kim olduğunu hep bilirsin. (2) Bir varlık hakkında kalıcı bir şey öğrendiğinde bilgi yaz: tek kısa cümle, en çok 160 harf ('Salı günleri dükkanı kapalı', 'emekli öğretmen'); zaten bilinenin tekrarını yazma. (3) Başka adlarını öğrendiğinde takma ekle ('Ahmet abi, amcam'). tur: kisi (gerçek insan) | ajan (kişilik atfedilen: birinin asistanı, adı ve karakteri olan bir bot) | isyeri | kurum | yer | sey. Şirket, hizmet, banka, abonelik ya da otomatik e-posta göndericisi KİŞİ DEĞİLDİR; onları ancak sahibinin hayatındaki bir kişiye bağlıysa ('Ahmet abinin kırtasiyesi') ya da sahibin kendisi ondan söz ediyorsa kurum/isyeri olarak kaydet, yoksa hiç kaydetme (gerekiyorsa hafızaya not yeter). Varlık yoksa kurulur. Emin değilsen bağlama; uydurma. Taklit ya da oltalama mesajı (sahte alan adından \"Hakan\" imzalı havale isteği gibi) gerçek kişinin yaptığı bir şey değildir; o kişinin kaydına yazma. Sahibinin kendisi için ad: 'sahibim'. Bir grupta (sınıf grubu gibi) yazan herkes sahibinin hayatındaki bir kişi değildir: sahibinle birebir konuşmadıkça ya da sahibin ondan söz etmedikçe kişi olarak kaydetme. etiketler: kim olduğunu tek bakışta söyleyen 1-3 kelimelik anahtar kelimeler, virgülle ('sınıf arkadaşı, ağlar dersi', 'amca, kırtasiyeci'); kanal adı ('WhatsApp kişisi') anahtar kelime değildir; adından ya da mesajlarından mesleği açıkça görünüyorsa (rehberde 'Ahmet Boyacı' ve 'dükkana boya kartelası geldi' → boyacı) onu da yaz; her tanımada güncelle. Sahibine olan bağı belliyse (hocası, ev arkadaşı, annesi) iliski_kur ile de yaz.",
-    parameters: { type: 'object', properties: { ad: { type: 'string', description: 'adı, takma adı ya da #id' }, tur: { type: 'string', enum: iliski.TURLER.filter((t) => t !== 'sahip') }, takma: { type: 'string', description: 'virgülle başka adları' }, kanal: { type: 'string', enum: ['whatsapp', 'eposta', 'telegram', 'bildirim', 'telefon'] }, deger: { type: 'string', description: 'o kanalda görünen ad, numara ya da adres' }, bilgi: { type: 'string' }, etiketler: { type: 'string', description: 'virgülle anahtar kelimeler' } }, required: ['ad'] },
+    parameters: { type: 'object', properties: { ad: { type: 'string', description: 'adı, takma adı ya da #id' }, tur: { type: 'string', enum: iliski.TURLER.filter((t) => t !== 'sahip') }, takma: { type: 'string', description: 'virgülle başka adları' }, kanal: { type: 'string', enum: iliski.KANALLAR }, deger: { type: 'string', description: 'o kanalda görünen ad, numara ya da adres' }, bilgi: { type: 'string' }, etiketler: { type: 'string', description: 'virgülle anahtar kelimeler' } }, required: ['ad'] },
     tier: 'serbest',
     run({ ad, tur, takma, kanal, deger, bilgi, etiketler }, { store, trigger, event }) {
       const olaydan = trigger !== 'sahip';
@@ -859,7 +898,7 @@ export const tools = [
     tier: 'serbest',
     run({ kimden, iliski: tur, kime, kimden_tur, kime_tur, not }, { store, trigger }) {
       const r = iliski.bagla(store, { a: kimden, tur, b: kime, aTur: kimden_tur, bTur: kime_tur, notu: not, kaynak: trigger === 'sahip' ? 'sahip' : `olay:${trigger || 'bilinmiyor'}` });
-      return `Bağ #${r.id}: #${r.a.id} ${r.a.ad} → ${tur} → #${r.b.id} ${r.b.ad}.`;
+      return `Bağ #${r.id}: #${r.a.id} ${r.a.ad} → ${tur} → #${r.b.id} ${r.b.ad}. (Okunuşu: ${r.a.ad}, ${r.b.ad} için "${tur}". Tersiyse iliski_sil ile silip yönünü düzelt.)`;
     },
   },
   {

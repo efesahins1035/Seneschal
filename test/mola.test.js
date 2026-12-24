@@ -98,3 +98,51 @@ test('bekleyen söz "sus"ta ve sessiz saatte söylenmez', () => {
   assert.equal(mola.tutulsunMu({ muted: false, inQuietHours: () => true }), true);
   assert.equal(mola.tutulsunMu({ muted: false, inQuietHours: () => false }), false);
 });
+
+// Persona 17: "17:00'ye 50 dakika kaldı" molaya bırakıldı, 19:00'da aynen gitti
+test('mola: mesajda bugün için saat geçiyorsa o saatten önce söylenir; yarının saati ve odak oturumu etkilenmez', () => {
+  const store = openDb(':memory:');
+  const t = Date.parse('2027-01-18T16:10:00+03:00');
+  store.now = () => t;
+  const son = (b) => { store.set('mola_bekleyen', []); mola.birak(store, b); return new Date(mola.bekleyenler(store)[0].son).toISOString(); };
+  const iki = new Date(t + 120 * dk).toISOString();
+  assert.equal(son({ mesaj: "Teslim 17:00'de, 50 dakika kaldı" }), new Date(t + 35 * dk).toISOString());
+  assert.equal(son({ mesaj: "16:15'te görüşme var" }), new Date(t).toISOString(), 'çok yakınsa beklemez');
+  assert.equal(son({ mesaj: "Yarın 17:00'de sunum var" }), iki);
+  assert.equal(son({ mesaj: "20 Ocak 17:00 sunumu için hazırlık" }), iki);
+  assert.equal(son({ mesaj: '14:00 toplantısı nasıl geçti?' }), iki, 'geçmiş saat');
+  assert.equal(son({ mesaj: "Teslim 17:00'de", enGecDk: 180 }), new Date(t + 180 * dk).toISOString());
+});
+
+test('mola: kalan süre söylendiği ana göre yazılır; süresi geçtiyse yazıldığı saat eklenir', () => {
+  const t = Date.parse('2027-01-18T16:10:00+03:00');
+  assert.equal(mola.kalanDuzelt("Teslime 50 dakika kaldı", t, t + 20 * dk), 'Teslime 30 dakika kaldı');
+  assert.equal(mola.kalanDuzelt('Sınava 3 saat var', t, t + 60 * dk), 'Sınava 2 saat var');
+  assert.equal(mola.kalanDuzelt('Teslime 50 dakika kaldı', t, t + 2 * dk), 'Teslime 50 dakika kaldı');
+  assert.equal(mola.kalanDuzelt('Teslime 50 dakika kaldı', t, t + 170 * dk), '(16:10 için yazılmıştı) Teslime 50 dakika kaldı');
+  assert.equal(mola.kalanDuzelt('50 dakika yürüdün', t, t + 20 * dk), '50 dakika yürüdün');
+});
+
+test('mola: aynı harcamayı anlatan mesaj gidince bekleyeni düşer; başka tutar ya da tutarsız haber kalır', () => {
+  const store = openDb(':memory:');
+  mola.birak(store, { mesaj: "Garanti'den \"Nokta Kitap 526,50 TL\" harcama bildirimi geldi. Senin mi?" });
+  mola.birak(store, { mesaj: "Garanti'den \"Köşe Fırın 80,00 TL\" harcama bildirimi geldi. Senin mi?" });
+  mola.birak(store, { mesaj: 'Ela akşam aramanı istiyor' });
+  assert.equal(mola.soylendi(store, 'Sunum yarın. Bir de "Garanti – Nokta Kitap 526,50 TL" harcama bildirimi geldi, bir bak.'), 1);
+  assert.deepEqual(mola.bekleyenler(store).map((b) => b.mesaj.includes('Fırın') || b.mesaj.includes('Ela')), [true, true]);
+});
+
+test('mola: aynı harcama bambaşka cümleyle anlatılsa da iki kez gitmez; başka harcama gider', async () => {
+  const store = openDb(':memory:');
+  const bekleyen = 'Garanti uygulamasından bildirim düştü: "Kartınızdan Nokta Kitap 526,50 TL harcama yapıldı." Sen aldıysan sorun yok. Almadıysan uygulamadan kart hareketine bak, gerekirse kartı kapat — bu sefer uygulama bildirimi, oltalama SMS\'i gibi durmuyor ama yine de teyit et.';
+  const dogrudan = 'Kartından Nokta Kitap 526,50 TL harcama görünüyor (Garanti uygulamasının gerçek bildirimi, SMS değil). Kitap senin miydi? Değilse uygulamadan bir bak.';
+  mola.birak(store, { mesaj: bekleyen });
+  assert.equal(mola.soylendi(store, dogrudan), 1);
+  // Ters sıra: bekleyen önce gitti, model sonra başka cümleyle sordu
+  store.addMessage({ role: 'seneschal', text: bekleyen, channel: 'x', urgency: 'normal' });
+  const giden = [];
+  const ctx = { say: async (t) => { giden.push(t); return { yol: 'yaz' }; }, gate: { store, services: {} }, trigger: 'olay', event: { id: 1, source: 'bildirim', kind: 'bildirim', ts: store.now() } };
+  assert.match(await toolMap.get('sahibine_soyle').run({ mesaj: dogrudan }, ctx), /tutarı son saatlerde/);
+  await toolMap.get('sahibine_soyle').run({ mesaj: dogrudan.replace('526,50', '90,00') }, ctx);
+  assert.equal(giden.length, 1);
+});

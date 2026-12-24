@@ -16,7 +16,7 @@ import { log } from '../core/log.js';
 
 const TUR_ADI = { kisi: 'kişi', isyeri: 'iş yeri', kurum: 'kurum', yer: 'yer', sey: 'şey', sahip: 'sahibin kendisi' };
 const TUR_GERI = Object.fromEntries(Object.entries(TUR_ADI).map(([k, v]) => [I.norm(v), k]).concat(Object.keys(TUR_ADI).map((k) => [k, k])));
-const KANAL_ADI = { whatsapp: 'WhatsApp', eposta: 'E-posta', telegram: 'Telegram', bildirim: 'Bildirim', telefon: 'Telefon' };
+const KANAL_ADI = { whatsapp: 'WhatsApp', eposta: 'E-posta', telegram: 'Telegram', discord: 'Discord', bildirim: 'Bildirim', telefon: 'Telefon' };
 const KANAL_GERI = Object.fromEntries(Object.entries(KANAL_ADI).map(([k, v]) => [I.norm(v), k]).concat([['e posta', 'eposta'], ['mail', 'eposta'], ['numara', 'telefon']]));
 const OLAYDAN = ' _(olaydan)_';
 const ozet = (s) => crypto.createHash('sha1').update(String(s)).digest('hex');
