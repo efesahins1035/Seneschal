@@ -1,4 +1,6 @@
 /* Seneschal — gece moru ve beyaz (0.4 kimligi, site ile ayni palet: #4B116B) */
+/* Gizlenen oge, sinifi display verse de gizli kalir (kurulumda ad kutusu secilmeden gorunuyordu) */
+[hidden] { display: none !important; }
 :root {
   --bg: #0d0612; --side: #120818; --panel: #170b1f; --raise: #1f1029; --line: #2a1736; --line-2: #3b2249;
   --ink: #f3eef7; --ink-2: #d3c7dc; --muted: #a596b1; --faint: #8d7e9a;
@@ -271,7 +273,7 @@ body[data-view="hafiza"] .list-head input { display: block; }
 .row { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 10px; background: var(--panel); font-size: var(--fs-md); }
 .row .h { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: var(--fs-xs); margin-bottom: 4px; flex-wrap: wrap; }
 .row .h b { color: var(--ink); font-weight: 600; font-size: var(--fs-md); }
-.row .why { color: var(--muted); margin-top: 6px; font-size: var(--fs-sm); }
+.row .why, .row .why-ui { color: var(--muted); margin-top: 6px; font-size: var(--fs-sm); }
 .row .acts { margin-top: 10px; }
 .row.summary { background: linear-gradient(180deg, var(--accent-soft), transparent 70%), var(--panel); }
 .spacer { flex: 1; }
@@ -666,3 +668,4 @@ pre.kod.tam { max-height: 22em; overflow: auto; }
 .komut-menu li b { font-family: var(--mono); font-weight: 500; }
 .komut-menu li span { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); }
 .komut-menu li.sel, .komut-menu li:hover { background: var(--accent-soft); }
+.satir-is { display: inline-flex; gap: 8px; margin-left: auto; }

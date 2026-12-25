@@ -32,14 +32,16 @@ function eskiSayim(store, q) {
 test('20k mesajda listSessions aramasi eskisiyle ayni sonuc, belirgin hizli', () => {
   const store = buyuk();
   const sorgular = ['istanbul', 'ISTANBUL', 'İSTANBUL', 'ILIK', 'ılık', 'isik', 'sinav', 'numarasi 19999'];
-  const t0 = performance.now();
-  let eski = 0;
-  for (const q of sorgular) eski += eskiSayim(store, q);
-  const eskiMs = performance.now() - t0;
-  const t1 = performance.now();
-  let yeni = 0;
-  for (const q of sorgular) yeni += store.listSessions({ q, limit: 500 }).length;
-  const yeniMs = performance.now() - t1;
+  // Paralel testlerin yuku tek olcumu sasirtir: her yontemin en iyi turu karsilastirilir
+  let eski = 0, yeni = 0, eskiMs = Infinity, yeniMs = Infinity;
+  for (let tur = 0; tur < 3; tur++) {
+    const t0 = performance.now();
+    eski = sorgular.reduce((n, q) => n + eskiSayim(store, q), 0);
+    const t1 = performance.now();
+    yeni = sorgular.reduce((n, q) => n + store.listSessions({ q, limit: 500 }).length, 0);
+    eskiMs = Math.min(eskiMs, t1 - t0);
+    yeniMs = Math.min(yeniMs, performance.now() - t1);
+  }
   assert.equal(yeni, eski);
   assert.ok(yeniMs < eskiMs / 2, `yeni ${yeniMs.toFixed(0)}ms, eski ${eskiMs.toFixed(0)}ms`);
 });

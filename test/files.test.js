@@ -32,7 +32,12 @@ test('dosya duyusu: klasörü açmak (dokunup değiştirmemek) yeni dosya sayıl
     await bekle(() => events.length >= 2);
     await wait(150); // fazladan olay da yakalansin
     assert.equal(events.length, 2);
-    assert.match(events[1].text, /eski foto\.png/);
+    assert.match(events[1].text, /dosya güncellendi: eski foto\.png/);
+    assert.equal(events[1].kind, 'dosya_degisti');
+    // Uzerinde calisilan belge her kayitta yeniden haber olmaz
+    fs.writeFileSync(eski, 'z'.repeat(300));
+    await wait(400);
+    assert.equal(events.length, 2);
   } finally { w.close(); }
 });
 

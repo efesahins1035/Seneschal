@@ -28,6 +28,7 @@ import * as beceri from '../hands/beceri.js';
 import * as bildirimKarnesi from '../mind/bildirim-karnesi.js';
 import { elevenReady, elevenSpeech, countEleven } from './eleven.js';
 import { insanCumlesi, icIs, kararBilgisi, kisaOzet } from '../hands/tools.js';
+import { tekrarAdi } from '../core/zaman.js';
 import { stopSpeaking, caliciAyarla } from '../hands/system.js';
 import '../../public/ad-esle.js';
 import { modelIndir } from './uyanma-model.js';
@@ -36,6 +37,8 @@ import * as odak from '../mind/odak.js';
 import { olc, ozet as olcumOzet, baglamOzet, gosterge } from '../core/olcum.js';
 import { hesapBilgisi } from './ollama-hesap.js';
 import * as sinirlar from '../core/sinirlar.js';
+import { zamaniAyir } from '../core/dogal-zaman.js';
+const sinirla = (v, alt, ust, yoksa) => { const n = Number(v); return v == null || v === '' || !Number.isFinite(n) ? yoksa : Math.min(ust, Math.max(alt, n)); };
 import { kurulular as kodKurulular } from '../hands/kod.js';
 import { yaziyaCevir, motor as yaziMotoru, WHISPER_KOK } from './yazi-motoru.js';
 import * as whisper from './whisper.js';
@@ -75,7 +78,7 @@ export function readBody(req, limit = 1e6) {
       if (bitti) return;
       const s = Buffer.concat(parts).toString('utf8');
       if (!s.trim()) return resolve({});
-      try { resolve(JSON.parse(s)); } catch { reject(Object.assign(new Error('Geçersiz JSON'), { code: 400 })); }
+      try { resolve(JSON.parse(s) ?? {}); } catch { reject(Object.assign(new Error('Geçersiz JSON'), { code: 400 })); }
     });
     req.on('error', (e) => { if (!bitti) { bitti = true; reject(e); } });
   });
@@ -144,7 +147,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
   };
   const oncekiCalici = caliciAyarla(calici);
   // Ayar kilidi kuruluysa bu uclar acik kilit anahtari (X-Seneschal-Kilit) ister
-  const KILITLI = new Set(['POST /api/settings', 'POST /api/perms', 'POST /api/export', 'POST /api/reset', 'POST /api/autostart',
+  const KILITLI = new Set(['POST /api/settings', 'POST /api/perms', 'POST /api/export', 'POST /api/reset', 'POST /api/yedekler/geri', 'POST /api/autostart',
     'POST /api/oauth/basla', 'POST /api/oauth/cikis', 'POST /api/guncelleme/kur', 'POST /api/whatsapp/logout', 'POST /api/telegram/claim', 'POST /api/misafir', 'POST /api/kimlik/ad']);
   const kilitAnahtari = (req) => String(req.headers['x-seneschal-kilit'] || '');
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
@@ -216,7 +219,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       });
     } catch { return []; }
   };
-  const petDurum = () => ({ ozel: ozelSayfalar(), guncelleme: app.guncelleme?.durum().acik !== false, odak: odakDurum(), paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
+  const petDurum = () => ({ dil: app.settings.get().genel?.dil === 'en' ? 'en' : 'tr', ozel: ozelSayfalar(), guncelleme: app.guncelleme?.durum().acik !== false, odak: odakDurum(), paylasimGizli: app.settings.get().gizlilik?.paylasimGizli !== false, sus: gate.muted, gorunmez: (() => { const o = app.ortam?.() || 'normal'; return { ortam: o, ...politika(o) }; })(), sesYazi: sesYaziVar(), uyanma: uyanmaDurum() });
   // Kendi sohbeti olan sahip arayuzleri (Senecharm): mesajlari panelin acik sohbetine degil kendi sohbetine gider
   const AYRI_SOHBET = new Set(['senecharm']);
   const ayriSohbet = (kanal) => (AYRI_SOHBET.has(kanal) ? app.store.channelSession(kanal).id : null);
@@ -233,7 +236,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       messages: AYRI_SOHBET.has(kanal) ? ((o) => (o ? store.sessionMessages(o.id, 100) : []))(store.channelSession(kanal, { olustur: false })) : store.recentMessages(100),
       actions: store.recentActions(60).map(eylemGorunum),
       events: store.recentEvents(80),
-      intentions: store.openIntentions().map((i) => ({ ...i, ozet: i.ozet || kisaOzet(i.text) })),
+      intentions: store.openIntentions().map((i) => ({ ...i, ozet: i.ozet || kisaOzet(i.text), tekrarAdi: tekrarAdi(i.tekrar) })),
       agenda: store.recentAgenda().map((g) => ({ ...g, ozet: g.ozet || kisaOzet(g.title) })),
       bugun: bugun(store),
       musings: store.recentMusings(40),
@@ -258,7 +261,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       // Sesli uyanma: acik mi, model bu bilgisayarda mi, hangi ada uyanir (pet buna gore dinler)
       uyanma: uyanmaDurum(),
       senecharm: { acik: Boolean(mind.senecharmAcik?.()), bekleyen: store.db.prepare("SELECT COUNT(*) AS n FROM events WHERE status = 'yeni'").get().n },
-      telegram: { configured: Boolean(app.telegram), owner: Boolean(store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
+      telegram: { configured: Boolean(app.telegram), owner: Boolean(app.telegram && store.get('telegram_owner')), claim: store.get('telegram_claim', null) },
       discord: { configured: Boolean(app.discord), owner: Boolean(store.get('discord_owner')) },
     };
   };
@@ -267,6 +270,9 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
   // (MODE_BIRTH: ad = adimi_koy); ayri bir yol yok. Surerken ikinci cagri yeni tur acmaz.
   // Dogumu baslatan sahip mesaji sahibinin dilinde gider (yoksa model o dile cekilir); yarida kalani her iki dilde de tanir
   const DOGUM_METINLERI = { tr: 'Adın ne olmalı? Adını koyup kendini kısaca tanıttıktan sonra bana ilk sorunu sor.', en: 'What should your name be? Pick your name, introduce yourself briefly, then ask me your first question.' };
+  // Cok uzun yapistirma kesilirse hem sahibi hem model bilir (eskiden 8000 karakterden sonrasi sessizce atiliyordu)
+  const EN_UZUN_MESAJ = 24000;
+  const uzunKes = (t) => (t.length <= EN_UZUN_MESAJ ? t : `${t.slice(0, EN_UZUN_MESAJ)}\n\n[${settings.get().genel?.dil === 'en' ? `Message too long: the last ${t.length - EN_UZUN_MESAJ} characters were cut` : `Mesaj çok uzun: son ${t.length - EN_UZUN_MESAJ} karakter kesildi`}]`);
   const dogumMetni = () => DOGUM_METINLERI[settings.get().genel?.dil] || DOGUM_METINLERI.tr;
   const dogumMu = (t) => Object.values(DOGUM_METINLERI).includes(t);
   let dogumTuru = null; // { store, p }
@@ -278,7 +284,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     if (ad != null && String(ad).trim()) {
       try { nameByOwner(store, ad); } catch (e) { throw Object.assign(new Error(e.message), { code: 400 }); }
       k = identity(store);
-      const p = mind.hear(`Adını ben koydum: ${k.ad}. Kendini kısaca tanıttıktan sonra bana ilk sorunu sor.`, 'web').catch((e) => log.warn('Doğum:', e.message)).finally(() => { if (dogumTuru?.p === p) dogumTuru = null; });
+      const p = mind.hear(settings.get().genel?.dil === 'en' ? `I named you: ${k.ad}. Introduce yourself briefly, then ask me your first question.` : `Adını ben koydum: ${k.ad}. Kendini kısaca tanıttıktan sonra bana ilk sorunu sor.`, 'web').catch((e) => log.warn('Doğum:', e.message)).finally(() => { if (dogumTuru?.p === p) dogumTuru = null; });
       dogumTuru = { store, p };
       return { ok: true, dogdu: true, ad: k.ad, neden: '', koyan: 'sahibi' };
     }
@@ -384,9 +390,10 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       return { ok };
     },
     'POST /api/say': async ({ text, gorseller, kanal }) => {
+      if (text && typeof text === 'object') throw Object.assign(new Error('metin bekleniyor'), { code: 400 });
       const ekler = saveImages(app.dataDir, gorseller);
       if ((!text || !String(text).trim()) && !ekler.length) throw Object.assign(new Error('boş'), { code: 400 });
-      mind.hear(String(text || '').trim().slice(0, 8000) || '(görsel)', 'web', { ekler, oturum: ayriSohbet(kanal) });
+      mind.hear(uzunKes(String(text || '').trim()) || '(görsel)', 'web', { ekler, oturum: ayriSohbet(kanal) });
       return { ok: true, ekler };
     },
     'POST /api/ekran': async (b) => ({ ok: gate.services.screen?.deliver(b) || false }),
@@ -571,7 +578,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     'POST /api/calendar/sync': async () => app.calendar.sync(),
     // Takvim: verilen aralik (ms) ya da gun_sonra/gun; karti ve Takvim ekranini besler
     'GET /api/takvim': ({ from, to, gun_sonra, gun } = {}) => {
-      const r = from && to ? { from: Number(from), to: Number(to) } : dayRange(app.store.now(), Number(gun_sonra) || 0, Number(gun) || 1);
+      const r = from && to ? { from: Number(from), to: Number(to) } : dayRange(app.store.now(), Math.trunc(sinirla(gun_sonra, -36500, 36500, 0)), Math.trunc(sinirla(gun, 1, 62, 1)));
       if (!Number.isFinite(r.from) || !Number.isFinite(r.to) || r.to <= r.from || r.to - r.from > 62 * 86400e3) throw new Error('Geçersiz aralık');
       const cal = app.store.get('takvim', null);
       return { ...r, items: calendarItems(app.store, r.from, r.to), google: Boolean(app.calendar?.ready), esitleme: cal?.at || null };
@@ -679,12 +686,21 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
       bus.ui({ type: 'refresh' });
       return { ok: true };
     },
-    'POST /api/gundem': async ({ baslik, zaman, not } = {}) => {
-      const due = zaman ? Number(new Date(zaman)) : null;
-      if (zaman && !Number.isFinite(due)) throw new Error('Zaman anlaşılamadı');
-      const id = app.store.addAgenda({ title: String(baslik || ''), due, note: not ? String(not).slice(0, 500) : null });
+    'POST /api/hatirlatma/sil': ({ id } = {}) => {
+      if (!app.store.db.prepare('SELECT id FROM intentions WHERE id = ? AND done = 0').get(Number(id))) throw new Error('Hatırlatma bulunamadı');
+      app.store.finishIntention(Number(id));
       bus.ui({ type: 'refresh' });
-      return { ok: true, id };
+      return { ok: true };
+    },
+    'POST /api/gundem': async ({ baslik, zaman, not } = {}) => {
+      let due = zaman ? Number(new Date(zaman)) : null;
+      if (zaman && !Number.isFinite(due)) throw new Error('Zaman anlaşılamadı');
+      let title = String(baslik || '');
+      if (due == null) ({ baslik: title, due } = zamaniAyir(title, app.store.now())); // "yarın 15:00 dişçi"
+      if (title.trim() && due == null) throw Object.assign(new Error('Ne zaman? Tarihi seç ya da başlığa yaz: yarın 15:00 dişçi'), { code: 400 });
+      const id = app.store.addAgenda({ title, due, note: not ? String(not).slice(0, 500) : null, ayri: true });
+      bus.ui({ type: 'refresh' });
+      return { ok: true, id, baslik: title, due };
     },
     'GET /api/whatsapp/chats': () => app.whatsappChats(),
     'POST /api/arama/dene': async () => app.aramaDene(),
@@ -720,7 +736,7 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     'POST /api/reflect': async () => { const r = await mind.reflectNow(); return { ok: true, ozet: r.ozet, used: r.used }; },
     'POST /api/event': async ({ source = 'dis', kind = 'olay', text, data = null }) => {
       // Genel algi girisi: herhangi bir yerel kaynak (telefondan iletilen bildirimler, betikler) olay atabilir
-      if (!text) throw Object.assign(new Error('text gerekli'), { code: 400 });
+      if (!text || typeof text === 'object' || !String(text).trim()) throw Object.assign(new Error('text gerekli'), { code: 400 });
       // Ic kaynak adlari (saat, kendim, efe...) ve sahip_mesaji disaridan taklit edilemez: 'dis:' oneki ile dis kaynak olur
       let kaynak = String(source).trim().slice(0, 40) || 'dis';
       if (IC_KAYNAK.has(kaynak.toLowerCase())) kaynak = `dis:${kaynak}`.slice(0, 40);
@@ -737,6 +753,8 @@ export function startWeb({ port = 7900, host = '127.0.0.1', app, ozelDir = OZEL 
     'POST /api/kilit/kaldir': async ({ sifre }) => { app.kilit.kaldir(sifre); return { ok: true }; },
     'POST /api/kilit/kilitle': async (_b, req) => { app.kilit.kilitle(kilitAnahtari(req)); return { ok: true }; },
     // kalici: yedek alinmaz, eski yedekler de silinir; ayri onay metni ister (SIL)
+    'GET /api/yedekler': async () => ({ yedekler: app.yedekler() }),
+    'POST /api/yedekler/geri': async ({ id }) => ({ ok: true, onceki: Boolean(app.geriYukle(String(id || ''))) }),
     'POST /api/reset': async ({ onay, kalici = false }) => {
       if (onay !== (kalici ? 'SIL' : 'SIFIRLA')) throw Object.assign(new Error('Onay metni eksik'), { code: 400 });
       return { ok: true, yedek: app.reset({ kalici: Boolean(kalici) }) };

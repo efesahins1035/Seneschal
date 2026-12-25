@@ -69,7 +69,7 @@ On the owner's computer (the `data/` folder). Only what the work needs leaves it
 Keys, passwords and tokens are encrypted. The database is not encrypted by the app; Windows device encryption (BitLocker) is recommended for full disk protection, and the installer warns if the disk is not encrypted. Exports are encrypted with AES-256-GCM on request.
 
 ### Can the data be deleted?
-Yes. All data can be exported, reset with a backup or deleted permanently (permanent deletion also removes old backups). The database is backed up locally every day and the last 7 days are kept; anything you ask it to forget is removed from those backups too. An optional settings lock puts changes to settings and permissions, export and deletion behind a password.
+Yes. All data can be exported, reset with a backup or deleted permanently (permanent deletion also removes old backups). The database is backed up locally every day and the last 7 days are kept, with another backup before every update; backups can be restored from the settings; anything you ask it to forget is removed from those backups too. An optional settings lock puts changes to settings and permissions, export and deletion behind a password.
 
 ### Which operating systems does it run on?
 Windows 10 and 11. There is no macOS or Linux support.
@@ -81,7 +81,7 @@ The installer offers two options: Quick (no questions) and Custom (folders, port
 No. It works through WhatsApp Web; WhatsApp can restrict such connections. The risk is reduced by using the connection mostly for reading, with sending in shadow mode by default and limited per day.
 
 ### Is it paid, and where do I get it?
-Seneschal is in development (version 0.8) and is not sold. The Windows installer is downloaded from the GitHub releases page; an installed copy downloads new versions itself, shows a "New version ready" bar, and installs only when the owner presses Install. The source code is on GitHub. If paid model providers are used, the cost goes to the owner's own API account.
+Seneschal is in development (version 0.9) and is not sold. The Windows installer is downloaded from the GitHub releases page; an installed copy downloads new versions itself, shows a "New version ready" bar, and installs only when the owner presses Install. The source code is on GitHub. If paid model providers are used, the cost goes to the owner's own API account.
 
 ### Who makes it?
 An independent developer. The site is published under the eshtech.dev domain.

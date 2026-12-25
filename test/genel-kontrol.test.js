@@ -95,7 +95,7 @@ test('B58: siradan harcama/havale kendiliginden gundeme, nota ve takibe girmez; 
   const metin = 'Bankadan 412,50 TL market harcaması görünüyor; sana ait değilse uygulamadan kontrol et.';
   assert.match(await soyle(metin, { id: 1, source: 'ritim', kind: 'donus' }), /Söylenmedi/);
   assert.equal(giden.length, 0);
-  await soyle(metin, { id: 2, source: 'bildirim', kind: 'bildirim' });
+  await soyle(metin, { id: 2, source: 'bildirim', kind: 'bildirim', text: 'Banka: 412,50 TL market harcaması' });
   assert.equal(giden.length, 1, 'yeni banka bildirimi ilk kez soylenir');
 });
 
@@ -116,5 +116,6 @@ test('B56: iceriksiz haber gitmez; donus ozeti sayi yerine notu verir, soylenen 
 test('B61: yabanciya durum bilgisi gitmez; ret ve soru cumleleri kalir', () => {
   assert.equal(yabanciSuz('Merhaba! Şu an meşgul. Notunu iletebilirim.'), 'Merhaba! Notunu iletebilirim.');
   assert.equal(yabanciSuz('Bugün takviminde bir şey yok.'), 'Bu konuda bilgi veremem; istersen notunu iletirim.');
+  assert.equal(yabanciSuz('He is busy right now.'), "I can't share that, but I can pass on a message.");
   for (const t of ['Şu an ne yaptığını paylaşamam.', 'Takvimi hakkında bilgi veremem.', 'Bugün müsait misiniz?', 'Merhaba, notunuzu ilettim.']) assert.equal(yabanciSuz(t), t);
 });

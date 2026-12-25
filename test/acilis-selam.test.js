@@ -54,3 +54,20 @@ test('acilis selami: model ulasilamazsa saate gore duz selam; dogmamissa hic yok
   const bos = openDb(':memory:');
   assert.equal(await acilisSelami({ store: bos, llm: { chat: async () => ({ content: 'x' }) }, say: async () => { throw new Error('olmamali'); } }), null);
 });
+
+test('acilis selami modelin hazir olmasini bekler; o sirada sahibi yazdiysa selam gonderilmez', async () => {
+  const store = kimlikli();
+  let hazirOl; let hazir = false;
+  const bekle = new Promise((r) => { hazirOl = () => { hazir = true; r(); }; });
+  const giden = [];
+  const llm = { chat: async () => { if (!hazir) throw new Error('fetch failed'); return { content: 'Hoş geldin.' }; } };
+  const p = acilisSelami({ store, llm, say: async (t) => giden.push(t), hazir: bekle });
+  hazirOl();
+  assert.equal(await p, 'Hoş geldin.');
+  let ac2;
+  const p2 = acilisSelami({ store, llm, say: async (t) => giden.push(t), hazir: new Promise((r) => { ac2 = r; }) });
+  store.addMessage({ role: 'sahip', text: 'naber', channel: 'web', oturum: store.activeSession().id });
+  ac2();
+  assert.equal(await p2, null);
+  assert.deepEqual(giden, ['Hoş geldin.']);
+});

@@ -8,6 +8,7 @@ const ist = (s) => Date.parse(`${s}+03:00`);
 
 test('tarama: saat gelmeden calismaz, gelince bir kez; ertesi gun yine; bir sey olmadiysa atlanir', () => {
   const store = openDb(':memory:');
+  store.now = () => ist('2027-02-01T02:00:00');
   store.addMessage({ role: 'sahip', text: 'merhaba' });
   assert.equal(taramaZamani(store, ist('2027-02-01T03:00:00')), false, '04:00 olmadan');
   assert.equal(taramaZamani(store, ist('2027-02-01T04:10:00')), true);

@@ -413,3 +413,15 @@ test('İngilizce: yalın "yes please" izni onaylar, "no thanks" reddeder', async
   await k2.mind.hear('no thanks');
   assert.equal(k2.store.action(k2.ids[0]).status, 'reddedildi');
 });
+
+test('"devam" yalniz susturulmusken komuttur; yoksa zihne gider. "sus artık" da susturur', async () => {
+  const k = kur();
+  k.mind.llm = { name: 's', async chat() { return { content: 'Sonra denize açıldılar.', toolCalls: [] }; } };
+  await k.mind.hear('devam');
+  assert.equal(k.said.at(-1).text, 'Sonra denize açıldılar.');
+  await k.mind.hear('sus artık');
+  assert.equal(k.gate.muted, true);
+  await k.mind.hear('devam et');
+  assert.equal(k.gate.muted, false);
+  assert.equal(k.said.at(-1).text, 'Buradayım.');
+});

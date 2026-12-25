@@ -26,7 +26,10 @@
 
 ## Yedek
 - Veritabanının günlük yedeği `data/yedekler/gunluk/` altında 7 gün durur; veritabanı gibi şifresizdir.
-- Sahibi bir şeyi unutturunca eski günlük yedekler silinir, güncel hâlden yenisi alınır. Kalıcı silme bütün yedekleri de siler.
+- Yeni sürüm veriyi ilk kez açmadan önce eski hâli `data/yedekler/surum/` altına alınır (son 3 sürüm).
+- Yedekler Ayarlar → Veri ve gizlilik'ten geri yüklenir. O anki veri silinmez, `data/yedekler/<zaman>-geri/` altına taşınır; ayarlar ve yetkiler değişmez, yedekten gelen bekleyen izinler geçersiz sayılır.
+- Veritabanı bozulursa son sağlam yedekten açılır; bozuk dosya `data/yedekler/<zaman>-bozuk/` altında kalır.
+- Sahibi bir şeyi unutturunca günlük ve sürüm yedekleri silinir, güncel hâlden yenisi alınır. Geri yükleme ya da sıfırlamada kenara alınan veriye dokunulmaz. Kalıcı silme bütün yedekleri de siler.
 - Geri yüklemek için: Seneschal'ı kapat, `data/seneschal.db-wal` ve `-shm` dosyalarını sil, yedeği `data/seneschal.db` adıyla koy.
 
 ## Dağıtım notu

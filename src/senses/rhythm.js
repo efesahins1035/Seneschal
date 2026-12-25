@@ -12,6 +12,8 @@ const ACTIVE = 120;          // son 2 dakikada dokunduysa basinda
 const LONG_BREAK = 90 * 60;  // bu kadar bosluk "ara" sayilir
 const DAY_START_HOUR = 5;
 const EVENING_HOUR = 22;
+const SABAH_SONU = 9;
+const KOPUK = 5 * 60e3;      // iki olcum arasi bundan uzunsa bilgisayar uyuyordu
 
 const local = (t) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
@@ -28,8 +30,10 @@ export function rhythmStep(state = {}, { now, idle }) {
   const active = idle < ACTIVE;
   // Bir onceki olcumden bu yana gecen bosluk: o andaki bosta kalma + aradaki sure
   const gap = s.prevIdle + (s.at ? Math.max(0, (now - s.at) / 1000 - idle) : 0);
+  // Geceyi hic ara vermeden sabaha baglayan (sabahlayan) biri 05:00'te "gune baslamis" olmaz: ara verince ya da 09:00'da
+  const sabahliyor = Boolean(s.at) && gap < LONG_BREAK && hour < SABAH_SONU;
   if (active) {
-    if (s.lastDay !== day && hour >= DAY_START_HOUR) {
+    if (s.lastDay !== day && hour >= DAY_START_HOUR && !sabahliyor) {
       s.lastDay = day;
       events.push({ kind: 'gun_basi', text: `Sahibin güne başladı: saat ${hm}, bilgisayar başında${gap >= LONG_BREAK ? ` (${durText(gap)} aradan sonra)` : ''}. Gündemine ve bugüne bakma zamanı.`, ...(gap >= LONG_BREAK ? { since: now - gap * 1000 } : {}) });
     } else if (gap >= LONG_BREAK && hour >= 8) {
@@ -50,7 +54,9 @@ export function rhythmStep(state = {}, { now, idle }) {
 export function focusStep(state = {}, { now, idle, app }) {
   const { day } = local(now);
   let s = { day, apps: {}, cur: null, at: null, ...state };
-  if (s.day !== day) s = { day, apps: {}, cur: null, at: null, dun: { day: s.day, apps: s.apps } };
+  // Uykudan uyaninca ondeki uygulama "uc saattir onde" sayilmaz; gece yarisi ise suren odagi bolmez
+  if (s.cur && s.at && now - s.at > KOPUK) s = { ...s, cur: null };
+  if (s.day !== day) s = { day, apps: {}, cur: s.cur, at: s.at, dun: { day: s.day, apps: s.apps } };
   const active = idle != null && idle < ACTIVE;
   if (active && app) {
     const step = s.at ? Math.min(180, Math.max(0, (now - s.at) / 1000)) : 60;

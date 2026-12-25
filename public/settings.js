@@ -367,6 +367,15 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
   };
   const ML = [...modelLike('openai', 'OpenAI', 'platform.openai.com → API keys.', 'sk-…', 'gpt-5.5'), ...modelLike('gemini', 'Gemini', 'aistudio.google.com → Get API key.', 'AIza…', 'gemini-3.6-flash')];
   const modelDatalist = () => `<datalist id="ollamaModels">${(S?.status?.model?.models || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
+  // Yedekler (Veri): liste sunucudan; satirda ne oldugu ve ne zaman alindigi
+  const YEDEK_TUR = { gunluk: () => 'Günlük', surum: (y) => (y.surum ? `${y.surum} güncellenmeden önce` : 'Güncellemeden önce'), sifirlama: () => 'Sıfırlamadan önce', geri: () => 'Geri yüklemeden önce' };
+  const yedekZamani = (ts) => new Date(ts).toLocaleString((globalThis.Dil?.yerel || 'tr-TR'), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  let YEDEKLER = null;
+  function yedekHtml() {
+    const l = YEDEKLER || [];
+    const satir = l.map((y) => `<div class="row-s"><div class="lbl"><b>${esc((YEDEK_TUR[y.tur] || YEDEK_TUR.gunluk)(y))}</b><small>${esc(yedekZamani(y.ts))}</small></div><button class="btn" type="button" data-act="yedekGeri" data-id="${esc(y.id)}" aria-label="${esc(yedekZamani(y.ts))} yedeğini geri yükle">Geri yükle</button></div>`).join('');
+    return `<h3 style="margin-top:22px" id="setting-field-yedekler">Yedekler</h3><div class="card">${satir || `<div class="row-s"><span class="why">${YEDEKLER ? 'Henüz yedek yok.' : 'Yükleniyor…'}</span></div>`}</div>`;
+  }
   const archivedHtml = () => '<h3 style="margin-top:22px" id="setting-field-archived">Arşivlenmiş oturumlar</h3><div class="card" id="setArchivedSessions"><div class="row-s"><span class="why">Arşivlenmiş sohbet yok.</span></div></div>';
 
   // Tum gizli alanlarin tek listesi (maskeli); her biri kendi sayfasina gider
@@ -492,7 +501,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       lead: () => 'Hangi klasörleri izlediği ve hangi dosyaları görmezden geldiği.',
       fields: [
         { key: 'watchDirs', type: 'list', multiline: true, rows: 4, label: 'İzlenen klasörler', desc: () => `Her satıra bir klasör. Boş bırakılırsa İndirilenler, Masaüstü ve Belgeler. Şu an: ${(S?.dirs || []).map((d) => d.split(/[\\/]/).pop()).join(', ') || '—'}` },
-        { key: 'web.braveKey', type: 'secret', label: 'Arama anahtarı (Brave Search)', desc: 'İnternette araması için. Bu bilgisayarda şifreli saklanır.', placeholder: 'BSA…' },
+        { key: 'web.braveKey', type: 'secret', label: 'Arama anahtarı (Brave Search)', desc: 'İnternette araması için. Model Ollama ise gerekmez.', placeholder: 'BSA…' },
         { key: 'notlar.klasor', type: 'text', label: 'Not kasası', desc: 'Obsidian ya da Markdown klasörü. Yalnız okur.', placeholder: 'ör. C:\\Users\\Ad\\Notlar' },
         { key: 'algi.dosyaBeklemeSn', type: 'number', min: 1, max: 30, int: true, strict: true, seviye: GEL, label: 'Yeni dosya bekleme süresi (sn)', desc: 'Bir dosya gelince inmesi bitsin diye bu kadar bekler.' },
         { key: 'algi.yokSay', type: 'list', seviye: GEL, label: 'Görmezden geldiği dosya uzantıları', desc: 'Virgülle ayır (ör. .tmp, .part).', placeholder: '.tmp, .part' },
@@ -740,6 +749,8 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
         { type: 'custom', id: 'reset', label: 'Yedekle ve sıfırla', desc: 'Veri yedeklenir; yeni bir Seneschal doğar.', render: () => '<input id="fReset" placeholder="SIFIRLA yaz" style="width:140px"><button class="btn danger" type="button" data-act="doReset">Sıfırla</button>' },
         { type: 'custom', id: 'sil', label: 'Kalıcı olarak sil', desc: 'Yedek alınmaz, eski yedekler de silinir; geri alınamaz.', render: () => '<input id="fSil" placeholder="SIL yaz" style="width:140px"><button class="btn danger" type="button" data-act="doSil">Sil</button>' },
       ],
+      custom: yedekHtml,
+      items: () => [{ id: 'yedekler', label: 'Yedekler', desc: 'Hafızayı ve sohbetleri eski bir güne döndür.' }],
     },
     {
       id: 'hakkinda', label: 'Hakkında', icon: 'hakkinda',
@@ -934,6 +945,7 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
     if (s.id === 'whatsapp' && $('#waSearch') && !WA_CHATS) {
       api('/api/whatsapp/chats').then((r) => { WA_CHATS = r; if (ST.sec === 'whatsapp') renderWaRows(); }).catch((e) => { WA_CHATS = { chats: [] }; toastErr(e); });
     }
+    if (s.id === 'veri') api('/api/yedekler').then((r) => { YEDEKLER = r.yedekler; const el = $('#setCustom'); if (el && ST.sec === 'veri') el.innerHTML = yedekHtml(); }).catch(toastErr);
     if (s.id === 'misafirler') api('/api/misafirler').then((r) => { MISAFIR = r; const el = $('#setCustom'); if (el && ST.sec === 'misafirler') el.innerHTML = misafirHtml(); }).catch(toastErr);
     if (s.id === 'whatsapp') api('/api/kapi').then((r) => { KAPI = r; const el = $('#kapiRapor'); if (el) el.textContent = kapiText(); }).catch(() => { /* rapor yoksa not eksik kalir */ });
     if (s.id === 'oturum' && typeof window.renderArchivedSessions === 'function') { try { window.renderArchivedSessions($('#setArchivedSessions')); } catch { /* liste baska hattin isi */ } }
@@ -1234,6 +1246,13 @@ if (typeof globalThis !== 'undefined') globalThis.SettingsNav = SettingsNav;
       if (!Yardim.sifirlaUygun($('#fReset').value)) return toast('Devam etmek için SIFIRLA yaz', true);
       await api('/api/reset', { onay: 'SIFIRLA' });
       toast('Sıfırlandı; eski veri yedekte'); dlg.close(); store.set('setupHidden', ''); load();
+    },
+    yedekGeri: async (b) => {
+      const y = (YEDEKLER || []).find((x) => x.id === b.dataset.id);
+      if (!y) return;
+      if (!await confirmDialog({ baslik: `${yedekZamani(y.ts)} yedeğine dönülsün mü?`, govde: 'Hafıza ve sohbetler o ana döner. Şu anki hali de yedeklenir.\nAyarlar ve yetkiler değişmez.', onay: 'Geri yükle', tehlikeli: true })) return;
+      b.disabled = true;
+      try { await api('/api/yedekler/geri', { id: y.id }); toast('Geri yüklendi'); dlg.close(); load(); } catch (e) { b.disabled = false; toast(`Olmadı: ${Yardim.hataMetni(e)}`, true); }
     },
     doSil: async () => {
       if (!Yardim.onayUygun($('#fSil').value, 'SIL')) return toast('Silmek için SIL yaz', true);

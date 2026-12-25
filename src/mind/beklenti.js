@@ -14,9 +14,13 @@
 // Mahremiyet: kapida atilan (sahibinin okunmasini istemedigi) kisilerin olaylari hic kaydedilmedigi icin
 // onlardan duzen de ogrenilmez.
 import { TZ } from '../core/zaman.js';
+import { D, yerel } from '../core/dil.js';
 
 const SAAT = 3600e3;
 const GUN = 24 * SAAT;
+const KAPALI = 2 * SAAT; // iki bakis arasi bundan uzunsa bilgisayar kapaliydi
+const IZ_GUN = 125;
+const ACILIS_PAYI = 30 * 60e3;
 const KAYNAKLAR = ['whatsapp', 'eposta', 'bildirim', 'dosya', 'takvim', 'telegram'];
 // Kendi urettigi ya da ic olaylar beklentiyi karsilamaz
 const IC = new Set(['beklenti', 'saat', 'kendim', 'ritim', 'odak', 'efe', 'sahip']);
@@ -32,7 +36,8 @@ CREATE TABLE IF NOT EXISTS beklentiler (
   durum TEXT NOT NULL DEFAULT 'bekliyor',
   olay_id INTEGER, kacan INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS beklenti_durum ON beklentiler(durum, son);`;
+CREATE INDEX IF NOT EXISTS beklenti_durum ON beklentiler(durum, son);
+CREATE TABLE IF NOT EXISTS duzen_izi (kaynak TEXT NOT NULL, kimden TEXT NOT NULL, gun TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (kaynak, kimden, gun)) WITHOUT ROWID;`;
 // durum: bekliyor | geldi | gelmedi | iptal | soldu (duzen ust uste 3 kez tutmadi)
 
 const hazir = new WeakSet();
@@ -79,12 +84,17 @@ export const bekleyenler = (store, limit = 30) => db(store).prepare("SELECT * FR
 export const getir = (store, id) => db(store).prepare('SELECT * FROM beklentiler WHERE id = ?').get(id) || null;
 // Sahibine soyledigi ve cevapsiz kalirsa kendisinin yapacagi is (sahibine_soyle -> cevapsizsa)
 export function cevapBekle(store, { mesaj, yapacagim, son }) {
-  const ne = `Sahibine "${String(mesaj || '').replace(/\s+/g, ' ').trim().slice(0, 90)}" dedin; cevapsız kalırsa: ${String(yapacagim || '').trim()}`;
+  const dedigi = String(mesaj || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  const is = String(yapacagim || '').trim();
+  const ne = D(`Sahibine "${dedigi}" dedin; cevapsız kalırsa: ${is}`, `Told the owner "${dedigi}"; if there is no reply: ${is}`);
   return ekle(store, { ne, son, tur: 'cevap' });
 }
 
 export const sonKapananlar = (store, gun = 2) => db(store).prepare("SELECT * FROM beklentiler WHERE durum IN ('geldi', 'gelmedi', 'soldu') AND updated >= ? ORDER BY updated DESC LIMIT 10").all(store.now() - gun * GUN);
 export const hepsi = (store) => db(store).prepare('SELECT * FROM beklentiler ORDER BY id').all();
+
+// son simdiden sonra olana kadar tur ilerler
+const sonrakiTur = (son, periyot, now) => (son > now ? son : son + Math.ceil((now - son + 1) / periyot) * periyot);
 
 // ---------- eslesme ----------
 // Olayin "kimden" alanlari (duyuya gore degisir)
@@ -131,7 +141,7 @@ export function olayGeldi(store, ev) {
   const d = db(store);
   const t = store.now();
   for (const b of tutan) {
-    if (b.tur === 'duzen') d.prepare('UPDATE beklentiler SET son = ?, olay_id = ?, kacan = 0, updated = ? WHERE id = ?').run(ev.ts + b.periyot + b.pay, ev.id, t, b.id);
+    if (b.tur === 'duzen') d.prepare('UPDATE beklentiler SET son = ?, olay_id = ?, kacan = 0, updated = ? WHERE id = ?').run(sonrakiTur(ev.ts + b.periyot + b.pay, b.periyot, t), ev.id, t, b.id); // birikmis eski mesaj gecmis bir vakit kurmasin
     else d.prepare("UPDATE beklentiler SET durum = 'geldi', olay_id = ?, updated = ? WHERE id = ?").run(ev.id, t, b.id);
   }
   // Sozler olayin metnine not duser; duzenler dusmez (her gunluk mesaja not eklemek gurultu)
@@ -149,6 +159,16 @@ export function olayGeldi(store, ev) {
 // ust uste 3 kez tutmazsa 'soldu' (duzen bitmis, israr edilmez).
 export function denetle(store, bus, now = store.now()) {
   const d = db(store);
+  // Bilgisayar kapaliyken (ya da uyurken) gelen gorulmez: o arada dolan gunluk duzen "bozuldu" sayilmaz, sessizce sonraki tura
+  // gecer; soz ve seyrek duzen (haftalik, aylik) icin birikmis mesajlar insin diye kisa bir pay verilir.
+  const onceki = store.get('beklenti.tik', null);
+  store.set('beklenti.tik', now);
+  if (onceki && now - onceki > KAPALI) {
+    for (const b of d.prepare("SELECT * FROM beklentiler WHERE durum = 'bekliyor' AND tur != 'cevap' AND son > ? AND son <= ?").all(onceki, now)) {
+      const son = b.tur === 'duzen' && b.periyot <= GUN ? sonrakiTur(b.son, b.periyot, now) : (b.kimden || b.anahtar) ? now + ACILIS_PAYI : null;
+      if (son) d.prepare('UPDATE beklentiler SET son = ? WHERE id = ?').run(son, b.id);
+    }
+  }
   const gecen = d.prepare("SELECT * FROM beklentiler WHERE durum = 'bekliyor' AND son <= ? ORDER BY son LIMIT 20").all(now);
   for (const b of gecen) {
     if (b.tur === 'duzen') {
@@ -175,6 +195,7 @@ function gunParca(ts) {
     .formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
   return { gun: `${p.year}-${p.month}-${p.day}`, ay: `${p.year}-${p.month}`, ayGunu: Number(p.day), haftaGunu: p.weekday };
 }
+const gunAdi = (k) => new Date(Date.UTC(2027, 0, 3 + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(k))).toLocaleDateString(yerel(), { weekday: 'long', timeZone: 'UTC' });
 const zamanMetni = (ts) => new Date(ts).toLocaleString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 // Bir kisinin/gondericinin olay zamanlari (eskiden yeniye) duzenli mi? { periyot, pay, ne } ya da null
@@ -184,13 +205,13 @@ export function duzenBul(zamanlar, now, { gunluk = true } = {}) {
   const son = zamanlar.at(-1);
   // Gunluk: son 14 gunun en az 11'inde
   const gunler = new Set(zamanlar.filter((t) => t > now - 14 * GUN).map((t) => gunParca(t).gun));
-  if (gunler.size >= 11) return gunluk ? { periyot: GUN, pay: 3 * SAAT, ne: 'her gün', son } : null;
+  if (gunler.size >= 11) return gunluk ? { periyot: GUN, pay: 3 * SAAT, ne: D('her gün', 'every day'), son } : null;
   // Haftalik: son 5 haftanin en az 4'unde ayni gun (ve gunluk degil)
   const hafta = zamanlar.filter((t) => t > now - 35 * GUN);
   const sayac = {};
   for (const t of hafta) { const w = gunParca(t).haftaGunu; (sayac[w] ||= new Set()).add(Math.floor((now - t) / (7 * GUN))); }
   const enCok = Object.entries(sayac).sort((a, b) => b[1].size - a[1].size)[0];
-  if (enCok && enCok[1].size >= 4 && hafta.length <= 12) return { periyot: 7 * GUN, pay: GUN, ne: `her hafta (${enCok[0]})`, son };
+  if (enCok && enCok[1].size >= 4 && hafta.length <= 12) return { periyot: 7 * GUN, pay: GUN, ne: D(`her hafta (${gunAdi(enCok[0])})`, `every ${gunAdi(enCok[0])}`), son };
   // Aylik: son 4 ayin en az 3'unde, ayin gunu en fazla 5 gun oynuyor, ayda en fazla 3 kez
   const ay = zamanlar.filter((t) => t > now - 125 * GUN);
   const aylar = {};
@@ -198,26 +219,45 @@ export function duzenBul(zamanlar, now, { gunluk = true } = {}) {
   const ayList = Object.values(aylar);
   if (ayList.length >= 3 && ayList.every((g) => g.length <= 3)) {
     const ilkGunler = ayList.map((g) => Math.min(...g));
-    if (Math.max(...ilkGunler) - Math.min(...ilkGunler) <= 5) return { periyot: 30 * GUN, pay: 5 * GUN, ne: `her ay (ayın ${Math.min(...ilkGunler)}-${Math.max(...ilkGunler)}'i civarı)`, son };
+    if (Math.max(...ilkGunler) - Math.min(...ilkGunler) <= 5) return { periyot: 30 * GUN, pay: 5 * GUN, ne: D(`her ay (ayın ${Math.min(...ilkGunler)}-${Math.max(...ilkGunler)}'i civarı)`, `every month (around day ${Math.min(...ilkGunler)}-${Math.max(...ilkGunler)})`), son };
   }
   return null;
 }
 
 const KAYNAK_ADI = { whatsapp: "WhatsApp'tan", eposta: 'e-postayla', bildirim: 'bildirimle', telegram: "Telegram'dan" };
 
+// Olayin duzen icin anlamli gondericisi: grup ve kimsiz olaylar sayilmaz
+function gonderen(r) {
+  let data = null;
+  try { data = JSON.parse(r.data || 'null'); } catch { /* bozuk */ }
+  if (!data || data.grup) return null;
+  const kim = data.kimden || (r.source === 'bildirim' ? data.baslik : null);
+  // E-postada "Ad <adres>": ad kismi (adres kelimeleri eslesmeyi bozmasin)
+  return kim ? (String(kim).replace(/<[^>]*>/g, ' ').trim() || String(kim)).slice(0, 120) : null;
+}
+
+// Bakim eski olaylarin ham verisini siler (30 gun); aylik duzen ise 3-4 ay ister. Silinmeden once yalniz "kimden, hangi gun"
+// izi kalir, o da 125 gun sonra silinir. (Iz yokken her ay gelen fatura hicbir zaman ogrenilemiyordu.)
+export function izSakla(store, sinir, now = store.now()) {
+  const d = db(store);
+  const ekleIz = d.prepare('INSERT OR IGNORE INTO duzen_izi(kaynak, kimden, gun, ts) VALUES (?, ?, ?, ?)');
+  for (const r of d.prepare("SELECT ts, source, data FROM events WHERE ts < ? AND ts >= ? AND data IS NOT NULL AND source IN ('whatsapp', 'eposta', 'bildirim')").all(sinir, now - IZ_GUN * GUN)) {
+    const kim = gonderen(r);
+    if (kim) ekleIz.run(r.source, kim, gunParca(r.ts).gun, r.ts);
+  }
+  return Number(d.prepare('DELETE FROM duzen_izi WHERE ts < ?').run(now - IZ_GUN * GUN).changes);
+}
+
 // Olay gecmisinden duzenleri ogrenir (gunde bir). Sadece kisilerden gelenler (WhatsApp birebir, e-posta, bildirim).
 export function ogren(store, now = store.now()) {
   const d = db(store);
-  const rows = d.prepare("SELECT ts, source, data FROM events WHERE ts >= ? AND source IN ('whatsapp', 'eposta', 'bildirim') ORDER BY ts").all(now - 125 * GUN);
+  const rows = d.prepare("SELECT ts, source, data FROM events WHERE ts >= ? AND source IN ('whatsapp', 'eposta', 'bildirim') ORDER BY ts").all(now - IZ_GUN * GUN)
+    .map((r) => ({ ts: r.ts, source: r.source, ad: gonderen(r) }));
+  const iz = d.prepare('SELECT ts, kaynak AS source, kimden AS ad FROM duzen_izi WHERE ts >= ?').all(now - IZ_GUN * GUN);
   const gruplar = new Map();
-  for (const r of rows) {
-    let data = null;
-    try { data = JSON.parse(r.data || 'null'); } catch { /* bozuk */ }
-    if (!data || data.grup) continue;
-    const kim = data.kimden || (r.source === 'bildirim' ? data.baslik : null);
-    if (!kim) continue;
-    // E-postada "Ad <adres>": ad kismi (adres kelimeleri eslesmeyi bozmasin)
-    const ad = String(kim).replace(/<[^>]*>/g, ' ').trim() || String(kim);
+  for (const { ts, source, ad } of [...iz, ...rows].sort((a, b) => a.ts - b.ts)) {
+    if (!ad) continue;
+    const r = { ts, source };
     const key = `${r.source}|${norm(ad)}`;
     if (!gruplar.has(key)) gruplar.set(key, { kaynak: r.source, kimden: ad.slice(0, 120), zamanlar: [] });
     gruplar.get(key).zamanlar.push(r.ts);
@@ -231,7 +271,7 @@ export function ogren(store, now = store.now()) {
     if (!z) continue;
     const son = z.son + z.periyot + z.pay;
     if (son <= now) continue; // duzen zaten bozulmus; ogrenme aninda alarm uretme
-    yeni.push(ekle(store, { ne: `${g.kimden} ${z.ne} ${KAYNAK_ADI[g.kaynak] || ''} yazar`.replace(/\s+/g, ' ').trim(), son, kaynak: g.kaynak, kimden: g.kimden, tur: 'duzen', periyot: z.periyot, pay: z.pay }));
+    yeni.push(ekle(store, { ne: D(`${g.kimden} ${z.ne} ${KAYNAK_ADI[g.kaynak] || ''} yazar`, `${g.kimden} writes ${z.ne}${{ whatsapp: ' on WhatsApp', eposta: ' by email', telegram: ' on Telegram' }[g.kaynak] || ''}`).replace(/\s+/g, ' ').trim(), son, kaynak: g.kaynak, kimden: g.kimden, tur: 'duzen', periyot: z.periyot, pay: z.pay }));
   }
   return yeni;
 }

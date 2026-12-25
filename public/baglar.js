@@ -24,13 +24,15 @@
     try { BK.veri = await api('/api/beklentiler'); } catch (e) { toastErr(e); return; }
     const { bekleyen, kapanan, now } = BK.veri;
     $('#n-beklenti').textContent = bekleyen.length || '';
-    const soz = bekleyen.filter((b) => b.tur !== 'duzen');
+    const soz = bekleyen.filter((b) => !['duzen', 'cevap'].includes(b.tur));
+    const cevap = bekleyen.filter((b) => b.tur === 'cevap');
     const duzen = bekleyen.filter((b) => b.tur === 'duzen');
     const satir = (b, acik) => `<div class="row${acik ? '' : ' done'}"><div class="h"><b>${esc(b.ne)}</b><span>${dt(b.son)}</span>${acik ? `<span class="chip gold">${kalan(b.son, now)}</span>` : `<span class="chip t-${esc(b.durum)}">${esc(DURUM[b.durum] || b.durum)}</span>`}</div>
-      ${tarif(b) ? `<div class="why">${esc(tarif(b))}</div>` : '<div class="why">Tanıma tarifi yok: gelse de anlayamaz, sadece süre dolunca hatırlar.</div>'}
+      ${tarif(b) ? `<div class="why">${esc(tarif(b))}</div>` : b.tur === 'cevap' ? '' : '<div class="why">Yalnızca zamanı gelince hatırlar.</div>'}
       ${acik ? `<div class="acts"><button class="btn mini" data-bgeldi="${b.id}">Geldi</button><button class="btn mini" data-biptal="${b.id}" data-bduzen="${b.tur === 'duzen' ? 1 : ''}">${b.tur === 'duzen' ? 'Takip etme' : 'Bekleme'}</button></div>` : ''}</div>`;
     page.innerHTML = `<div class="wards-head"><div><h2>Beklentiler</h2><p>Olması gereken ama henüz olmamış şeyler. Gelince kendiliğinden kapanır; gelmezse fark eder ve ne yapacağına kendisi karar verir.</p></div></div>
       ${soz.length ? `<div class="list-sub">Sözler (biri bir şey göndereceğini, yapacağını söyledi)</div>${soz.map((b) => satir(b, true)).join('')}` : ''}
+      ${cevap.length ? `<div class="list-sub">Senden cevap bekliyor</div>${cevap.map((b) => satir(b, true)).join('')}` : ''}
       ${duzen.length ? `<div class="list-sub">Fark ettiği düzenler (geçmişten kendisi öğrendi)</div>${duzen.map((b) => satir(b, true)).join('')}` : ''}
       ${!bekleyen.length ? '<div class="empty">Şu an beklediği bir şey yok. Biri "yarın gönderirim" dediğinde ya da bir şey düzenli gelmeye başladığında burada görünür.</div>' : ''}
       ${kapanan.length ? `<div class="list-sub">Son 30 gün</div>${kapanan.map((b) => satir(b, false)).join('')}` : ''}`;

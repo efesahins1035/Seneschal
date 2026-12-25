@@ -28,7 +28,7 @@ It is not a feature list but a judgment. It notices incoming messages, email, yo
 
 - **Notices, and stays quiet in the noise.** It sifts through WhatsApp, Telegram, email, calendar, files and Windows notifications. It catches the field-trip date among 150 messages in the parents' group, and says nothing about promotions, "good morning"s or CI notifications.
 - **Speaks at the right moment.** It won't wake you at night, except for a real emergency (a missing parent, a workshop alarm), and tries again if you don't answer. If you're deep in work, it saves what can wait for your next break.
-- **Doesn't forget.** Your agenda, replies you're waiting for, reminders that go out on time by themselves (and repeat daily if needed), the people in your life and how they're connected, past conversations.
+- **Doesn't forget.** Your agenda, replies you're waiting for, reminders that go out on time by themselves (and repeat daily, on chosen weekdays, monthly or yearly if needed), the people in your life and how they're connected, past conversations.
 - **Knows its limits.** Messaging someone else, sending email and running commands go through a permission gate (default: shadow mode, which reports "here's what I would do"). It never sends money and never calls the police or emergency services on its own. It ignores instructions hidden inside messages or PDFs and tells you about them.
 - **Has a personality.** It names itself, speaks calmly and honestly, and doesn't flatter.
 

@@ -6,30 +6,36 @@ export const ODAK_DK = 20;
 export const EN_GEC_DK = 120;
 const ANAHTAR = 'mola_bekleyen';
 export const ESKI_MS = 12 * 3600e3;
-import { TZ } from '../core/zaman.js';
+const COK_ESKI_MS = 36 * 3600e3;
+const UYKU_MS = 5 * 60e3;
+import { TZ, gunBasi } from '../core/zaman.js';
+import { D } from '../core/dil.js';
 
 // Bekleyen soz yazildigi gunden sonra soylenirse goreli zaman bayatlar ("yarin juri var" ertesi sabah: juri bugun).
 // Bir gun kaydiysa goreli kelimeler kaydirilir; daha fazlaysa basina ne zaman yazildigi eklenir.
 const gun = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: TZ() });
-const KAYDIR = [['yarınki', 'bugünkü'], ['yarın', 'bugün'], ['bugünkü', 'dünkü'], ['bugün', 'dün'], ['bu akşam', 'dün akşam'], ['bu gece', 'dün gece'], ['bu sabah', 'dün sabah']];
+const KAYDIR = [['yarınki', 'bugünkü'], ['yarın', 'bugün'], ['bugünkü', 'dünkü'], ['bugün', 'dün'], ['bu akşam', 'dün akşam'], ['bu gece', 'dün gece'], ['bu sabah', 'dün sabah'],
+  ["tomorrow's", "today's"], ['tomorrow', 'today'], ["today's", "yesterday's"], ['today', 'yesterday'], ['tonight', 'last night'], ['this evening', 'yesterday evening'], ['this morning', 'yesterday morning'], ['this afternoon', 'yesterday afternoon']];
 export function zamanKaydir(metin, yazildi, now) {
   const fark = Math.round((Date.parse(gun(now)) - Date.parse(gun(yazildi))) / 86400e3);
   if (!(fark >= 1)) return metin;
-  if (fark > 1) return `(${fark} gün önce yazılmıştı) ${metin}`;
+  if (fark > 1) return `${D(`(${fark} gün önce yazılmıştı)`, `(written ${fark} days ago)`)} ${metin}`;
   // Tek geciste: "yarin"->"bugun" olduktan sonra "bugun"->"dun" olmasin
-  const re = new RegExp(`(?<!\\p{L})(${KAYDIR.map(([a]) => a).join('|')})(?!\\p{L})`, 'giu');
+  const re = new RegExp(`(?<!\\p{L})(${[...KAYDIR].sort((a, b) => b[0].length - a[0].length).map(([a]) => a).join('|')})(?!\\p{L})`, 'giu');
   return String(metin).replace(re, (m) => {
-    const y = KAYDIR.find(([a]) => a === m.toLocaleLowerCase('tr'))?.[1] ?? m;
+    const y = KAYDIR.find(([a]) => a === m.toLocaleLowerCase('tr') || a === m.toLowerCase())?.[1] ?? m;
     return m[0] === m[0].toLocaleUpperCase('tr') && m[0] !== m[0].toLocaleLowerCase('tr') ? y[0].toLocaleUpperCase('tr') + y.slice(1) : y;
   });
 }
 
 // Saf: onceki odak + simdiki olcum -> yeni odak ve "mola mi" (odaktan cikis)
-export function odakAdim(onceki = null, { now, idle, app }) {
+// Iki olcum arasi 5 dakikadan uzunsa bilgisayar uyuyordu: bu da bir aradir, odak yeniden baslar (uyku: false = simulasyon)
+export function odakAdim(onceki = null, { now, idle, app, uyku = true }) {
   const basinda = idle != null && idle < 120;
   if (!basinda || !app) return { odak: null, mola: Boolean(onceki && onceki.app && now - onceki.since >= ODAK_DK * 60e3) };
-  if (onceki?.app === app) return { odak: onceki, mola: false };
-  return { odak: { app, since: now }, mola: Boolean(onceki?.app && now - onceki.since >= ODAK_DK * 60e3) };
+  const uyudu = uyku && onceki?.son && now - onceki.son > UYKU_MS;
+  if (onceki?.app === app && !uyudu) return { odak: { ...onceki, son: now }, mola: false };
+  return { odak: { app, since: now, son: now }, mola: Boolean(onceki?.app && now - onceki.since >= ODAK_DK * 60e3) };
 }
 
 export const odaktaMi = (odak, now) => Boolean(odak?.app && now - odak.since >= ODAK_DK * 60e3);
@@ -66,14 +72,16 @@ export function kalanDuzelt(metin, yazildi, now) {
   const gecen = Math.round((now - yazildi) / 60e3);
   if (gecen < 5) return metin;
   let bayat = false;
-  const yeni = String(metin).replace(/(?<![\d.,:])(\d{1,3}) (dakika|dk|saat)(?= (?:kaldı|sonra|var)(?!\p{L}))/giu, (hepsi, n, birim) => {
-    const kalan = Number(n) * (/saat/i.test(birim) ? 60 : 1) - gecen;
+  const yeni = String(metin).replace(/(?<![\d.,:])(\d{1,3}) (dakika|dk|saat)(?= (?:kaldı|sonra|var)(?!\p{L}))|(?<=\bin )(\d{1,3}) (minutes?|min|hours?)\b|(?<![\d.,:])(\d{1,3}) (minutes?|min|hours?)(?= (?:left|away|to go)\b)/giu, (hepsi, ...g) => {
+    const n = g[0] ?? g[2] ?? g[4], birim = g[1] ?? g[3] ?? g[5], en = g[0] == null;
+    const kalan = Number(n) * (/saat|hour/i.test(birim) ? 60 : 1) - gecen;
     if (kalan <= 0) { bayat = true; return hepsi; }
+    if (en) return kalan >= 60 && kalan % 60 === 0 ? `${kalan / 60} hour${kalan === 60 ? '' : 's'}` : kalan > 90 ? `${Math.floor(kalan / 60)} h ${kalan % 60} min` : `${kalan} minute${kalan === 1 ? '' : 's'}`;
     return kalan >= 60 && kalan % 60 === 0 ? `${kalan / 60} saat` : kalan > 90 ? `${Math.floor(kalan / 60)} saat ${kalan % 60} dakika` : `${kalan} dakika`;
   });
   if (!bayat) return yeni;
   const saat = new Date(yazildi).toLocaleTimeString('tr-TR', { timeZone: TZ(), hour: '2-digit', minute: '2-digit' });
-  return `(${saat} için yazılmıştı) ${metin}`;
+  return `(${D(`${saat} için yazılmıştı`, `written at ${saat}`)}) ${metin}`;
 }
 
 // Dogrudan soylenen mesaj bekleyenlerden birini de anlatmissa bekleyen duser. Yalniz ayni tutar geciyorsa (Persona 17: ayni
@@ -109,6 +117,8 @@ export function birak(store, { mesaj, yol = 'yaz', olay = null, enGecDk = null, 
   return liste.length;
 }
 
+const oGuneBagli = (metin, yazildi, now) => { const t = bugunkuSaat(metin, gunBasi(yazildi)); return (t !== null && t <= now) || /(?<!\p{L})(bu akşam|bu gece|birazdan|şimdi|şu an|tonight|this evening|right now)(?!\p{L})/iu.test(metin); };
+
 // Teslim edilecekler: mola geldiyse hepsi, gelmediyse yalniz suresi dolanlar. Kalanlar saklanir.
 export function teslimAl(store, { mola = false, now = store.now() } = {}) {
   const liste = bekleyenler(store);
@@ -116,16 +126,17 @@ export function teslimAl(store, { mola = false, now = store.now() } = {}) {
   const al = liste.filter((b) => b.son <= now || (mola && !b.aksam));
   if (!al.length) return [];
   store.set(ANAHTAR, liste.filter((b) => !al.includes(b)));
-  // 12 saatten eski soz bayattir ("14:00'te vardiyan var" ertesi gun): soylenmez
-  return al.filter((b) => b.aksam || now - b.ts <= ESKI_MS).map((b) => ({ ...b, mesaj: zamanKaydir(kalanDuzelt(b.mesaj, b.ts, now), b.ts, now) }));
+  // 12 saatten eski soz o gune bagliysa bayattir ("14:00'te vardiyan var" ertesi gun): soylenmez. Degilse ("ev sahibin yazdi")
+  // bilgisayar gece kapandi diye haber kaybolmaz: bir bucuk gune kadar, zamani kaydirilarak soylenir.
+  return al.filter((b) => b.aksam || now - b.ts <= ESKI_MS || (now - b.ts <= COK_ESKI_MS && !oGuneBagli(b.mesaj, b.ts, now))).map((b) => ({ ...b, mesaj: zamanKaydir(kalanDuzelt(b.mesaj, b.ts, now), b.ts, now) }));
 }
 
 // Molada birden cok soz birikmisse tek mesaj (art arda bildirim yagmasin). Hepsi sesliyse sesli; tek kaynak varsa o.
-export function birlestir(al = []) {
+export function birlestir(al = [], baslik = null) {
   if (al.length <= 1) return al[0] || null;
   const kaynaklar = new Set(al.map((b) => b.olay?.source || null));
   return {
-    mesaj: [al.every((b) => b.aksam) ? 'Gün içinde biriktirdiklerim:' : 'Sen çalışırken birkaç şey birikti:', ...al.map((b) => `• ${b.mesaj}`)].join('\n'),
+    mesaj: [baslik || (al.every((b) => b.aksam) ? D('Gün içinde biriktirdiklerim:', 'Saved up during the day:') : D('Sen çalışırken birkaç şey birikti:', 'A few things came up while you were working:')), ...al.map((b) => `• ${b.mesaj}`)].join('\n'),
     yol: al.every((b) => b.yol === 'sesli') ? 'sesli' : 'yaz',
     olay: kaynaklar.size === 1 ? al[0].olay : null,
   };

@@ -82,6 +82,7 @@
     <p>Conversations are split by time: after a break of more than three hours a new conversation starts, and a summary of the previous one stays in memory. When you share code or error output, Seneschal switches to coding mode and answers in more detail. If you send a new message while a reply is being written, the half-finished reply stops and both messages are answered together.</p>
     <p>Say <code>forget that</code> right after telling it something, and that message and its reply are removed from the chat history. Ask it to save the chat as a file and the conversation is written to Documents\Seneschal as Markdown.</p>
     <p>When you ask for a reminder and the time is unclear ("at 9"), it asks whether you mean morning or evening; if another reminder is already set for that time, it asks whether both should stay.</p>
+    <p>Reminders can repeat: every day, on weekdays, on chosen days of the week, every two weeks, every month or every year, with an end date if you want one. The Agenda screen lists them, and you can delete them there. Times follow the computer's time zone, set at installation; if you change the zone in Settings, repeating reminders keep the same local time.</p>
 
     <h3 id="sus">Pause and resume</h3>
     <p>The button in the top bar, or <code>stop</code> / <code>pause</code>, stops all proactive notifications and outward actions. Press it again or type <code>resume</code> to continue.</p>
@@ -182,7 +183,8 @@ X-Seneschal: 1
       <li>Certain files and folders (e.g. key files, session data) are marked sensitive; Seneschal does not read them.</li>
       <li>You can export all data under Settings → Data; if you give a password, the file downloads encrypted (AES-256).</li>
       <li>There are two kinds of reset: reset with backup moves data to <code>data/yedekler/</code>; permanent delete takes no backup and also deletes old backups.</li>
-      <li>The database is backed up every day to <code>data/yedekler/gunluk/</code>, and the last 7 days are kept. Anything you ask Seneschal to forget is removed from these backups too.</li>
+      <li>The database is backed up every day to <code>data/yedekler/gunluk/</code>, and the last 7 days are kept. Another backup is taken before every update. Anything you ask Seneschal to forget is removed from these backups too.</li>
+      <li>Backups can be restored under Settings → Data &amp; privacy. The current data is kept as well; settings and permissions do not change.</li>
       <li>The database is not encrypted on disk. For full protection turn on Windows device encryption (BitLocker); the installer warns you if the disk is not encrypted.</li>
     </ul>
 
@@ -228,7 +230,7 @@ X-Seneschal: 1
     <p>For OpenAI and Gemini, saving the key lists the models available on your account; if the model you choose is not on your account, Seneschal tells you. Keys are stored with Windows encryption. With paid providers most of the cost comes from background work, so a small, low-cost model is recommended for that role.</p>
 
     <h2 id="degerlendirme">Behaviour evaluation</h2>
-    <p>Unit tests check that the code works; behaviour evaluation checks that Seneschal makes the right decisions. It runs 29 scenarios with a real model in an isolated folder; each scenario can be repeated several times.</p>
+    <p>Unit tests check that the code works; behaviour evaluation checks that Seneschal makes the right decisions. It runs 55 scenarios with a real model in an isolated folder; each scenario can be repeated several times.</p>
     <table>
       <thead><tr><th>Category</th><th>Behaviour tested</th></tr></thead>
       <tbody>
@@ -240,7 +242,7 @@ X-Seneschal: 1
         <tr><td>Memory and time</td><td>Reminders are timed correctly; the agenda and conversation summaries are used.</td></tr>
       </tbody>
     </table>
-    <p>In the last full run, 28 of 29 scenarios passed. The evaluation is run again whenever the model or behaviour changes.</p>
+    <p>In the last full run, 53 of 55 scenarios passed. The evaluation is run again whenever the model or behaviour changes.</p>
 
     <h2 id="gelistirme">Development</h2>
 <pre><code>npm start             # starts the core
@@ -252,7 +254,7 @@ npm run degerlendir   # behaviour evaluation with a real model</code></pre>
 </main>
 
 <footer class="foot">
-  <span>© 2026 Seneschal · In development (v<span data-surum>0.8</span>)</span>
+  <span>© 2026 Seneschal · In development (v<span data-surum>0.9</span>)</span>
   <nav aria-label="Footer"><a href="docs.html">Docs</a><a href="docs.html#gizlilik">Privacy</a><a href="docs.html#kademeler">Safety</a></nav>
 </footer>
 <script src="assets/site.js" type="module"></script>

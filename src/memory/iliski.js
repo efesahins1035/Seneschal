@@ -124,6 +124,14 @@ export function akrabaKoku(ad, sahipAd = null) {
 const sahipAdi = (store) => store.get('kimlik', null)?.sahip?.ad || null;
 const kokuBu = (store) => { const ad = sahipAdi(store); return (v) => [v.ad, ...v.adlar].map((x) => akrabaKoku(x, ad)).find(Boolean) || null; };
 
+// Sahibinin bu tekil akrabasi (kok: 'anne', 'baba'...) kayitli mi: adindan ya da bagindan
+export function sahipAkrabasi(store, kok) {
+  const sahip = sahipVarlik(store);
+  return hepsiHam(store).some((v) => v.id !== sahip.id && kokuBu(store)(v) === kok)
+    || Boolean(db(store).prepare('SELECT 1 FROM baglar WHERE b = ? AND lower(tur) LIKE ?').get(sahip.id, `${kok}%`));
+}
+export const sahibeBagli = (store, id) => { const s = sahipVarlik(store).id; return Boolean(db(store).prepare('SELECT 1 FROM baglar WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)').get(id, s, s, id)); };
+
 // "Annem" ya da "Ada'nın annesi" diye kaydedilen kisi sahibinin annesidir: bag modele birakilmaz (Persona 17: anne yalniz
 // babaya baglandi, ekranda ailenin disinda kaldi). O akrabalik zaten baskasindaysa dokunulmaz.
 function akrabaBagla(store, v, kaynak) {
@@ -383,6 +391,7 @@ export function sil(store, { tur, id, deger = null }) {
     if (!v || v.tur === 'sahip') return false;
     d.prepare('DELETE FROM varlik_bilgi WHERE varlik = ?').run(v.id);
     d.prepare('DELETE FROM varlik_foto WHERE varlik = ?').run(v.id);
+    try { d.prepare('DELETE FROM duzen_izi WHERE tr_fold(kimden) = tr_fold(?)').run(v.ad); } catch { /* tablo henuz yok (mind/beklenti.js) */ }
     d.prepare('DELETE FROM baglar WHERE a = ? OR b = ?').run(v.id, v.id);
     d.prepare('DELETE FROM varliklar WHERE id = ?').run(v.id);
     return true;
@@ -390,6 +399,8 @@ export function sil(store, { tur, id, deger = null }) {
   throw new Error('Silinecek: varlik | bilgi | bag | kimlik');
 }
 
+// Butun kisi ve yerlerin bilgileri, adiyla (yillik gunler icin: mind/yillik.js)
+export const tumBilgiler = (store) => db(store).prepare('SELECT b.varlik, b.bilgi, v.ad FROM varlik_bilgi b JOIN varliklar v ON v.id = b.varlik ORDER BY b.id').all();
 const bilgiler = (store, id) => db(store).prepare('SELECT * FROM varlik_bilgi WHERE varlik = ? ORDER BY id').all(id).map((r) => ({ ...r, bilgi: bilgiGoster(r.bilgi) }));
 function baglari(store, id) {
   return db(store).prepare(`SELECT g.*, va.ad AS a_ad, va.tur AS a_tur, vb.ad AS b_ad, vb.tur AS b_tur FROM baglar g

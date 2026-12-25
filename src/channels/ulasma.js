@@ -7,6 +7,7 @@
 //      golge modda yalniz raporlanir, 'sor'da sorulur, 'izinli'de gonderilir; mesaj icerigi o kisiye gitmez)
 // Sahibinden herhangi bir isaret (her kanaldan mesaj, "Gordum" dugmesi) zinciri kapatir. "sus" zinciri durdurur
 // (tehlike alarmi haric). Acil servis/polis bu zincirde yoktur ve olamaz (baskasina_mesaj 'asla' kademesi).
+import { D } from '../core/dil.js';
 import { log } from '../core/log.js';
 import { ayar } from '../core/ayar.js';
 import { identity } from '../core/identity.js';
@@ -16,6 +17,7 @@ import { hazirMi as aramaHazir } from './arama.js';
 const ANAHTAR = 'ulasma';
 const EN_FAZLA_ACIK = 3; // ayni anda acik zincir
 const SAKLA = 20; // kapanan zincir kaydi
+const UYKU_MS = 5 * 60e3; // iki tur arasi bundan uzunsa bilgisayar uyuyordu
 const YAKIN_MS = 2 * 60e3; // sahibi son 2 dk icinde yazdiysa zaten burada: zincir baslamaz
 
 // Turkce ilgi eki: Efe'nin, Can'ın, Ayşe'nin, Umut'un
@@ -59,7 +61,7 @@ export class Ulasma {
   acik() { return this.hepsi().filter((z) => z.durum === 'acik'); }
 
   // Sahibinin son mesaji (her kanal)
-  #sonSahip() { return this.store.db.prepare("SELECT MAX(ts) AS t FROM messages WHERE role = 'sahip'").get()?.t || 0; }
+  #sonSahip() { return this.store.db.prepare("SELECT ts AS t FROM messages WHERE role = 'sahip' ORDER BY ts DESC LIMIT 1").get()?.t || 0; }
 
   // Acil mesaj gonderilirken cagrilir. Zincir kimligi doner (Telegram "Gordum" dugmesi icin) ya da null.
   baslat({ mesajId = null, metin, zorunlu = false }) {
@@ -81,6 +83,22 @@ export class Ulasma {
   // Sahibinden bir isaret (dugme, tepki): "haber yok" sayacini sifirlar
   isaret() { this.store.set('son_isaret', this.store.now()); }
 
+  // Zamanlayici her turda cagirir. Bilgisayar uyuduysa ya da kapaliydiysa o sure sayilmaz: yoksa uyanir uyanmaz butun
+  // adimlar "vakti gecmis" sayilip art arda atilir, sahibin yakinina "13 saattir ulasamiyorum" diye yazilirdi.
+  canli() {
+    const now = this.store.now();
+    const once = this.store.get('ulasma_tik', 0);
+    this.store.set('ulasma_tik', now);
+    const bosluk = once ? now - once : 0;
+    if (bosluk <= UYKU_MS) return 0;
+    const list = this.hepsi();
+    const acik = list.filter((z) => z.durum === 'acik');
+    for (const z of acik) z.uyku = (z.uyku || 0) + Math.min(bosluk, now - z.at);
+    if (acik.length) this.#yaz(list);
+    this.isaret(); // "haber yok" sayaci da calisilan sureyi sayar
+    return bosluk;
+  }
+
   // "Haber yok" (SENESCHAL.md 4.1/3): sahibi ulasma.habersizSaat boyunca HICBIR yoldan isaret vermezse
   // (mesaj, dugme, bilgisayarda klavye/fare) bir kez acil "iyi misin?" doner; gerisini zincir yapar.
   // Varsayilan kapali (0). Sayac Seneschal'in calistigi sureyi sayar: acilis (baslangic) da bir isarettir,
@@ -94,7 +112,7 @@ export class Ulasma {
     if (this.store.get('habersiz_tetik', 0) > son) return null; // bu sessizlik icin zaten soruldu
     this.store.set('habersiz_tetik', now);
     const h = Math.floor((now - son) / 3600e3);
-    return `${h} saattir senden haber yok. İyi misin?`;
+    return D(`${h} saattir senden haber yok. İyi misin?`, `I haven't heard from you for ${h} hours. Are you okay?`);
   }
 
   // Sahibi gordu: id verilmezse acik zincirlerin hepsi
@@ -133,7 +151,7 @@ export class Ulasma {
       if (this.gate?.muted && !z.zorunlu) continue;
       const adim = plan[z.adim];
       if (!adim) { z.durum = 'ulasilamadi'; z.kapanis = now; continue; }
-      if (now - z.at < adim.dk * 60e3) continue;
+      if (now - z.at - (z.uyku || 0) < adim.dk * 60e3) continue;
       z.adim++;
       let sonuc;
       try { sonuc = await this.#at(adim.ad, z, now); } catch (e) { sonuc = `hata: ${e.message}`; }
@@ -156,7 +174,7 @@ export class Ulasma {
     if (ad === 'telegram') {
       const tg = this.telegram();
       if (!tg) return 'atlandı: Telegram bağlı değil';
-      await tg.send(`🚨 ${dk} dakika önce yazdım, hâlâ görmedin:\n${z.metin}`, { buttons: [[{ text: 'Gördüm', callback_data: `u:gordum:${z.id}` }]] });
+      await tg.send(`${D(`🚨 ${dk} dakika önce yazdım, hâlâ görmedin:`, `🚨 I wrote ${dk} minutes ago and you haven't seen it:`)}\n${z.metin}`, { buttons: [[{ text: D('Gördüm', 'Seen'), callback_data: `u:gordum:${z.id}` }]] });
       return 'Telegram\'a yeniden yazıldı';
     }
     if (ad === 'ses') {
@@ -164,7 +182,7 @@ export class Ulasma {
       if (politika(this.ortam?.() || 'normal').sesYok && !z.zorunlu) return `atlandı: ${ortamMetni(this.ortam())}`;
       // Icerik soylenmez: odada baskasi olabilir (gorunmezlik). Sadece "telefonuna bak".
       const ad0 = sahip ? `${sahip}, ` : '';
-      await this.speak(`${ad0}sana acil bir şey yazdım. Telefonuna ya da ekrana bak.`);
+      await this.speak(D(`${ad0}sana acil bir şey yazdım. Telefonuna ya da ekrana bak.`, `${ad0}I sent you something urgent. Check your phone or the screen.`));
       return 'bilgisayardan sesli söylendi';
     }
     if (ad === 'arama') {
@@ -178,7 +196,9 @@ export class Ulasma {
       if (!kisi || !this.gate) return 'atlandı: kişi yok';
       const kanal = String(ayar('ulasma.kisiKanal') || '').trim() || undefined;
       // Icerik o kisiye gitmez: yalniz "ulasamiyorum, bakar misin"
-      const mesaj = `Merhaba, ben ${identity(this.store).ad ? `${identity(this.store).ad}, ` : ''}${sahip ? ilgi(sahip) : 'sahibimin'} asistanı. Ona acil bir şey iletmeye çalışıyorum ama ${dk} dakikadır ulaşamıyorum. Müsaitsen ona bir bakabilir ya da arayabilir misin?`;
+      const benAd = identity(this.store).ad;
+      const mesaj = D(`Merhaba, ben ${identity(this.store).ad ? `${identity(this.store).ad}, ` : ''}${sahip ? ilgi(sahip) : 'sahibimin'} asistanı. Ona acil bir şey iletmeye çalışıyorum ama ${dk} dakikadır ulaşamıyorum. Müsaitsen ona bir bakabilir ya da arayabilir misin?`,
+        `Hello, this is ${benAd ? `${benAd}, ` : ''}${sahip ? `${sahip}'s` : "my owner's"} assistant. I'm trying to reach them about something urgent but haven't been able to for ${dk} minutes. If you can, could you check on them or call them?`);
       const r = await this.gate.execute('baskasina_mesaj', { kisi, kanal, mesaj, neden: `Acil mesaja ${dk} dakikadır dönüş yok; ulaşma zincirinin son adımı (sahibim kurdu).` }, { trigger: 'ulasma' });
       return kisa(r.text, 200);
     }

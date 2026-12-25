@@ -29,7 +29,16 @@ function tzFormatter(tz) {
   if (!fmtCache.has(tz)) fmtCache.set(tz, new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
   return fmtCache.get(tz);
 }
-const validTz = (tz) => { try { tzFormatter(tz); return tz; } catch { return defTz(); } };
+// Outlook/Exchange takvimleri IANA adi yerine Windows adini yazar
+const WINDOWS_TZ = {
+  'Turkey Standard Time': 'Europe/Istanbul', 'GMT Standard Time': 'Europe/London', 'Greenwich Standard Time': 'Atlantic/Reykjavik',
+  'W. Europe Standard Time': 'Europe/Berlin', 'Central Europe Standard Time': 'Europe/Budapest', 'Romance Standard Time': 'Europe/Paris', 'Central European Standard Time': 'Europe/Warsaw',
+  'E. Europe Standard Time': 'Europe/Chisinau', 'GTB Standard Time': 'Europe/Bucharest', 'FLE Standard Time': 'Europe/Kiev', 'Russian Standard Time': 'Europe/Moscow',
+  'Eastern Standard Time': 'America/New_York', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'US Mountain Standard Time': 'America/Phoenix', 'Pacific Standard Time': 'America/Los_Angeles',
+  'Azerbaijan Standard Time': 'Asia/Baku', 'Arab Standard Time': 'Asia/Riyadh', 'Arabian Standard Time': 'Asia/Dubai', 'Israel Standard Time': 'Asia/Jerusalem', 'India Standard Time': 'Asia/Kolkata',
+  'China Standard Time': 'Asia/Shanghai', 'Singapore Standard Time': 'Asia/Singapore', 'Tokyo Standard Time': 'Asia/Tokyo', 'Korea Standard Time': 'Asia/Seoul', 'AUS Eastern Standard Time': 'Australia/Sydney',
+};
+const validTz = (tz) => { const ad = WINDOWS_TZ[tz] || tz; try { tzFormatter(ad); return ad; } catch { return defTz(); } };
 
 // Duvar saatinin (o dilimde) UTC karsiligi
 export function tzToUtc({ y, mo, d, h = 0, mi = 0, s = 0 }, tz = defTz()) {
@@ -113,35 +122,66 @@ function occurrences(e, from, to, cap = 3000) {
   const toUtc = (w) => (tz === 'UTC' ? Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s) : tzToUtc(w, zone));
   const interval = Math.max(1, Number(r.INTERVAL) || 1);
   const count = r.COUNT ? Number(r.COUNT) : Infinity;
-  const until = r.UNTIL ? parseDate(r.UNTIL, {})?.utc ?? Infinity : Infinity;
+  // Yalniz gun yazilmis bitis o gunun tamamini kapsar (saatli etkinligin son ornegi dusmesin)
+  const son = r.UNTIL ? parseDate(r.UNTIL, {}) : null;
+  const until = son ? son.utc + (son.allDay ? 86400e3 - 1 : 0) : Infinity;
   const byday = (r.BYDAY || '').split(',').filter(Boolean).map((x) => { const m = x.match(/^([+-]?\d+)?(SU|MO|TU|WE|TH|FR|SA)$/); return m ? { n: m[1] ? Number(m[1]) : null, wd: DAYS.indexOf(m[2]) } : null; }).filter(Boolean);
-  const bymonthday = (r.BYMONTHDAY || '').split(',').filter(Boolean).map(Number);
+  const sayilar = (v) => (v || '').split(',').filter(Boolean).map(Number);
+  const bymonthday = sayilar(r.BYMONTHDAY);
+  const bymonth = sayilar(r.BYMONTH);
+  const setpos = sayilar(r.BYSETPOS);
   const lim = Number.isFinite(count) ? Math.min(50000, Math.max(cap, count + 5)) : cap; // COUNT'lu seri cap'e takilip kesilmesin
   const out = [];
   let seen = 0;
   const take = (w) => {
     const t = toUtc(w);
     if (t < e.start.utc) return true;
-    if (t > until || seen >= count) return false;
+    if (t > until || t > to || seen >= count) return false;
+    if (bymonth.length && !bymonth.includes(w.mo)) return true;
     seen++;
-    if (t + e.length >= from && t <= to) out.push(t);
-    return t <= to;
+    if (t + e.length >= from) out.push(t);
+    return true;
   };
+  // Bir ayin kurala uyan gunleri; "2. pazar" (BYDAY=2SU) ve "ayin 13'u ama cuma" (BYDAY + BYMONTHDAY) dahil
+  const ayGunleri = (y, mo) => {
+    const dim = daysIn(y, mo);
+    let ds = (bymonthday.length ? bymonthday : byday.length ? [] : [wall.d]).map((d) => (d < 0 ? dim + d + 1 : d));
+    if (byday.length) {
+      const gunler = [];
+      for (const b of byday) {
+        const all = [];
+        for (let d = 1; d <= dim; d++) if (weekday({ y, mo, d }) === b.wd) all.push(d);
+        if (b.n == null) gunler.push(...all); else { const d = b.n > 0 ? all[b.n - 1] : all[all.length + b.n]; if (d) gunler.push(d); }
+      }
+      ds = bymonthday.length ? ds.filter((d) => gunler.includes(d)) : gunler;
+    }
+    return [...new Set(ds)].filter((d) => d >= 1 && d <= dim).sort((a, b) => a - b).map((d) => ({ ...wall, y, mo, d }));
+  };
+  // "Ayin son is gunu": BYSETPOS kumeden sirayla secer (eksi: sondan)
+  const sec = (ws) => (setpos.length ? ws.filter((_, i) => setpos.includes(i + 1) || setpos.includes(i - ws.length)) : ws);
+  // Suzgecli kuralda atlanan ornek sayisi hesaplanamaz: COUNT varsa bastan sayilir
+  const sonlu = Number.isFinite(count);
   let guard = 0;
   // Pencereden onceki donemleri tek tek gezmeden aritmetikle atla (cap eski etkinlikleri yutmasin).
   // Pay: sure + birkac gun (saat dilimi/yaz saati/hafta basi kaymasi); atlanan ornekler COUNT'a sayilir.
   const payGun = 3 + Math.ceil(Math.max(0, e.length) / 86400e3);
   const gunFark = Math.max(0, Math.floor((from - e.start.utc) / 86400e3) - payGun);
   if (r.FREQ === 'DAILY') {
-    const k = Math.floor(gunFark / interval);
-    seen += k;
-    for (let w = addDays(wall, k * interval); guard++ < lim; w = addDays(w, interval)) if (!take(w)) break;
+    const suzgec = byday.length > 0 || bymonthday.length > 0 || bymonth.length > 0;
+    const uyar = (w) => (!byday.length || byday.some((b) => b.wd === weekday(w))) && (!bymonthday.length || bymonthday.some((d) => (d < 0 ? daysIn(w.y, w.mo) + d + 1 : d) === w.d));
+    const k = suzgec && sonlu ? 0 : Math.floor(gunFark / interval);
+    seen += suzgec ? 0 : k;
+    for (let w = addDays(wall, k * interval); guard++ < (suzgec ? 50000 : lim); w = addDays(w, interval)) {
+      if (!uyar(w)) { if (toUtc(w) > to) break; continue; }
+      if (!take(w)) break;
+    }
   } else if (r.FREQ === 'WEEKLY') {
     const days = byday.length ? byday.map((b) => b.wd) : [weekday(wall)];
-    const order = (wd) => (wd + 6) % 7; // pazartesi basli hafta
+    const bas = Math.max(0, DAYS.indexOf(r.WKST || 'MO')); // hafta basi: yazmiyorsa pazartesi
+    const order = (wd) => (wd - bas + 7) % 7;
     days.sort((a, b) => order(a) - order(b));
     let monday = addDays(wall, -order(weekday(wall)));
-    const kw = Math.floor(gunFark / 7 / interval);
+    const kw = bymonth.length && sonlu ? 0 : Math.floor(gunFark / 7 / interval);
     if (kw > 0) {
       // Ilk hafta baslangictan once kalan gunler sayilmaz; sonraki haftalar tam
       seen += days.filter((wd) => order(wd) >= order(weekday(wall))).length + (kw - 1) * days.length;
@@ -156,26 +196,15 @@ function occurrences(e, from, to, cap = 3000) {
     for (let k = ayAtla; guard++ < lim; k += interval) {
       const y = wall.y + Math.floor((wall.mo - 1 + k) / 12);
       const mo = ((wall.mo - 1 + k) % 12) + 1;
-      const dim = daysIn(y, mo);
-      let ds;
-      if (byday.length) {
-        ds = [];
-        for (const b of byday) {
-          const all = [];
-          for (let d = 1; d <= dim; d++) if (weekday({ y, mo, d }) === b.wd) all.push(d);
-          if (b.n == null) ds.push(...all); else { const d = b.n > 0 ? all[b.n - 1] : all[all.length + b.n]; if (d) ds.push(d); }
-        }
-      } else ds = (bymonthday.length ? bymonthday : [wall.d]).map((d) => (d < 0 ? dim + d + 1 : d));
-      let stop = false;
-      for (const d of [...new Set(ds)].filter((d) => d >= 1 && d <= dim).sort((a, b) => a - b)) if (!take({ ...wall, y, mo, d })) { stop = true; break; }
-      if (stop) break;
+      if (!sec(ayGunleri(y, mo)).every(take)) break;
     }
   } else if (r.FREQ === 'YEARLY') {
     const yilAtla = count === Infinity ? Math.floor(Math.max(0, gunFark / 366 - 1) / interval) * interval : 0;
     for (let k = yilAtla; guard++ < lim; k += interval) {
       const y = wall.y + k;
-      if (wall.d > daysIn(y, wall.mo)) continue; // 29 Subat
-      if (!take({ ...wall, y })) break;
+      // Ay yazmiyorsa baslangicin ayi; o yil olmayan gun (29 Subat) kendiliginden bos kalir
+      const aylar = bymonth.length ? [...bymonth].sort((a, b) => a - b) : [wall.mo];
+      if (!sec(aylar.flatMap((mo) => ayGunleri(y, mo))).every(take)) break;
     }
   } else if (r.FREQ === 'HOURLY' || r.FREQ === 'MINUTELY') {
     // Mutlak sure adimi (saat dilimi etkisiz); BYxxx filtreleri desteklenmez, cap ile guvenli sinir

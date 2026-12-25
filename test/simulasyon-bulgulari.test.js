@@ -26,6 +26,7 @@ test('saati bilinmeyen is: saat uydurulmaz, gun bitmeden gecmis sayilmaz', async
 
 test('ayni ise ikinci gundem kaydi ve ayni zamana ikinci not acilmaz', async () => {
   const { store, gate } = kur();
+  store.now = () => Date.parse('2026-12-08T12:00:00+03:00');
   await gate.execute('gundem_ekle', { baslik: 'Kafe vardiyası', ne_zaman: '2026-12-11T14:00' }, { trigger: 'sahip' });
   const r = await gate.execute('gundem_ekle', { baslik: 'Cuma kafe vardiyası hatırlatma', ne_zaman: '2026-12-11T14:00' }, { trigger: 'olay' });
   assert.match(r.text, /zaten var/);
@@ -371,11 +372,14 @@ test('Persona 7: eski cevapsiz mesaj cevaplanmaz; kendi verisini okuyan ve saatl
   assert.equal(tm({ komut: 'Get-Date; Get-ChildItem -Force' }, { trigger: 'sahip' }), 'serbest');
   const { store } = kur();
   const yanit = [];
-  const m = { store, stopped: false, backoff: 0, backoffMs: 0, serial: (f) => f(), respond: async (t) => { yanit.push(t); }, tick: async () => {} };
+  const dedi = [];
+  const m = { store, say: async (t) => { dedi.push(t); }, stopped: false, backoff: 0, backoffMs: 0, serial: (f) => f(), respond: async (t) => { yanit.push(t); }, tick: async () => {} };
   store.set('cevapsiz', [{ text: 'ablama anlatsam mı', channel: 'web', messageId: 1, ts: store.now() - 8 * 86400e3 }, { text: 'son kez basıcam', channel: 'telegram', messageId: 2, ts: store.now() - 3 * 3600e3 }]);
   await Mind.prototype.resume.call(m);
   assert.equal(yanit.length, 1);
   assert.match(yanit[0], /yazmıştı; o sırada modele ulaşılamadığı/);
+  assert.equal(dedi.length, 1, 'cevaplanamayan söz sessizce düşmez');
+  assert.match(dedi[0], /cevaplayamadım: "ablama anlatsam mı"\. Hâlâ gerekiyorsa/);
 });
 
 test('modele ulasilamiyor mesaji sesli okunmaz (hoparlor ve Telegram sesli cevap)', async () => {

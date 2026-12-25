@@ -7,6 +7,20 @@ const KONTROL = /doğrula|kontrol|teyit/iu;
 const CIDDI = /şüpheli|yetkisiz|itiraz|dolandır|oltalama|çalın|sahte|beklenen|bekleniyor|gelmedi/iu;
 export const bankaKontrolu = (t) => { const s = String(t || ''); return ISLEM.test(s) && KONTROL.test(s) && !CIDDI.test(s); };
 
+// Olmayan seyi haber vermek ("takviminde etkinlik yok", "takvim bagli degil") gurultudur. Bir etkinligin kalkmasi,
+// tasinmasi ya da degismesi ise haberdir: "randevun takvimde artik gorunmuyor" yutulmaz.
+export function bosTakvim(t) {
+  const s = String(t || '');
+  if (s.length >= 200) return false;
+  const bos = (c) => /takvim|calendar/iu.test(c) && /(yok|görünmüyor|bağlı değil|boş(?!una)|nothing|empty|not connected)/iu.test(c);
+  const cumleler = s.match(/[^.!?\n]+[.!?\n]*/g) || [];
+  // Baska bir haberin yaninda gecen "takvimde gorunmuyor" (Persona 17: "Bora yazmis: gorusmeyi 17:30'a alabilir miyiz")
+  // haberi yutmaz: bos takvim cumlesi disinda soylenen bir sey varsa gurultu degildir
+  const kalan = cumleler.filter((c) => !bos(c)).join(' ').match(/\p{L}{3,}/gu) || [];
+  return cumleler.some(bos) && kalan.length < 5
+    && !/kalk|kaldır|iptal|silin|düşmüş|değiş|ertelen|taşın|çakış|artık|yerine|removed|cancel|moved|changed|no longer|gone/iu.test(s);
+}
+
 // "Onemli bir mesaj geldi" deyip kimden ve ne oldugunu soylemeyen kisa haber (B56)
 export function iceriksizHaber(t) {
   const s = String(t || '').trim();

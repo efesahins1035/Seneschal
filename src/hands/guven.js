@@ -3,6 +3,7 @@
 //   - Zihin bunu bagliminda gorur: hangi tur onerileri reddedildi, hangileri dogru bulundu (tekrar etmesin / guvensin).
 //   - Bir yetenek golgedeyken ust uste yeterince "dogru" toplarsa sahibine BIR KEZ, yetkiyi acmayi onerir.
 //     Yetkiyi kendisi acamaz: yalniz sahibi Ayarlar -> Guvenlik'ten acar (gate.setPerm'i cagiran arac yoktur).
+import { ingilizce } from '../core/dil.js';
 import { PERM_TOOLS } from './gate.js';
 
 const GUN = 86400e3;
@@ -62,5 +63,6 @@ export function oneriVarMi(store, tool, mode) {
   const kayit = store.get('guven_oneri', {});
   if (kayit[tool] && store.now() - kayit[tool] < ONERI_ARA_GUN * GUN) return null;
   store.set('guven_oneri', { ...kayit, [tool]: store.now() });
+  if (ingilizce()) return `You've agreed with my last ${k.seri} suggestions of this kind (${tool}). If you like, set it to "Ask" in Settings → Security.`;
   return `"${etiket(tool).toLocaleLowerCase('tr')}" önerilerime son ${k.seri} kez doğru dedin. İstersen Ayarlar → Güvenlik'ten "Sorsun"a alabilirsin.`;
 }

@@ -1,4 +1,5 @@
 // Arayuz dalgasi, sunucu tarafi: /api/state bugun + insan cumleleri, kendine not ozeti, yeni uclar, sus suresi.
+import { setAyarKaynagi } from '../src/core/ayar.js';
 import { bosPort } from './bos-port.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
-import { tools, insanCumlesi, kararBilgisi, kisaOzet } from '../src/hands/tools.js';
+import { tools, insanCumlesi, insanEksik, kararBilgisi, kisaOzet } from '../src/hands/tools.js';
 
 async function kur() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sen-arsun-'));
@@ -88,6 +89,23 @@ test('insanCumlesi: her arac icin Turkce cumle, ic arac adi gecmez', () => {
   assert.match(insanCumlesi('baskasina_mesaj', { kisi: 'Ali', mesaj: 'Geliyorum' }), /^Ali'ye mesaj: /);
   // bilinmeyen arac bile ham ad sizdirmaz
   assert.ok(!/bilinmeyen_arac/.test(insanCumlesi('bilinmeyen_arac', {})));
+});
+
+test('kararBilgisi: hedef komut parcasi degil gercek yer olur', () => {
+  const h = (komut) => kararBilgisi('komut_calistir', { komut }).hedef;
+  assert.equal(h("Set-Content -Path (Join-Path $env:USERPROFILE 'Desktop\\x' ) -Value milk; 'liste.txt'"), 'liste.txt');
+  assert.equal(h("Set-Content -Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'shopping.txt') -Value 'milk'"), 'shopping.txt');
+  assert.equal(h('Remove-Item "C:\\Program Files\\Eski Uygulama" -Recurse'), 'C:\\Program Files\\Eski Uygulama');
+  assert.equal(h('Stop-Service foo'), 'foo');
+});
+
+test('Eylem cumleleri ve karar karti sahibinin dilinde; her cumlenin Ingilizcesi var', () => {
+  assert.deepEqual(insanEksik(), []);
+  setAyarKaynagi(() => ({ genel: { dil: 'en' } }));
+  try {
+    assert.equal(insanCumlesi('web_ara', { sorgu: 'tea' }), 'Searched the web: tea');
+    assert.equal(kararBilgisi('baskasina_mesaj', { kisi: 'Mia' }).baslik, 'Send a message to Mia');
+  } finally { setAyarKaynagi(null); }
 });
 
 test('kararBilgisi: yikici komut geri alinamaz, okuma/yazma ayrimi', () => {
@@ -242,6 +260,58 @@ test('vendor: three.module.js ve (r171+) ayri cekirdek dosyasi three.core.js sun
     const govde = await m.text();
     for (const [, dosya] of govde.matchAll(/from '\.\/([\w.-]+\.js)'/g)) {
       assert.equal((await fetch(`${base}/vendor/${dosya}`)).status, 200, dosya);
+    }
+  } finally { await bitir(); }
+});
+
+test('Kurulum cumlesi sohbet basligi olmaz', async () => {
+  const { autoTitle } = await import('../src/core/db.js');
+  assert.equal(autoTitle('Adın ne olmalı? Adını koyup kendini kısaca tanıttıktan sonra bana ilk sorunu sor.'), 'Tanışma');
+  assert.equal(autoTitle('I named you: Enzo. Introduce yourself briefly, then ask me your first question.'), 'First meeting');
+  assert.equal(autoTitle('Yarınki sınavı konuşalım'), 'Yarınki sınavı konuşalım');
+});
+
+test('Uzun yapistirma kaybolmaz: 8000 karakterden uzunu tam gider, sinirin ustu soylenerek kesilir', async () => {
+  const { app, post, bitir } = await kur();
+  try {
+    for (const yol of ['/api/say', '/api/event']) for (const text of [{}, ['a'], ' ']) assert.equal((await post(yol, { text })).status, 400, `${yol} ${JSON.stringify(text)}`);
+    await post('/api/say', { text: 'a'.repeat(12000) });
+    await post('/api/say', { text: 'b'.repeat(25000) });
+    const m = app.store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' ORDER BY id").all().map((x) => x.text);
+    assert.equal(m[0].length, 12000);
+    assert.match(m[1], /b\n\n\[Mesaj çok uzun: son 1000 karakter kesildi\]$/);
+  } finally { await bitir(); }
+});
+
+test('hatirlatma: panele tekrar adiyla gider, panelden silinir; olmayan silinemez', async () => {
+  const { app, post, state, bitir } = await kur();
+  try {
+    const id = app.store.addIntention({ due: Date.now() + 86400e3, text: 'iç', sahibine: 'Spor var.', tekrar: 'gunler:1,3' });
+    const h = (await state()).intentions.find((i) => i.id === id);
+    assert.equal(h.tekrarAdi, 'her pzt, çar');
+    assert.equal((await post('/api/hatirlatma/sil', { id })).status, 200);
+    assert.ok(!(await state()).intentions.some((i) => i.id === id));
+    assert.notEqual((await post('/api/hatirlatma/sil', { id })).status, 200);
+  } finally { await bitir(); }
+});
+
+test('panel uclari bozuk girdiyle cokmez: 500 ve ham hata metni donmez', async () => {
+  const { post, bitir, base } = await kur();
+  const HAM = /is not a function|Cannot read|not iterable|is not defined|cannot be bound|SQLite/i;
+  const G = [{}, { id: 'x' }, { id: -1 }, { id: { a: 1 } }, { id: 1, text: {} }, { id: 1, ad: null }, [], 'metin', null];
+  try {
+    for (const y of ['beceri/sil', 'oturum/ad', 'oturum/proje', 'proje/ad', 'oturum/sabit', 'oturum/arsiv', 'oturum/sil', 'gorunum', 'ward/kaydet', 'ward/adlandir', 'ward/sil', 'ward/eylem', 'ward/onizle', 'ward/ice', 'beklenti/durum',
+      'iliski/foto', 'iliski/halka', 'iliski/sil', 'iliski/birlestir', 'iliski/bilgi', 'gundem', 'gundem/durum', 'hatirlatma/sil', 'mesaj/tepki', 'ulasma/gordum', 'misafir', 'baglanti/kaldir']) {
+      for (const g of G) {
+        const r = await post(`/api/${y}`, g);
+        assert.ok(r.status < 500 && !HAM.test(JSON.stringify(r.j)), `${y} ${JSON.stringify(g)} -> ${r.status} ${JSON.stringify(r.j).slice(0, 120)}`);
+      }
+    }
+    for (const y of ['health', 'gorunum', 'zihin', 'olcum', 'gosterge', 'takvim', 'wards', 'ward', 'ward/disa', 'ara', 'beklentiler', 'iliskiler', 'ulasma', 'kapi', 'misafirler', 'kilit', 'sistem']) {
+      for (const q of ['', '?id=x', '?gun=abc', '?tur=olay&limit=-5&q=%25%27']) {
+        const r = await fetch(`${base}/api/${y}${q}`);
+        assert.ok(r.status < 500 && !HAM.test(await r.text()), `${y}${q} -> ${r.status}`);
+      }
     }
   } finally { await bitir(); }
 });

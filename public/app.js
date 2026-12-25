@@ -2,12 +2,13 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const hm = (ts) => new Date(ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-const dt = (ts) => new Date(ts).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const hm = (ts) => new Date(ts).toLocaleTimeString((globalThis.Dil?.yerel || 'tr-TR'), { hour: '2-digit', minute: '2-digit' });
+// 23:59:59 = saati soylenmemis is (core/zaman.js saatsizMi): uydurma saat gosterilmez, yalniz gun
+const dt = (ts) => { const d = new Date(ts); const saatli = d.getHours() !== 23 || d.getMinutes() !== 59 || d.getSeconds() !== 59; return d.toLocaleString((globalThis.Dil?.yerel || 'tr-TR'), { day: 'numeric', month: 'short', ...(saatli ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short' }) }); };
 const dayLabel = (ts) => {
   const d = new Date(ts); const t = new Date();
   const diff = Math.round((new Date(t.toDateString()) - new Date(d.toDateString())) / 864e5);
-  return diff === 0 ? 'Bugün' : diff === 1 ? 'Dün' : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' });
+  return diff === 0 ? 'Bugün' : diff === 1 ? 'Dün' : d.toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { day: 'numeric', month: 'long', weekday: 'long' });
 };
 // Ag hatasi ve HTTP durumlari Turkce metne cevrilir (yardim.js); hata .ag / .status tasir
 // Ayar kilidi kapaliysa (423) sifre sorulur, kilit acilir ve istek bir kez yeniden denenir
@@ -118,7 +119,7 @@ function md(src) {
 }
 const stripThink = (t) => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, '');
 // Ses etiketi ([whispers] gibi) yalnız sesli okunur, ekranda görünmez (eski mesajlarda metne sızmış olabilir)
-const VOICE_TAG = /\[(?:laughs|laughing|chuckles|whispers|sighs|excited|sarcastic|curious|crying|giggles|gasps|happy|sad|angry|calm|softly|pause|short pause|long pause)\]/gi;
+const VOICE_TAG = /\[(?:laughs|laughing|chuckles|whispers|sighs|excited|sarcastic|curious|crying|giggles|gasps|happy|sad|angry|calm|softly|pause|short pause|long pause|smiles|smiling|grins|grinning|laughing softly|laughs softly|giggling|chuckling|sighing|sighs softly|whispering|gently|warmly|warm|cheerful|cheerfully|playful|playfully|nervous|nervously|surprised|thoughtful|thoughtfully|serious|seriously|tired|relieved|amused|teasing|hopeful|concerned|empathetic|winks|nods|shrugs|snorts|exhales|inhales|gulps|clears throat|hums|sings|yawns|beat)\]/gi;
 const hideTags = (t) => String(t ?? '').replace(VOICE_TAG, '').replace(/[ \t]{2,}/g, ' ').replace(/^[ \t]+/gm, '');
 
 // ---------- durum ----------
@@ -317,10 +318,10 @@ const calCache = new Map(); // anahtar -> { at, data }
 const dayKey = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: TZ });
 const calDayName = (ms) => {
   const k = dayKey(ms), today = dayKey(Date.now()), tomorrow = dayKey(Date.now() + 864e5), yesterday = dayKey(Date.now() - 864e5);
-  const long = new Date(ms).toLocaleDateString('tr-TR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  const long = new Date(ms).toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
   return k === today ? `Bugün · ${long}` : k === tomorrow ? `Yarın · ${long}` : k === yesterday ? `Dün · ${long}` : long;
 };
-const calTime = (ms) => new Date(ms).toLocaleTimeString('tr-TR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+const calTime = (ms) => new Date(ms).toLocaleTimeString((globalThis.Dil?.yerel || 'tr-TR'), { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 async function calData(q, { fresh = false } = {}) {
   const key = new URLSearchParams(q).toString();
   const hit = calCache.get(key);
@@ -362,7 +363,7 @@ const calSeen = new Map(); // anahtar -> kalem (son cizimden)
 const calOpen = new Set(); // acik ayrintilar
 const calKey = (it) => `${it.tur}:${it.id ?? ''}:${it.bas}:${it.baslik}`;
 function calDetailHtml(it) {
-  const tarih = new Date(it.bas).toLocaleDateString('tr-TR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  const tarih = new Date(it.bas).toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
   const saat = it.tumGun ? 'Tüm gün' : `${calTime(it.bas)}${it.bit && it.bit > it.bas ? ` – ${calTime(it.bit)}` : ''}`;
   const kalan = !it.tumGun && it.bas > Date.now() ? relTime(it.bas) : '';
   const rows = [
@@ -370,12 +371,13 @@ function calDetailHtml(it) {
     it.yer && ['Yer', it.yer],
     it.takvim && ['Takvim', it.takvim + (it.tekrar ? ' · tekrarlayan' : '')],
     it.tur !== 'etkinlik' && ['Tür', { gundem: 'Gündem kalemi', gecikmis: 'Gündem kalemi (gecikmiş)', hatirlatma: 'Seneschal\'ın hatırlatması' }[it.tur]],
+    it.tur === 'hatirlatma' && it.tekrar && ['Tekrar', it.tekrar],
     it.not && ['Not', it.not],
     it.aciklama && ['Açıklama', it.aciklama],
   ].filter(Boolean);
   const acts = it.tur === 'gundem' || it.tur === 'gecikmis'
     ? `<div class="acts"><button class="btn primary" data-caldone="${it.id}">Tamamlandı</button><button class="btn" data-calcancel="${it.id}">İptal et</button></div>`
-    : '';
+    : it.tur === 'hatirlatma' ? `<div class="acts"><button class="btn" data-hatsil="${it.id}">Hatırlatmayı sil</button></div>` : '';
   return `<div class="cal-detail"><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${acts}</div>`;
 }
 function relTime(ms) {
@@ -392,7 +394,7 @@ function calCardHtml(w) {
   const q = { from: w.from, to: w.to };
   const hit = calCache.get(new URLSearchParams(q).toString());
   const multi = w.to - w.from > 864e5 + 3600e3;
-  const title = multi ? `${new Date(w.from + 3600e3).toLocaleDateString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long' })} – ${new Date(w.to - 3600e3).toLocaleDateString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long' })}` : calDayName(w.from + 3600e3);
+  const title = multi ? `${new Date(w.from + 3600e3).toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { timeZone: TZ, day: 'numeric', month: 'long' })} – ${new Date(w.to - 3600e3).toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { timeZone: TZ, day: 'numeric', month: 'long' })}` : calDayName(w.from + 3600e3);
   return `<div class="calcard${multi ? ' multi' : ''}" data-calfrom="${w.from}" data-calto="${w.to}"><div class="cal-cardhead"><b>${esc(title)}</b><button type="button" data-opencal="${w.from}">Takvimi aç ›</button></div><div class="cal-in">${hit ? calHtml(hit.data) : '<div class="cal-empty">Takvim yükleniyor…</div>'}</div></div>`;
 }
 function hydrateCalCards(box, stick) {
@@ -415,7 +417,7 @@ async function renderTakvim({ fresh = false } = {}) {
     const first = d.from + 3600e3;
     $('#calTitle').textContent = CAL.span === 1
       ? calDayName(first)
-      : `${new Date(first).toLocaleDateString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long' })} – ${new Date(d.to - 3600e3).toLocaleDateString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long' })}`;
+      : `${new Date(first).toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { timeZone: TZ, day: 'numeric', month: 'long' })} – ${new Date(d.to - 3600e3).toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { timeZone: TZ, day: 'numeric', month: 'long' })}`;
     $('#calSub').textContent = d.google
       ? `Google Takvim, gündem ve hatırlatmalar${d.esitleme ? ` · son eşitleme ${hm(d.esitleme)}` : ''}`
       : 'Gündem ve hatırlatmalar · Google Takvim bağlı değil (Ayarlar → Takvim)';
@@ -444,6 +446,13 @@ document.addEventListener('click', (e) => {
       .catch(toastErr);
     return;
   }
+  const hs = e.target.closest('[data-hatsil]');
+  if (hs) {
+    hs.disabled = true;
+    api('/api/hatirlatma/sil', { id: Number(hs.dataset.hatsil) })
+      .then(() => { calCache.clear(); toast('Silindi'); calRerender(); }).catch((h) => { hs.disabled = false; toastErr(h); });
+    return;
+  }
   if (e.target.closest('.cal-detail')) return;
   const row = e.target.closest('[data-calitem]');
   if (row) { const k = row.dataset.calitem; if (calOpen.has(k)) calOpen.delete(k); else calOpen.add(k); calRerender(); return; }
@@ -457,10 +466,10 @@ document.addEventListener('click', (e) => {
 $('#calAdd').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    await api('/api/gundem', { baslik: $('#calAddTitle').value.trim(), zaman: new Date($('#calAddTime').value).toISOString() });
-    $('#calAddTitle').value = '';
+    const r = await api('/api/gundem', { baslik: $('#calAddTitle').value.trim(), ...($('#calAddTime').value ? { zaman: new Date($('#calAddTime').value).toISOString() } : {}) });
+    $('#calAddTitle').value = ''; $('#calAddTime').value = '';
     calCache.clear();
-    toast('Eklendi');
+    toast(`Eklendi: ${dt(r.due)}`);
     renderTakvim({ fresh: true });
   } catch (err) { toastErr(err); }
 });
@@ -481,7 +490,7 @@ async function wardData(id, { fresh = false } = {}) {
   wardCache.set(id, { at: Date.now(), data });
   return data;
 }
-const wDate = (ms) => (ms ? new Date(ms).toLocaleString('tr-TR', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const wDate = (ms) => (ms ? new Date(ms).toLocaleString((globalThis.Dil?.yerel || 'tr-TR'), { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 const W_COLS = { baslik: 'Başlık', bas: 'Zaman', bit: 'Bitiş', yer: 'Yer', not: 'Not', durum: 'Durum', konu: 'Konu', takvim: 'Takvim' };
 const W_DURUM = { acik: 'açık', bitti: 'bitti', iptal: 'iptal' };
 function wardCell(col, it) {
@@ -668,7 +677,7 @@ document.addEventListener('submit', (e) => {
 // Kure bir kez kurulur (her yeniden cizimde degil); veri /api/zihin'den, renk tilsimdan.
 let ZK = null; // { mod, globe, types, graph }
 let zihinTimer = 0;
-const zTime = (t) => (t ? new Date(t).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const zTime = (t) => (t ? dt(t) : '');
 async function loadZihin() {
   if (!ZK?.globe) return;
   try { ZK.graph = await api('/api/zihin'); ZK.globe.update(ZK.graph); renderZihinChips(); } catch (e) { toastErr(e); }
@@ -914,14 +923,16 @@ function paintList(v, rows, total) {
     }).join('')
       || bos(filtered, 'bos-yaptiklari', 'Henüz bir şey yapmadı. Bir iş yaptığında ya da senden izin istediğinde burada kayıtlı durur.');
   } else if (v === 'hafiza') {
-    const head = filtered ? '' : `<div class="row summary"><div class="h"><b>Kendi özeti</b><span>${S.reflectAt ? `son düşünme ${dt(S.reflectAt)}` : 'henüz düşünmedi'}</span><span class="spacer"></span><button class="btn" id="reflectBtn">Şimdi düşün</button></div>${S.ozet ? md(S.ozet) : '<span class="why">Yeterince yaşayınca kendi kendine hafızasını düzenler ve burada bir özet tutar.</span>'}</div>`;
+    const head = filtered ? '' : `<div class="row summary"><div class="h"><b>Kendi özeti</b><span>${S.reflectAt ? `son düşünme ${dt(S.reflectAt)}` : 'henüz düşünmedi'}</span><span class="spacer"></span><button class="btn" id="reflectBtn">Şimdi düşün</button></div>${S.ozet ? md(S.ozet) : '<span class="why-ui">Yeterince yaşayınca kendi kendine hafızasını düzenler ve burada bir özet tutar.</span>'}</div>`;
     pane.innerHTML = head + (rows.map(hafizaSatiri).join('')
       || bos(filtered, 'bos-hafiza', 'Hafıza boş. Ona bir şey anlattıkça ya da kendisi fark ettikçe buraya yazılır.'));
   } else {
     const AG = { acik: 'açık', bitti: 'bitti', iptal: 'iptal' };
-    const agenda = rows.map((a) => `<div class="row${a.status === 'acik' ? '' : ' done'}"><div class="h"><b>${esc(a.title)}</b>${a.due ? `<span>${dt(a.due)}</span>` : ''}<span class="chip${a.status === 'acik' ? ' gold' : ''}">${AG[a.status] || esc(a.status)}</span></div>${a.note ? ozetHtml(a, `ag${a.id}`, 'note') : ''}</div>`).join('');
-    const notes = Flt.notes(S.intentions).map((i) => `<div class="row"><div class="h"><b>${dt(i.due)}</b><span class="chip">not</span></div>${ozetHtml(i, `ni${i.id}`, 'text')}</div>`).join('');
-    pane.innerHTML = (agenda ? `<div class="list-sub">Gündem</div>${agenda}` : '') + (notes ? `<div class="list-sub">Kendine notlar</div>${notes}` : '')
+    const agenda = rows.map((a) => `<div class="row${a.status === 'acik' ? '' : ' done'}"><div class="h"><b>${esc(a.title)}</b>${a.due ? `<span>${dt(a.due)}</span>` : ''}<span class="chip${a.status === 'acik' ? ' gold' : ''}">${AG[a.status] || esc(a.status)}</span>${a.status === 'acik' ? `<span class="spacer"></span><span class="satir-is"><button class="btn" data-caldone="${a.id}">Tamamlandı</button><button class="btn" data-calcancel="${a.id}">İptal et</button></span>` : ''}</div>${a.note ? ozetHtml(a, `ag${a.id}`, 'note') : ''}</div>`).join('');
+    const niyet = Flt.notes(S.intentions);
+    const hat = niyet.filter((i) => i.sahibine).map((i) => `<div class="row"><div class="h"><b>${esc(i.sahibine)}</b><span>${dt(i.due)}</span>${i.tekrarAdi ? `<span class="chip">${esc(i.tekrarAdi)}</span>` : ''}<span class="spacer"></span><button class="btn" data-hatsil="${i.id}">Sil</button></div></div>`).join('');
+    const notes = niyet.filter((i) => !i.sahibine).map((i) => `<div class="row"><div class="h"><b>${dt(i.due)}</b><span class="chip">not</span></div>${ozetHtml(i, `ni${i.id}`, 'text')}</div>`).join('');
+    pane.innerHTML = (agenda ? `<div class="list-sub">Gündem</div>${agenda}` : '') + (hat ? `<div class="list-sub">Hatırlatmalar</div>${hat}` : '') + (notes ? `<div class="list-sub">Kendine notlar</div>${notes}` : '')
       || bos(filtered, 'bos-gundem', 'Gündemi boş. Sınav, teslim ya da beklediğin bir cevaptan bahsedersen takip eder.');
   }
   if (fq) Flt.highlight(pane, fq, '.row');
@@ -1213,7 +1224,8 @@ async function playEleven(text, gen = elevenGen) {
 }
 function voice() {
   const vs = speechSynthesis.getVoices();
-  return vs.find((v) => /^tr/i.test(v.lang) && /natural|online/i.test(v.name)) || vs.find((v) => /^tr/i.test(v.lang)) || null;
+  const dil = window.Dil?.dil === 'en' ? /^en/i : /^tr/i;
+  return vs.find((v) => dil.test(v.lang) && /natural|online/i.test(v.name)) || vs.find((v) => dil.test(v.lang)) || null;
 }
 // text: sesli okunacak metin (ses etiketli olabilir: "[whispers] ...")
 function say(text, zorla = false) {
@@ -1240,7 +1252,7 @@ function sayLocal(text, zorla = false) {
   const plain = String(text).replace(/```[\s\S]*?```/g, ' kod bloğu ').replace(/https?:\/\/\S+/g, 'bağlantı').replace(VOICE_TAG, ' ').replace(/[*_`#>]/g, '')
     .replace(/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}️‍⃣]/gu, '').replace(/\s{2,}/g, ' ');
   const u = new SpeechSynthesisUtterance(plain.slice(0, 600));
-  u.lang = 'tr-TR'; const v = voice(); if (v) u.voice = v; u.rate = 1.05;
+  u.lang = (globalThis.Dil?.yerel || 'tr-TR'); const v = voice(); if (v) u.voice = v; u.rate = 1.05;
   speechSynthesis.speak(u);
 }
 function speakNew(messages, first) {
@@ -1283,7 +1295,7 @@ $('#micBtn').onclick = () => {
   if (!Rec) { toast('Konuşarak yazmak için Ayarlar → Ses → ElevenLabs anahtarı gerekli', true); return; }
   if (rec) { rec.stop(); return; }
   try { rec = new Rec(); } catch { rec = null; toast('Ses tanıma başlatılamadı', true); return; }
-  rec.lang = 'tr-TR'; rec.interimResults = true; rec.continuous = false;
+  rec.lang = (globalThis.Dil?.yerel || 'tr-TR'); rec.interimResults = true; rec.continuous = false;
   const before = ta.value ? `${ta.value} ` : '';
   let finalText = '';
   rec.onresult = (e) => {

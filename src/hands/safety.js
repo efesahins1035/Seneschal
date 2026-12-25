@@ -416,6 +416,8 @@ export function classifyCommand(cmd) {
   if (SYS_ALWAYS.test(raw) || SYS_ALWAYS.test(n)) return { level: 'danger', reason: 'sistem klasörü (ProgramData)' };
   const sys = SYS_ROOT.test(raw) || SYS_ROOT.test(n);
   if (sys && (r.level !== 'safe' || WIN_SENS.test(n))) return { level: 'danger', reason: 'sistem klasörüne yazma/çalıştırma ya da hassas dosya' };
+  // Okuma gibi gorunur ama degildir: Win32_Product sorgusu MSI onarimi baslatir, -Wait hic bitmez, SAM/SECURITY parola kovanidir
+  if (r.level === 'safe' && (/win32_product\b/i.test(raw) || /\s-wait\b/i.test(raw) || /\b(hklm|hkey_local_machine):?\\+(sam|security)\b/i.test(raw))) return { level: 'confirm', reason: 'okuma gibi görünen ama yan etkili ya da hassas sorgu' };
   if (r.level === 'safe' && WIN_SENS_ANY.test(n)) return { level: 'confirm', reason: 'hassas sistem dosyası (hive, kurulum yanıtı)' };
   return r;
 }

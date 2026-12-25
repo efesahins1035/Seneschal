@@ -56,6 +56,15 @@ test('izleme: ilk tur taban cizgisidir; sonra yalniz yeni ogeler olay olur', asy
   assert.equal(await iz.tur(), 0, 'aynı öğe ikinci kez gelmez');
 });
 
+test('izleme: hep listede duran eski oge, araya yuzlerce yeni oge girse de yeniden haber olmaz', async () => {
+  const sabit = { id: 'sabit', text: 'sabitlenmis' };
+  const turlar = [[sabit]];
+  for (let t = 0; t < 8; t++) turlar.push([sabit, ...Array.from({ length: 100 }, (_, i) => ({ id: `${t}-${i}`, text: 'x' }))]);
+  const { iz, olaylar } = kur(sahteSunucu({ sonuclar: turlar }));
+  for (const _ of turlar) await iz.tur();
+  assert.equal(olaylar.filter((o) => /sabitlenmis/.test(o.text)).length, 0);
+});
+
 test('izleme: salt okunur olmayan arac cagrilmaz; sus acikken izleme durur', async () => {
   const yazan = sahteSunucu({ saltOkunur: false, sonuclar: [[]] });
   const k1 = kur(yazan);

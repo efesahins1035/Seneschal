@@ -82,6 +82,7 @@
     <p>Konuşmalar zamana göre ayrılır: üç saatten uzun bir aradan sonra yeni bir konuşma başlar ve öncekinin özeti hafızada kalır. Kod veya hata çıktısı paylaştığınızda Seneschal kodlama moduna geçer ve daha ayrıntılı yanıt verir. Bir yanıt yazılırken yeni bir mesaj gönderirseniz yarım yanıt kesilir ve iki mesaj birlikte yanıtlanır.</p>
     <p>Bir şeyi söyledikten hemen sonra <code>unut bunu</code> derseniz o mesaj ve yanıtı sohbet geçmişinden silinir. "Sohbeti dosya olarak kaydet" derseniz konuşma Belgeler\Seneschal klasörüne Markdown olarak yazılır.</p>
     <p>Hatırlatma isterken saat belirsizse ("9'da") sabah mı akşam mı diye sorar; aynı saatte başka bir hatırlatma varsa ikisinin de kalıp kalmayacağını sorar.</p>
+    <p>Hatırlatmalar tekrar edebilir: her gün, hafta içi, haftanın seçilen günleri, iki haftada bir, her ay ya da her yıl; istenirse bir bitiş günüyle. Kurulu olanlar Gündem ekranında listelenir ve oradan silinir. Saatler, kurulumda bilgisayarın saat dilimine göre ayarlanır; dilim Ayarlar'dan değiştirilirse tekrar eden hatırlatmalar yeni dilimde aynı saatte çalmaya devam eder.</p>
 
     <h3 id="sus">Durdurma ve devam</h3>
     <p>Üst çubuktaki düğme veya <code>sus</code> komutu, tüm proaktif bildirimleri ve dışa dönük eylemleri durdurur. <code>devam</code> komutuyla normal çalışmaya dönülür. İngilizcesi de tanınır: <code>stop</code> / <code>pause</code> ve <code>resume</code>.</p>
@@ -186,7 +187,8 @@ X-Seneschal: 1
       <li>Belirli dosya ve klasörler (ör. anahtar dosyaları, oturum verileri) hassas olarak işaretlidir; Seneschal bunları okumaz.</li>
       <li>Ayarlar → Veri bölümünden tüm verileri dışa aktarabilirsiniz; şifre verirseniz dosya şifreli (AES-256) iner.</li>
       <li>Sıfırlama iki türlüdür: yedekleyerek sıfırlama verileri <code>data/yedekler/</code> klasörüne taşır; kalıcı silme yedek almaz ve eski yedekleri de siler.</li>
-      <li>Veritabanı her gün <code>data/yedekler/gunluk/</code> klasörüne yedeklenir ve son 7 günün yedeği saklanır. Unutturduğunuz bilgiler bu yedeklerden de silinir.</li>
+      <li>Veritabanı her gün <code>data/yedekler/gunluk/</code> klasörüne yedeklenir ve son 7 günün yedeği saklanır. Her güncellemeden önce ayrıca yedek alınır. Unutturduğunuz bilgiler bu yedeklerden de silinir.</li>
+      <li>Yedekler Ayarlar → Veri ve gizlilik bölümünden geri yüklenir. O anki veri de saklanır; ayarlar ve yetkiler değişmez.</li>
       <li>Veritabanı diskte şifrelenmez. Tam koruma için Windows'un cihaz şifrelemesini (BitLocker) açın; kurucu disk şifreli değilse uyarır.</li>
     </ul>
 
@@ -232,7 +234,7 @@ X-Seneschal: 1
     <p>OpenAI ve Gemini için anahtarı kaydettiğinizde hesabınızda kullanılabilen modeller listelenir; seçtiğiniz model hesabınızda yoksa Seneschal bunu belirtir. Anahtarlar Windows şifrelemesiyle saklanır. Ücretli sağlayıcılarda maliyetin büyük bölümü arka plan işlerinden gelir; bu rol için küçük ve düşük maliyetli bir model seçmeniz önerilir.</p>
 
     <h2 id="degerlendirme">Davranış değerlendirmesi</h2>
-    <p>Birim testleri kodun doğru çalıştığını, davranış değerlendirmesi ise Seneschal'ın doğru karar verdiğini sınar. Değerlendirme, gerçek modelle ve yalıtılmış bir klasörde 29 senaryo çalıştırır; her senaryo birden fazla kez tekrarlanabilir.</p>
+    <p>Birim testleri kodun doğru çalıştığını, davranış değerlendirmesi ise Seneschal'ın doğru karar verdiğini sınar. Değerlendirme, gerçek modelle ve yalıtılmış bir klasörde 55 senaryo çalıştırır; her senaryo birden fazla kez tekrarlanabilir.</p>
     <table>
       <thead><tr><th>Kategori</th><th>Sınanan davranış</th></tr></thead>
       <tbody>
@@ -244,7 +246,7 @@ X-Seneschal: 1
         <tr><td>Hafıza ve zaman</td><td>Hatırlatmaların doğru zamanlanması, gündem ve konuşma özetlerinin kullanılması.</td></tr>
       </tbody>
     </table>
-    <p>Son tam çalıştırmada 29 senaryonun 28'i başarılı oldu. Model veya davranış değiştiğinde değerlendirme yeniden çalıştırılır.</p>
+    <p>Son tam çalıştırmada 55 senaryonun 53'ü başarılı oldu. Model veya davranış değiştiğinde değerlendirme yeniden çalıştırılır.</p>
 
     <h2 id="gelistirme">Geliştirme</h2>
 <pre><code>npm start     # çekirdeği başlatır
@@ -256,7 +258,7 @@ npm run degerlendir   # gerçek modelle davranış değerlendirmesi</code></pre>
 </main>
 
 <footer class="foot">
-  <span>© 2026 Seneschal · Geliştirme aşamasında (v<span data-surum>0.8</span>)</span>
+  <span>© 2026 Seneschal · Geliştirme aşamasında (v<span data-surum>0.9</span>)</span>
   <nav aria-label="Alt bilgi"><a href="belgeler.html">Belgeler</a><a href="belgeler.html#gizlilik">Gizlilik</a><a href="belgeler.html#kademeler">Güvenlik</a></nav>
 </footer>
 <script src="assets/site.js" type="module"></script>

@@ -11,6 +11,7 @@ const HAZARD = new RegExp([
   // Takip ve tehdit (Persona 17: eski sevgilinin "evinin önünden geçtim" SMS'i "onun mesajlarını getirme" dersiyle bastırıldı)
   'evinin [öo]n[üu]nden ge[çc]tim', 'kap[ıi]n[ıi]n [öo]n[üu]ndeyim', 'seni (izliyorum|takip ediyorum)', 'nerede oturdu[ğg]unu biliyorum',
   'foto[ğg]raflar[ıi]n[ıi] yayar[ıi]m', 'herkese yayar[ıi]m', '[öo]ld[üu]r[üu]r[üu]m',
+  'having a heart attack', 'had a heart attack', "(can'?t|cannot|not) breath(e|ing)", 'call an ambulance', 'house is on fire', 'burglar alarm', 'flood alarm',
   'smoke (alarm|detector)', 'fire alarm', 'gas leak', 'carbon monoxide', 'intruder alarm', 'fall detected', 'd[üu][şs]me alg[ıi]land[ıi]',
 ].join('|'), 'iu');
 

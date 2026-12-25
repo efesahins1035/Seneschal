@@ -167,7 +167,7 @@ export class WhatsApp {
     });
   }
 
-  async stop() { this.stopped = true; clearTimeout(this.readyTimer); clearInterval(this.poller); for (const z of this.bekleyen) clearTimeout(z); this.bekleyen.clear(); try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
+  async stop() { this.stopped = true; clearTimeout(this.readyTimer); clearTimeout(this.kacanTimer); clearInterval(this.poller); for (const z of this.bekleyen) clearTimeout(z); this.bekleyen.clear(); try { await this.client?.destroy(); } catch { /* zaten kapali */ } }
 
   ready(me) {
     clearTimeout(this.readyTimer);
@@ -181,6 +181,8 @@ export class WhatsApp {
     if (!c.pupPage) return;
     clearInterval(this.poller);
     const since = Math.floor(Date.now() / 1000) - 10;
+    const son = Number(this.store?.get?.('whatsapp_son', 0)) || 0; // onceki calismada en son bakilan an (sn)
+    let kacanBakildi = false;
     let busy = false;
     this.poller = setInterval(async () => {
       if (this.client !== c || busy) return;
@@ -189,10 +191,53 @@ export class WhatsApp {
         const r = await c.pupPage.evaluate(pollPage, since, SKIP_TYPES);
         if (!r.ready) return;
         this.ready(r.me);
+        if (!kacanBakildi) {
+          kacanBakildi = true;
+          // Okundu bilgisi ve son mesajlar esitlensin diye kisa bir bekleme
+          if (son) { this.kacanTimer = setTimeout(() => this.kacanlar(son, since).catch(() => {}), this.kacanMs ?? 20e3); this.kacanTimer.unref?.(); }
+        }
+        this.sonKaydet();
         for (const raw of r.msgs) await this.handle(this.fromRaw(raw, c)).catch(() => {});
       } catch { /* sayfa yenileniyor ya da kapandi: bir sonraki turda */ } finally { busy = false; }
     }, everyMs);
     this.poller.unref?.();
+  }
+
+  // En son bakilan an; olay olmayi bekleyen mesaj varsa ondan oncesi (o sirada kapanirsa mesaj kaybolmaz)
+  sonKaydet() {
+    const now = Math.floor(Date.now() / 1000);
+    const bekleyen = [...this.bekleyen].map((z) => z.mesajT).filter(Boolean);
+    const son = Math.min(now, ...bekleyen.map((t) => t - 1));
+    if (this.sonYazilan && son > this.sonYazilan && son - this.sonYazilan < 30) return; // 30 sn'de bir yeter
+    this.sonYazilan = son;
+    this.store?.set?.('whatsapp_son', son);
+  }
+
+  // Bilgisayar kapaliyken gelenler: yalniz hala okunmamis sohbetler, kisi basina tek olay (en cok 8), gruplar tek ozet.
+  // Eski mesajlar tek tek akmaz; bir gunden eskisi alinmaz.
+  async kacanlar(son, since) {
+    if (this.stopped) return 0;
+    const alt = Math.max(son, since - 86400);
+    const l = (await this.listChats()).filter((c) => c.unread > 0 && !c.archived && c.t > alt && c.t <= since && c.last && !c.last.fromMe
+      && !/@(newsletter|broadcast)$/.test(c.id) && !this.isBlocked(c.id, c.name));
+    const metin = (c) => (c.last.body ? `"${c.last.body.replace(/\s+/g, ' ').slice(0, 400)}"` : `[${KIND[c.last.type] || c.last.type}]`);
+    const kisiler = l.filter((c) => !c.isGroup).slice(0, 8);
+    for (const c of kisiler) {
+      this.bus.publish({
+        source: 'whatsapp', kind: 'mesaj',
+        text: `WhatsApp — ${c.name}: ${metin(c)} (${when(c.t)}, bilgisayar kapalıyken geldi; okunmamış ${c.unread} mesaj${c.unread > 1 ? ', bu sonuncusu' : ''})`,
+        data: { kimden: c.name, sohbet: c.name, grup: false, tur: c.last.type, metin: String(c.last.body || '').slice(0, 1500), kapaliyken: true },
+      });
+    }
+    const gruplar = l.filter((c) => c.isGroup && !this.isBlockedSender(c.last.who)).slice(0, 6);
+    if (gruplar.length) {
+      this.bus.publish({
+        source: 'whatsapp', kind: 'mesaj',
+        text: `WhatsApp — bilgisayar kapalıyken gruplarda yazılanlar (her grubun son mesajı):\n${gruplar.map((c) => `- ${c.name}, okunmamış ${c.unread}, ${when(c.t)}: ${c.last.who ? `${c.last.who}: ` : ''}${metin(c)}`).join('\n')}`,
+        data: { kimden: null, sohbet: null, grup: true, tur: 'ozet', kapaliyken: true },
+      });
+    }
+    return kisiler.length + (gruplar.length ? 1 : 0);
   }
 
   // Sayfadan gelen ham mesaji, kutuphanenin mesaj nesnesine benzer hale getir (handle ve download ayni kalsin)
@@ -259,6 +304,7 @@ export class WhatsApp {
       this.bus.publish(ev);
     }, this.okunduMs);
     z.unref?.();
+    z.mesajT = Number(m.t) || 0;
     this.bekleyen.add(z);
   }
 

@@ -81,7 +81,13 @@ CREATE TABLE IF NOT EXISTS wards (
 export function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
+  // Bozuk dosyada tutamac acik kalmasin: Windows'ta kurtarma dosyayi tasiyamaz (bkz. core/yedek.js)
+  try { return hazirla(db); } catch (e) { try { db.close(); } catch { /* zaten kapali */ } throw e; }
+}
+
+function hazirla(db) {
   // Turkce arama katlamasi: SQLite LIKE yalniz ASCII harfleri esler (I/i/İ/ı farki)
+  db.function('tr_sade', { deterministic: true }, (v) => (v == null ? null : trSade(v)));
   db.function('tr_fold', { deterministic: true }, (v) => (v == null ? null : trFold(v)));
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
@@ -114,6 +120,8 @@ export function openDb(file) {
   // Eski dersler baslik olarak yalniz yonunu tasiyordu ("olumsuz"); okunur bir baslik olur
   try { db.exec("UPDATE memories SET subject = CASE subject WHEN 'olumsuz' THEN 'düzeltme' ELSE 'beğeni' END WHERE kind = 'tepki' AND subject IN ('olumsuz', 'olumlu')"); } catch { /* arama dizini sonra esitlenir */ }
   db.exec('CREATE INDEX IF NOT EXISTS messages_oturum ON messages(oturum, id)');
+  // Son olaylar ve mesajlar her dusuncede ve panelde okunur: dizinsiz butun gecmis taraniyordu (120 bin olayda 100 ms)
+  db.exec('CREATE INDEX IF NOT EXISTS events_ts ON events(ts); CREATE INDEX IF NOT EXISTS messages_ts ON messages(ts)');
   const store = new Store(db);
   store.migrateSessions();
   return store;
@@ -190,7 +198,11 @@ export function cleanTitle(s, max = 80) {
   return String(s ?? '').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max).trim();
 }
 // Ilk sahip mesajindan otomatik baslik: en fazla 60 karakter, kelime sinirinda
+// Kurulumun kendi cumlesi sahibin sozu degil: baslik "Tanışma" olur
+const DOGUM_BAS = [[/^(Adın ne olmalı\? Adını|Adını ben koydum:)/, 'Tanışma'], [/^(What should your name be\? Pick|I named you:)/, 'First meeting']];
 export function autoTitle(text) {
+  const ilk = DOGUM_BAS.find(([re]) => re.test(String(text || '')));
+  if (ilk) return ilk[1];
   let t = cleanTitle(text, 80);
   if (t.length > 60) {
     t = t.slice(0, 60);
@@ -211,6 +223,8 @@ export function projeBul(metin, adlar) {
 
 // I/İ/ı/i hepsi i; kalan harfler Turkce kurala gore kucultulur
 export const trFold = (s) => String(s).toLocaleLowerCase('tr').replace(/ı/g, 'i');
+// Arama kutusu icin: "cagri" yazinca "Çağrı" da bulunur
+const trSade = (s) => trFold(s).normalize('NFD').replace(/[\u0300-\u036f'’]/g, '');
 // Bir metnin kaybedilmemesi gereken ayrintilari: sayilar ve cumle ortasindaki ozel adlar (Sema Hanım, 18.500, Odunpazarı).
 // Ekler atilir (Odunpazarı’nın → odunpazarı); yeni metinde kokuyle gecmeyenler "duser". Persona 15: arka plan
 // hafiza duzeltmesi ev sahibinin adini ve kirayi kirpti.
@@ -427,7 +441,7 @@ export class Store {
   addIntention({ due, text, ozet = null, sahibine = null, tekrar = null, bitis = null }) {
     const oz = ozet ? String(ozet).replace(/\s+/g, ' ').trim().slice(0, 140) : null;
     const sb = sahibine ? String(sahibine).trim().slice(0, 500) : null;
-    const tk = ['gunluk', 'haftalik'].includes(tekrar) || /^aylik(:\d{1,2})?$/.test(String(tekrar || '')) ? tekrar : null;
+    const tk = ['gunluk', 'haftalik', 'iki_haftalik', 'yillik'].includes(tekrar) || /^(aylik(:\d{1,2})?|gunler:[0-6](,[0-6])*)$/.test(String(tekrar || '')) ? tekrar : null;
     return Number(this.db.prepare('INSERT INTO intentions(ts, due, text, ozet, sahibine, tekrar, bitis) VALUES (?, ?, ?, ?, ?, ?, ?)').run(this.now(), due, text, oz || null, sb, tk, tk && bitis ? Number(bitis) : null).lastInsertRowid);
   }
   // Vakti gelmis sahibine hatirlatmalari (modelsiz gonderilir)
@@ -438,21 +452,25 @@ export class Store {
 
   // ---------- gundem ----------
   // Ayni baslikta acik bir kalem varsa yenisi acilmaz, o guncellenir
-  addAgenda({ title, due = null, note = null, ozet = null }) {
+  // ayri: sahibi elle ekliyorsa ayni adli ama baska zamanli kalem ayri durur (oncekinin tarihi ezilmez)
+  addAgenda({ title, due = null, note = null, ozet = null, ayri = false }) {
     const t = this.now();
     const clean = String(title || '').trim().slice(0, 200);
     if (!clean) throw new Error('Başlık boş olamaz');
-    const dup = this.db.prepare("SELECT id FROM agenda WHERE status = 'acik' AND lower(title) = lower(?)").get(clean);
+    const dup = this.db.prepare("SELECT id FROM agenda WHERE status = 'acik' AND lower(title) = lower(?) AND (? = 0 OR due IS ?)").get(clean, ayri ? 1 : 0, due);
     const oz = ozet ? String(ozet).replace(/\s+/g, ' ').trim().slice(0, 140) : null;
     if (dup) { this.updateAgenda(dup.id, { due, note }); if (oz) this.db.prepare('UPDATE agenda SET ozet = ? WHERE id = ?').run(oz, dup.id); return dup.id; }
     return Number(this.db.prepare('INSERT INTO agenda(ts, updated, title, due, note, ozet) VALUES (?, ?, ?, ?, ?, ?)').run(t, t, clean, due, note, oz || null).lastInsertRowid);
   }
-  updateAgenda(id, { status, due, note, title } = {}) {
+  updateAgenda(id, { status, due, note, title, ozet } = {}) {
     const cur = this.db.prepare('SELECT * FROM agenda WHERE id = ?').get(id);
     if (!cur) return false;
     if (status && !['acik', 'bitti', 'iptal'].includes(status)) throw new Error('Durum: acik | bitti | iptal');
-    this.db.prepare('UPDATE agenda SET status = ?, due = ?, note = ?, title = ?, updated = ? WHERE id = ?')
-      .run(status || cur.status, due ?? cur.due, note ?? cur.note, title || cur.title, this.now(), id);
+    // Zamani ya da adi degisen kalemin eski ozeti yanlis kalir ("09:00 dişçidesin"): yenisi verilmediyse dusurulur
+    const degisti = (due != null && due !== cur.due) || (title && title !== cur.title);
+    const yeniOzet = ozet ? String(ozet).replace(/\s+/g, ' ').trim().slice(0, 140) : degisti ? null : cur.ozet;
+    this.db.prepare('UPDATE agenda SET status = ?, due = ?, note = ?, title = ?, ozet = ?, updated = ? WHERE id = ?')
+      .run(status || cur.status, due ?? cur.due, note ?? cur.note, title || cur.title, yeniOzet, this.now(), id);
     return true;
   }
   // Acik olanlar: tarihi yakin olan once, tarihsizler sonda
@@ -517,9 +535,10 @@ export class Store {
     const args = [];
     const list = (v) => [...new Set(String(v || '').split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 20);
     const needle = String(q || '').trim().slice(0, 200);
-    if (needle) {
-      const like = `%${trFold(needle).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-      where.push(`(${T.text.map((c) => `tr_fold(${c}) LIKE ? ESCAPE '\\'`).join(' OR ')})`);
+    // Her kelime ayri aranir: "Ayşe doğum", "Ayşe'nin doğum günü"nu bulur
+    for (const kelime of trSade(needle).split(/\s+/).filter(Boolean).slice(0, 8)) {
+      const like = `%${kelime.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      where.push(`(${T.text.map((c) => `tr_sade(${c}) LIKE ? ESCAPE '\\'`).join(' OR ')})`);
       args.push(...T.text.map(() => like));
     }
     const d = list(durum);

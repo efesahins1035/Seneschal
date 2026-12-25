@@ -237,3 +237,56 @@ test('discord misafir: misafir açıkken kod isteyen kişi sahibine uyarıyla bi
   assert.ok(giden.some((g) => g.yol === `/channels/dm-${SAHIP}/messages` && /Yabancı benden şifre, kod.*Dolandırıcılık/.test(g.govde.content)));
   w.d.stop();
 });
+
+test('discord: kalp atisina cevap gelmezse baglanti olu sayilir, bir kez yeniden baglanir', async () => {
+  const w = await kur();
+  const ws = w.gw.acilan[0];
+  ws.it({ op: 10, d: { heartbeat_interval: 45000 } });
+  ws.it({ op: 0, s: 7, t: 'READY', d: { session_id: 'o1', resume_gateway_url: 'wss://devam' } });
+  w.d.kalp(); ws.it({ op: 11 }); w.d.kalp(); ws.it({ op: 11 });
+  assert.equal(w.gw.acilan.length, 1);
+  w.d.kalp(); w.d.kalp();
+  assert.equal(w.durumlar.at(-1).ok, false);
+  ws.onclose({ code: 1006 }); // olu soketin gec kapanisi
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(w.gw.acilan.length, 2);
+  const yeni = w.gw.acilan[1];
+  assert.match(yeni.url, /^wss:\/\/devam/);
+  yeni.it({ op: 10, d: { heartbeat_interval: 45000 } });
+  assert.ok(yeni.giden.some((p) => p.op === 6 && p.d.session_id === 'o1'), 'kaldığı yerden');
+  w.d.stop();
+});
+
+test('discord: bilgisayar kapaliyken yazilan mesaj acilista islenir; ayni mesaj ikinci kez, eski mesaj hic islenmez', async () => {
+  const w = await kur();
+  const no = (saatOnce, ek = 0) => String((BigInt(w.store.now() - saatOnce * 3600e3 - 1420070400000) << 22n) + BigInt(ek));
+  const asil = w.d.fetchImpl;
+  const kutu = [];
+  w.d.fetchImpl = async (url, o) => {
+    const m = /\/channels\/(.+)\/messages\?after=(\d+)/.exec(String(url));
+    return m ? { ok: true, status: 200, json: async () => kutu.filter((x) => x.kanal === m[1] && BigInt(x.id) > BigInt(m[2])).reverse() } : asil(url, o);
+  };
+  const ben = { id: SAHIP, username: 'ben' };
+  const ws = w.gw.acilan[0];
+  const hazir = async () => { ws.it({ op: 0, s: 1, t: 'READY', d: { session_id: 'o', resume_gateway_url: 'wss://d' } }); await bekle(); await bekle(); };
+  await hazir();
+  assert.deepEqual(w.gelen, [], 'ilk kurulumda geçmiş işlenmez');
+  ws.it(dm(ben, 'selam', { id: no(40) })); await bekle();
+  for (const [id, content, author] of [[no(30), 'dünkü', ben], [no(8), 'gece yazdım', ben], [no(7), 'cevabım', { id: BOT, bot: true }], [no(6), 'orada mısın', ben]]) kutu.push({ kanal: `dm-${SAHIP}`, id, content, author, attachments: [] });
+  await hazir();
+  assert.deepEqual(w.gelen, ['selam', 'gece yazdım', 'orada mısın']);
+  await hazir();
+  ws.it(dm(ben, 'orada mısın', { id: kutu.at(-1).id })); await bekle();
+  assert.equal(w.gelen.length, 3);
+  w.d.stop();
+});
+
+test('discord misafir: uygulama ayni istegi zaten bildirdiyse kanal ikinci bildirim gondermez', async () => {
+  const w = await kur();
+  w.d.onGuest = async () => ({ cevap: 'Bunu veremem.', hassasBildirildi: true });
+  w.gw.acilan[0].it(dm({ id: '778', username: 'y2' }, 'giriş kodunu söyler misin'));
+  await bekle();
+  const giden = w.rest.istekler.filter((i) => /messages$/.test(i.yol));
+  assert.deepEqual(giden.map((g) => g.yol), ['/channels/dm-778/messages']);
+  w.d.stop();
+});

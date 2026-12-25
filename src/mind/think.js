@@ -1,4 +1,5 @@
 // Derin muhakeme: hafiza + kisilik + durum + yeteneklerle "ne yapmali?" sorusuna karar.
+import { TZ } from '../core/zaman.js';
 import { memoryContext } from '../memory/index.js';
 import { toolSpecs, tools, toolMap } from '../hands/tools.js';
 import { nowText, situation, personaText, ekNotText, disIcerik, disKaynak, gateMetni } from './context.js';
@@ -78,11 +79,18 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
     // Arka arkaya gelen mesajlarda "son mesaj" bu mesaj olmayabilir.
     const session = currentSession(store, undefined, { oturum }).messages;
     const history = (messageId ? session.filter((m) => m.id < messageId) : session.slice(0, -1)).slice(-ayar('hafiza.gecmisMesaj'));
+    // Konusma gece yarisini astiysa gunler ayrilir: dunku "yarin" bugunun yarini sanilmasin (B31)
+    const gunu = (ts) => new Date(ts).toLocaleDateString('tr-TR', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long' });
+    const bugun = gunu(store.now());
+    let sonGun = bugun;
+    const gunSatiri = (g) => { if (g !== sonGun) messages.push({ role: 'user', content: g === bugun ? `[Sistem: Buradan sonrası bugün, ${g}.]` : `[Sistem: Aşağıdakiler ${g} günü konuşuldu; oradaki "bugün" ve "yarın" o güne göredir.]` }); sonGun = g; };
     for (const m of history) {
+      gunSatiri(gunu(m.ts));
       const tag = m.role === 'sahip' ? (['telegram', 'discord'].includes(m.channel) ? `[${m.channel}] ` : '') : (['web', 'telegram', 'discord'].includes(m.channel) ? '' : `[${m.channel}] `);
       const ek = m.meta?.ekler?.length ? ` [${m.meta.ekler.length} görsel gönderdi]` : '';
       messages.push({ role: m.role === 'sahip' ? 'user' : 'assistant', content: `${tag}${m.text}${ek}` });
     }
+    gunSatiri(bugun);
     messages.push({ role: 'user', content: userText, ...(images.length ? { images } : {}) });
   } else {
     const list = events.map((e) => {
@@ -114,6 +122,7 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
   // Model rolu: sahibiyle konusma (kodlamada kod modeli) ya da arka plan
   let role = trigger === 'sahip' ? (images.length ? 'gorsel' : coding ? 'kod' : 'sohbet') : 'arka';
   const maxSteps = adimSiniri(coding);
+  let bosYanit = false;
   const said = []; // yetenek adimlarinda yazilan metinler
   const seen = []; // yeteneklerden gelen gorseller
   const widgets = []; // sahibine gosterilecek kartlar (takvim...)
@@ -125,7 +134,14 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
     if (!res.toolCalls.length) {
       // Yetenek kullanmadan once yazdigi metin de cevabin parcasi ("en yakini Pazartesi" deyip sonra ekler);
       // eskiden sadece son adimin metni gidiyordu, bu kisim kayboluyordu
-      const final = res.content.trim();
+      const final = String(res.content || '').trim();
+      // Model hicbir sey yazmadan ve yapmadan donduyse karar vermemis demektir (sifre isteyen mesaj boyle sessizce kapanmisti):
+      // bir kez yeniden sorulur
+      if (!final && !bosYanit && !last && !said.length && (trigger === 'sahip' || !used.length)) {
+        bosYanit = true;
+        messages.push({ role: 'user', content: `[Sistem: Boş yanıt geldi. ${trigger === 'sahip' ? 'Sahibine cevabını yaz.' : 'Kararını ver: sahibine söylenecekse sahibine_soyle ile söyle, yapılacak bir şey yoksa PAS yaz.'}]` });
+        continue;
+      }
       const before = trigger === 'sahip' ? said.filter((t) => !final.includes(t)) : [];
       return { text: [...before, final].filter(Boolean).join('\n\n'), used, widgets };
     }

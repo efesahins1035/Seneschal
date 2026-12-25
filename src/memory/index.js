@@ -6,11 +6,20 @@ const SEED = [
   ['tercih', 'iletisim', 'Gereksiz bildirim rahatsız eder. Önemli değilse sessizce not al; gerçekten önemliyse kısa ve net söyle.'],
   ['tercih', 'yetki', 'Başkasına mesaj, arama, para, hesap, yayın ve silme gibi dışa dönük ya da geri alınamaz işlerde önce sahibine sorulur.'],
 ];
+const SEED_EN = ['Unneeded notifications are annoying. If it is not important, note it silently; if it really matters, say it short and clear.', 'Outward-facing or irreversible actions such as messaging others, calls, money, accounts, publishing and deleting are asked first.'];
 
 export function seedMemory(store) {
   if (store.get('seeded')) return;
   for (const [kind, subject, text] of SEED) store.remember({ kind, subject, text, core: true, weight: 2, kaynak: 'sistem' });
   store.set('seeded', true);
+}
+
+// Panel dili degisince kurulum kayitlari da o dile gecer; sahibinin duzelttigi kayda dokunulmaz
+export function tohumDili(store, dil) {
+  for (const [i, [, , tr]] of SEED.entries()) {
+    const [eski, yeni] = dil === 'en' ? [tr, SEED_EN[i]] : [SEED_EN[i], tr];
+    store.db.prepare("UPDATE memories SET text = ? WHERE kaynak = 'sistem' AND text = ?").run(yeni, eski);
+  }
 }
 
 import { ayar } from '../core/ayar.js';

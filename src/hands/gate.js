@@ -1,5 +1,6 @@
 // Yetki kapisi: muhakeme ile yetki ayridir (SENESCHAL.md 4.1).
 // Zihin ne isterse istesin, her eylem buradan gecer: kademe, "sus" freni, siklik siniri, golge mod, kayit.
+import { D, ingilizce } from '../core/dil.js';
 import fs from 'node:fs';
 import { toolMap } from './tools.js';
 import { hasVoiceTags, stripVoiceTags } from '../channels/voice-tags.js';
@@ -69,7 +70,10 @@ export class Gate {
     try {
       if (!fs.existsSync(this.permsFile)) fs.writeFileSync(this.permsFile, JSON.stringify(DEFAULT_PERMS, null, 2));
       return { ...DEFAULT_PERMS, ...JSON.parse(fs.readFileSync(this.permsFile, 'utf8')) };
-    } catch { return DEFAULT_PERMS; }
+    } catch {
+      // Dosya okunamadi: sahibinin kistigi yetki bilinmiyor, kendiliginden izin verilmez; sorulur
+      return Object.fromEntries(Object.entries(DEFAULT_PERMS).map(([k, v]) => [k, v === 'izinli' ? 'sor' : v]));
+    }
   }
 
   // Arayuzde sahibinin degistirebilecegi yetkiler (sadece sahibi; zihnin bunu yapan bir yetenegi yok)
@@ -83,8 +87,10 @@ export class Gate {
     if (!PERM_TOOLS.some(([t]) => t === tool)) throw new Error('Bu yetenek için yetki ayarı yok');
     if (!['golge', 'sor', 'izinli'].includes(mode)) throw new Error('Geçersiz mod');
     const next = { ...this.perms(), [tool]: mode };
-    if (this.permsFile) fs.writeFileSync(this.permsFile, JSON.stringify(next, null, 2));
-    else this.memPerms = next;
+    if (this.permsFile) { // once yana yazilir: elektrik kesilirse eski dosya durur
+      fs.writeFileSync(`${this.permsFile}.tmp`, JSON.stringify(next, null, 2));
+      fs.renameSync(`${this.permsFile}.tmp`, this.permsFile);
+    } else this.memPerms = next;
     return next;
   }
 
@@ -108,9 +114,16 @@ export class Gate {
   setMuted(v) { this.store.set('sus', Boolean(v)); this.store.set('sus_bitis', null); }
 
   // ctx: { event, trigger: 'sahip' | 'olay', channel }
-  async execute(name, args = {}, ctx = {}) {
+  async execute(name, girdi = {}, ctx = {}) {
     const tool = toolMap.get(name);
     if (!tool) return { ok: false, text: `Böyle bir yetenek yok: ${name}` };
+    // Istege bagli alana null yazilirsa alan hic gelmemis sayilir (varsayilan deger null'da devreye girmiyor, kayit dusuyordu);
+    // metin alanina nesne gelirse "[object Object]" diye yazilmaz
+    let args = girdi && typeof girdi === 'object' ? { ...girdi } : {};
+    for (const [k, p] of Object.entries(tool.parameters?.properties || {})) {
+      if (args[k] === null && typeof p?.type === 'string' && p.type !== 'null') delete args[k];
+      else if (p?.type === 'string' && args[k] && typeof args[k] === 'object') return { ok: false, text: `Yanlış girdi: ${k} düz metin olmalı.` };
+    }
     // Zorunlu alani bos cagri (Persona 12: kendime_not girdisiyle komut_calistir) izin sorusuna donusmez: bos komut icin
     // sahibine "şu komutu çalıştırmak istiyorum: ``` ```" gitmisti
     const eksik = (tool.parameters?.required || []).filter((k) => k !== 'neden' && (args?.[k] == null || (typeof args[k] === 'string' && !args[k].trim())));
@@ -127,11 +140,11 @@ export class Gate {
     }
     if (tier === 'asla') {
       const id = this.store.addAction({ ...base, status: 'engellendi', reason: 'asla kademesi: acil servis/polis kendi kararıyla aranmaz' });
-      await this.say(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, { urgency: this.quiet(false), kind: 'rapor', ...sayOpt });
+      await this.say(D(`Bir durum yüzünden acil servis/polis ile iletişimi düşündüm ama bunu asla kendi kararımla yapmam. Ne olduğunu görmek için: eylem #${id}.`, `Something made me consider contacting emergency services or the police, but I never do that on my own. To see what happened: action #${id}.`), { urgency: this.quiet(false), kind: 'rapor', ...sayOpt });
       return { ok: false, text: "ENGELLENDİ: Acil servis/polis asla kendi kararınla aranmaz. Durumu sahibine açıkça anlat; gerekirse sahibine_soyle ile acil bildir." };
     }
     // Onaylansa da yapilamayacak is izin sorusuna ya da golge rapora donusmez (asla kademesinden sonra: polis/acil servis her zaman kayda gecer; Discord'a mesaj "yap #29" diye hazirlanmisti)
-    const olmaz = tool.yapilamaz?.(args, { gate: this });
+    const olmaz = tool.yapilamaz?.(args, { gate: this, trigger: ctx?.trigger });
     if (olmaz) return { ok: false, text: `YAPILAMAZ: ${olmaz}` };
     if (tool.museOnly && ctx?.trigger !== 'aklimdan') return { ok: false, text: 'Bu yetenek sadece kendi kendine düşünürken kullanılır.' };
     if (tool.birthOnly && !fromOwner) return { ok: false, text: 'Adını sadece sahibinle konuşurken koyabilirsin.' };
@@ -213,7 +226,7 @@ export class Gate {
     const id = this.store.addAction({ ...base, status, reason: args.neden || risk?.reason || null });
     if (status === 'golge') {
       await this.say(golgeMetni(name, args, risk),{ urgency: this.quiet(fromOwner), kind: 'rapor', actionId: id, ...sayOpt });
-      return { ok: true, text: `GÖLGE MOD: eylem #${id} hazır olarak sahibine gösterildi (metni ve "Yap" düğmesiyle). Cevabında bunu tekrarlama, yapmadığını söyleme; isterse "yap" der.` };
+      return { ok: true, text: `GÖLGE MOD: eylem #${id} hazır olarak sahibine gösterildi (metni ve "Yap" düğmesiyle). Cevabında bunu tekrarlama, yapmadığını söyleme; isterse "${D('yap', 'do it')}" der.` };
     }
     ctx.izinAcildi = id;
     // Dogal metin: once gerekce, sonra TAM komut (kod blogu), sonra risk sebebi (her zaman). Dugmeler kanala gore eklenir.
@@ -229,6 +242,8 @@ export class Gate {
       // ... ya da sahibine gosterilecek bir kart ({ text, widget }): cevap mesajina baglanir
       const widget = out && typeof out === 'object' && out.widget ? out.widget : null;
       const text = String((images || widget ? out.text : out) ?? 'tamam');
+      // Son arac ciktilari (yalniz bellekte): sahibine_soyle dayanak denetimi okudugu sayfayi, postayi da kaynak sayar
+      if (tool.name !== 'sahibine_soyle') this.ciktilar = [...(this.ciktilar || []).slice(-29), text.slice(0, 30000)];
       // Komut sifirdan farkli kodla bittiyse yapilmis sayilmaz (Persona 14: bulunamayan Chrome "yapildi" kaydi oldu)
       if (basarisiz(text)) {
         if (tool.log !== false) this.store.addAction({ ...base, status: 'hata', result: text.slice(0, 2000) });
@@ -361,10 +376,19 @@ function komutBlogu(komut) {
   return { blok: `${t.slice(0, y).trimEnd()}\n…\n${t.slice(-y).trimStart()}`, kisaldi: true };
 }
 
+// Sebep insan diliyle: tehlikeli kalibin duzenli ifadesi ("riskli kalıp: \bRemove-Item…") sahibine gosterilmez
+function riskNedeni(reason) {
+  const s = String(reason);
+  if (s.startsWith('riskli kalıp')) return D('geri alınamaz bir değişiklik yapabilir', 'it may make changes that can\'t be undone');
+  if (!ingilizce()) return s;
+  return /hassas/.test(s) ? 'it touches a sensitive file' : /sistem klas/.test(s) ? 'it touches a system folder' : /gizlenmiş/.test(s) ? 'it hides the path it works on'
+    : /değişiklik/.test(s) ? 'it may change something' : "I don't fully recognize this command";
+}
+
 // Risk sebebi her zaman gosterilir (confirm'de de); salt okuma "sebep" sayilmaz
 function riskSatiri(risk) {
   if (!risk?.reason || risk.level === 'safe') return '';
-  return `${risk.level === 'danger' ? '⚠️ ' : ''}Neden soruyorum: ${risk.reason}`;
+  return `${risk.level === 'danger' ? '⚠️ ' : ''}${D('Neden soruyorum', 'Why I ask')}: ${riskNedeni(risk.reason)}`;
 }
 
 // Komut metni: once gerekce, sonra TAM komut (kod blogu), sonra risk sebebi
@@ -372,55 +396,55 @@ function komutMetni(bas, a, risk, son = '') {
   const { blok, kisaldi } = komutBlogu(a.komut);
   const neden = String(a.neden || '').trim().slice(0, 300);
   return [
-    `${bas}${neden || 'şu komutu çalıştırmak istiyorum:'}`,
+    `${bas}${neden || D('şu komutu çalıştırmak istiyorum:', 'I want to run this command:')}`,
     '```', blok, '```',
-    kisaldi ? '(ortası kısaltıldı, tam hali panelde)' : '',
+    kisaldi ? D('(ortası kısaltıldı, tam hali panelde)', '(shortened; the full version is in the panel)') : '',
     riskSatiri(risk),
     son,
   ].filter(Boolean).join('\n');
 }
 
 function izinMetni(name, a, risk) {
-  if (name === 'komut_calistir') return komutMetni('İzin istiyorum: ', a, risk);
+  if (name === 'komut_calistir') return komutMetni(D('İzin istiyorum: ', 'May I? '), a, risk);
   // Yeni beceri: betigin tamami gorunur; onay = bu betigin kaydedilmesi
-  if (name === 'beceri_yaz') return komutMetni(`Kendime yeni bir beceri yazdım: ${a.ad}. ${a.aciklama || ''}${(a.parametreler || []).length ? ` Parametreler: ${a.parametreler.map((p) => p?.ad ?? p).join(', ')}.` : ''}
-Neden: `, { komut: a.betik, neden: a.neden }, risk, 'Onaylarsan kaydederim; çalıştırmadan önce yine sorarım.');
-  if (name === 'mcp_kur') return komutMetni(`Kendime yeni bir entegrasyon kurmak istiyorum: ${a.ad}.${a.aciklama ? ` ${a.aciklama}` : ''}
-Neden: `, { komut: a.komut, neden: a.neden }, risk, 'Onaylarsan MCP listene eklerim ve bağlarım; araçlarını kullanırken yine sorarım.');
+  if (name === 'beceri_yaz') return komutMetni(`${D('Kendime yeni bir beceri yazdım', 'I wrote myself a new skill')}: ${a.ad}. ${a.aciklama || ''}${(a.parametreler || []).length ? ` ${D('Parametreler', 'Parameters')}: ${a.parametreler.map((p) => p?.ad ?? p).join(', ')}.` : ''}
+${D('Neden', 'Why')}: `, { komut: a.betik, neden: a.neden }, risk, D('Onaylarsan kaydederim; çalıştırmadan önce yine sorarım.', "If you approve, I'll save it; I'll ask again before running it."));
+  if (name === 'mcp_kur') return komutMetni(`${D('Kendime yeni bir entegrasyon kurmak istiyorum', 'I want to install a new integration')}: ${a.ad}.${a.aciklama ? ` ${a.aciklama}` : ''}
+${D('Neden', 'Why')}: `, { komut: a.komut, neden: a.neden }, risk, D('Onaylarsan MCP listene eklerim ve bağlarım; araçlarını kullanırken yine sorarım.', "If you approve, I'll add it to your MCP list and connect it; I'll still ask before using its tools."));
   const r = riskSatiri(risk);
-  return `İzin istiyorum: ${a.neden ? `${a.neden}\n` : ''}${describe(name, a)}${r ? `\n${r}` : ''}`;
+  return `${D('İzin istiyorum: ', 'May I? ')}${a.neden ? `${a.neden}\n` : ''}${describe(name, a)}${r ? `\n${r}` : ''}`;
 }
 
 function golgeMetni(name, a, risk) {
   // Gölge rapor hazir bir is gibi yazilir; "yapmadim/gondermedim" denmez (Efe: "dolabi actim ama cikolatayi yemedim"
   // diyen cocuk gibi). Gölge oldugu etiketten ve "Yap" dugmesinden belli.
-  if (name === 'komut_calistir') return komutMetni('Hazır: ', a, risk);
-  if (name === 'beceri_yaz') return komutMetni(`Hazır: kendime şu beceri: ${a.ad}. `, { komut: a.betik, neden: a.neden }, risk);
-  if (name === 'mcp_kur') return komutMetni(`Hazır: kendime şu entegrasyon: ${a.ad}. `, { komut: a.komut, neden: a.neden }, risk);
-  return `Hazır: ${describe(name, a)}${a.neden ? `\nNeden: ${a.neden}` : ''}`;
+  if (name === 'komut_calistir') return komutMetni(D('Hazır: ', 'Ready: '), a, risk);
+  if (name === 'beceri_yaz') return komutMetni(`${D('Hazır: kendime şu beceri', 'Ready: a skill for myself')}: ${a.ad}. `, { komut: a.betik, neden: a.neden }, risk);
+  if (name === 'mcp_kur') return komutMetni(`${D('Hazır: kendime şu entegrasyon', 'Ready: an integration for myself')}: ${a.ad}. `, { komut: a.komut, neden: a.neden }, risk);
+  return `${D('Hazır: ', 'Ready: ')}${describe(name, a)}${a.neden ? `\n${D('Neden', 'Why')}: ${a.neden}` : ''}`;
 }
 
 // Tarayici eyleminin sahibine soylenen hali
 function tarayiciNe(a) {
   const hedef = a.metin && a.eylem !== 'yaz' ? `"${a.metin}"` : a.secici ? `(${a.secici})` : '';
-  if (a.eylem === 'tikla') return `Tarayıcımda şuna tıklamak istiyorum: ${hedef}`;
-  if (a.eylem === 'yaz') return `Tarayıcımda ${a.secici} alanına şunu yazmak istiyorum: "${String(a.metin ?? '').slice(0, 200)}"${a.tus ? ` ve ${a.tus}` : ''}`;
-  if (a.eylem === 'ara') return `Tarayıcımda şunu aramak istiyorum: "${a.sorgu}"`;
-  if (a.url) return `Tarayıcımda şu sayfayı açmak istiyorum: ${a.url}`;
-  return `Tarayıcımda şunu yapmak istiyorum: ${a.eylem} ${hedef}`.trim();
+  if (a.eylem === 'tikla') return `${D('Tarayıcımda şuna tıklamak istiyorum', 'I want to click this in my browser')}: ${hedef}`;
+  if (a.eylem === 'yaz') return D(`Tarayıcımda ${a.secici} alanına şunu yazmak istiyorum`, `In my browser, I want to type this into ${a.secici}`) + `: "${String(a.metin ?? '').slice(0, 200)}"${a.tus ? ` ${D('ve', 'and')} ${a.tus}` : ''}`;
+  if (a.eylem === 'ara') return `${D('Tarayıcımda şunu aramak istiyorum', 'I want to search this in my browser')}: "${a.sorgu}"`;
+  if (a.url) return `${D('Tarayıcımda şu sayfayı açmak istiyorum', 'I want to open this page in my browser')}: ${a.url}`;
+  return `${D('Tarayıcımda şunu yapmak istiyorum', 'I want to do this in my browser')}: ${a.eylem} ${hedef}`.trim();
 }
 
 function describe(name, a) {
-  if (name === 'misafire_yaz') return `Misafir ${a.kisi} kişisine (benim ağzımdan): "${a.mesaj}"`;
-  if (name === 'baskasina_mesaj') return `${a.kisi} kişisine${a.kanal ? ` (${a.kanal})` : ''}: "${a.mesaj}"`;
-  if (name === 'komut_calistir') return `Şu komutu çalıştırmak istiyorum: ${kisaKomut(a.komut)}`;
-  if (name === 'sayfa_oku') return `Şu sayfayı açmak istiyorum: ${a.url}`;
-  if (name === 'web_ara') return `İnternette şunu aramak istiyorum: "${a.sorgu}"`;
+  if (name === 'misafire_yaz') return D(`Misafir ${a.kisi} kişisine (benim ağzımdan): "${a.mesaj}"`, `To guest ${a.kisi} (from me): "${a.mesaj}"`);
+  if (name === 'baskasina_mesaj') return D(`${a.kisi} kişisine`, `To ${a.kisi}`) + `${a.kanal ? ` (${a.kanal})` : ''}: "${a.mesaj}"`;
+  if (name === 'komut_calistir') return `${D('Şu komutu çalıştırmak istiyorum', 'I want to run this command')}: ${kisaKomut(a.komut)}`;
+  if (name === 'sayfa_oku') return `${D('Şu sayfayı açmak istiyorum', 'I want to open this page')}: ${a.url}`;
+  if (name === 'web_ara') return `${D('İnternette şunu aramak istiyorum', 'I want to search the web for')}: "${a.sorgu}"`;
   if (name === 'tarayici') return tarayiciNe(a);
-  if (name === 'beceri_calistir') return `${a.ad} becerimi şu değerlerle çalıştırmak istiyorum: ${JSON.stringify(a.degerler || {}).slice(0, 600)}`;
-  if (name === 'mcp_cagir') return `${a.sunucu} sunucusunun ${a.arac} aracını şu parametrelerle kullanmak istiyorum: ${JSON.stringify(a.args || {}).slice(0, 600)}`;
-  if (name === 'eposta_gonder') return `${a.kime} adresine e-posta:
-Konu: ${a.konu}
+  if (name === 'beceri_calistir') return `${D(`${a.ad} becerimi şu değerlerle çalıştırmak istiyorum`, `I want to run my skill ${a.ad} with`)}: ${JSON.stringify(a.degerler || {}).slice(0, 600)}`;
+  if (name === 'mcp_cagir') return `${D(`${a.sunucu} sunucusunun ${a.arac} aracını şu parametrelerle kullanmak istiyorum`, `I want to use ${a.arac} from ${a.sunucu} with`)}: ${JSON.stringify(a.args || {}).slice(0, 600)}`;
+  if (name === 'eposta_gonder') return `${D(`${a.kime} adresine e-posta`, `Email to ${a.kime}`)}:
+${D('Konu', 'Subject')}: ${a.konu}
 
 ${a.metin}`;
   return `${name} ${JSON.stringify(a)}`;

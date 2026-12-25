@@ -71,3 +71,13 @@ test('konuşmalar: zihin boştayken biten konuşmayı arka planda özetler', asy
   assert.equal(k.length, 1);
   assert.equal(k[0].ozet, 'Vize tarihini konuştuk.');
 });
+
+test('konuşmalar: uzun konuşmanın sonu da özete girer', async () => {
+  const w = world([{ content: 'özet' }]);
+  const seg = Array.from({ length: 300 }, (_, i) => ({ ts: i * 60e3, role: 'sahip', channel: 'web', text: i === 299 ? 'karar: cuma teslim' : `satır ${i} ${'x'.repeat(60)}` }));
+  await summarize({ llm: w.llm, store: w.store, seg });
+  const c = w.calls[0].messages[0].content;
+  assert.match(c, /satır 0 /);
+  assert.match(c, /karar: cuma teslim$/);
+  assert.ok(c.length < 12100);
+});

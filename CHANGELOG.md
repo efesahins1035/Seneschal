@@ -4,6 +4,75 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) esaslıdır. Tar
 
 ## [Yayımlanmadı]
 
+## [0.9.0] - 2026-12-25
+
+### Eklendi
+- Yedekler Ayarlar → Veri ve gizlilik'ten tek tıkla geri yüklenir. Her güncellemeden önce de ayrıca yedek alınır.
+- Veritabanı ya da ayar dosyası bozulursa son yedekten kendiliğinden devam eder.
+- Model Ollama'dansa internette arama için ayrı anahtar gerekmez.
+- Panel, izin soruları, alarmlar ve masaüstündeki karakter İngilizce de kullanılır.
+- Lafın arasında geçen yakınların ("kuzenim Derya taşınıyor") ilişkilerine eklenir.
+- Yalnız İlişkiler'de yazılı doğum günleri de hatırlatılır.
+- Takvimden kalkan, yeri ya da adı değişen etkinlik fark edilir; ona kurulu hatırlatma varsa kalksın mı diye sorar.
+
+### Düzeltildi
+- "Bu yılı özetle", "geçen ay neler oldu" gibi sorularda az konuşulan önemli olaylar atlanmaz.
+- Senden şifre, kod ya da kimlik isteyen mesaj gözden kaçmaz.
+- Kendiliğinden yazdığı mesajda hiçbir kayıtta geçmeyen bir tutar ya da numara varsa göndermeden önce kaynağına bakar.
+- Gece yarısını aşan sohbette dünkü "yarın" bugünün yarını sanılmaz.
+- Model boş yanıt dönerse olay sessizce kapanmaz, bir kez daha sorulur.
+- Acil bir haberin hemen ardından "ona yazayım mı" diye sormaz.
+- İzin kartı komutun gerçekten dokunduğu dosyayı gösterir; riskin sebebi anlaşılır yazılır.
+- Açılış selamı modelin hazır olmasını bekler.
+- İlk kurulumda "Adı" kutusu seçilmeden görünmez; ilk sohbetin adı "Tanışma" olur.
+- Yeni gelen bir haber, eski bir hatırlatmaya benziyor diye susturulmaz.
+- "Yarın 9'da", "cuma 14:00", "15 Ocak" gibi zamanlar doğru anlaşılır; anlaşılmayan zaman tahmin edilmez.
+- Model bir alanı boş ("null") gönderdiğinde anı ve hatırlatma kaydı artık düşmez.
+- Yeni kurulumda saat dilimi bilgisayardan alınır. Dilim değişince tekrarlayan hatırlatmalar yeni yerin saatine taşınır.
+- Yaz saatinin başladığı gün için "yarın" artık bir gün sonraya yazılmaz.
+- Yetki dosyası yarım kalırsa hiçbir yetki kendiliğinden açılmaz.
+- Çok anı biriktiğinde panel daha hızlı yenilenir.
+- Beklentiler ekranında senden cevap bekleyenler ayrı durur.
+- "Yarın sabah" ya da "yarın akşam" hatırlatması gece 23:59'a kurulmaz; geçmiş tarihe hatırlatma kurulmaz.
+- "Yarın 9 buçukta", "cuma 3te", "5'e çeyrek kala", "24.01.2027", "ayın 5i" da anlaşılır; "saat 5te" öğleden sonradır.
+- Bugün ekranında "yarın 15:00 dişçi" yazmak yeter; tarih başlıktan ayrılır. Aynı adlı ikinci iş öncekinin tarihini değiştirmez.
+- Sen çalışırken bekletilen haber, bilgisayar gece kapanınca kaybolmaz; sabah doğru günle söylenir.
+- Bilgisayar uykudan uyanınca aralıksız çalışıyormuşsun gibi davranmaz; sabahladığında 05:00'te güne başlamış saymaz.
+- Bilgisayar kapalıyken gelmeyen mesaj "düzen bozuldu" diye haber edilmez.
+- Senin için hazırladığı belgenin haberi, konu daha önce geçti diye susturulmaz.
+- Bilgisayar kapalıyken WhatsApp'tan gelen ve hâlâ okunmamış mesajlar açılışta görülür; gruplar tek özet olur.
+- Telefonda okuduğun e-posta için ayrıca bildirim gelmez.
+- "Hafta içi her sabah 7'de" ya da "pazartesi ve çarşamba", "iki haftada bir" ve "her yıl" gibi tekrar eden hatırlatmalar tek seferde kurulur.
+- Dosyalarının nasıl düzenleneceğini söylediysen gelen belgeler artık atlanmadan dosyalanır.
+- Saati ya da tutarı değişen gündem kaleminin altında eski özet kalmaz; notlardaki "yarın" ertesi gün yanlış okunmaz.
+- Hatırlatmalar Gündem ekranında tekrarıyla görünür, oradan silinir; gündem kalemleri oradan kapatılır. Takvimde tekrarlayan hatırlatma her gününde yer alır.
+- Bir iş bitince aynı kişiyle ilgili başka bir iş de kapanmaz. İngilizce "delete that reminder" artık çalışır.
+- Polis ve acil servisi kendi kararıyla aramama sınırı İngilizce adlarda ve başka ülkelerin numaralarında da geçerli.
+- "Devam" yazınca, susturulmamışsa anlatmayı sürdürür; "sus artık", "sus lütfen" de anlaşılır.
+- Listelerde arama, kelimeler ayrı dursa da ve Türkçe harf kullanılmasa da bulur ("cagri" → "Çağrı").
+- "Evet ama önce bana göster" gibi şartlı cevaplar onay sayılmaz; 👍 onay sayılır.
+- İzin sorusuna İngilizce "ok, don't send it" yazılınca onay sayılmaz; "yes, go ahead" onay sayılır.
+- İnternet yokken Telegram'a ya da Discord'a gidemeyen hatırlatma ve bildirimler bağlantı gelince gönderilir.
+- Bilgisayar kapalıyken Discord'dan yazdığın mesaj açılışta görülür; kopan Discord bağlantısı fark edilip yenilenir.
+- Acil mesajdan sonra bilgisayar uyursa, uyanınca arama ve yakınına mesaj adımları art arda atılmaz.
+- Ayda bir gelen fatura gibi düzenler artık öğrenilir; eskiden 30 günlük temizlik yüzünden hiç öğrenilemiyordu.
+- Üzerinde çalıştığın belge her kaydettiğinde "yeni dosya geldi" sayılmaz.
+- Kesinti sırasında gönderdiğin görsel, bağlantı gelince cevapta kaybolmaz; uzun kesintide mesajın ne zaman yazıldığı unutulmaz.
+- Modele 12 saatten uzun ulaşılamadıysa cevapsız kalan mesajların sessizce düşmez, hangileri olduğu söylenir.
+- Kısa saatli hatırlatma ("Diş randevun 11:00'te") aynı dakikada ikinci kez başka sözle gitmez.
+- Şifre isteyen yeni bir yabancı için iki ayrı bildirim yerine tek bildirim gelir.
+- Modelin reddettiği tek bir mesaj ya da konuşma arka planı kilitlemez; model anahtarı geçersizken gelen olaylar kaybolmaz.
+- İngilizce yazılmış doğum günü ve yıldönümleri de hatırlatılır.
+- Uzun konuşmaların özeti son kısmı da kapsar; eskiden sonda verilen kararlar ve sözler özete girmiyordu.
+- Yazılı cevapta "[smiles]" gibi ses etiketi görünmez.
+- Saati söylenmemiş iş artık 23:59 diye gösterilmez; tüm gün etkinlikleri sohbette de günüyle söylenir.
+- "Hafta içi her gün", "ayın son iş günü", "mayısın 2. pazarı" gibi tekrarlar takvimde doğru günde görünür; Outlook saat dilimleri tanınır.
+- Dün biten tüm günlük etkinlik bugünün programında görünmez.
+- Arşivlenmiş gelen kutusunda "posta yok" demez.
+- Telegram ve Discord'da uzun mesaj kelime ortasından bölünmez; Discord'dan gelen dosyaların hepsi alınır.
+- Panele yapıştırılan uzun metin sessizce kesilmez.
+- Uzun süre kullanılan kurulumda panel ve düşünme yavaşlamaz.
+
 ## [0.8.0] - 2026-12-25
 
 ### Eklendi

@@ -7,11 +7,12 @@ import { ayar } from '../core/ayar.js';
 import { log } from '../core/log.js';
 
 const SEEN_MAX = 5000; // klasor basina bilinen dosya ust siniri
+const DEGISIM_MS = 12 * 3600e3; // ayni dosyanin degisikligi bu surede bir kez haber olur
 const YENIDEN_MS = 3 * 60e3; // izleyici dusunce yeniden kurma araligi
 
 // Yari inmis ya da gecici dosyalar olay degildir (bunlar algi gurultusu, karar degil)
 // Sabit kisim (ayar listesinden bagimsiz) + kullanicinin Ayarlar > Algi > yokSay listesi (ek, sonek eslesmesi)
-const NOISE = /(\.download|\.partial|~\$.*|desktop\.ini|thumbs\.db|\.~lock.*)$/i;
+const NOISE = /(\.(?:cr|op|yandex)?download|\.partial|\.part|\.tmp|\.temp|\.aria2|\.!ut|~\$.*|desktop\.ini|thumbs\.db|\.~lock.*)$/i;
 
 export function defaultDirs(env = process.env) {
   if (env.WATCH_DIRS) return env.WATCH_DIRS.split(';').map((s) => s.trim()).filter(Boolean);
@@ -54,6 +55,7 @@ export function watchFiles({ bus, dirs = defaultDirs(), settleMs = null, seenMax
     // Sinirsiz buyumesin: en eski kayitlar atilir
     while (seen.size > seenMax * Math.max(1, dirs.length)) seen.delete(seen.keys().next().value);
   };
+  const haber = new Map(); // dosya -> son haber verildigi an
   const watchers = new Map(); // dir -> izleyici
   const retry = new Map(); // dir -> yeniden kurma zamanlayicisi
   let closed = false;
@@ -96,11 +98,18 @@ export function watchFiles({ bus, dirs = defaultDirs(), settleMs = null, seenMax
       if (err || !st.isFile()) { seen.delete(full); return; } // silindi ya da klasor
       const key = stamp(st);
       if (seen.get(full) === key) return; // zaten biliniyordu, icerigi degismedi
+      // Bilinen dosya yeniden kaydedildi: "geldi" degil "guncellendi"; uzerinde calisilan belge her kayitta olay uretmesin
+      const biliniyor = seen.has(full);
       remember(full, key);
+      const simdi = Date.now();
+      for (const [f, t] of haber) if (simdi - t > DEGISIM_MS) haber.delete(f);
+      const yeniHaber = !haber.has(full);
+      haber.set(full, haber.get(full) ?? simdi);
+      if (biliniyor && !yeniHaber) return;
       const where = path.basename(dir);
       bus.publish({
-        source: 'dosya', kind: 'yeni_dosya',
-        text: `${where} klasörüne dosya geldi: ${path.basename(full)} (${fmtSize(st.size)})`,
+        source: 'dosya', kind: biliniyor ? 'dosya_degisti' : 'yeni_dosya',
+        text: `${where} ${biliniyor ? 'klasöründeki dosya güncellendi' : 'klasörüne dosya geldi'}: ${path.basename(full)} (${fmtSize(st.size)})`,
         data: { yol: full, klasor: dir, boyut: st.size, uzanti: path.extname(full).toLowerCase(), zaman: st.mtime.toISOString() },
       });
     });

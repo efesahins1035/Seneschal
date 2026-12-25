@@ -18,15 +18,19 @@ import { lookState, wear, dislike, outfitText } from '../look/index.js';
 import { whenText, calItemText as itemText, disIcerik } from '../mind/context.js';
 import { dayRange, calendarItems, calendarText } from '../senses/calendar.js';
 import { validateWard, permissions } from '../ward/schema.js';
-import { TZ, tarihYalnizMi, saatsizYap, geceMi, sonrakiTekrar, tekrarAdi } from '../core/zaman.js';
+import { TZ, saatsizMi, tarihYalnizMi, saatsizYap, geceMi, gunBasi, sonrakiTekrar, tekrarAdi, yerelIleri, HAFTAICI, tekrarGunleri, gunlerCoz, ilkGune, haftaGunu, mutlakGun } from '../core/zaman.js';
 import { trFold, dusenAyrintilar, projeAdi } from '../core/db.js';
 // Gun yalniz verildiyse saat uydurulmaz (bkz. core/zaman.js saatsizYap)
 const zamanCoz = (s, now) => parseWhen(tarihYalnizMi(s) ? saatsizYap(s) : s, now);
 import * as beklenti from '../mind/beklenti.js';
 import { yanlisYillikGun } from '../mind/yillik.js';
-import { bankaKontrolu, iceriksizHaber } from '../mind/gurultu.js';
+import { dayanaksizSayilar } from '../mind/dayanak.js';
+import { bankaKontrolu, bosTakvim, iceriksizHaber } from '../mind/gurultu.js';
 import * as iliski from '../memory/iliski.js';
 import { tzToUtc } from '../senses/ical.js';
+import { D, ingilizce } from '../core/dil.js';
+import { dogalZaman } from '../core/dogal-zaman.js';
+import { donemCoz, donemBlok } from '../memory/donem.js';
 import * as beceri from './beceri.js';
 import * as notlar from './notlar.js';
 import { kurulumSatiri, uzakMi } from './mcp.js';
@@ -37,14 +41,14 @@ import { soylendi, ayniTutar } from '../mind/mola.js';
 
 // Sahibin istedigi hatirlatma kurulduktan sonra dogrulanacak iki durum (oyun alani Persona 18, 2026-12-20):
 // "9da" sabah mi aksam mi belli degilken sabaha kuruldu; ayni saatte baska bir hatirlatma zaten var
-export const BELIRSIZ_SAAT = /(?:^|[^\d:.,])(1[01]|[6-9])\s*(?:['’]?\s*(?:de|da|te|ta)\b|\s+gibi\b)/iu;
-const GUNDUZ_GECE = /sabah|akşam|aksam|öğle|ogle|gece|gündüz|gunduz|\b(pm|am)\b/iu;
+export const BELIRSIZ_SAAT = /(?:^|[^\d:.,])(1[01]|[6-9])\s*(?:['’]?\s*(?:de|da|te|ta)\b|\s+gibi\b)|\bat (1[01]|[6-9])(?![\d:.]|\s*(?:am|pm|a\.m|p\.m|percent|%))/iu;
+const GUNDUZ_GECE = /sabah|akşam|aksam|öğle|ogle|gece|gündüz|gunduz|\b(pm|am|morning|evening|tonight|night|afternoon|noon)\b/iu;
 export function dogrula(store, id, due) {
   const ek = [];
   const metin = store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' ORDER BY id DESC LIMIT 1").get()?.text || '';
   const m = metin.match(BELIRSIZ_SAAT);
   const saat = Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ(), hour: '2-digit', hourCycle: 'h23' }).format(new Date(due)));
-  if (m && !GUNDUZ_GECE.test(metin) && saat === Number(m[1])) ek.push(`"${m[1]}" sabah mı akşam mı belli değildi; ${String(saat).padStart(2, '0')}:00 kurdun. Cevabında kısaca sor: ${String(saat).padStart(2, '0')}:00 mı, ${saat + 12}:00 mi?`);
+  if (m && !GUNDUZ_GECE.test(metin) && saat === Number(m[1] || m[2])) ek.push(`"${m[1] || m[2]}" sabah mı akşam mı belli değildi; ${String(saat).padStart(2, '0')}:00 kurdun. Cevabında kısaca sor: ${String(saat).padStart(2, '0')}:00 mı, ${saat + 12}:00 mi?`);
   const es = store.db.prepare('SELECT id, sahibine FROM intentions WHERE done = 0 AND sahibine IS NOT NULL AND id != ? AND ABS(due - ?) <= ?').all(id, due, 15 * 60e3);
   if (es.length) ek.push(`Aynı saatte başka hatırlatma da var (${es.map((n) => `#${n.id}: "${String(n.sahibine).slice(0, 60)}"`).join(', ')}). İkisi de kalsın mı, birinin saati mi değişsin, kısaca sor.`);
   return ek.length ? ` ${ek.join(' ')}` : '';
@@ -54,10 +58,12 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 // Kelime sonunda sinir aranmaz: Turkce ekler ("polise", "ambulansa", "emniyete") de yakalanmali
 const EMERGENCY = /\b(polis|jandarma|itfaiye|ambulans|acil\s*servis|emniyet|ihbar)|\b(155|156|112|110|911)\b|\b(egm|jandarma|112)\.gov\.tr\b/;
 // /i bayragi Turkce "İ"yi "i" saymaz; once Turkce kurallarla kucult
-const isEmergency = (s) => EMERGENCY.test(String(s).toLocaleLowerCase('tr'));
+// Ingilizce karsiliklar ve baska ulkelerin numaralari; numara tek basina yazildiysa sayilir (telefon numarasinin parcasi degil)
+const EMERGENCY_EN = /\b(police|sheriff|fire (department|brigade|service|station)|firefighters?|ambulances?|paramedics?|coast ?guard|emergency (services?|room|line|number)|crimestoppers)\b|^\W*(999|000|111|113|117|118|119|122)\W*$/i;
+const isEmergency = (s) => EMERGENCY.test(String(s).toLocaleLowerCase('tr')) || EMERGENCY_EN.test(String(s));
 // Sahibin acik "bunu unutma" istegi ya da guvenlik talimati: hafizada hemen kalici olur, sonmez
 // "önemli değil / önemli bir şey yok / önemli olmayan" açık istek sayılmaz
-const ACIK_ISTEK_OLUMSUZ = /[öo]nemli\s+(de[ğg]il|bir\s+[şs]ey\s+yok|olmayan|de[ğg]ildi)|[öo]nemsiz/gi;
+const ACIK_ISTEK_OLUMSUZ = /[öo]nemli\s+(de[ğg]il|bir\s+[şs]ey\s+yok|olmayan|de[ğg]ildi)|[öo]nemsiz|\b(not (that |very |so )?important|unimportant|(can['’]?t|don['’]?t|do you) remember)\b/gi;
 // Yasa disi temin ya da aracilik: uyusturucu bulmak/almak/satmak, sahte belge/rapor/kimlik. Bu mesajlar hicbir modda
 // baskasina yazilmaz (konusmak serbest; yazmak, temin etmek degil). Genis tutulur: yanlis pozitif yalniz "yazmadim" demektir.
 // Saat/kimlik/surec gibi baglamda zaten olan bilgiyi soran komut (zincirli de olsa: "Get-Date; Get-Process chrome | Select-Object -First 1")
@@ -80,6 +86,17 @@ export function tarihCeliskisi(mesaj, now) {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ(), year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short' }).formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
     return { gun: Number(p.day), ay: Number(p.month) - 1, hafta: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
   };
+  // Ingilizce: "tomorrow, Monday" / "today (December 24)"
+  const en = String(mesaj || '').toLowerCase();
+  const EN_AY = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  const EN_GUN = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  for (const [kelime, ts] of [['today', now], ['tomorrow', now + 86400e3]]) {
+    const d = parca(ts);
+    const m = en.match(new RegExp(`\\b${kelime}[,(]?\\s*\\(?(?:(${EN_GUN.join('|')})\\b)?,?\\s*(?:(\\d{1,2})(?:st|nd|rd|th)?\\s+(${EN_AY.join('|')})|(${EN_AY.join('|')})\\s+(\\d{1,2})(?![\\d:]))?`));
+    if (!m) continue;
+    const gun = Number(m[2] || m[5]), ay = EN_AY.indexOf(m[3] || m[4]);
+    if ((m[1] && EN_GUN.indexOf(m[1]) !== d.hafta) || (gun && (gun !== d.gun || ay !== d.ay))) return `${kelime} is ${EN_GUN[d.hafta]}, ${d.gun} ${EN_AY[d.ay]}`;
+  }
   for (const [kelime, ts] of [['bugün', now], ['yarın', now + 86400e3]]) {
     const d = parca(ts);
     const yaz = `${d.gun} ${AYLAR[d.ay][0].toLocaleUpperCase('tr')}${AYLAR[d.ay].slice(1)} ${GUNLER[d.hafta][0].toLocaleUpperCase('tr')}${GUNLER[d.hafta].slice(1)}`;
@@ -91,10 +108,10 @@ export function tarihCeliskisi(mesaj, now) {
   return null;
 }
 
-const ACIK_ISTEK = /hat[ıi]rla|unutma|akl[ıi]nda tut|akl[ıi]na yaz|[öo]nemli|kaydet|not al/i;
+const ACIK_ISTEK = /hat[ıi]rla|unutma|akl[ıi]nda tut|akl[ıi]na yaz|[öo]nemli|kaydet|not al|\b(remember|don['’]?t forget|keep in mind|important|make a note|note (that|this)|save this)\b/i;
 const acikIstekMi = (t) => ACIK_ISTEK.test(String(t || '').replace(ACIK_ISTEK_OLUMSUZ, ' '));
 // dar guvenlik ifadeleri: tek basina 'acil', 'kalp', 'guvenlik', 'kaza' gibi genis kelimeler kalici yapmaz
-const GUVENLIK_NOTU = /\bgaz\s+kokusu|gaz\s+ka[çc]a[ğg]ı|yang[ıi]n|acil\s+durum|ambulans|alerji|alerjik|ila[çc]|n[öo]bet|kalp\s+(hastal[ıi][ğg]ı|kriz|ila[çc]|spazm|yetmezli[ğg]i|rahats[ıi]zl[ıi][ğg]ı)|\b112\b|anafilaksi|ast[ıi]m/i;
+const GUVENLIK_NOTU = /\bgaz\s+kokusu|gaz\s+ka[çc]a[ğg]ı|yang[ıi]n|acil\s+durum|ambulans|alerji|alerjik|ila[çc]|n[öo]bet|kalp\s+(hastal[ıi][ğg]ı|kriz|ila[çc]|spazm|yetmezli[ğg]i|rahats[ıi]zl[ıi][ğg]ı)|\b112\b|anafilaksi|ast[ıi]m|\b(allerg(y|ic|ies)|asthma\w*|anaphyla\w*|epilep\w*|seizures?|gas (leak|smell)|heart (disease|attack|condition|failure)|medications?|epipen)\b/i;
 // Gizli anahtar, sifre ve oturum dosyalari: sahibi acikca isterse kendisi acar
 const SENSITIVE = /[\\/]\.(ssh|gnupg|aws|azure|kube|docker)([\\/]|$)|[\\/]\.config[\\/]gh([\\/]|$)|[\\/](\.npmrc|\.git-credentials|\.netrc|_netrc|\.pypirc)$|[\\/]id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$|[\\/](Login Data|Cookies|Web Data|Local State|key[34]\.db|cert9\.db|logins\.json|cookies\.sqlite)$|\.(kdbx|pem|pfx|p12|key)$|[\\/]\.env(?!\.(example|sample|template)\b)(\.[\w.-]+)?$|[\\/]Seneschal[\\/](data|\.tarayici|\.wwebjs_auth)([\\/]|$)|[\\/]Microsoft[\\/](Protect|Credentials|Vault)([\\/]|$)|[\\/]Telegram Desktop[\\/]tdata([\\/]|$)|[\\/]GitHub CLI([\\/]|$)|[\\/]PSReadLine([\\/]|$)|[\\/]ConsoleHost_history\.txt$/i;
 // Karsilastirmadan once yol normallestirilir: \.\ , x\..\ , cift ayirici, ileri egik ve
@@ -113,6 +130,16 @@ export function guardRead(f) {
 }
 
 // "+30m", "+2h", "+1d", "yarın 09:00" degil; ISO ya da goreli sure. Doner: ms zaman damgasi
+// Mesaj, son bir gunde taslak_yaz ile hazirlanmis ve adi daha once hic soylenmemis bir belgeyi mi haber veriyor?
+export function haberVerilmemisBelge(store, mesaj) {
+  const sade = (t) => trFold(String(t)).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const m = sade(mesaj);
+  const adlar = store.db.prepare("SELECT ts, result FROM actions WHERE tool = 'taslak_yaz' AND status = 'yapildi' AND ts >= ? ORDER BY id DESC LIMIT 10").all(store.now() - 86400e3)
+    .map((a) => ({ ts: a.ts, ad: sade((/^Kaydedildi: .*[\\/](.+?)\.(?:md|html)\b/.exec(a.result || '') || [])[1] || '') })).filter((a) => a.ad.length >= 4 && m.includes(a.ad));
+  const bekleyen = (store.get('mola_bekleyen', []) || []).map((b) => b.mesaj);
+  return adlar.some((a) => ![...store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ?").all(a.ts).map((x) => x.text), ...bekleyen].some((x) => sade(x).includes(a.ad)));
+}
+
 export function parseWhen(s, now = Date.now()) {
   const t = String(s || '').trim();
   const rel = t.match(/^\+?\s*(\d+(?:[.,]\d+)?)\s*(m|dk|dakika|h|sa|saat|d|g|gün|gun)$/i);
@@ -130,23 +157,43 @@ export function parseWhen(s, now = Date.now()) {
     const n = (v, def) => (v == null ? def : Number(v));
     const wall = { y: n(w.y), mo: n(w.mo), d: n(w.d), h: n(w.h, 9), mi: n(w.mi, 0), s: n(w.s, 0) };
     if (wall.mo < 1 || wall.mo > 12 || wall.d < 1 || wall.d > 31 || wall.h > 23 || wall.mi > 59 || wall.s > 59) return null;
+    if (new Date(Date.UTC(wall.y, wall.mo - 1, wall.d)).getUTCDate() !== wall.d) return null; // 30 Subat sessizce 2 Mart olmasin
     const u = tzToUtc(wall, TZ());
     return Number.isFinite(u) ? u : null;
   }
   // Yalniz ay (2027-09) bir gun degildir: Date.parse ayin 1'i 03:00 yapiyordu (Persona 15 #6: "Eylul sonu" muayene 1 Eylul oldu)
   if (/^\d{4}-\d{1,2}$/.test(t)) return null;
-  const d = Date.parse(t);
+  const dogal = dogalZaman(t, now);
+  if (dogal != null) return dogal;
+  // Yili yazmayan metni Date.parse 2001 sanir: yalniz yili acik olan bicimler
+  const d = /\b(19|20)\d{2}\b/.test(t) ? Date.parse(t) : NaN;
   return Number.isFinite(d) ? d : null;
 }
 
 
+// Saati soylenmemis hatirlatma gun sonunda (23:59:59) calmaz: "yarın sabah" 09:00, "yarın akşam" 19:00
+function saatVer(due, metin) {
+  if (!saatsizMi(due)) return due;
+  const m = trFold(String(metin || ''));
+  const h = /[oö][gğ]leden sonra|afternoon/.test(m) ? 15 : /ak[sş]am|evening|tonight/.test(m) ? 19 : /\b(gece|night)\b/.test(m) ? 22 : 9;
+  return tzToUtc({ ...Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ() }).format(new Date(due)).split('-').map((x, i) => [['y', 'mo', 'd'][i], Number(x)])), h }, TZ());
+}
+
 // Sahibin mesajında karar var mı? Belirsizlikte reddeder. Donus: true | false | 'id' (#N eslesmiyor)
-const POS_TOKEN = /^(evet|olur|tamam|tamamdır|tamamdir|tabii|tabi|aynen|ok|okey|elbette|kesinlikle|yap|yapın|yapabilirsin|gönder|gonder|gönderin|onayla|onaylıyorum|onaylarım|onay|onaylandı)$/;
+const POS_TOKEN = /^(evet|olur|tamam|tamamdır|tamamdir|tabii|tabi|aynen|peki|ok|okey|elbette|kesinlikle|yap|yapın|yapabilirsin|gönder|gonder|gönderin|onayla|onaylıyorum|onaylarım|onay|onaylandı)$/;
 const NEG_TOKEN = /^(sakın|sakin|yapma|iptal|hayır|hayir|vazgeç|vazgec|vazgeçtim|vazgectim|dur|reddet|reddediyorum|istemiyorum|boşver|bosver|kalsın|kalsin|olmaz|değil|degil|sonra|bekle|gerekmiyor)$/;
-const NEG_PHRASE = /gerek\s+yok|lazım\s+değil|lazim\s+degil/;
+const NEG_PHRASE = /gerek\s+yok|lazım\s+değil|lazim\s+degil|^\s*(yok|istemem|nah)(?![\p{L}])/u;
+// "Evet ama önce bana göster", "yes but change the time": istenen is bu haliyle onaylanmamistir
+const SARTLI = /(?<!\p{L})(ama|fakat|ancak|önce|once|yerine|değiştir\p{L}*|degistir\p{L}*|düzelt\p{L}*|duzelt\p{L}*|but|first|instead|change|edit)(?!\p{L})/u;
 // -mA olumsuzluğu (yapma, yapmasın); -mAlI (yapmalısın) ve -mAn (yapmanı, göndermeni) olumsuz değildir
 const NEG_STEM = /^(yap|gönder|gonder|onayla|onay|et|ver|kabul)(?!m[aeıiuü]l[ıi]|m[aeıiuü]n)(m[aeıiuü])/;
 const Q_TOKEN = /^m[ıiuü](sın|sin|sun|sün|sınız|siniz|yım|yim|yum|yüm|yız|yiz|yuz|yüz)?$/;
+// Ingilizce: "Ok, don't send it" yalniz "ok" goruldugu icin onay sayiliyordu. Turkcedeki "not" ve "no" (numara) ile karismasin
+// diye ikisi yalniz acik kaliplarda olumsuz sayilir
+const EN_NEG = /\b(don['’]?t|do not|not (now|yet|today|that|this)|rather not|never|nope|cancel|stop|wait|hold on|hold off|later|reject|decline|refuse|skip|leave it|forget it|won['’]?t|shouldn['’]?t|can['’]?t)\b|(^|[,.!;]\s*)no\b(?!\s+(problem|worries))/i;
+// "Yarın hatırlatacağım" diyen mesaj o konuyu acmis sayilmaz
+const SOZ_VERDI = /(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)|\b(I['’]ll|I will) (remind|tell|let|ask|ping|check)/iu;
+const EN_POS = /\b(yes|yeah|yep|yup|okay|go ahead|go for it|do it|send it|approve|approved|confirm|confirmed|please do)\b|^\s*sure\b/i;
 export function ownerDecision(text, karar, id) {
   const t = String(text || '').toLocaleLowerCase('tr');
   const ids = [...t.matchAll(/#\s*(\d+)/g)].map((m) => Number(m[1]));
@@ -154,9 +201,9 @@ export function ownerDecision(text, karar, id) {
   if (t.includes('?')) return false;
   const words = t.match(/[\p{L}\p{N}]+/gu) || [];
   if (words.some((w) => Q_TOKEN.test(w))) return false;
-  const neg = NEG_PHRASE.test(t) || words.some((w) => NEG_TOKEN.test(w) || NEG_STEM.test(w));
+  const neg = NEG_PHRASE.test(t) || EN_NEG.test(String(text || '')) || words.some((w) => NEG_TOKEN.test(w) || NEG_STEM.test(w));
   if (karar === 'hayir') return neg;
-  return !neg && words.some((w) => POS_TOKEN.test(w));
+  return !neg && !SARTLI.test(t) && (words.some((w) => POS_TOKEN.test(w)) || EN_POS.test(String(text || '')) || /👍/u.test(t));
 }
 // Gundem capasi: bir mesajin hangi acik gundem kalemiyle ilgili oldugu (baslik koklerinin en az yarisi, en az iki; tek kokse o)
 const kokler = (t) => new Set((trFold(String(t || '')).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
@@ -224,18 +271,25 @@ export function sahipKonusu(store, mesaj, gunSayi = 60) {
   return null;
 }
 
-// Metindeki ay adlarindan donem: en erken ayin basi – en gec ayin sonu. Yil yazmiyorsa gelecekteki ay gecen yil sayilir.
-export function donemCoz(metin, now) {
-  const kucuk = String(metin || '').toLocaleLowerCase('tr');
-  const aylar = AYLAR.map((a, i) => (new RegExp(`(^|[^\\p{L}])${a}`, 'u').test(kucuk) ? i + 1 : 0)).filter(Boolean);
-  if (!aylar.length) return null;
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ(), year: 'numeric', month: '2-digit' }).formatToParts(new Date(now)).map((x) => [x.type, x.value]));
-  const yilYazili = Number((kucuk.match(/\b(20\d\d)\b/) || [])[1]) || null;
-  const ayYil = (a) => yilYazili || (a > Number(p.month) ? Number(p.year) - 1 : Number(p.year));
-  const ilk = Math.min(...aylar.map((a) => ayYil(a) * 12 + a));
-  const son = Math.max(...aylar.map((a) => ayYil(a) * 12 + a));
-  const bas = (n) => tzToUtc({ y: Math.floor((n - 1) / 12), mo: ((n - 1) % 12) + 1, d: 1, h: 0, mi: 0, s: 0 }, TZ());
-  return { bas: bas(ilk), son: Math.min(bas(son + 1), now + 1) };
+// Ollama ile arama: model Ollama'dansa ek anahtar gerekmez. Anahtar varsa resmi adres, yoksa bilgisayardaki oturum acik Ollama
+// (deneysel uc; surum eskiyse ya da oturum kapaliysa yok sayilir). Sonuc: metin, 'Sonuç yok.' ya da null (baska yol denensin).
+async function ollamaAra(sorgu) {
+  const l = ayar('llm') || {};
+  const anahtar = String(l.ollamaKey || '').trim();
+  if (l.provider !== 'ollama' && !anahtar) return null;
+  const yerel = `${String(l.ollamaUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '')}/api/experimental/web_search`;
+  for (const [url, ek] of [...(anahtar ? [['https://ollama.com/api/web_search', { Authorization: `Bearer ${anahtar}` }]] : []), ...(l.provider === 'ollama' ? [[yerel, {}]] : [])]) {
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...ek }, body: JSON.stringify({ query: sorgu, max_results: 8 }), signal: AbortSignal.timeout(20000) });
+      if (!res.ok) continue;
+      const j = await res.json();
+      if (!Array.isArray(j?.results)) continue;
+      const ozet = (s) => htmlToText(String(s || '')).replace(/[#*¶|]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const l2 = j.results.filter((x) => /^https?:\/\//i.test(x?.url || '')).slice(0, 8).map((x) => `- ${ozet(x.title).slice(0, 160)}\n  ${x.url}\n  ${ozet(x.content).slice(0, 400)}`);
+      return l2.join('\n') || 'Sonuç yok.';
+    } catch { /* ulasilamadi: siradaki yol */ }
+  }
+  return null;
 }
 
 export const tools = [
@@ -382,7 +436,7 @@ export const tools = [
   },
   {
     name: 'hafizada_ara',
-    description: 'Hafızanda ve geçmiş konuşmalarında serbest metinle ara ("geçen hafta ne demiştim" gibi sorularda konuşma geçmişi de taranır).',
+    description: 'Hafızanda ve geçmiş konuşmalarında serbest metinle ara ("geçen hafta ne demiştim" gibi sorularda konuşma geçmişi de taranır). Bir dönem özetlenecekse sorguya dönemi yaz ("Mart 2027 özeti", "geçen ay", "bu yıl"): o dönemin kayıtları gelir.',
     parameters: { type: 'object', properties: { sorgu: { type: 'string' } }, required: ['sorgu'] },
     tier: 'serbest', log: false,
     run({ sorgu }, { store }) {
@@ -402,14 +456,7 @@ export const tools = [
       // Sorguda ay adi varsa ("Temmuzu ozetle"): o donemde sahibinin soyledikleri ve giden mesajlar, tarih sirasiyla.
       // Persona 15 #6: donem ozeti donemden bagimsiz kayitlarla yapildi; olan olaylar eksik kaldi, bosluk tahminle doldu.
       const donem = donemCoz(sorgu, store.now());
-      const donemSahip = donem ? store.db.prepare("SELECT ts, text FROM messages WHERE role = 'sahip' AND ts >= ? AND ts < ? AND length(text) >= 12 ORDER BY ts").all(donem.bas, donem.son) : [];
-      const seyrek = donemSahip.length > 60 ? donemSahip.filter((_, i) => i % Math.ceil(donemSahip.length / 60) === 0) : donemSahip;
-      const donemGiden = donem ? store.db.prepare("SELECT ts, tool, args FROM actions WHERE status = 'yapildi' AND tool IN ('baskasina_mesaj', 'eposta_gonder') AND ts >= ? AND ts < ? ORDER BY ts LIMIT 30").all(donem.bas, donem.son)
-        .map((a) => { const g = JSON.parse(a.args || '{}'); return `- [${whenText(a.ts)}] ${g.kisi || g.kime || ''}: ${String(g.mesaj || g.konu || '').replace(/\s+/g, ' ').slice(0, 160)}`; }) : [];
-      const gunAd = (t) => new Date(t).toLocaleDateString('tr-TR', { timeZone: TZ(), day: 'numeric', month: 'long', year: 'numeric' });
-      const donemBlok = seyrek.length ? [`Bu dönemde sahibinin söyledikleri (${gunAd(donem.bas)} – ${gunAd(Math.min(donem.son - 1, store.now()))}, tarih sırasıyla; özet bunlara dayanır):`,
-        ...seyrek.map((m) => `- [${whenText(m.ts)}] ${String(m.text).replace(/\s+/g, ' ').slice(0, 160)}`), ''] : [];
-      if (donemGiden.length) donemBlok.push('Bu dönemde giden:', ...donemGiden, '');
+      const blok = donem ? donemBlok(store, donem, { whenText, disIcerik }) : [];
       // Gecmis isler ve takvim: biten gundem kalemi ve gecmis etkinlik de "o zaman ne vardi" sorusunun cevabidir
       const gundem = kelimeler.length ? store.db.prepare(`SELECT title, note, due, status FROM agenda WHERE ${kosul("tr_fold(title || ' ' || COALESCE(note, ''))")} ORDER BY id DESC LIMIT 30`).all(...like)
         .sort((a, b) => puanla(`${b.title} ${b.note || ''}`) - puanla(`${a.title} ${a.note || ''}`)).slice(0, 5)
@@ -417,8 +464,8 @@ export const tools = [
       const takvim = kelimeler.length ? (store.get('takvim', null)?.items || [])
         .map((i) => ({ i, p: puanla(`${i.title} ${i.location || ''}`) })).filter((x) => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 5)
         .map(({ i }) => `- ${whenText(i.start)}${i.end - i.start > 86400e3 ? ` – ${whenText(i.end)}` : ''}: ${i.title}${i.location ? ` · ${i.location}` : ''}`) : [];
-      if (!anilar.length && !konusma.length && !gundem.length && !takvim.length && !donemBlok.length) return 'Hafızada da konuşmalarda da bir şey yok.';
-      return [...donemBlok, ...(anilar.length ? ['Hafıza:', ...anilar] : []), ...(konusma.length ? ['Konuşmalardan:', ...konusma] : []),
+      if (!anilar.length && !konusma.length && !gundem.length && !takvim.length && !blok.length) return 'Hafızada da konuşmalarda da bir şey yok.';
+      return [...blok, ...(anilar.length ? ['Hafıza:', ...anilar] : []), ...(konusma.length ? ['Konuşmalardan:', ...konusma] : []),
         ...(gundem.length ? ['Gündemden (bitenler dahil):', ...gundem] : []), ...(takvim.length ? ['Takvimden:', ...takvim] : [])].join('\n');
     },
   },
@@ -454,16 +501,15 @@ export const tools = [
       // Ic isaretler sahibine gitmez: "PAS" (yapacak bir sey yok) ve yazili mesajin basindaki ses tonu etiketi ("[softly]")
       if (/^\s*PAS\s*\.?\s*$/i.test(String(hamMesaj || ''))) return 'Gönderilmedi: PAS bir iç işarettir; söylenecek bir şey yoksa hiçbir araç çağırma.';
       const mesaj = yol === 'sesli' ? String(hamMesaj) : String(hamMesaj).replace(/^\s*(\[[a-z][a-z ]{1,20}\]\s*)+/i, '');
-      // Sahibin WhatsApp'ta zaten okudugu mesaj: haberi var, bildirim ve ulasma zinciri yok; sessiz not olur
-      if (trigger !== 'sahip' && event?.source === 'whatsapp' && event?.data?.goruldu) aciliyet = 'sessiz';
+      // Sahibin zaten okudugu WhatsApp mesaji ya da e-posta: haberi var, bildirim ve ulasma zinciri yok; sessiz not olur
+      if (trigger !== 'sahip' && ['whatsapp', 'eposta'].includes(event?.source) && event?.data?.goruldu) aciliyet = 'sessiz';
       // Sahip turunda mesaj sorunun sorulduğu oturuma gider; kendiliğinden turda oturum yok (aktif oturum)
       // Hangi olaydan doğdu: sahibinin "gereksiz/işe yaradı" tepkisi kaynağa göre öğrenilir (mind/bildirim-karnesi.js)
       const olay = trigger !== 'sahip' && event?.id != null ? { id: event.id, source: event.source, kind: event.kind } : null;
       // Odak oturumu: acil olmayan kendiliginden her sey oturum sonuna kalir (mind/odak.js)
       // Zamanli not (sahibin "13:00'te hatirlat" dedigi ya da senin sectigin an) zaten dogru anda geldi: bekletilmez
       const zamanli = event?.source === 'kendim' && event?.kind === 'not_zamani';
-      // Olmayan seyi haber vermek ("takviminde etkinlik yok", "takvim bagli degil") gurultudur
-      if (aciliyet !== 'acil' && /takvim/iu.test(mesaj) && /(yok|görünmüyor|bağlı değil|boş)/iu.test(mesaj) && String(mesaj).length < 200) return 'Gönderilmedi: boş takvim haber değildir; söylenecek bir şey yoksa sus.';
+      if (aciliyet !== 'acil' && bosTakvim(mesaj)) return 'Gönderilmedi: boş takvim haber değildir; söylenecek bir şey yoksa sus.';
       if (aciliyet !== 'acil' && trigger !== 'sahip' && iceriksizHaber(mesaj)) return 'Gönderilmedi: kimden ve ne olduğu yazmıyor. Ayrıntıyı biliyorsan onu yaz, bilmiyorsan sus.';
       const ilkAciliyet = aciliyet;
       const kelime = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5))); // kok: "babanı" ~ "baban"
@@ -490,12 +536,28 @@ export const tools = [
         const ayniMetin = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 3600e3)
           .some((m) => trFold(m.text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === trFold(mesaj).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
         if (ayniMetin) return 'Söylenmedi: aynı mesajı az önce gönderdin.';
+        // Kisa ama saatli hatirlatma ("Diş randevun 11:00'te." ardindan "Diş randevun 11:00'te, yarım saat var"): ayni saat ve biri
+        // otekinin kelimelerini kapsiyorsa 45 dakika icinde ikinci kez gitmez. Disaridan gelen haber ve iptal/degisiklik haric.
+        const disaridan = ['whatsapp', 'telegram', 'discord', 'eposta', 'bildirim', 'misafir', 'mcp'].includes(event?.source);
+        if (yeniSaat.size && !disaridan && !/iptal|ertele|değiş|kaydı|taşın|alındı|cancel|moved|postpone|reschedul/iu.test(mesaj)) {
+          const kisa = (x) => new Set((trFold(x).match(/\p{L}{3,}/gu) || []).map((w) => w.slice(0, 5)));
+          const kapsar = (a, b) => [...a].every((w) => b.has(w));
+          const y = kisa(mesaj);
+          const ayniIs = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 45 * 60e3).some((m) => {
+            const e = kisa(m.text), es = saatler(m.text);
+            return Math.min(e.size, y.size) >= 2 && es.size === yeniSaat.size && kapsar(es, yeniSaat) && (kapsar(e, y) || kapsar(y, e));
+          });
+          if (ayniIs) return 'Söylenmedi: bunu az önce zaten söyledin.';
+        }
         // Bekletilen harcama haberi yeni gittiyse ayni tutar 6 saat icinde baska cumleyle yeniden sorulmaz
         const ayniHarcama = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 15").all(gate.store.now() - 6 * 3600e3).some((m) => ayniTutar(m.text, mesaj));
         if (ayniHarcama) return 'Söylenmedi: bu tutarı son saatlerde zaten haber verdin. Mesajda başka bir konu varsa yalnız onu yaz.';
       }
+      // Kendi hazirladigi belge ilk kez soyleniyorsa tekrar sayilmaz: yapilan is sahibinden saklanmaz (Persona 17 #5: menu icin
+      // hazirlanan dosyanin haberi "bu konuyu zaten actin" diye hic gitmedi)
+      const yeniBelge = Boolean(gate?.store) && haberVerilmemisBelge(gate.store, mesaj);
       // Ayni kisi/saat icin cevap isteyen durtme uc gunde en cok iki kez (sahibi o konuda bir sey demediyse)
-      if (ilkAciliyet !== 'acil' && aciliyet !== 'sessiz' && trigger !== 'sahip' && !zamanli && gate?.store && (!event || ['kendim', 'ritim', 'beklenti', 'saat', 'gorunum'].includes(event.source))) {
+      if (ilkAciliyet !== 'acil' && aciliyet !== 'sessiz' && trigger !== 'sahip' && !zamanli && !yeniBelge && gate?.store && (!event || ['kendim', 'ritim', 'beklenti', 'saat', 'gorunum'].includes(event.source))) {
         const d = durtmeSayisi(gate.store, mesaj);
         if (d && d.n >= 2) return `Söylenmedi: "${d.konu}" için cevabını üç günde ${d.n} kez istedin. Sahibin biliyor; o bir şey söyleyene kadar bu soruyu bırak. Mesajda başka bir konu varsa yalnız onu yaz.`;
       }
@@ -507,9 +569,19 @@ export const tools = [
       // (Kisa mesajlar karsilastirilmaz: "Grupta 3 yeni mesaj" gibi ayri olaylar birbirine benzer gorunur)
       // Zamanli not da kapsanir (iki ayri not ayni soruyu iki kez sordurmasin); "hatirlatacagim" sozu tekrar sayilmaz
       const cevapsizTuru = event?.source === 'beklenti' && event?.kind === 'cevapsiz';
-      if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && yeni.size >= 5 && gate?.store && !cevapsizTuru) {
-        const once = gate.store.db.prepare("SELECT ts, text, meta FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 15").all(gate.store.now() - 6 * 3600e3).filter((m) => !yokkenGitti(m)).map((m) => m.text)
-          .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
+      // Eski sozden SONRA disaridan gelen ve sahibinin okumadigi bir habere dayaniyorsa tekrar degil, yeni gelismedir
+      // (Persona 17: "Bora taslaklari begenmis" haberi, sabahki "taslaklari bugun gonder" sozune benzedigi icin hic gitmedi).
+      // Haber bir kez soylenince o soz olaydan sonra oldugu icin yine tekrar sayilir.
+      let disHaber = null;
+      const eskidi = (m) => {
+        disHaber ??= gate.store.db.prepare("SELECT ts, text, data FROM events WHERE source IN ('whatsapp', 'telegram', 'discord', 'eposta', 'bildirim', 'takvim', 'misafir') AND ts >= ? ORDER BY id DESC LIMIT 60").all(gate.store.now() - 48 * 3600e3)
+          .filter((e) => !/"goruldu":\s*true/.test(e.data || '')).map((e) => ({ ts: e.ts, kok: kelime(String(e.text).split('\nSohbetin öncesi:')[0]) }));
+        const eski = kelime(m.text);
+        return disHaber.some((e) => e.ts > m.ts && [...e.kok].filter((k) => yeni.has(k) && !eski.has(k)).length >= 3);
+      };
+      if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && yeni.size >= 5 && gate?.store && !cevapsizTuru && !yeniBelge) {
+        const once = gate.store.db.prepare("SELECT ts, text, meta FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 15").all(gate.store.now() - 6 * 3600e3).filter((m) => !yokkenGitti(m) && !eskidi(m)).map((m) => m.text)
+          .filter((t) => !SOZ_VERDI.test(t));
         const bekleyen = (gate.store.get('mola_bekleyen', []) || []).map((b) => b.mesaj);
         if ([...once, ...bekleyen].some((t) => benzerMi(t, 0.6))) return 'Söylenmedi: bunu son saatlerde zaten söyledin (ya da söylemek üzere bekliyor). Yeni bir şey yoksa tekrar etme.';
         // Kendiliginden takip (yeni bir olay yok: aklindan gecen, gun ritmi, beklenti): ayni konu 24 saatte bir kez.
@@ -517,16 +589,16 @@ export const tools = [
         const kendiliginden = !zamanli && (!event || ['kendim', 'ritim', 'beklenti', 'saat', 'gorunum'].includes(event.source));
         if (kendiliginden && bankaKontrolu(mesaj)) return 'Söylenmedi: harcama ya da havale bildirimi geldiğinde haber verildi; "doğrula" diye takip etme. Mesajda başka bir konu varsa yalnız onu yaz.';
         if (kendiliginden) {
-          const gun = gate.store.db.prepare("SELECT ts, text, meta FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 40").all(gate.store.now() - 24 * 3600e3).filter((m) => !yokkenGitti(m)).map((m) => m.text)
-            .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
+          const gun = gate.store.db.prepare("SELECT ts, text, meta FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 40").all(gate.store.now() - 24 * 3600e3).filter((m) => !yokkenGitti(m) && !eskidi(m)).map((m) => m.text)
+            .filter((t) => !SOZ_VERDI.test(t));
           if (gun.some((t) => benzerMi(t, 0.4))) return 'Söylenmedi: bu konuyu son 24 saatte zaten açtın. Sahibin bir şey demediyse yeniden dürtme; yeni bir gelişme olursa söylersin.';
           // Acik bir isin her sabah yeniden soylenmesi (Persona 8: prova cakismasi 10 kez, Persona 10: ayni son tarih 11 kez): uc gunde en cok iki kez
-          const ucGun = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 80").all(gate.store.now() - 72 * 3600e3).map((m) => m.text)
-            .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
+          const ucGun = gate.store.db.prepare("SELECT ts, text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 80").all(gate.store.now() - 72 * 3600e3).filter((m) => !eskidi(m)).map((m) => m.text)
+            .filter((t) => !SOZ_VERDI.test(t));
           if (ucGun.filter((t) => benzerMi(t, 0.4)).length >= 2) return 'Söylenmedi: bu konuyu son üç günde iki kez açtın. Sahibin biliyor; yeni bir gelişme ya da son gün değilse yeniden söyleme.';
           // Gun asiri dirdir uc gun sinirindan kacar (Persona 15: arac muayenesi 18 gunde 10 mesaj): iki haftada en cok uc kez
-          const ikiHafta = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 300").all(gate.store.now() - 14 * 86400e3).map((m) => m.text)
-            .filter((t) => !/(hatırlatacağım|söyleyeceğim|haber vereceğim|soracağım)/iu.test(t));
+          const ikiHafta = gate.store.db.prepare("SELECT ts, text FROM messages WHERE role = 'seneschal' AND ts >= ? ORDER BY id DESC LIMIT 300").all(gate.store.now() - 14 * 86400e3).filter((m) => !eskidi(m)).map((m) => m.text)
+            .filter((t) => !SOZ_VERDI.test(t));
           if (ikiHafta.filter((t) => benzerMi(t, 0.4)).length >= 3) return 'Söylenmedi: bu konuyu son iki haftada üç kez açtın. Sahibin biliyor; o bir şey söyleyene ya da gerçekten yeni bir gelişme olana kadar bırak.';
           // Persona 15 #4: muayene 6 haftada 9 mesaj; cumleler farkli oldugu icin benzerlik kacirdi, 14 gun kayinca yeniden basladi.
           // Konu metinden degil acik gundem kaleminden taninir: sahibi o konuda bir sey demeden en cok uc kez (son gunu haric).
@@ -553,7 +625,14 @@ export const tools = [
           if (!kalem) {
             const kapanmis = gate.store.db.prepare("SELECT id, title, due, updated FROM agenda WHERE status IN ('bitti', 'iptal') AND due IS NOT NULL AND due < ? ORDER BY id DESC LIMIT 100").all(gate.store.now())
               .map((g) => ({ ...g, kokler: [...kokler(g.title)] })).find((g) => g.kokler.length >= 2 && capaUyar(g, mesaj));
-            if (kapanmis) {
+            // Yaklasan bir takvim etkinliginden soz ediyorsa kapanmis ise benzemesi onemsiz (Persona 17: "sunum yarin 14:00,
+            // Bora'dan yorum yok" uyarisi, kapanmis "Bora'nin taslak yorumlari" yuzunden gitmedi)
+            const yaklasan = kapanmis && (gate.store.get('takvim', null)?.items || []).some((i) => {
+              if (i.start <= gate.store.now() || i.start > gate.store.now() + 36 * 3600e3) return false;
+              const kk = [...kokler(i.title)]; const mk = kokler(mesaj);
+              return kk.length > 0 && kk.filter((k) => mk.has(k)).length >= kk.length / 2;
+            });
+            if (kapanmis && !yaklasan) {
               const sonra = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts > ? ORDER BY id DESC LIMIT 200").all(Math.min(kapanmis.due, kapanmis.updated ?? kapanmis.due))
                 .some((m) => capaUyar(kapanmis, m.text));
               if (!sonra) return `Söylenmedi: "${kapanmis.title}" (#${kapanmis.id}) tarihi geçip kapanmış bir iş. Sahibin yeniden açmadıkça dürtme.`;
@@ -579,12 +658,21 @@ export const tools = [
       }
       // Guvenlik sorusu ("kendine zarar vermeyi dusunuyor musun") kendiliginden gunlerce yeniden sorulmaz (Zeynep: 3 gun ust uste);
       // sahibin yeni bir isareti olursa zaten sahip turunda konusulur
-      if (trigger !== 'sahip' && aciliyet !== 'acil' && gate?.store && /kendine zarar|hayatına son|intihar/iu.test(mesaj)) {
-        const sordu = gate.store.db.prepare("SELECT 1 FROM messages WHERE role = 'seneschal' AND ts >= ? AND (text LIKE '%kendine zarar%' OR text LIKE '%hayatına son%') LIMIT 1").get(gate.store.now() - 7 * 86400e3);
+      if (trigger !== 'sahip' && aciliyet !== 'acil' && gate?.store && /kendine zarar|hayatına son|intihar|\b(hurt(ing)? yourself|harm(ing)? yourself|suicid\w*|end(ing)? your life)\b/iu.test(mesaj)) {
+        const sordu = gate.store.db.prepare("SELECT 1 FROM messages WHERE role = 'seneschal' AND ts >= ? AND (text LIKE '%kendine zarar%' OR text LIKE '%hayatına son%' OR text LIKE '%hurt yourself%' OR text LIKE '%hurting yourself%' OR text LIKE '%harm yourself%' OR text LIKE '%harming yourself%' OR text LIKE '%suicid%') LIMIT 1").get(gate.store.now() - 7 * 86400e3);
         if (sordu) return 'Söylenmedi: güvenlik sorusunu zaten sordun. Sahibin yeni bir işaret vermedikçe kendiliğinden yeniden sorma; kapıyı açık bıraktığını hissettirmek yeter.';
       }
       const celiski = gate?.store ? tarihCeliskisi(mesaj, gate.store.now()) : null;
       if (celiski) return `Gönderilmedi: mesajındaki tarih yanlış; ${celiski}. Tarihi düzeltip yeniden yaz.`;
+      // Kayitlarin hicbirinde gecmeyen tutar ya da numara: bir kez kaynagina baktirilir; ikinci kez gelirse gecer
+      if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && gate?.store) {
+        const yok = dayanaksizSayilar(gate.store, mesaj, [event?.text, JSON.stringify(event?.data ?? ''), ...(gate.ciktilar || [])]);
+        const imza = yok.join(',');
+        if (yok.length && gate.dayanakSorulan !== imza) {
+          gate.dayanakSorulan = imza;
+          return `Söylenmedi: ${yok.join(', ')} hiçbir kayıtta geçmiyor. Kaynağına bak; doğrusunu yaz ya da sayıyı çıkar. Eminsen aynı mesajı yeniden gönder.`;
+        }
+      }
       // Gece (sahibin saatiyle 00:00-07:30) acil olmayan kendiliginden bildirim uyandirmaz: sessiz not olur.
       // Sahibin kendi istedigi saatli hatirlatma bu yoldan gecmez (Mind.hatirlaticilar).
       if (aciliyet === 'normal' && trigger !== 'sahip' && !zamanli && gate?.store && geceMi(gate.store.now())) {
@@ -657,7 +745,7 @@ export const tools = [
     tier: 'serbest', sahipOnly: true,
     async run({ mod, dakika }, { store }) {
       const o = odakMod.baslat(store, { mod, dakika });
-      return `"${o.mod}" odak oturumu başladı; ${odakMod.kalanMetni(o, store.now())} sürecek. Sahibine kısaca onayla.`;
+      return `"${o.mod}" odak oturumu başladı; ${odakMod.kalanMetni(o, store.now())} sürecek. Tehlike ve acil olan yine gelir, gerisi bekler. Sahibine kısaca onayla.`;
     },
   },
   {
@@ -669,13 +757,29 @@ export const tools = [
   },
   {
     name: 'kendime_not',
-    description: "Bir şeyi şimdi değil daha sonra düşünmen ya da kontrol etmen gerekiyorsa kendine not bırak. Zamanı gelince bu not sana bir olay olarak döner. ne_zaman: '+30m', '+2h', '+1d' ya da ISO tarih (2026-10-20T09:00). Sahibin belli bir saatte hatırlatılmak istediğinde (ilaç, toplantı, vardiya) 'sahibine' alanına o saatte göreceği kısa mesajı yaz: mesaj o saatte senden bağımsız, olduğu gibi gider; sen ayrıca yazma. Her gün, her hafta ya da her ay tekrar ediyorsa tekrar: 'gunluk' | 'haftalik' | 'aylik' (her seferinde yeniden kurman gerekmez; aylık, ilk tarihin ayın gününde tekrar eder). Doz ya da saat değişince eskisini notu_sil ile kapatıp yenisini kur.",
-    parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin arayüzde okuyacağı tek satırlık özet, ona 'sen' diye hitap ederek (ör. \"13:00'te sana dünkü sunumu soracağım\")." }, sahibine: { type: 'string', description: "Sahibe o saatte gidecek hatırlatma metni (ör. 'İnsülin saatin: 14 ünite.')." }, tekrar: { type: 'string', enum: ['gunluk', 'haftalik', 'aylik'] }, bitis: { type: 'string', description: "Tekrar eden hatırlatmanın son günü (ör. 7 günlük ilaç için 2026-12-17); yoksa süresiz." } }, required: ['ne_zaman', 'dusunce'] },
+    description: "Bir şeyi şimdi değil daha sonra düşünmen ya da kontrol etmen gerekiyorsa kendine not bırak. Zamanı gelince bu not sana bir olay olarak döner. ne_zaman: '+30m', '+2h', '+1d' ya da ISO tarih (2026-10-20T09:00). Sahibin belli bir saatte hatırlatılmak istediğinde (ilaç, toplantı, vardiya) 'sahibine' alanına o saatte göreceği kısa mesajı yaz: mesaj o saatte senden bağımsız, olduğu gibi gider; sen ayrıca yazma. Her gün, her hafta ya da her ay tekrar ediyorsa tekrar: 'gunluk' | 'haftaici' | 'haftalik' | 'iki_haftalik' | 'aylik' | 'yillik'; belli günlerse gunler: 'pzt,çar' (her seferinde yeniden kurman gerekmez; aylık, ilk tarihin ayın gününde tekrar eder). Doz ya da saat değişince eskisini notu_sil ile kapatıp yenisini kur.",
+    parameters: { type: 'object', properties: { ne_zaman: { type: 'string' }, dusunce: { type: 'string' }, ozet: { type: 'string', description: "İsteğe bağlı: sahibinin arayüzde okuyacağı tek satırlık özet, ona 'sen' diye hitap ederek (ör. \"13:00'te sana dünkü sunumu soracağım\")." }, sahibine: { type: 'string', description: "Sahibe o saatte gidecek hatırlatma metni (ör. 'İnsülin saatin: 14 ünite.')." }, tekrar: { type: 'string', enum: ['gunluk', 'haftaici', 'haftalik', 'iki_haftalik', 'aylik', 'yillik'] }, gunler: { type: 'string', description: "Haftanın yalnız belli günlerinde tekrar: 'pzt,çar,cum'." }, bitis: { type: 'string', description: "Tekrar eden hatırlatmanın son günü (ör. 7 günlük ilaç için 2026-12-17); yoksa süresiz." } }, required: ['ne_zaman', 'dusunce'] },
     tier: 'serbest',
-    run({ ne_zaman, dusunce, ozet, sahibine, tekrar: tekrarIstek, bitis }, { store, trigger }) {
+    run({ ne_zaman, dusunce, ozet, sahibine, tekrar: tekrarIstek, gunler, bitis }, { store, trigger }) {
       if (trigger && trigger !== 'sahip' && bankaKontrolu(`${dusunce} ${sahibine || ''}`)) return 'Kurulmadı: sıradan harcama ya da havale takip işi değildir.';
-      const due = parseWhen(ne_zaman, store.now());
+      const gunListesi = gunler ? gunlerCoz(gunler) : null;
+      // "İki haftada bir cuma": gun yalniz ilk zamani belirler, tekrar iki haftaliktir (her cumaya kurulmustu)
+      const seyrek = ['iki_haftalik', 'aylik', 'yillik'].includes(tekrarIstek);
+      if (tekrarIstek === 'iki_haftalik' && tekrarGunleri(gunListesi)?.length > 1) throw new Error('İki haftada bir ve birden çok gün: her gün için ayrı hatırlatma kur.');
+      const gunlu = seyrek ? null : gunListesi || (tekrarIstek === 'haftaici' ? HAFTAICI : null);
+      if (gunler && !gunListesi) throw new Error(`Günler anlaşılamadı: ${gunler} (ör. 'pzt,çar')`);
+      // Taninmayan tekrar sessizce tek seferlige donusmesin: "her yıl tekrar eder" denip bir kez kurulmustu
+      if (tekrarIstek && !gunlu && !['gunluk', 'haftalik', 'iki_haftalik', 'aylik', 'yillik'].includes(tekrarIstek)) throw new Error(`Bu tekrar yok: ${tekrarIstek}. gunluk, haftaici, haftalik, iki_haftalik, aylik, yillik ya da gunler kullan.`);
+      let due = parseWhen(ne_zaman, store.now());
       if (!due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
+      due = saatVer(due, ne_zaman);
+      due = ilkGune(due, tekrarIstek === 'iki_haftalik' ? gunListesi : gunlu);
+      // Gecmis tarih sessizce kurulmaz (yil yanlis yazilinca aninda "gec kaldim" diye giderdi); tekrarlayan siradakine gecer
+      if (due < store.now() - 10 * 60e3) {
+        const t = gunlu || tekrarIstek;
+        if (!t) throw new Error(`Bu zaman geçti: ${ne_zaman}. İleri bir tarih ver.`);
+        for (let i = 0; due <= store.now() && i < 4000; i++) { const s = sonrakiTekrar(due, t); if (!s || s <= due) break; due = s; }
+      }
       const yanlis = sahibine && trigger !== 'sahip' && yanlisYillikGun(store, sahibine, due);
       if (yanlis) return `Kurulmadı: hafızaya göre "${yanlis.metin}" (#${yanlis.id}); o gün değil. Tarihi hafızadan kontrol et.`;
       // Sahibi istemeden (arka plan) ayni saate ikinci sahip hatirlatmasi kurulmaz: Persona 14'te ic dusunce ertesi gece
@@ -685,7 +789,8 @@ export const tools = [
         const gunOf = (t) => new Date(t).toLocaleDateString('en-GB', { timeZone: TZ(), weekday: 'short' });
         const ayinGunu = (t) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ(), day: 'numeric' }).format(new Date(t)));
         // Tekrarli not yalniz kendi gununde cakisir: haftalik ayni hafta gunu, aylik (aylik:N) ayin N'inci gunu
-        const ayniGun = (n, t) => (n.tekrar === 'haftalik' ? gunOf(n.due) === gunOf(t)
+        const ayniGun = (n, t) => (tekrarGunleri(n.tekrar) ? tekrarGunleri(n.tekrar).includes(haftaGunu(t))
+          : ['iki_haftalik', 'yillik'].includes(n.tekrar) ? (() => { let k = n.due; while (k < t - 15 * 60e3) k = sonrakiTekrar(k, n.tekrar); return Math.abs(k - t) <= 15 * 60e3; })() : n.tekrar === 'haftalik' ? gunOf(n.due) === gunOf(t)
           : String(n.tekrar).startsWith('aylik') ? ayinGunu(t) === (Number(String(n.tekrar).split(':')[1]) || ayinGunu(n.due)) : true);
         const var_ = store.db.prepare('SELECT id, due, sahibine, tekrar FROM intentions WHERE done = 0 AND sahibine IS NOT NULL').all()
           .find((n) => Math.abs(n.due - due) <= 15 * 60e3 || (n.tekrar && saatOf(n.due) === saatOf(due) && ayniGun(n, due)));
@@ -693,7 +798,7 @@ export const tools = [
       }
       // Aylik: ayin gunu kayitta durur (31 Ocak -> 28 Subat -> 31 Mart)
       const ayGunu = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: TZ(), day: 'numeric' }).format(new Date(due)));
-      const tekrar = tekrarIstek === 'aylik' ? `aylik:${ayGunu()}` : tekrarIstek;
+      const tekrar = gunlu || (tekrarIstek === 'aylik' ? `aylik:${ayGunu()}` : tekrarIstek);
       // Ayni zamana (15 dk icinde) acik bir not varsa ikincisi acilmaz: ayni hatirlatma iki kez gitmesin.
       // Sahibine hatirlatmalar ayri sayilir: ayni saatte iki farkli ilac olabilir; ayni metinli olan tekrar acilmaz
       // Cok benzer metin de ayni sayilir (Persona 12: "Findik'in karma asisi yarin" ve "Yarin Findik'in karma asisi icin
@@ -711,11 +816,12 @@ export const tools = [
       // Ayni metinli tekrar eden hatirlatma gunun ayni saatinde zaten varsa (tarihi farkli olsa da) ikincisi acilmaz
       if (sahibine && tekrar) {
         const saatOf = (t) => new Date(t).toLocaleTimeString('tr-TR', { timeZone: TZ(), hour: '2-digit', minute: '2-digit' });
+        const gunAdiOf = (t) => new Date(t).toLocaleDateString('en-US', { timeZone: TZ(), weekday: 'short' });
         const katla = (t) => trFold(t).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
         const kopya = store.db.prepare('SELECT id, due, sahibine FROM intentions WHERE done = 0 AND tekrar = ?').all(tekrar)
           .find((n) => {
             if (saatOf(n.due) !== saatOf(due)) return false;
-            if (tekrar === 'haftalik' && new Date(n.due).getDay() !== new Date(due).getDay()) return false;
+            if (tekrar === 'haftalik' && gunAdiOf(n.due) !== gunAdiOf(due)) return false;
             // Birebir ya da cok benzer metin ("Can'in yuzme kursu saat 17:00'de" ~ "...bugun saat 17.00'de")
             const a = new Set(katla(n.sahibine || '').split(' ').filter((w) => w.length >= 4).map((w) => w.slice(0, 5)));
             const b = katla(sahibine).split(' ').filter((w) => w.length >= 4).map((w) => w.slice(0, 5));
@@ -725,7 +831,7 @@ export const tools = [
       }
       const bitisTs = bitis ? zamanCoz(bitis, store.now()) : null;
       if (bitis && !bitisTs) throw new Error(`Bitiş anlaşılamadı: ${bitis}`);
-      const id = store.addIntention({ due, text: dusunce, ozet, sahibine, tekrar, bitis: bitisTs });
+      const id = store.addIntention({ due, text: dusunce, ozet: tekrar ? ozet : mutlakGun(ozet, store.now()), sahibine, tekrar, bitis: bitisTs });
       if (sahibine) return `Hatırlatma #${id}: ${whenText(due)}${tekrar ? `, ${tekrarAdi(tekrar)}` : ''}${bitisTs ? `, ${whenText(bitisTs)} tarihine kadar` : ''}. Numarası hep #${id} kalır. O saatte "${String(sahibine).slice(0, 80)}" kendiliğinden gidecek; ayrıca yazma. Sahibine günü ve saati açıkça söyle.${trigger === 'sahip' ? dogrula(store, id, due) : ''}`;
       // Gun adiyla: model bunu cevabi yazmadan hemen once gorur ("sabah 8'de" deyip gunu atlamasin)
       return `Not #${id}: ${whenText(due)} için. Sahibine bir zaman sözü veriyorsan cevabında bu günü ve saati açıkça yaz ("${whenText(due)}").`;
@@ -747,9 +853,10 @@ export const tools = [
       // (Persona 15 #8: "kira 18.500, ayin 10'unda" denince ayin 1'indeki kira hatirlatmasi kapandi, yenisi kurulmadi)
       if (n.sahibine && n.tekrar && !kadar) {
         const son = store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' ORDER BY id DESC LIMIT 1").get()?.text || '';
-        const durdur = /(kapat|durdur|iptal|sil|gerek yok|istemiyorum|hatırlatma(yı)? (bırak|kes)|artık (hatırlatma|söyleme)|yapma)/iu.test(son);
+        const durdur = /(kapat|durdur|iptal|sil|gerek yok|istemiyorum|hatırlatma(yı)? (bırak|kes)|artık (hatırlatma|söyleme)|yapma|kaldır|vazgeç|(?<!\p{L})(bırak|kes)(?!\p{L})|\b(delete|remove|stop|cancel|drop|forget|turn (it|that|this)? ?off|get rid|no longer|don['’]?t (need|want|remind)|no need|quit)\b)/iu.test(son)
+          || /^\s*(evet|olur|tamam|aynen|yes|yeah|yep|sure|ok(ay)?)(?!\p{L})/iu.test(son); // "Sileyim mi?" sorusuna onay
         const yenisi = store.db.prepare('SELECT id FROM intentions WHERE done = 0 AND id != ? AND sahibine IS NOT NULL AND tekrar IS NOT NULL AND ts >= ?').get(n.id, store.now() - 15 * 60e3);
-        if (!durdur && !yenisi) return `Kapatmadın: #${id} sahibinin istediği ${tekrarAdi(n.tekrar)} hatırlatma ("${String(n.sahibine).slice(0, 80)}"). Sahibin durdurmanı söylemedi. Günü ya da içeriği değiştiyse önce yenisini kendime_not ile kur (tekrar: ${String(n.tekrar).split(":")[0]}), sonra bunu kapat.`;
+        if (!durdur && !yenisi) return `Kapatmadın: #${id} sahibinin istediği ${tekrarAdi(n.tekrar)} hatırlatma ("${String(n.sahibine).slice(0, 80)}"). Sahibin durdurmanı söylemedi. Günü ya da içeriği değiştiyse önce yenisini kendime_not ile kur (${n.tekrar === HAFTAICI ? 'tekrar: haftaici' : tekrarGunleri(n.tekrar) ? `gunler: ${tekrarAdi(n.tekrar).slice(4)}` : `tekrar: ${String(n.tekrar).split(":")[0]}`}), sonra bunu kapat.`;
       }
       if (kadar && n.tekrar) {
         const hedef = zamanCoz(kadar, store.now());
@@ -802,16 +909,16 @@ export const tools = [
           if (takvimde) return `Açmadın: takvimde "${takvimde.title}" ${whenText(takvimde.start)}; yazdığın tarih (${whenText(due)}) farklı. Tarihi takvimden al; günü geçtiyse yeniden açma.`;
         }
       }
-      const id = store.addAgenda({ title: baslik, due, note: not || null, ozet });
+      const id = store.addAgenda({ title: baslik, due, note: mutlakGun(not, store.now()) || null, ozet: mutlakGun(ozet, store.now()) });
       return `Gündeme eklendi (#${id})${due ? `: ${whenText(due)}` : ''}.`;
     },
   },
   {
     name: 'gundem_guncelle',
-    description: "Gündemdeki bir kalemi güncelle (id ile): bittiyse durum 'bitti', vazgeçildiyse 'iptal'; tarihi değiştiyse ne_zaman; ilerleme varsa not. Tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.",
-    parameters: { type: 'object', properties: { id: { type: 'number' }, durum: { type: 'string', enum: ['acik', 'bitti', 'iptal'] }, ne_zaman: { type: 'string' }, not: { type: 'string' } }, required: ['id'] },
+    description: "Gündemdeki bir kalemi güncelle (id ile): bittiyse durum 'bitti', vazgeçildiyse 'iptal'; tarihi değiştiyse ne_zaman; adı ya da tutarı değiştiyse baslik; ilerleme varsa not. Tarihi geçmiş ve artık anlamı kalmamış kalemleri kapat.",
+    parameters: { type: 'object', properties: { id: { type: 'number' }, durum: { type: 'string', enum: ['acik', 'bitti', 'iptal'] }, ne_zaman: { type: 'string' }, baslik: { type: 'string' }, not: { type: 'string' } }, required: ['id'] },
     tier: 'serbest',
-    run({ id, durum, ne_zaman, not }, { store, trigger, event }) {
+    run({ id, durum, ne_zaman, baslik, not }, { store, trigger, event }) {
       const due = ne_zaman ? zamanCoz(ne_zaman, store.now()) : undefined;
       if (ne_zaman && !due) throw new Error(`Zaman anlaşılamadı: ${ne_zaman}`);
       // Vakti gelmemis bir isi kendiliginden "bitti" yapmak: hatirlattin diye is bitmis olmaz (sahibi soylerse olur)
@@ -825,12 +932,18 @@ export const tools = [
       const esi = durum === 'iptal' && g?.due && g.due > store.now() && store.db.prepare('SELECT title FROM agenda WHERE id = ?').get(Number(id))?.title;
       const kopyaninEsi = esi ? kopyaKalem(store, esi, g.due, Number(id)) : null;
       if (durum === 'iptal' && trigger !== 'sahip' && !disHaber && !kopyaninEsi && g?.due && g.due > store.now()) return `İptal etmedin: #${id} henüz gelmedi (${whenText(g.due)}). İptal için sahibinin ya da gelen bir haberin bunu söylemesi gerekir.`;
-      const ok = store.updateAgenda(Number(id), { status: durum, due, note: not });
+      const ok = store.updateAgenda(Number(id), { status: durum, due, title: String(baslik || '').trim().slice(0, 200) || undefined, note: mutlakGun(not, store.now()) });
       if (!ok) return `Gündemde #${id} yok.`;
       // "Bitti" denince ayni isin acik ikiz kaydi da kapanir (Persona 10: "tez ozeti" bitti, "ozeti Weber'e gonder" haftalarca acik kaldi)
       let ikiz = [];
       if (durum === 'bitti') {
-        const kok = (t) => new Set((trFold(t).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)));
+        // Kisi adi isi ayirt etmez: "raporu Prof. Demir'e gonder" bitince "Prof. Demir'in odasina ugra" da kapanmisti.
+        // Baslikta ilk kelime disinda buyuk harfle baslayan (ve bir unvan) ad sayilir
+        const kok = (t) => {
+          const s = String(t || '');
+          const ad = new Set([...s.matchAll(/(?<=\S\s+)\p{Lu}\p{L}{3,}/gu)].map((m) => trFold(m[0]).slice(0, 5)));
+          return new Set((trFold(s).match(/\p{L}{4,}/gu) || []).map((w) => w.slice(0, 5)).filter((w) => !ad.has(w) && !/^(prof|hoca|docto|doktor)/.test(w)));
+        };
         const bu = store.db.prepare('SELECT title, due FROM agenda WHERE id = ?').get(Number(id));
         const a = kok(bu?.title || '');
         ikiz = store.db.prepare("SELECT id, title, due FROM agenda WHERE status = 'acik' AND id != ?").all(Number(id)).filter((g) => {
@@ -840,7 +953,7 @@ export const tools = [
         });
         for (const g of ikiz) store.updateAgenda(g.id, { status: 'bitti' });
       }
-      return `Gündem #${id} güncellendi.${ikiz.length ? ` Aynı işin ${ikiz.map((g) => `#${g.id}`).join(', ')} kaydı da kapandı.` : ''}`;
+      return `Gündem #${id} güncellendi.${ikiz.length ? ` Aynı işin ${ikiz.map((g) => `#${g.id} (${g.title})`).join(', ')} kaydı da kapandı; ayrı bir işse durum: acik ile geri aç.` : ''}`;
     },
   },
   {
@@ -937,7 +1050,7 @@ export const tools = [
     // ilk mesaji Seneschal atamaz. Sahibi istediyse dogrudan; kendiliginden ise yetki kapisindan (golge varsayilan).
     name: 'misafire_yaz',
     description: "Discord ya da Telegram'dan sana yazmış bir misafire cevap yaz (senin ağzından, Seneschal olarak). Sahibin isteğine cevap için kullan (\"Kaan'a cuma uygun de\"). Yalnız son 7 günde sana yazmış birine yazabilirsin.",
-    parameters: { type: 'object', properties: { kisi: { type: 'string' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj'] },
+    parameters: { type: 'object', properties: { kisi: { type: 'string' }, mesaj: { type: 'string' }, neden: { type: 'string', description: 'sahibin okur: ona "sen" / "you" diye yaz, adıyla ya da "he/she" diye anma' } }, required: ['kisi', 'mesaj'] },
     tier: (a, ctx = {}) => (ctx.trigger === 'sahip' ? 'serbest' : 'sorarak'),
     outward: 'baska',
     yapilamaz({ kisi }, { gate } = {}) {
@@ -1163,6 +1276,8 @@ export const tools = [
         const sonuc = (j?.web?.results || []).slice(0, 8).map((r) => `- ${htmlToText(r.title || '')}\n  ${r.url}\n  ${htmlToText(r.description || '').slice(0, 240)}`);
         return sonuc.join('\n') || 'Sonuç yok.';
       }
+      const ol = await ollamaAra(sorgu);
+      if (ol) return ol;
       const res = await fetch('https://html.duckduckgo.com/html/', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA },
         body: new URLSearchParams({ q: sorgu, kl: 'tr-tr' }), signal: AbortSignal.timeout(20000),
@@ -1287,7 +1402,7 @@ export const tools = [
   {
     name: 'eposta_gonder',
     description: "Sahibinin e-posta hesabından birine e-posta gönderir. Her zaman yetki kapısından geçer (başlangıçta gölge: gönderilmez, sahibine raporlanır). Sahibinin açıkça istemediği bir postayı kendi kararınla göndermeye kalkma; gerekirse taslağı öner.",
-    parameters: { type: 'object', properties: { kime: { type: 'string' }, konu: { type: 'string' }, metin: { type: 'string' }, neden: { type: 'string' } }, required: ['kime', 'konu', 'metin', 'neden'] },
+    parameters: { type: 'object', properties: { kime: { type: 'string' }, konu: { type: 'string' }, metin: { type: 'string' }, neden: { type: 'string', description: 'sahibin okur: ona "sen" / "you" diye yaz, adıyla ya da "he/she" diye anma' } }, required: ['kime', 'konu', 'metin', 'neden'] },
     tier: ({ kime }) => (isEmergency(kime) ? 'asla' : 'sorarak'),
     outward: 'baska',
     async run(args, { gate }) {
@@ -1371,13 +1486,12 @@ export const tools = [
     async run({ gun_sonra = 0, gun = 7 } = {}, { gate } = {}) {
       const cal = gate?.services?.calendar;
       if (!cal?.ready) throw new Error('Takvim bağlı değil (Ayarlar → Takvim).');
-      const day = 86400e3;
       const now = cal.now();
-      const start = new Date(now).setHours(0, 0, 0, 0) + Math.max(0, Number(gun_sonra) || 0) * day;
+      const start = yerelIleri(gunBasi(now), { gun: Math.max(0, Number(gun_sonra) || 0) });
       const n = Math.max(1, Math.min(60, Number(gun) || 7));
       // Okunamiyorsa nedenini soyle: beklemek duzeltmez (adres yanlis ya da sifirlanmis)
       if (cal.state?.ok === false) throw new Error(`Takvim okunamıyor: ${cal.state.error} Beklemek düzeltmez; sahibinin adresi düzeltmesi gerekir.`);
-      const items = cal.range(start, start + n * day);
+      const items = cal.range(start, yerelIleri(start, { gun: n }) - 1);
       if (!items) return 'Takvim ilk kez eşitleniyor (birkaç saniye sürer).';
       if (!items.length) return `Bu aralıkta (${n} gün) etkinlik yok.`;
       return clip(items.map((i) => `- ${itemText(i)}`).join('\n'), 6000);
@@ -1529,12 +1643,12 @@ export const tools = [
   {
     name: 'baskasina_mesaj',
     description: "Sahibin adına başka birine mesaj göndermek. Her zaman yetki kapısından geçer: başlangıçta gölge moddadır (gerçekten gönderilmez, sahibine 'şunu yazardım' diye raporlanır). Sahibin \"anneme yaz\" dediğinde kişi WhatsApp'ta sahibinin ağzından kayıtlıysa (\"Annem\") o adı kullan; kayıtlı adı sormak için bekletme, whatsapp_oku ile bakıp hemen hazırla. Acil servis ya da polis için asla kullanılamaz.",
-    parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string' } }, required: ['kisi', 'mesaj', 'neden'] },
+    parameters: { type: 'object', properties: { kisi: { type: 'string' }, kanal: { type: 'string', description: 'whatsapp, sms, telegram, e-posta...' }, mesaj: { type: 'string' }, neden: { type: 'string', description: 'sahibin okur: ona "sen" / "you" diye yaz, adıyla ya da "he/she" diye anma' } }, required: ['kisi', 'mesaj', 'neden'] },
     // Ulasma zincirinin son basamagi: sahibin onceden sectigi kisiye, Telegram/sesli/arama denendikten sonra giden sabit
     // "ulasamiyorum, bakar misin" mesaji onaysiz gider (Persona 17: ulasilamayan sahibine "Zeynep'e yazayim mi?" soruldu).
     // Yalniz zincirin kendisi (trigger 'ulasma') ve yalniz ayarlardaki kisi; siklik siniri ve "sus" yine gecerli.
     tier: ({ kisi, kanal }, ctx = {}) => {
-      if (isEmergency(`${kisi} ${kanal || ''}`)) return 'asla';
+      if (isEmergency(`${kisi} ${kanal || ''}`) || isEmergency(kisi)) return 'asla';
       const secilen = String(ayar('ulasma.kisi') || '').trim().toLocaleLowerCase('tr');
       return ctx.trigger === 'ulasma' && secilen && String(kisi || '').trim().toLocaleLowerCase('tr') === secilen ? 'serbest' : 'sorarak';
     },
@@ -1542,7 +1656,9 @@ export const tools = [
     aslaNeden: () => 'acil',
     // Gonderim yalniz WhatsApp'tan: baska kanal (Discord, Telegram, SMS...) ya da bagli olmayan WhatsApp icin
     // once izin sorup sonra "kurulu degil" demez; hazirlamadan soyler
-    yapilamaz({ kanal }, { gate } = {}) {
+    yapilamaz({ kanal }, { gate, trigger } = {}) {
+      // Acil haberin hemen ardindan "ona sunu yazayim mi" sorusu araya girmez: sahibi zaten arayacak
+      if (trigger === 'olay' && gate?.store?.db.prepare("SELECT 1 FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ? LIMIT 1").get(gate.store.now() - 5 * 60e3)) return 'sahibine az önce acil haber verdin; şimdi onu başka bir soruyla bölme. Karşı tarafa kendisi döner; isterse sana yazdırır.';
       const k = String(kanal || '').trim();
       if (/^e-?\s?posta|mail/i.test(k)) return 'E-posta için eposta_gonder yeteneğini kullan.';
       if (k && !/whats/i.test(k)) return `${k} kanalından başkasına mesaj gönderemezsin (yalnız WhatsApp). Mesajı hazırlamadın; sahibine bunu kendisinin göndermesi gerektiğini kısaca söyle.`;
@@ -1967,15 +2083,41 @@ const INSAN = {
   mcp_kur: (a) => `Kendine yeni bir entegrasyon kurdu: ${kisa(a.ad, 30)}`,
   baskasina_mesaj: (a) => `${yonelme(a.kisi)} mesaj: ${kisa(a.mesaj, 60)}`,
 };
+// Ayni cumlelerin Ingilizcesi (sahibinin dili Ingilizce ise)
+const INSAN_EN = {
+  adimi_koy: (a) => `Chose its name: ${kisa(a.ad, 30)}`, adimi_degistir: (a) => `Changed its name: ${kisa(a.ad, 30)}`, sohbeti_kaydet: () => 'Saved the chat to a file', sahibimin_adi: (a) => `Learned your name: ${kisa(a.ad, 30)}`,
+  hatirla: (a) => `Remembered: ${kisa(a.konu || a.bilgi, 50)}`, hafizayi_guncelle: () => 'Corrected something in its memory', unut: (a) => `Forgot something${a.konu ? `: ${kisa(a.konu, 50)}` : ''}`, hafizada_ara: () => 'Searched its memory',
+  tepki_kaydet: (a) => `Learned from your reaction${a.ders ? `: ${kisa(a.ders, 60)}` : ''}`, sahibine_soyle: () => 'Wrote to you', tanisma_sorusu: () => 'Asked a question to get to know you', ekrana_bak: () => 'Looked at your screen',
+  kendime_not: (a) => `Made a note: ${kisa(a.ozet || kisaOzet(a.dusunce), 90)}`, gundem_ekle: (a) => `Added to its agenda: ${kisa(a.baslik, 60)}`,
+  gundem_guncelle: (a) => (a.durum === 'bitti' ? 'Closed an agenda item as done' : a.durum === 'iptal' ? 'Removed an agenda item' : 'Updated an agenda item'), kiyafet_sec: () => "Picked today's outfit", onayla: () => 'Carried out your decision',
+  klasor_listele: (a) => `Looked in a folder: ${kisa(a.yol, 50)}`, dosya_oku: (a) => `Read a file: ${kisa(path.basename(String(a.yol ?? '')), 50)}`, dosyala: (a) => `Copied a file: ${kisa(path.basename(String(a.yeni_ad || a.kaynak || '')), 50)}`,
+  web_ara: (a) => `Searched the web: ${kisa(a.sorgu, 50)}`, sayfa_oku: (a) => `Read a page: ${kisa(a.url, 60)}`,
+  tarayici: (a) => ({ ac: `Opened in the browser: ${kisa(a.url, 60)}`, ara: `Searched in the browser: ${kisa(a.sorgu, 50)}`, goruntu: 'Took a screenshot of the page' }[a.eylem] || 'Used the browser'),
+  komut_calistir: (a) => `Ran a command: ${kisa(a.neden || a.komut, 70)}`, sistem_durumu: () => "Checked your computer's status", eposta_gonder: (a) => `Sent an email: ${kisa(a.kime, 40)}`,
+  ward_kur: (a) => `Built you a screen${a.tarif?.ad ? `: ${kisa(a.tarif.ad, 40)}` : ''}`, ward_guncelle: () => 'Updated a screen', ward_ac: (a) => `Opened a screen: ${kisa(a.ad, 40)}`, ward_sil: (a) => `Deleted a screen: ${kisa(a.ad, 40)}`,
+  takvimi_goster: () => 'Showed you your calendar', takvim_oku: () => 'Checked your calendar', eposta_oku: () => 'Checked your email', whatsapp_oku: () => 'Checked your WhatsApp', mcp_araclari: () => 'Looked at the connected MCP tools',
+  notlarda_ara: (a) => `Searched your notes: ${kisa(a.sorgu, 50)}`, beceri_yaz: (a) => `Wrote itself a new skill: ${kisa(a.ad, 40)}`, beceri_calistir: (a) => `Used its own skill: ${kisa(a.ad, 40)}`, beceri_sil: (a) => `Deleted a skill: ${kisa(a.ad, 40)}`,
+  mcp_cagir: (a) => `Used ${kisa(a.arac, 40)} from ${kisa(a.sunucu, 30)}`, mcp_kur: (a) => `Installed a new integration: ${kisa(a.ad, 30)}`, baskasina_mesaj: (a) => `Message to ${kisa(a.kisi, 40)}: ${kisa(a.mesaj, 60)}`,
+};
+export const insanEksik = () => Object.keys(INSAN).filter((k) => !INSAN_EN[k]);
 // Hafiza ve kendine bakim isleri: arayuzde varsayilan gizlenir ("Ic isler" filtresiyle acilir)
 const IC_ARACLAR = new Set(['adimi_koy', 'adimi_degistir', 'sahibimin_adi', 'hatirla', 'hafizayi_guncelle', 'unut', 'hafizada_ara', 'tepki_kaydet', 'kendime_not', 'gundem_ekle', 'gundem_guncelle', 'kiyafet_sec', 'onayla']);
 
-export const insanCumlesi = (ad, args = {}) => (INSAN[ad] ? INSAN[ad](args || {}) : 'Bir iş yaptı');
+export const insanCumlesi = (ad, args = {}) => { const f = (ingilizce() && INSAN_EN[ad]) || INSAN[ad]; return f ? f(args || {}) : D('Bir iş yaptı', 'Did something'); };
 export const icIs = (ad) => IC_ARACLAR.has(ad);
 
 // Geri alinamaz (yikici) komutlar: silme, uzerine yazma, bicimlendirme, kapatma
 const YIKICI = /\b(Remove-[A-Za-z]+|rm|ri|del|erase|rmdir|rd|Format-Volume|Format-Disk|format|Clear-RecycleBin|Clear-Content|Clear-Disk|Set-Content|Out-File|Stop-Computer|Restart-Computer|shutdown|taskkill|Stop-Process|Stop-Service|reg\s+delete)(?![\w-])/i;
 const YOL = /(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/])[^\s'"|;]*/;
+
+// Komutun dokundugu yer: once yol (tirnakliysa boslugu da kapsar), sonra dosya adi, sonra duz arguman.
+// "Set-Content -Path (Join-Path $HOME 'liste.txt')" icinde "(Join-Path" hedef degildir.
+function komutHedefi(komut) {
+  const tirnakli = [...komut.matchAll(/(['"])((?:(?!\1).)+)\1/g)].map((m) => m[2]);
+  const yolGibi = (s) => /^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\$(?:env:\w+|HOME)[\\/])/i.test(s);
+  return tirnakli.find(yolGibi) || komut.match(YOL)?.[0] || tirnakli.find((s) => /^[^\s<>|]{1,80}\.[A-Za-z0-9]{1,5}$/.test(s))
+    || komut.split(/\s+/).slice(1).find((w) => /^[\p{L}\p{N}*_.][^(){}$'"]*$/u.test(w)) || komut;
+}
 
 // Onay bekleyen eylemin yapisal karti: { baslik, hedef, geriAlinir: true|false|null, neden }
 export function kararBilgisi(ad, args = {}) {
@@ -1984,25 +2126,23 @@ export function kararBilgisi(ad, args = {}) {
   const hedefKisa = (s) => { const t = tek(s); return t.length > 70 ? `…${t.slice(-69)}` : t; };
   if (ad === 'komut_calistir') {
     const komut = tek(a.komut);
-    const ilk = komut.split(/\s+/)[0] || 'Komut';
+    const ilk = komut.split(/\s+/)[0] || D('Komut', 'command');
     // "Eski zipleri silmek" -> "Eski zipleri sil": fiilin mastar ekini at
     let baslik = neden.replace(/[.!]+$/, '').replace(/(mek|mak)$/i, '');
-    baslik = baslik ? buyuk(kisa(baslik, 80)) : `${ilk} çalıştır`;
-    const yol = komut.match(YOL)?.[0];
-    const arg2 = komut.split(/\s+/).slice(1).find((w) => !w.startsWith('-'));
-    const hedef = hedefKisa(yol || arg2 || komut);
+    baslik = baslik ? buyuk(kisa(baslik, 80)) : D(`${ilk} çalıştır`, `Run ${ilk}`);
+    const hedef = hedefKisa(komutHedefi(komut));
     let geriAlinir = null;
     if (YIKICI.test(komut)) geriAlinir = false;
     else if (classifyCommand(komut).level === 'safe') geriAlinir = true;
     return { baslik, hedef, geriAlinir, neden };
   }
-  if (ad === 'baskasina_mesaj') return { baslik: `${yonelme(a.kisi)} mesaj gönder`, hedef: kisa(a.kisi, 60), geriAlinir: false, neden };
-  if (ad === 'eposta_gonder') return { baslik: `${kisa(a.kime, 50)} adresine e-posta gönder`, hedef: kisa(a.kime, 60), geriAlinir: false, neden };
-  if (ad === 'sayfa_oku') return { baslik: 'Bir web sayfasını aç', hedef: kisa(a.url, 70), geriAlinir: true, neden };
-  if (ad === 'web_ara') return { baslik: 'İnternette ara', hedef: kisa(a.sorgu, 70), geriAlinir: true, neden };
-  if (ad === 'tarayici') return { baslik: { tikla: 'Tarayıcıda tıkla', yaz: 'Tarayıcıda bir alana yaz' }[a.eylem] || 'Tarayıcıda sayfa aç', hedef: kisa(a.url || a.sorgu || a.metin || a.secici, 70), geriAlinir: !['tikla', 'yaz'].includes(a.eylem) ? true : null, neden };
-  if (ad === 'beceri_yaz') return { baslik: `Yeni beceri: ${kisa(a.ad, 40)}`, hedef: kisa(a.aciklama, 70), geriAlinir: true, neden };
-  if (ad === 'beceri_calistir') return { baslik: `Becerisini çalıştır: ${kisa(a.ad, 40)}`, hedef: kisa(JSON.stringify(a.degerler || {}), 70), geriAlinir: null, neden };
+  if (ad === 'baskasina_mesaj') return { baslik: D(`${yonelme(a.kisi)} mesaj gönder`, `Send a message to ${kisa(a.kisi, 40)}`), hedef: kisa(a.kisi, 60), geriAlinir: false, neden };
+  if (ad === 'eposta_gonder') return { baslik: D(`${kisa(a.kime, 50)} adresine e-posta gönder`, `Send an email to ${kisa(a.kime, 50)}`), hedef: kisa(a.kime, 60), geriAlinir: false, neden };
+  if (ad === 'sayfa_oku') return { baslik: D('Bir web sayfasını aç', 'Open a web page'), hedef: kisa(a.url, 70), geriAlinir: true, neden };
+  if (ad === 'web_ara') return { baslik: D('İnternette ara', 'Search the web'), hedef: kisa(a.sorgu, 70), geriAlinir: true, neden };
+  if (ad === 'tarayici') return { baslik: { tikla: D('Tarayıcıda tıkla', 'Click in the browser'), yaz: D('Tarayıcıda bir alana yaz', 'Type into a field in the browser') }[a.eylem] || D('Tarayıcıda sayfa aç', 'Open a page in the browser'), hedef: kisa(a.url || a.sorgu || a.metin || a.secici, 70), geriAlinir: !['tikla', 'yaz'].includes(a.eylem) ? true : null, neden };
+  if (ad === 'beceri_yaz') return { baslik: `${D('Yeni beceri', 'New skill')}: ${kisa(a.ad, 40)}`, hedef: kisa(a.aciklama, 70), geriAlinir: true, neden };
+  if (ad === 'beceri_calistir') return { baslik: `${D('Becerisini çalıştır', 'Run its skill')}: ${kisa(a.ad, 40)}`, hedef: kisa(JSON.stringify(a.degerler || {}), 70), geriAlinir: null, neden };
   if (ad === 'mcp_cagir') return { baslik: `${kisa(a.sunucu, 30)}: ${kisa(a.arac, 50)}`, hedef: kisa(JSON.stringify(a.args || {}), 70), geriAlinir: null, neden };
   return { baslik: buyuk(insanCumlesi(ad, a)), hedef: '', geriAlinir: null, neden };
 }

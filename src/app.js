@@ -1,5 +1,6 @@
 // Bilesim koku: depo, ayarlar, model, zihin, yetki kapisi, duyular ve kanallar burada birlesir.
 // Ayarlar degisince ilgili parca yeniden kurulur; uygulamayi yeniden baslatmak gerekmez.
+import { D } from './core/dil.js';
 import { secili as kodSecili, isBaslat as kodBaslat } from './hands/kod.js';
 import fs from 'node:fs';
 import { kilitKur } from './core/kilit.js';
@@ -9,13 +10,14 @@ import { Bus } from './core/bus.js';
 import { Kapi, YETISKIN, norm } from './core/kapi.js';
 import { Settings } from './core/settings.js';
 import { setAyarKaynagi } from './core/ayar.js';
+import { dilimeTasi } from './core/dilim.js';
 import { log } from './core/log.js';
 import { createProvider, SwitchableLLM } from './llm/index.js';
 import { chatgptDeposu, chatgptGiris } from './llm/chatgpt.js';
 import { copilotDeposu, copilotGiris } from './llm/copilot.js';
 import { guncellemeKur } from './core/guncelleme.js';
 import { findOllama, startOllama, isLocalUrl } from './llm/ollama-start.js';
-import { seedMemory } from './memory/index.js';
+import { seedMemory, tohumDili } from './memory/index.js';
 import { identity } from './core/identity.js';
 import { acilisSelami } from './mind/selam.js';
 import { gelistirmeBildirimi, gelistirmeHatirlat, basindaMi } from './mind/gelistirme.js';
@@ -39,7 +41,8 @@ import { WindowsNotifications } from './senses/notifications.js';
 import { Calendar } from './senses/calendar.js';
 import { lookView } from './look/index.js';
 import { tidyIfDue } from './core/maintenance.js';
-import { gunlukYedek, yedekleriYenile } from './core/yedek.js';
+import { gunlukYedek, yedekleriYenile, surumYedegi, yedekListesi, yedekYolu, saglamMi, bozuksaKurtar, ayarlariKurtar } from './core/yedek.js';
+import { gunBasi, sonrakiTekrar, yerelIleri } from './core/zaman.js';
 import { ScreenBridge } from './hands/screen.js';
 
 // Disa aktarim onay metni: arayuzde sahibi yazar (sifirlamadaki "SIFIRLA" deseni)
@@ -66,12 +69,28 @@ export function waBackoff(fails, stuck = false) {
   return fails < steps.length ? steps[fails] : 5 * 60e3;
 }
 
-export async function createApp({ dataDir, env = process.env, port = 7900, host = '127.0.0.1', web = true, notify, kapanisButcesi = 8000, selam = false } = {}) {
+export async function createApp({ dataDir, env = process.env, port = 7900, host = '127.0.0.1', web = true, notify, kapanisButcesi = 8000, selam = false, sistemDilimi = null } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
+  const ilkAcilis = !['ayarlar.json', 'seneschal.db'].some((f) => fs.existsSync(path.join(dataDir, f)));
+  try { const y = ayarlariKurtar(dataDir); if (y) log.warn('Ayarlar okunamadı; yedekten alındı:', y); } catch (e) { log.warn('Ayar yedeği:', e.message); }
   const settings = new Settings({ file: path.join(dataDir, 'ayarlar.json'), env });
-  setAyarKaynagi(() => settings.get());
-  let store = openDb(path.join(dataDir, 'seneschal.db'));
-  seedMemory(store);
+  setAyarKaynagi(() => settings.get(), (k) => settings.oku(k));
+  // Ilk acilis: saatler bilgisayarin dilimiyle baslar (varsayilan Istanbul'du; baska ulkede hatirlatmalar saatlerce kayardi)
+  if (ilkAcilis && sistemDilimi && sistemDilimi !== settings.oku('genel.saatDilimi')) {
+    try { settings.update({ 'genel.saatDilimi': sistemDilimi }); } catch (e) { log.warn('Saat dilimi alınamadı:', e.message); }
+  }
+  // Yeni surum veriye dokunmadan once eski hali saklanir
+  try { const y = surumYedegi(dataDir, VERSION); if (y) log.info('Güncelleme öncesi yedek:', path.basename(y)); } catch (e) { log.warn('Güncelleme öncesi yedek alınamadı:', e.message); }
+  let kurtarilan = null;
+  let store;
+  try { store = openDb(path.join(dataDir, 'seneschal.db')); } catch (e) {
+    kurtarilan = bozuksaKurtar(dataDir, e);
+    if (!kurtarilan) throw e;
+    log.error('Veritabanı bozuktu; yedekten açıldı:', kurtarilan.id);
+    store = openDb(path.join(dataDir, 'seneschal.db'));
+    gecmisiKapat(store);
+  }
+  seedMemory(store); tohumDili(store, settings.get().genel?.dil);
   // Mahremiyet kapisi: sahibinin okunmasini istemedigi kisiler (Ayarlar → WhatsApp → Okumayacağı sohbetler)
   // hangi duyudan gelirse gelsin olay akisina girmez (bkz. core/kapi.js). Depo sifirlanabilir: hep guncelini kullanir.
   const kapi = new Kapi({ blocked: () => settings.get().whatsapp.blocked,
@@ -154,11 +173,11 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
   const odakNe = () => (mola.odaktaMi(odakDurum, Date.now()) ? { app: odakDurum.app, dk: Math.round((Date.now() - odakDurum.since) / 60e3) } : null);
   gate.services.yer = { idle: () => rhythm?.idle ?? null, ortam: () => rhythm?.ortam || 'normal', odak: odakNe, birak: (b) => mola.birak(app.store, b), oturum: () => odak.oturumMetni(app.store) };
   // Yarim dakikada bir: odak izlenir; mola gelince (uygulama degisti, ara verdi, kalkti) ya da suresi dolunca bekleyen sozler soylenir
-  const molaTik = () => {
+  const molaTik = ({ uyku = true } = {}) => {
     const p = rhythm?.presence;
     if (!p) return;
     const now = Date.now();
-    const r = mola.odakAdim(odakDurum, { now, idle: p.idle, app: p.app });
+    const r = mola.odakAdim(odakDurum, { now, idle: p.idle, app: p.app, uyku });
     odakDurum = r.odak;
     // Yetki kapisindaki gibi: "sus"ta ve sessiz saatte bekleyen soz soylenmez (kaybolmaz, uygun ana kadar bekler)
     if (mola.tutulsunMu(gate)) return;
@@ -169,8 +188,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       odak.bitir(app.store);
       const al = mola.teslimAl(app.store, { mola: true, now });
       if (al.length) {
-        const bb = mola.birlestir(al);
-        const mesaj = al.length === 1 ? `"${biten.mod}" bitti. ${bb.mesaj}` : bb.mesaj.replace('Sen çalışırken birkaç şey birikti:', `"${biten.mod}" bitti; bu sürede:`);
+        const bb = mola.birlestir(al, D(`"${biten.mod}" bitti; bu sürede:`, `"${biten.mod}" is over; meanwhile:`));
+        const mesaj = al.length === 1 ? `${D(`"${biten.mod}" bitti.`, `"${biten.mod}" is over.`)} ${bb.mesaj}` : bb.mesaj;
         say(mesaj, { urgency: 'normal', ...(bb.olay ? { olay: bb.olay } : {}) }).catch(() => {});
       }
       bus.ui({ type: 'refresh' });
@@ -181,7 +200,7 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       say(b.mesaj, { urgency: 'normal', ...(b.yol === 'sesli' ? { yol: 'sesli' } : {}), ...(b.olay ? { olay: b.olay } : {}) }).catch(() => {});
     }
   };
-  const molaZaman = setInterval(molaTik, 30e3);
+  const molaZaman = setInterval(() => molaTik(), 30e3);
   molaZaman.unref?.();
   app.molaTik = molaTik; // simulasyon: bekleyen sozler sahte saatle elle teslim edilir
   // Aklindan gecen icin: sahibi basinda mi, kac dakikada bir
@@ -298,8 +317,9 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
       const r = await misafirTuru({ llm, store: app.store, bus, gate, kanal, ...m, durum: misafirDurum });
       if (r.yeni) {
         const kim = `${r.misafir.ad}${r.misafir.kullanici && r.misafir.kullanici !== r.misafir.ad ? ` (@${r.misafir.kullanici})` : ''}`;
-        const hassas = YABANCI_ISTEK.test(m.metin) ? ' Şifre, kimlik ya da ödeme bilgisi istiyor: dolandırıcılık olabilir.' : '';
-        await say(`${kanal === 'discord' ? 'Discord' : 'Telegram'}'da ${kim} bana yazdı: "${m.metin.replace(/\s+/g, ' ').slice(0, 140)}". Yabancı olarak konuşuyorum, senin hakkında bir şey bilmiyor.${hassas}`, { urgency: 'normal', kind: 'mesaj' }).catch(() => {});
+        const hassas = YABANCI_ISTEK.test(m.metin) ? D(' Şifre, kimlik ya da ödeme bilgisi istiyor: dolandırıcılık olabilir.', ' They are asking for a password, ID or payment details: this may be a scam.') : '';
+        await say(D(`${kanal === 'discord' ? 'Discord' : 'Telegram'}'da ${kim} bana yazdı: "${m.metin.replace(/\s+/g, ' ').slice(0, 140)}". Yabancı olarak konuşuyorum, senin hakkında bir şey bilmiyor.`, `${kim} wrote to me on ${kanal === 'discord' ? 'Discord' : 'Telegram'}: "${m.metin.replace(/\s+/g, ' ').slice(0, 140)}". I'm treating them as a stranger; they know nothing about you.`) + hassas, { urgency: 'normal', kind: 'mesaj' })
+          .then(() => { if (hassas) r.hassasBildirildi = true; }, () => {}); // kanal ayni istegi ikinci bildirimle soylemez
       }
       return r;
     };
@@ -311,8 +331,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     let idle = null;
     let odakVar = false;
     try { idle = yer?.idle?.() ?? null; odakVar = Boolean(yer?.odak?.()); } catch {}
-    const gunBas = new Date(now); gunBas.setHours(0, 0, 0, 0);
-    const bugun = (calendar.range(gunBas.getTime(), gunBas.getTime() + 86400e3) || []).map((e) => ({ baslik: e.title || e.summary || 'Etkinlik', start: e.start, end: e.end }));
+    const gunBas = gunBasi(now);
+    const bugun = (calendar.range(gunBas, yerelIleri(gunBas, { gun: 1 }) - 1) || []).map((e) => ({ baslik: e.title || e.summary || 'Etkinlik', start: e.start, end: e.end }));
     return { basinda: idle != null && idle < 120, odak: odakVar, simdi: bugun.filter((e) => e.start <= now && e.end >= now), bugun };
   }
 
@@ -413,9 +433,16 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     clock = startClock({ bus, store, minutes: cfg.pulseMinutes, idle: () => rhythm?.idle ?? null });
   }
 
+  let dilim = settings.oku('genel.saatDilimi');
   settings.on('change', (keys) => {
     log.info('Ayar değişti:', keys.join(', '));
+    if (keys.includes('genel.saatDilimi')) {
+      const yeni = settings.oku('genel.saatDilimi');
+      try { dilimeTasi(store, dilim, yeni); } catch (e) { log.warn('Saat dilimi taşınamadı:', e.message); }
+      dilim = yeni;
+    }
     if (keys.some((k) => k.startsWith('llm.'))) { llm.set(createProvider(settings.get().llm)); checkModel(); }
+    if (keys.includes('genel.dil')) tohumDili(store, settings.get().genel?.dil);
     if (keys.includes('telegram.token')) startTelegram();
     if (keys.includes('discord.token')) startDiscord();
     if (keys.includes('whatsapp.enabled')) startWhatsApp();
@@ -480,8 +507,10 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
 
   // Sifirlama: varsayilan olarak veri silinmez, yedege tasinir; yeni ve adsiz bir Seneschal dogar.
   // kalici: kisilik verisi, ayna dosyalari, gelen ekler ve eski yedekler geri donussuz silinir (ayarlar ve kanal baglantilari kalir).
-  app.reset = ({ kalici = false } = {}) => {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  app.reset = ({ kalici = false } = {}) => veriDegistir({ kalici });
+  // yedek: yerine konacak veritabani dosyasi (geri yukleme). Su anki veri yine kenara alinir, geri donulebilir.
+  function veriDegistir({ kalici = false, yedek = null }) {
+    const stamp = `${new Date().toISOString().replace(/[:.]/g, '-')}${yedek ? '-geri' : ''}`;
     const backup = kalici ? null : path.join(dataDir, 'yedekler', stamp);
     if (backup) fs.mkdirSync(backup, { recursive: true });
     // Yeniden dogan kisiliktir, sahip degil: sahibin kanal baglantilari ve okunmus e-posta isareti korunur
@@ -489,7 +518,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     store.db.close();
     app.ayna?.stop?.();
     // Ayna dosyalari da gider: kalsalar yeni veritabanina "sahibinin duzenlemesi" diye geri okunurlardi
-    const ogeler = ['seneschal.db', 'seneschal.db-wal', 'seneschal.db-shm', 'yetkiler.json', 'iliskiler', 'beklentiler.md', ...(kalici ? ['gelen', 'yedekler'] : [])];
+    // Geri yuklemede yetkiler degismez: eski yedek bugunku izinleri acamaz
+    const ogeler = ['seneschal.db', 'seneschal.db-wal', 'seneschal.db-shm', ...(yedek ? [] : ['yetkiler.json']), 'iliskiler', 'beklentiler.md', ...(kalici ? ['gelen', 'yedekler'] : [])];
     for (const f of ogeler) {
       const src = path.join(dataDir, f);
       if (!fs.existsSync(src)) continue;
@@ -499,9 +529,11 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     // Gunlukler de kisisel metin tasir: kalici silmede dosyalar bosaltilir (klasor kalir, kayit yazmaya devam eder)
     const logs = path.join(dataDir, 'logs');
     if (kalici && fs.existsSync(logs)) for (const f of fs.readdirSync(logs).filter((x) => x.includes('.log'))) fs.rmSync(path.join(logs, f), { force: true });
+    if (yedek) fs.copyFileSync(yedek, path.join(dataDir, 'seneschal.db'));
     store = openDb(path.join(dataDir, 'seneschal.db'));
+    if (yedek) gecmisiKapat(store);
     for (const { key, value } of korunan) store.db.prepare('INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)').run(key, value);
-    seedMemory(store);
+    seedMemory(store); tohumDili(store, settings.get().genel?.dil);
     for (const o of [bus, gate, mind, app, email, calendar]) o.store = store;
     gate.perms();
     startSenses();
@@ -509,9 +541,31 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     startDiscord();
     startNotifications();
     if (app.ayna && env.SENESCHAL_AYNA !== '0') app.ayna = ayna.baslat({ app, dataDir, bus });
-    log.info(kalici ? 'Kalıcı olarak sıfırlandı.' : `Sıfırlandı; yedek: ${backup}`);
+    log.info(yedek ? `Yedekten geri yüklendi; önceki veri: ${backup}` : kalici ? 'Kalıcı olarak sıfırlandı.' : `Sıfırlandı; yedek: ${backup}`);
     bus.ui({ type: 'refresh' });
     return backup;
+  }
+  // Yedek alindiktan sonra zamani gelmis isler geri yuklenince topluca calismasin: hatirlatmalar o gun zaten gitti
+  function gecmisiKapat(s) {
+    const now = s.now();
+    for (const it of s.dueIntentions(now)) {
+      let sonraki = it.tekrar ? sonrakiTekrar(it.due, it.tekrar) : null;
+      while (sonraki && sonraki <= now) sonraki = sonrakiTekrar(sonraki, it.tekrar);
+      if (sonraki && !(it.bitis && sonraki > it.bitis)) s.db.prepare('UPDATE intentions SET due = ? WHERE id = ?').run(sonraki, it.id);
+      else s.finishIntention(it.id);
+    }
+    s.db.prepare("UPDATE events SET status = 'not_edildi' WHERE status IN ('yeni', 'sus_bekliyor')").run();
+    s.db.prepare("UPDATE actions SET status = 'reddedildi', result = 'Yedekten geri yüklendi; onay geçersiz.' WHERE status = 'onay_bekliyor'").run();
+    s.set('cevapsiz', []);
+  }
+  app.yedekler = () => yedekListesi(dataDir);
+  app.geriYukle = (id) => {
+    const dosya = yedekYolu(dataDir, id);
+    if (!saglamMi(dosya)) throw Object.assign(new Error('Yedek dosyası bozuk'), { code: 400 });
+    // Kaynak once kopyalanir: ayni anda gunluk temizlik onu silse de geri yukleme yarim kalmaz
+    const gecici = path.join(dataDir, 'yedekler', 'geri.tmp');
+    fs.copyFileSync(dosya, gecici);
+    try { return veriDegistir({ yedek: gecici }); } finally { fs.rmSync(gecici, { force: true }); }
   };
 
   app.start = async () => {
@@ -529,13 +583,14 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     mind.start();
     // Markdown aynasi: data/iliskiler/*.md ve data/beklentiler.md (sahibi okur, iliskileri elle duzeltebilir)
     if (env.SENESCHAL_AYNA !== '0') app.ayna = ayna.baslat({ app, dataDir, bus });
-    checkModel();
+    const ilkDenetim = checkModel().catch(() => {});
     app.healthTimer = setInterval(checkModel, 5 * 60e3);
     // Kademeli ulasma: 30 sn'de bir (acik zincir yoksa hicbir sey yapmaz)
     const baslangic = Date.now();
     app.ulasmaTimer = setInterval(() => {
       // "Haber yok": sahibin kurduysa (varsayilan kapali) uzun sessizlikte bir kez acil "iyi misin?"
       // "sus" acikken (or. tatil) sorulmaz; sessizlik sus kalkinca yeniden sayilir
+      ulasma.canli();
       if (gate.muted) ulasma.isaret();
       else try { const m = ulasma.habersiz({ baslangic }); if (m) say(m, { urgency: 'acil' }).catch((e) => log.warn('Haber yok:', e.message)); } catch (e) { log.warn('Haber yok:', e.message); }
       ulasma.tick().then((r) => { if (r.length) bus.ui({ type: 'refresh' }); }).catch((e) => log.warn('Ulaşma:', e.message));
@@ -552,7 +607,8 @@ export async function createApp({ dataDir, env = process.env, port = 7900, host 
     app.tidyTimer.unref?.();
     app.healthTimer.unref?.();
     // Acilis: bos sohbet ve sesli/yazili selam (yalniz gercek calismada; testler ve oyun alani istemez)
-    if (selam && env.SENESCHAL_SELAM !== '0') acilisSelami({ store: app.store, llm, say, log }).catch((e) => log.warn('Açılış selamı:', e.message));
+    if (selam && env.SENESCHAL_SELAM !== '0') acilisSelami({ store: app.store, llm, say, log, hazir: ilkDenetim }).catch((e) => log.warn('Açılış selamı:', e.message));
+    if (kurtarilan) say(D(`Veritabanım bozulmuştu; ${new Date(kurtarilan.ts).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} yedeğinden devam ediyorum. Sonrasında konuştuklarımız eksik olabilir.`, `My database was damaged; I'm continuing from the backup of ${new Date(kurtarilan.ts).toLocaleString('en-GB', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. Anything we discussed after that may be missing.`), { urgency: 'normal' }).catch((e) => log.warn('Kurtarma haberi:', e.message));
     log.info(`${identity(store).ad || 'Yeni bir Seneschal (henüz adı yok)'} uyandı → http://${host}:${port} (model: ${llm.name})`);
     return app;
   };

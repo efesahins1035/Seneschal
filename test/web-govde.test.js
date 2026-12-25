@@ -18,6 +18,7 @@ test('readBody: cok baytli karakter parca sinirinda bozulmaz', async () => {
 
 test('readBody: bos govde {} doner; gecersiz JSON 400', async () => {
   assert.deepEqual(await readBody(Readable.from([]), 1e6), {});
+  assert.deepEqual(await readBody(Readable.from([Buffer.from('null')]), 1e6), {});
   await assert.rejects(readBody(Readable.from([Buffer.from('{bozuk')]), 1e6), (e) => e.code === 400 && /Geçersiz JSON/.test(e.message));
 });
 

@@ -63,7 +63,7 @@
       // yer tutucular ve sik dugmeler
       'Yaz…': 'Write…', 'Ara…': 'Search…', 'Zihinde ara…': 'Search the mind…', 'Ayarlarda ara…': 'Search settings…',
       'Kaydet': 'Save', 'Vazgeç': 'Cancel', 'Sil': 'Delete', 'Kapat': 'Close', 'Bitir': 'End', 'Şimdi söyle': 'Say it now',
-      'Arana bıraktıklarım': 'Saved for your break', 'Ölçüm yok.': 'No measurement yet.', 'Bağlam': 'Context', 'Bugün': 'Today', 'Son düşünce': 'Last thought', 'Düşünme': 'Thoughts', 'Girdi / çıktı': 'Input / output', 'Odak': 'Focus', 'Gördüklerim': 'What I saw', 'Sıradakiler': 'Up next',
+      'Arana bıraktıklarım': 'Saved for your break', 'Ölçüm yok.': 'No measurement yet.', 'Bağlam': 'Context', 'Bugün': 'Today', 'Son düşünce': 'Last thought', 'Düşünme': 'Thinking', 'Girdi / çıktı': 'Input / output', 'Odak': 'Focus', 'Gördüklerim': 'What I saw', 'Sıradakiler': 'Up next',
       'Sonra': 'Later', 'Kur': 'Install', 'Şimdi kur': 'Install now', 'Kuruluyor; Seneschal birazdan yeniden açılır.': 'Installing; Seneschal will reopen shortly.',
     },
   };
@@ -71,7 +71,15 @@
   const ATTR = ['placeholder', 'title', 'aria-label'];
   // Kullanicinin ya da modelin yazdigi icerik cevrilmez
   const DOKUNMA = '.content, .msg .content, textarea, input, pre, code, .il-list, .why, [data-dil-yok]';
-  const ceviri = (s) => (dil === 'tr' ? null : SOZLUK[dil]?.[s] ?? null);
+  const KALIPLAR = {}; // dil -> [[RegExp, (eslesme) => metin]]: icinde sayi, ad, tarih gecen metinler
+  const ceviri = (s) => {
+    if (dil === 'tr') return null;
+    const d = SOZLUK[dil];
+    if (d && Object.hasOwn(d, s)) return d[s];
+    if (s.length > 400) return null;
+    for (const [re, fn] of KALIPLAR[dil] || []) { const m = re.exec(s); if (m) return fn(...m); }
+    return null;
+  };
   const korunan = (el) => Boolean(el?.closest?.(DOKUNMA));
 
   // Cevrilenlerin asli: Turkceye donunce geri yazilir (yoksa sayfa yenilenene kadar yarim Ingilizce kaliyordu)
@@ -84,13 +92,16 @@
       const t = ham.trim();
       if (!t || korunan(n.parentElement)) return;
       const c = ceviri(t);
-      if (c) { const y = ham.replace(t, c); asil.push([n, null, ham, y]); n.nodeValue = y; }
+      if (c && c !== t) { /* ayni metni yazmak gozcuyu sonsuza dek tetikler */ const y = ham.replace(t, () => c); asil.push([n, null, ham, y]); n.nodeValue = y; }
       return;
     }
     if (n.nodeType !== 1 || n.closest?.(ICERIK)) return;
-    for (const a of ATTR) { const v = n.getAttribute?.(a); const c = v && ceviri(v.trim()); if (c) { asil.push([n, a, v, c]); n.setAttribute(a, c); } }
+    nitelik(n);
     if (korunan(n)) return;
     for (const c of n.childNodes) dugum(c);
+  }
+  function nitelik(n) {
+    for (const a of ATTR) { const v = n.getAttribute?.(a); const c = v && ceviri(v.trim()); if (c && c !== v) { asil.push([n, a, v, c]); n.setAttribute(a, c); } }
   }
   function geriAl() {
     // Yalniz hala bizim cevirimizi tasiyanlar (sonradan baska metin yazildiysa dokunma)
@@ -108,10 +119,10 @@
     if (dil === 'tr') { gozcu?.disconnect(); gozcu = null; geriAl(); return; }
     dugum(document.body);
     if (!gozcu) {
-      gozcu = new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') dugum(m.target); else m.addedNodes.forEach(dugum); } });
-      gozcu.observe(document.body, { childList: true, subtree: true, characterData: true });
+      gozcu = new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') dugum(m.target); else if (m.type === 'attributes') { if (!m.target.closest?.(ICERIK)) nitelik(m.target); } else m.addedNodes.forEach(dugum); } });
+      gozcu.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTR });
     }
   }
 
-  root.Dil = { ayarla, ceviri: (s) => ceviri(s) || s, get dil() { return dil; }, SOZLUK };
+  root.Dil = { ayarla, ceviri: (s) => ceviri(s) || s, get dil() { return dil; }, get yerel() { return dil === 'en' ? 'en-GB' : 'tr-TR'; }, SOZLUK, KALIPLAR };
 })(typeof window !== 'undefined' ? window : globalThis);

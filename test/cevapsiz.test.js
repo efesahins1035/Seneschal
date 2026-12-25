@@ -208,3 +208,32 @@ test('gundem_ekle: önce söylenip sonra gündeme eklenen iş de cevap beklentis
   await ekle.run({ baslik: 'Kira dekontunu sakla', ne_zaman: '+6h' }, { store, trigger: 'olay', gate: { store } });
   assert.equal(B.bekleyenler(store).filter((b) => b.tur === 'cevap').length, 1);
 });
+
+test('kesinti: art arda basarisiz denemede mesajin saati, metni ve gorseli korunur', async () => {
+  const { openDb } = await import('../src/core/db.js');
+  const { Mind } = await import('../src/mind/index.js');
+  const { Gate } = await import('../src/hands/gate.js');
+  const store = openDb(':memory:');
+  let t = Date.now();
+  store.now = () => t;
+  let acik = false;
+  const istek = [];
+  const llm = { name: 'sahte', chat: async (r) => { if (!acik) throw new Error('fetch failed'); istek.push(r); return { content: 'Tamam.', toolCalls: [] }; } };
+  const said = [];
+  const say = async (m, o = {}) => { said.push(m); store.addMessage({ role: 'seneschal', text: m, channel: o.channel || 'web' }); return {}; };
+  const gate = new Gate({ store, say });
+  const bus = { ui() {}, publish: (e) => ({ id: store.addEvent({ ...e, ts: t })?.id ?? null, ...e }) };
+  const mind = new Mind({ llm, store, gate, bus, say });
+  mind.tick = async () => {};
+  const yazildi = t;
+  await mind.hear('bu fişte ne yazıyor', 'web', { ekler: ['sohbet/fis.png'] });
+  for (let i = 0; i < 3; i++) { t += 40 * 60e3; await mind.resume(); }
+  assert.deepEqual(store.get('cevapsiz').map((m) => [m.text, m.ts, m.ekler]), [['bu fişte ne yazıyor', yazildi, ['sohbet/fis.png']]]);
+  acik = true;
+  await mind.resume();
+  mind.stopped = true; clearTimeout(mind.yenidenDeneZaman);
+  assert.deepEqual(store.get('cevapsiz'), []);
+  const son = JSON.stringify(istek[0].messages.at(-1).content);
+  assert.equal(son.match(/yazmıştı; o sırada/g)?.length, 1);
+  assert.equal(said.at(-1), 'Tamam.');
+});

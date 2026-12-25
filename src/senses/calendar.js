@@ -4,7 +4,8 @@
 // ve bir saat icinde baslayacak olanlar olay olur. Ne yapacagina zihin karar verir.
 import { parseIcs, expand, tzToUtc } from './ical.js';
 import { ayar } from '../core/ayar.js';
-import { TZ } from '../core/zaman.js';
+import { TZ, saatsizMi, sonrakiTekrar, tekrarAdi } from '../core/zaman.js';
+import { trFold } from '../core/db.js';
 import { calTimeText as timeText, calItemText as itemText } from '../mind/context.js';
 
 const DAY = 86400e3;
@@ -38,10 +39,16 @@ export function calendarItems(store, from, to, now = store.now()) {
   const today = from <= now && now < to;
   for (const a of store.openAgenda(200)) {
     if (!a.due) continue;
-    if (a.due >= from && a.due < to) out.push({ tur: 'gundem', id: a.id, baslik: a.title, bas: a.due, not: a.note || null });
+    if (a.due >= from && a.due < to) out.push({ tur: 'gundem', id: a.id, baslik: a.title, bas: a.due, not: a.note || null, ...(saatsizMi(a.due) ? { tumGun: true, saatsiz: true } : {}) }); // uydurma 23:59 gosterilmez
     else if (today && a.due < from) out.push({ tur: 'gecikmis', id: a.id, baslik: a.title, bas: a.due, not: a.note || null });
   }
-  for (const n of store.openIntentions()) if (n.due >= from && n.due < to) out.push({ tur: 'hatirlatma', id: n.id, baslik: n.text, bas: n.due });
+  // Sahibine giden hatirlatma giden metniyle, ic not ozetiyle gorunur; tekrarlayan her gununde yer alir
+  for (const n of store.openIntentions()) {
+    const bitis = n.tekrar && n.bitis ? n.bitis : Infinity;
+    for (let t = n.due; t && t < to && t <= bitis; t = n.tekrar ? sonrakiTekrar(t, n.tekrar) : null) {
+      if (t >= from) out.push({ tur: 'hatirlatma', id: n.id, baslik: n.sahibine || n.ozet || n.text, bas: t, ...(n.tekrar ? { tekrar: tekrarAdi(n.tekrar) } : {}) });
+    }
+  }
   const rank = (x) => (x.tur === 'gecikmis' ? 0 : x.tumGun ? 1 : 2);
   return out.sort((a, b) => rank(a) - rank(b) || a.bas - b.bas);
 }
@@ -50,8 +57,9 @@ export function calendarItems(store, from, to, now = store.now()) {
 export function calendarText(items) {
   if (!items.length) return 'Bu aralıkta takvimde bir şey yok.';
   const t = (ms) => new Date(ms).toLocaleString('tr-TR', { timeZone: TZ(), weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const g = (ms) => new Date(ms).toLocaleDateString('tr-TR', { timeZone: TZ(), weekday: 'short', day: 'numeric', month: 'short' });
   const label = { etkinlik: '', gundem: ' [gündem]', gecikmis: ' [gecikmiş]', hatirlatma: ' [hatırlatma]' };
-  return items.map((i) => `- ${i.tumGun ? 'Tüm gün' : t(i.bas)} · ${i.baslik}${label[i.tur]}${i.yer ? ` · ${i.yer}` : ''}`).join('\n');
+  return items.map((i) => `- ${i.saatsiz || (i.tur === 'gecikmis' && saatsizMi(i.bas)) ? `${g(i.bas)} (saati belli değil)` : i.tumGun ? `${g(i.bas)}${i.bit - i.bas > 36 * 3600e3 ? ` – ${g(i.bit - 1)}` : ''} tüm gün` : t(i.bas)} · ${i.baslik}${label[i.tur]}${i.yer ? ` · ${i.yer}` : ''}`).join('\n');
 }
 
 // Sik yapilan yanlis: tarayici adres cubugundaki ya da gomme adresi yapistirmak. Cekmeden once soyle.
@@ -61,6 +69,16 @@ export function urlProblem(u) {
   try { x = new URL(u); } catch { return 'Bu bir adres değil.'; }
   if (/(^|\.)calendar\.google\.com$/i.test(x.hostname) && !/\/calendar\/ical\//i.test(x.pathname)) return WRONG;
   return null;
+}
+
+// Kaldirilan ya da tasinan etkinlik icin kurulmus acik hatirlatmalar: olayla birlikte gosterilir, yoksa iptal olan
+// randevu icin de calar. Eslesme: etkinlikten en cok iki gun once - bitisi arasi ve basliktan ortak bir kelime.
+export function bagliHatirlatmalar(store, it) {
+  const kok = (s) => new Set((trFold(s).match(/[\p{L}\p{N}]{3,}/gu) || []).map((k) => k.slice(0, 5)));
+  const baslik = kok(it.title);
+  const acik = (store?.openIntentions?.() || []).filter((n) => n.due >= it.start - 2 * DAY && n.due <= Math.max(it.end, it.start) && [...kok(`${n.sahibine || ''} ${n.text || ''}`)].some((k) => baslik.has(k)));
+  if (!acik.length) return '';
+  return ` Eski hâline göre kurduğun hatırlatma hâlâ açık ve çalacak: ${acik.slice(0, 3).map((n) => `#${n.id} (${timeText({ start: n.due, end: n.due })}) "${String(n.sahibine || n.text).slice(0, 80)}"`).join('; ')}. Onu kapatmak sahibinin kararı: değişikliği haber ver, hatırlatma kalksın mı diye sor.`;
 }
 
 export class Calendar {
@@ -122,7 +140,9 @@ export class Calendar {
       }
       items.sort((a, b) => a.start - b.start);
       const prev = this.store.get('takvim', null);
-      const yeni = prev ? this.diff(prev, items, now) : 0;
+      // Adres eklenip cikarildiysa kaybolanlar iptal degildir
+      const ayniAdres = prev?.takvimler?.length === names.length;
+      const yeni = prev ? this.diff(prev, items, now, ayniAdres ? until : -Infinity) : 0;
       // Depoya en fazla 400 yazilir; kesildiyse pencere sonu son saklanan etkinlikte biter (otesi diff'te "yeni" sayilmaz)
       const kept = items.slice(0, 400);
       const storedUntil = items.length > kept.length ? kept.at(-1).start - 1 : until;
@@ -135,25 +155,51 @@ export class Calendar {
     } finally { this.busy = false; }
   }
 
-  // Yeni eklenen ya da saati degisen (onceki pencerenin icinde kalan) gelecekteki etkinlikler olay olur
-  diff(prev, items, now) {
+  // Gelecekteki etkinliklerde ne degisti: yeni, tasinan, adi ya da yeri degisen, kaldirilan (iptal). Onceki pencerenin
+  // disinda kalan "yeni" sayilmaz. Tekrarlayan bir dizinin ayni degisikligi tek olaydir.
+  diff(prev, items, now, until = Infinity) {
     const before = new Map(prev.items.map((i) => [i.key, i]));
-    const byUid = new Map();
-    for (const i of prev.items) if (!i.recurring) byUid.set(i.uid, i);
-    let n = 0;
-    let m = 0;
+    const after = new Set(items.map((i) => i.key));
+    // Kaybolanlar (uid -> liste): ayni uid'li yeni ornek varsa tasinmistir, kalani kaldirilmistir
+    const kayip = new Map();
+    for (const i of prev.items) if (!after.has(i.key) && i.start >= now && i.start <= until) kayip.set(i.uid, [...(kayip.get(i.uid) || []), i]);
+    const tekil = new Map(prev.items.filter((i) => !i.recurring).map((i) => [i.uid, i]));
+    const olaylar = [];
+    const soylenen = new Set();
+    const yer = (i) => (i.location ? ` · ${i.location}` : '');
     for (const it of items) {
-      if (before.has(it.key) || it.start < now || it.start > prev.until) continue;
-      if (n >= 10) { m++; continue; }
-      const old = !it.recurring ? byUid.get(it.uid) : null;
-      const text = old
-        ? `Takvimde değişiklik: "${it.title}" ${timeText(old)} yerine ${timeText(it)}${it.location ? ` · ${it.location}` : ''}`
-        : `Takvime yeni etkinlik eklendi: ${itemText(it)}`;
-      this.bus.publish({ source: 'takvim', kind: old ? 'etkinlik_degisti' : 'yeni_etkinlik', text, data: it });
-      n++;
+      if (it.start < now || it.start > prev.until) continue;
+      const ayni = before.get(it.key);
+      if (ayni) {
+        const ad = ayni.title !== it.title;
+        const konum = (ayni.location || '') !== (it.location || '');
+        const imza = `${it.uid}|${it.title}|${it.location || ''}`;
+        if ((!ad && !konum) || soylenen.has(imza)) continue;
+        soylenen.add(imza);
+        const ne = [ad ? `adı "${ayni.title}" idi` : '', konum ? `yeri ${ayni.location ? `"${ayni.location}" yerine ` : ''}${it.location ? `"${it.location}"` : 'artık yazmıyor'}` : ''].filter(Boolean).join('; ');
+        olaylar.push({ kind: 'etkinlik_degisti', text: `Takvimde değişiklik: "${it.title}" (${timeText(it)}): ${ne}`, data: it });
+        continue;
+      }
+      const adaylar = kayip.get(it.uid) || [];
+      const yakin = adaylar.reduce((e, i) => (!e || Math.abs(i.start - it.start) < Math.abs(e.start - it.start) ? i : e), null);
+      const old = (!it.recurring && tekil.get(it.uid)) || yakin;
+      if (yakin) kayip.set(it.uid, adaylar.filter((i) => i !== yakin));
+      olaylar.push(old
+        ? { kind: 'etkinlik_degisti', text: `Takvimde değişiklik: "${it.title}" ${timeText(old)} yerine ${timeText(it)}${yer(it)}${old.start === it.start ? '' : bagliHatirlatmalar(this.store, old)}`, data: it }
+        : { kind: 'yeni_etkinlik', text: `Takvime yeni etkinlik eklendi: ${itemText(it)}`, data: it });
     }
+    // Hic ortak etkinlik yoksa baska bir takvim baglanmistir: eskilerin hepsi "iptal" sayilmaz
+    const ayniTakvim = prev.items.some((i) => after.has(i.key));
+    const uidler = new Set(items.filter((i) => i.start >= now).map((i) => i.uid));
+    if (ayniTakvim) for (const [uid, liste] of kayip) {
+      if (!liste.length || (!liste[0].recurring && uidler.has(uid))) continue;
+      const [ilk] = liste;
+      olaylar.push({ kind: 'etkinlik_kaldirildi', text: `Takvimden kaldırıldı (iptal olmuş olabilir): ${itemText(ilk)}${liste.length > 1 ? ` ve sonraki ${liste.length - 1} tekrarı` : ''}${bagliHatirlatmalar(this.store, ilk)}`, data: ilk });
+    }
+    for (const o of olaylar.slice(0, 10)) this.bus.publish({ source: 'takvim', ...o });
+    const m = olaylar.length - 10;
     if (m > 0) this.bus.publish({ source: 'takvim', kind: 'yeni_etkinlik', text: `Takvimde ${m} etkinlik daha eklendi ya da değişti`, data: { kalan: m } });
-    return n + (m > 0 ? 1 : 0);
+    return Math.min(10, olaylar.length) + (m > 0 ? 1 : 0);
   }
 
   // Saatli bir etkinlik bir saat icinde basliyorsa bir kez olay olur (hatirlatip hatirlatmamaya zihin karar verir)
@@ -186,6 +232,7 @@ export class Calendar {
   range(fromMs, toMs) {
     const cal = this.store.get('takvim', null);
     if (!cal) return null;
-    return cal.items.filter((i) => i.end >= fromMs && i.start <= toMs);
+    // Bitis ani dahil degil: dun tum gun suren etkinlik (bitisi bu gece yarisi) bugunun programinda gorunmesin
+    return cal.items.filter((i) => (i.end > fromMs || i.start >= fromMs) && i.start <= toMs);
   }
 }

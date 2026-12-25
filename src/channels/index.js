@@ -3,6 +3,7 @@
 //   sessiz -> sadece akisa not
 //   normal -> akis + Windows bildirimi + Telegram
 //   acil   -> akis + sesli bildirim + Telegram; gorulmezse kademeli ulasma (channels/ulasma.js)
+import { D } from '../core/dil.js';
 import { toast, speakAloud } from '../hands/system.js';
 import { hasVoiceTags, stripVoiceTags } from './voice-tags.js';
 import { identity } from '../core/identity.js';
@@ -67,18 +68,18 @@ export function createSay({ store: initial, ref = null, bus, telegram = null, di
     bus.ui({ type: 'message', role: 'seneschal', text, channel: ch, urgency, actionId, id: msg.id, ...(ses ? { ses } : {}), ...(hoparlor ? { sesli: true } : {}) });
     // Izin sorusu Evet/Hayir, golge rapor Yap dugmesiyle gider (yazili cevap da calisir)
     const buttons = actionId == null ? null : kind === 'onay'
-      ? [[{ text: 'Evet', callback_data: `k:evet:${actionId}` }, { text: 'Hayır', callback_data: `k:hayir:${actionId}` }]]
-      : kind === 'rapor' ? [[{ text: 'Yap', callback_data: `k:yap:${actionId}` }]] : null;
+      ? [[{ text: D('Evet', 'Yes'), callback_data: `k:evet:${actionId}` }, { text: D('Hayır', 'No'), callback_data: `k:hayir:${actionId}` }]]
+      : kind === 'rapor' ? [[{ text: D('Yap', 'Do it'), callback_data: `k:yap:${actionId}` }]] : null;
     // Kendiliginden bildirim: tek tikla tepki (ise yaradi / gereksiz); acilde ayrica "Gordum"
-    const tepkiSatiri = kind === 'mesaj' && ['normal', 'acil'].includes(urgency) ? [{ text: '👍 İşe yaradı', callback_data: `b:iyi:${msg.id}` }, { text: 'Gereksiz', callback_data: `b:gereksiz:${msg.id}` }] : null;
-    const gordum = zincir ? [[{ text: 'Gördüm', callback_data: `u:gordum:${zincir}` }], ...(tepkiSatiri ? [tepkiSatiri] : [])] : null;
+    const tepkiSatiri = kind === 'mesaj' && ['normal', 'acil'].includes(urgency) ? [{ text: D('👍 İşe yaradı', '👍 Useful'), callback_data: `b:iyi:${msg.id}` }, { text: D('Gereksiz', 'Unnecessary'), callback_data: `b:gereksiz:${msg.id}` }] : null;
+    const gordum = zincir ? [[{ text: D('Gördüm', 'Seen'), callback_data: `u:gordum:${zincir}` }], ...(tepkiSatiri ? [tepkiSatiri] : [])] : null;
     const tgSend = (t) => {
       const html = ['onay', 'rapor'].includes(kind) && t === text ? tgHtml(t) : null;
       if (html) return telegram.send(html, { ...(buttons ? { buttons } : {}), html: true, duz: t });
       return buttons ? telegram.send(t, { buttons }) : telegram.send(t);
     };
     // Discord'da dugme yok: izin sorusu ve golge rapora yazili onay yolu eklenir (mind CMD.karar)
-    const dcMetin = (t) => (actionId != null && kind === 'onay' ? `${t}\n\n(Onay: "evet #${actionId}" ya da "hayır #${actionId}")` : actionId != null && kind === 'rapor' ? `${t}\n\n(Yapmamı istersen: "yap #${actionId}")` : t);
+    const dcMetin = (t) => (actionId != null && kind === 'onay' ? `${t}\n\n${D(`(Onay: "evet #${actionId}" ya da "hayır #${actionId}")`, `(Reply "yes #${actionId}" or "no #${actionId}")`)}` : actionId != null && kind === 'rapor' ? `${t}\n\n${D(`(Yapmamı istersen: "yap #${actionId}")`, `(To have me do it: "do #${actionId}")`)}` : t);
     const tasks = [];
     if (urgency === 'cevap') {
       // Sahibi Telegram'a sesli yazdiysa cevap da sesli: ses balonu + altinda metin. Olmazsa duz metin.

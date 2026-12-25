@@ -326,3 +326,32 @@ test('WhatsApp: görülmüş mesaj için sahibine_soyle sessiz kalır (acil bile
   await t.run({ mesaj: 'Zeynep kapıda.', aciliyet: 'acil' }, { say, trigger: 'olay', event: { id: 1, source: 'whatsapp', kind: 'mesaj', data: { goruldu: true } } });
   assert.deepEqual(said, ['sessiz']);
 });
+
+test('whatsapp: bilgisayar kapaliyken gelen okunmamis mesajlar acilista kisi basina bir olay, gruplar tek ozet', async () => {
+  const events = [];
+  const since = Math.floor(Date.now() / 1000) - 10;
+  const s = (id, o) => ({ id, name: id, isGroup: false, unread: 1, t: since - 3600, archived: false, last: { fromMe: false, body: 'selam', type: 'chat', who: id }, ...o });
+  const c = { listChats: async () => [
+    s('Ayla', { unread: 3, last: { fromMe: false, body: 'yarın gelemiyorum', type: 'chat', who: 'Ayla' } }),
+    s('Okunan', { unread: 0 }), s('Eski', { t: since - 9 * 3600 }), s('Arsiv', { archived: true }), s('x@newsletter'), s('Gizli'),
+    s('Sınıf', { isGroup: true }), s('Takım', { isGroup: true }), s('Engelli yazan', { isGroup: true, last: { fromMe: false, body: 'z', type: 'chat', who: 'Gizli' } }),
+  ] };
+  const wa = new WhatsApp({ dataDir: os.tmpdir(), bus: { publish: (e) => events.push(e) }, store: null, inbox: os.tmpdir(), makeClient: () => c, blocked: () => [{ id: null, name: 'Gizli' }] });
+  wa.client = c;
+  assert.equal(await wa.kacanlar(since - 8 * 3600, since), 2);
+  assert.match(events[0].text, /Ayla: "yarın gelemiyorum" \(.*kapalıyken geldi; okunmamış 3 mesaj/);
+  assert.equal(events[0].data.kimden, 'Ayla');
+  assert.match(events[1].text, /Sınıf[\s\S]*Takım/);
+  assert.doesNotMatch(JSON.stringify(events), /Gizli|Engelli|Eski|Okunan|Arsiv/);
+});
+
+test('whatsapp: son bakilan an saklanir; bekleyen mesaj varsa ondan oncesi yazilir', () => {
+  const kv = new Map();
+  const wa = new WhatsApp({ dataDir: os.tmpdir(), bus: { publish() {} }, store: { get: (k, d) => kv.get(k) ?? d, set: (k, v) => kv.set(k, v) }, inbox: os.tmpdir(), makeClient: () => ({}) });
+  const now = Math.floor(Date.now() / 1000);
+  wa.sonKaydet();
+  assert.ok(kv.get('whatsapp_son') >= now);
+  wa.bekleyen.add({ mesajT: now - 20 });
+  wa.sonKaydet();
+  assert.equal(kv.get('whatsapp_son'), now - 21);
+});

@@ -1,6 +1,6 @@
 {
   "name": "seneschal-pet",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Seneschal masaüstü peti: ne yaptığını ve düşündüğünü gösteren şeffaf pencere",
   "main": "main.js",
@@ -40,6 +40,7 @@
     "files": [
       "main.js",
       "kenar.js",
+      "dil.js",
       "preload.js",
       "uyanma-preload.js",
       "pet.html",

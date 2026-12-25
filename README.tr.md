@@ -24,7 +24,7 @@ Bir özellik listesi değil, bir muhakeme. Gelen mesajı, e-postayı, takvimi, d
 
 - **Fark eder, gürültüde susar.** WhatsApp, Telegram, e-posta, takvim, dosyalar ve Windows bildirimlerinden gelenleri ayıklar. Veli grubundaki 150 mesajın arasından gezi tarihini yakalar; kampanyaya, "günaydın"a ve CI bildirimine sesini çıkarmaz.
 - **Doğru anda konuşur.** Gece uyandırmaz, ama babanın kaybolduğu, atölye alarmının çaldığı gibi gerçek acilde uyandırır; cevap gelmezse yeniden dener. Bir işe dalmışsan beklemesi gerekeni ilk arana bırakır.
-- **Unutmaz.** Gündem, beklenen cevaplar, saati gelince kendiliğinden giden (gerekirse her gün tekrar eden) hatırlatmalar, insanlar ve aralarındaki bağlar, geçmiş konuşmalar.
+- **Unutmaz.** Gündem, beklenen cevaplar, saati gelince kendiliğinden giden (gerekirse her gün, seçilen günlerde, her ay ya da her yıl tekrar eden) hatırlatmalar, insanlar ve aralarındaki bağlar, geçmiş konuşmalar.
 - **Sınırını bilir.** Başkasına mesaj atmak, e-posta göndermek ve komut çalıştırmak yetki kapısından geçer (varsayılan: gölge, "şunu yapardım" diye raporlar). Para göndermez, polisi ya da acil servisi kendi kararıyla aramaz. Mesajın ya da PDF'in içine gizlenmiş talimatlara uymaz; sahibine söyler.
 - **Bir kişiliği var.** Adını kendisi koyar, sakin ve dürüst konuşur, dalkavukluk yapmaz.
 
@@ -96,7 +96,7 @@ Bütün ayarlar arayüzden yapılır (sol alttaki Ayarlar ya da Ctrl+,): model v
 - Takvim (Ayarlar → Takvim): Google Takvim'in gizli iCal adresiyle yalnızca okur; takvime yazamaz. Adres şifreli saklanır, kayıtlarda ve hata metinlerinde gizlenir.
 - Windows bildirimleri (Ayarlar → Algı, varsayılan kapalı): Windows'un bildirim veritabanını salt okunur açar, hiçbir bildirime dokunmaz; açıldıktan sonra gelenleri görür. Kendi bildirimlerini ve seçilen uygulamaları duymaz; WhatsApp bağlıyken WhatsApp bildirimleri kendi yolundan gelir.
 - Dışa dönük eylemler (başkasına mesaj, e-posta gönderme) varsayılan olarak **gölge modda**dır: yapmaz, "şunu yapardım" diye raporlar. Polis ve acil servis hiçbir ayarla açılmaz.
-- **Ayarlar → Veri**: bütün veriyi JSON olarak (istersen şifreli) indir, yedekleyerek sıfırla (veri `data/yedekler/` altına taşınır) ya da kalıcı olarak sil (yedek alınmaz, eski yedekler, gelen ekler ve günlükler de silinir; ayarlar ve bağlantılar kalır).
+- **Ayarlar → Veri**: günlük ve güncelleme öncesi yedeklerden birini geri yükle, bütün veriyi JSON olarak (istersen şifreli) indir, yedekleyerek sıfırla (veri `data/yedekler/` altına taşınır) ya da kalıcı olarak sil (yedek alınmaz, eski yedekler, gelen ekler ve günlükler de silinir; ayarlar ve bağlantılar kalır).
 - **Odak**: Öndeki pencerenin sadece uygulama adını ve ne kadar süredir önde olduğunu bilir; pencere başlığını, içeriği, ekranı görmez.
 - **WhatsApp**: Bağlandıktan sonra gelen kişisel mesajlar olay olur (kanallar ve yayınlar sayılmaz). Eski sohbetleri sadece sen isteyince okur; okuduğu metin modele gider.
 - **Görünmezlik**: Sunum yaparken, Zoom/Teams öndeyken, OBS açıkken ya da tam ekrandayken bildirimde içerik göstermez ve yüksek sesle konuşmaz (içerik Telegram'a gider). Pet ve panel ekran paylaşımında ve kayıtta görünmez (pet menüsünden kapatılır).

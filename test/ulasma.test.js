@@ -247,3 +247,33 @@ test('haber yok: mesaj, düğme ve açılış da işaret sayılır', () => {
   ileri(2 * 3600e3);
   assert.ok(u.habersiz());
 });
+
+test('Ulasma metinleri Ingilizce sahibe Ingilizce', async () => {
+  const { setAyarKaynagi } = await import('../src/core/ayar.js');
+  setAyarKaynagi(() => ({ genel: { dil: 'en' }, ulasma: { habersizSaat: 24 } }));
+  try {
+    const depo = { get: (k, d) => d, set() {}, now: () => 26 * 3600e3, db: { prepare: () => ({ get: () => ({ t: 3600e3 }) }) } };
+    const u = new Ulasma({ ref: { store: depo }, gate: {} });
+    assert.equal(u.habersiz(), "I haven't heard from you for 25 hours. Are you okay?");
+  } finally { setAyarKaynagi(null); }
+});
+
+test('ulaşma: bilgisayar uyuduysa o süre sayılmaz; uyanınca adımlar art arda atılmaz, "iyi misin" sorulmaz', async () => {
+  const { say, u, tg, ses, ileri } = kur({ ulasma: { kisi: 'Annem', habersizSaat: 10 } });
+  const calis = async (dk) => { const o = []; for (let i = 0; i < dk; i++) { ileri(DK); u.canli(); o.push(...(await u.tick()).map((x) => x.ad)); } return o; };
+  u.canli();
+  await say('Bodrumu su basıyor', { urgency: 'acil' });
+  await calis(2);
+  const once = tg.length;
+  ileri(13 * 3600e3);
+  u.canli();
+  assert.equal(u.habersiz(), null);
+  assert.deepEqual((await u.tick()).map((x) => x.ad), []);
+  assert.deepEqual(await calis(1), []);
+  assert.equal(tg.length, once);
+  // Uyanık geçen süre dolunca sırayla devam eder
+  const plan = adimlar();
+  const o = await calis(plan.at(-1).dk + 1);
+  assert.deepEqual(o, plan.map((x) => x.ad));
+  assert.equal(ses.length, 1);
+});

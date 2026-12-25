@@ -17,7 +17,9 @@ function kur(t0 = Date.parse('2026-11-02T09:00:00Z')) {
   const bus = new Bus(store);
   const olaylar = [];
   bus.on('event', (ev) => { olaylar.push(ev); B.olayGeldi(store, ev); });
-  return { store, bus, olaylar, ileri: (ms) => { t += ms; }, simdi: () => t };
+  // acik: bilgisayar acikken gecen sure (zihin saat basi bakar); ileri: arada hic bakilmadan gecen sure
+  const acik = (ms) => { const son = t + ms; while (t < son) { t = Math.min(son, t + SAAT); B.denetle(store, bus); } };
+  return { store, bus, olaylar, ileri: (ms) => { t += ms; }, acik, simdi: () => t };
 }
 
 test('beklenti: söz gelince model çağrılmadan kapanır; olayın metnine not düşer', () => {
@@ -47,11 +49,11 @@ test('beklenti: kaynak verilmişse başka kaynaktan gelen sayılmaz; tarifsiz be
 });
 
 test('beklenti: süresi dolan söz "gelmedi" olayı doğurur, bir kez', () => {
-  const { store, bus, olaylar, ileri } = kur();
+  const { store, bus, olaylar, acik } = kur();
   const id = B.ekle(store, { ne: 'Hoca PDF atacak', son: store.now() + GUN, kimden: 'Hoca' });
   B.denetle(store, bus);
   assert.equal(olaylar.length, 0);
-  ileri(GUN + 60e3);
+  acik(GUN + 60e3);
   B.denetle(store, bus);
   B.denetle(store, bus);
   assert.equal(olaylar.length, 1);
@@ -81,7 +83,7 @@ test('beklenti: aynı şey iki kez beklenirse yenisi açılmaz; iptal edilen bek
 });
 
 test('düzen: her ay gelen fatura öğrenilir; gelince bir sonraki aya geçer, gelmeyince bir kez haber', () => {
-  const { store, bus, olaylar, ileri, simdi } = kur(Date.parse('2026-07-05T08:00:00Z'));
+  const { store, bus, olaylar, ileri, acik, simdi } = kur(Date.parse('2026-07-05T08:00:00Z'));
   // Dört ay boyunca her ayın 5'i civarı aynı göndericiden fatura
   for (const g of ['2026-07-05', '2026-08-06', '2026-09-04', '2026-10-05']) {
     store.addEvent({ source: 'eposta', kind: 'yeni_posta', text: 'Fatura', data: { kimden: 'Elektrik Dağıtım <fatura@elektrik.com>', konu: 'Ekim faturanız' }, ts: Date.parse(`${g}T08:00:00Z`) });
@@ -103,14 +105,13 @@ test('düzen: her ay gelen fatura öğrenilir; gelince bir sonraki aya geçer, g
   assert.doesNotMatch(store.event(ev.id).text, /Beklediğin/);
   // Aralık faturası gelmedi
   olaylar.length = 0;
-  ileri(Date.parse('2026-12-12T08:00:00Z') - simdi());
-  B.denetle(store, bus);
+  acik(Date.parse('2026-12-12T08:00:00Z') - simdi());
   assert.equal(olaylar.length, 1);
   assert.equal(olaylar[0].kind, 'duzen_bozuldu');
   assert.match(olaylar[0].text, /Elektrik Dağıtım/);
   // Üst üste tutmayınca sessizce sayılır, üçüncüde söner
-  ileri(31 * GUN); B.denetle(store, bus);
-  ileri(31 * GUN); B.denetle(store, bus);
+  acik(31 * GUN);
+  acik(31 * GUN);
   assert.equal(olaylar.length, 1);
   assert.equal(B.getir(store, d.id).durum, 'soldu');
 });
@@ -155,4 +156,25 @@ test('bekle aracı ve bağlam: beklenti açılır, muhakemeye kalan süreyle gir
   assert.match(s, /#1 \[söz\] Hoca notları atacak .*2 gün kaldı.*kimden: Hoca/);
   assert.match(guncelle.run({ id: 1, durum: 'geldi' }, { store }), /güncellendi/);
   assert.match(situation(store), /Son kapanan beklentiler:\n- #1 Hoca notları atacak: geldi/);
+});
+
+test('bilgisayar kapaliyken dolan gunluk duzen bozuldu sayilmaz; aylik duzen ve soz once birikmis mesaji bekler', () => {
+  const { store, bus, olaylar, ileri, simdi } = kur();
+  const t = simdi();
+  const g = B.ekle(store, { ne: 'Ece her gün yazar', son: t + 5 * 3600e3, kaynak: 'whatsapp', kimden: 'Ece', tur: 'duzen', periyot: GUN, pay: 3 * 3600e3 });
+  const a = B.ekle(store, { ne: 'Fatura her ay gelir', son: t + 6 * 3600e3, kaynak: 'eposta', kimden: 'Elektrik', tur: 'duzen', periyot: 30 * GUN, pay: 5 * GUN });
+  const s = B.ekle(store, { ne: 'Can dosyayı gönderecek', son: t + 7 * 3600e3, kimden: 'Can' });
+  B.denetle(store, bus);
+  ileri(3 * GUN);
+  B.denetle(store, bus);
+  assert.equal(olaylar.length, 0);
+  assert.ok(B.getir(store, g).son > simdi() && B.getir(store, g).son <= simdi() + GUN);
+  // Birikmis eski mesaj: duzen gecmis bir vakte kurulmaz
+  bus.publish({ source: 'whatsapp', kind: 'mesaj', text: 'Ece: selam', data: { kimden: 'Ece' }, ts: simdi() - 2.5 * GUN });
+  assert.ok(B.getir(store, g).son > simdi());
+  olaylar.length = 0;
+  ileri(31 * 60e3); B.denetle(store, bus);
+  assert.deepEqual(olaylar.map((o) => o.kind).sort(), ['duzen_bozuldu', 'gelmedi']);
+  assert.equal(B.getir(store, a).kacan, 1);
+  assert.equal(B.getir(store, s).durum, 'gelmedi');
 });

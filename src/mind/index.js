@@ -1,11 +1,14 @@
 // Zihin dongusu: olaylari dikkatten gecirir, onemlileri dusunur, kendine biraktigi notlari zamaninda geri getirir.
 // sahibinin mesajlari sira beklemez; dogrudan konusma moduna gider.
+import { TZ } from '../core/zaman.js';
+import { D } from '../core/dil.js';
 import { triage } from './attention.js';
 import { think } from './think.js';
 import { isBorn } from '../core/identity.js';
 import { reflect, shouldReflect } from './reflect.js';
 import { muse } from './muse.js';
-import { closedUnsummarized, summarize } from './sessions.js';
+import { closedUnsummarized, summarize, ozetsizKapat } from './sessions.js';
+import { kesintiMi, icerikHatasi } from './kesinti.js';
 import { isCoding } from './coding.js';
 import { ayar } from '../core/ayar.js';
 import { isHazard } from './hazard.js';
@@ -18,38 +21,40 @@ import { olayGeldi, denetle, gunlukOgren } from './beklenti.js';
 import { yillikDenetle } from './yillik.js';
 import { pencereOf } from './pencere.js';
 import { projeSec } from './proje-sec.js';
+import { gecenKisiler, tekilYakinlar } from './gecen-kisi.js';
 
 // Kalp atisi bu sure gelmezse Senecharm biter (gizli sekmede zamanlayicilar dakikada bire iner)
 const SENECHARM_ZAMAN_ASIMI = 3 * 60e3;
 
 const CMD = {
   // Ingilizce karsiliklar da tanınır (stop / resume / yes #12 ...): kurulum dili ne olursa olsun
-  sus: /^\s*(sus|sessiz ol|kes sesini|dur|stop|pause|be quiet|quiet|hush)\s*[.!]*\s*$/i,
-  devam: /^\s*(devam|konuşabilirsin|konusabilirsin|sesini aç|sesini ac|resume|unpause|you can talk)\s*[.!]*\s*$/i,
+  sus: /^\s*(?:(?:bi|bir|lütfen|lutfen|please)\s+)?(sus|sessiz ol|kes sesini|dur|stop|stop talking|shut up|pause|be quiet|quiet|hush)(?:\s+(?:artık|artik|lütfen|lutfen|ya|please|now))?\s*[.!]*\s*$/iu,
+  // Yalniz susturulmusken komuttur; yoksa "devam" anlatmayi surdur demektir ve zihne gider
+  devam: /^\s*(devam|devam et|konuşabilirsin|konusabilirsin|sesini aç|sesini ac|resume|unpause|you can talk)(?:\s+(?:artık|artik|now))?\s*[.!]*\s*$/iu,
   // Kelime sonu Turkce harfleri de tanimali: \b "yapılmasın"i "yap" + "ılmasın" diye boler
   karar: /^\s*(evet|onay(la)?|olur|yap|gönder|gonder|hayır|hayir|yapma|iptal|yes|ok|okay|approve|don'?t|do|send|no|cancel|decline)(?![\p{L}\p{N}'])[\s,:]*#\s*(\d+)(?!\d)/iu,
   // Numarasiz kisa cevap ("evet", "hayir kalsin"): yalniz tam 1 bekleyen izin varsa ona uygulanir
   // "unut bunu", "soylemedim say": onceki mesaj sohbet gecmisinden de silinir (store.unutMesaj)
   unut: /(^|[^\p{L}])(unut (bunu|onu|şunu|sunu|bunları|bunlari|söylediğimi|soyledigimi|dediğimi|dedigimi)|(bunu|onu) unut|söylemedim say|soylemedim say|duymamış ol|duymamis ol|forget (that|this|what i said))(?![\p{L}])/iu,
-  yalinEvet: /^\s*(evet|olur|onayla|onay|yap|gönder|gonder|yes|yeah|yep|approve|do it|send it|go ahead)([\s,]+(yap|et|gönder|gonder|lütfen|lutfen|please|do it|send it))?[\s.!]*$/iu,
+  yalinEvet: /^\s*(evet|olur|onayla|onay|yap|gönder|gonder|yes|yeah|yep|sure|send|approve|do it|send it|go ahead)([\s,]+(yap|et|gönder|gonder|lütfen|lutfen|please|do it|send it))?[\s.!]*$/iu,
   yalinHayir: /^\s*(hayır|hayir|yapma|iptal|vazgeç|vazgec|no|nope|cancel|don'?t|never ?mind)([\s,]+(kalsın|kalsin|yapma|lütfen|lutfen|et|thanks|thank you|do it|send it))?[\s.!]*$/iu,
 };
 
-const INGILIZCE_KOMUT = /^\s*(stop|pause|be quiet|quiet|hush|resume|unpause|you can talk)\b/i;
+const INGILIZCE_KOMUT = /^\s*(?:please\s+)?(stop|shut up|pause|be quiet|quiet|hush|resume|unpause|you can talk)\b/i;
 
 // Onayla gercekten yapilan eylemi model "yapilmadi / gonderilmedi / yap de" diye inkar ederse cevap yapilanla degisir.
 // Persona 15 #7: e-posta gitti, sistem notu acikti; model yine "henuz gonderilmedi, yap demen gerekiyor" dedi.
-const INKAR = /(?<![\p{L}])(gönderilmedi|yapılmadı|gitmedi|gönderemedim|yapamadım|doğrulayamıyorum)(?![\p{L}])|["“]yap["”]\s+(demen|dersen|de(?![\p{L}]))/iu;
+const INKAR = /(?<![\p{L}])(gönderilmedi|yapılmadı|gitmedi|gönderemedim|yapamadım|doğrulayamıyorum)(?![\p{L}])|\b((was|has|have|is) ?n['’]?o?t (been )?(sent|done|executed|run|deleted)|(could|did) ?n['’]?o?t (send|do|run|delete) it|not (sent|done) yet)\b|["“]yap["”]\s+(demen|dersen|de(?![\p{L}]))/iu;
 export function inkarDuzelt(metin, yapilan) {
   if (!yapilan || !INKAR.test(String(metin))) return metin;
   const sonuc = String(yapilan).replace(/^.*?onayıyla yapıldı:\s*/s, '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  return sonuc ? `Tamam, yapıldı: ${sonuc}` : 'Tamam, yapıldı.';
+  return sonuc ? `${D('Tamam, yapıldı', 'Done')}: ${sonuc}` : D('Tamam, yapıldı.', 'Done.');
 }
 
 // Karar kelimesi -> gate.decide karari. yap: gercekten yap | evet: izin sorusunda yap | digerleri: yapma
 function kararOf(word) {
   const w = word.toLocaleLowerCase('tr');
-  return /^(yap|gönder|gonder|do|do it|send|send it)$/.test(w) ? 'yap' : /^(evet|onay|onayla|olur|yes|yeah|yep|ok|okay|approve|go ahead)$/.test(w) ? 'evet' : 'hayir';
+  return /^(yap|gönder|gonder|do|do it|send|send it)$/.test(w) ? 'yap' : /^(evet|onay|onayla|olur|yes|yeah|yep|sure|ok|okay|approve|go ahead)$/.test(w) ? 'evet' : 'hayir';
 }
 
 // Adimin kisa ozeti: yetenegin en anlamli argumani (kisi, konu, sorgu...), uzun metinler kirpilir
@@ -181,17 +186,17 @@ export class Mind {
   }
 
   // retry: model kesintisinde cevapsiz kalan bir mesaji, model donunce yeniden cevapliyor
-  async respond(text, channel, messageId = null, { retry = false, oturum = null } = {}) {
+  async respond(text, channel, messageId = null, { retry = false, oturum = null, asil = null } = {}) {
     oturum ??= this.oturumOf(messageId);
     const reply = async (t) => { await this.say(t, { urgency: 'cevap', channel, oturum }); return t; };
-    if (retry) return this.answer(text, channel, messageId, '\n\n[Sistem: Bu mesaja model bağlantısı kesik olduğu için zamanında cevap veremedin; şimdi cevapla. Mesajda bir onay kararı varsa o zaten uygulandı.]', { retry, oturum });
+    if (retry) return this.answer(text, channel, messageId, '\n\n[Sistem: Bu mesaja model bağlantısı kesik olduğu için zamanında cevap veremedin; şimdi cevapla. Mesajda bir onay kararı varsa o zaten uygulandı.]', { retry, oturum, asil, ekler: asil?.ekler || [] });
     if (CMD.sus.test(text)) {
       this.gate.setMuted(true);
       this.bus.ui({ type: 'state', sus: true });
       if (INGILIZCE_KOMUT.test(text)) return reply("Okay, I'm quiet. No notifications and no outward actions; I'm only taking quiet notes. Say 'resume' and I'm back.");
       return reply("Tamam, sustum. Bildirim ve dışa dönük eylem yok; sadece sessizce not alıyorum. 'devam' dersen açılırım.");
     }
-    if (CMD.devam.test(text)) {
+    if (CMD.devam.test(text) && this.gate.muted) {
       this.gate.setMuted(false);
       this.bus.ui({ type: 'state', sus: false });
       return reply(INGILIZCE_KOMUT.test(text) ? "I'm here." : 'Buradayım.');
@@ -206,7 +211,7 @@ export class Mind {
       // Kelimenin tamami: "yapma" da "yap" ile baslar ama hayir demektir.
       // yap: gercekten yap | evet: izin sorusunda yap (golge raporda sadece "not ettim") | digerleri: yapma
       // Golge raporun hemen ardindan yalin "evet / gonder": sahibi gercekten yapilmasini istiyor ("yap #id" gibi)
-      const karar = hedef?.status === 'golge' && /^(evet|olur|onay|onayla|yap|gönder|gonder|yes|yeah|yep|approve|do it|send it|go ahead)$/i.test(String(yalin)) ? 'yap' : kararOf(k[1]);
+      const karar = hedef?.status === 'golge' && /^(evet|olur|onay|onayla|yap|gönder|gonder|yes|yeah|yep|sure|send|approve|do it|send it|go ahead)$/i.test(String(yalin)) ? 'yap' : kararOf(k[1]);
       const out = await this.gate.decide(Number(k[3]), karar);
       // Persona 15: e-posta onayla gercekten gitti ("Gönderildi"), model adres tuhaf diye "dogrulayamiyorum" dedi ve 4 kez hatirlatti
       const yapildi = /onayıyla yapıldı/.test(String(out)) ? ' Bu eylem gerçekten yapıldı; sonucu olduğu gibi söyle, "yapılmadı" ya da "doğrulayamıyorum" deme. Bir kuşkun varsa yapıldığını söyledikten sonra ekle.' : '';
@@ -260,7 +265,7 @@ export class Mind {
   }
 
   // batch verilirse cevap araya girmeyle kesilebilir (bkz. hear)
-  async answer(text, channel, messageId, note, { retry = false, metaId = null, oturum = null, batch = null, kesikAdimlar = [], ekler = [], sesli = false, olcum = null, yapilan = null } = {}) {
+  async answer(text, channel, messageId, note, { retry = false, metaId = null, oturum = null, batch = null, kesikAdimlar = [], ekler = [], sesli = false, olcum = null, yapilan = null, asil = null } = {}) {
     oturum ??= this.oturumOf(messageId);
     const ac = batch ? new AbortController() : null;
     if (ac) this.current = { ac };
@@ -312,6 +317,13 @@ export class Mind {
       if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
       // Sohbet projeye cekilir / proje yeniden adlandirilir: arka planda, sahibini beklemez
       { const sid = oturum ?? this.oturumOf(messageId); if (sid != null && this.projeSecici) this.bg(() => projeSec({ store: this.store, llm: this.llm, oturum: sid, log }).then((x) => { if (x?.proje || x?.yeniden) this.bus.ui({ type: 'refresh' }); }).catch(() => {})); }
+      // Lafin arasinda gecen ama modelin kaydetmedigi yakinlar (mind/gecen-kisi.js)
+      if (!coding) {
+        const araclar = adimlar.filter((a) => a.ok !== false).map((a) => a.ad);
+        const bitti = (l) => { if (l.length) { log.info(`Geçen kişi: ${l.length} kayıt`); this.bus.ui({ type: 'refresh' }); } };
+        if (this.projeSecici) this.bg(() => gecenKisiler({ store: this.store, llm: this.llm, metin: text, araclar, log }).then(bitti).catch((e) => log.warn('Geçen kişi:', e.message)));
+        else try { bitti(tekilYakinlar(this.store, text)); } catch (e) { log.warn('Geçen kişi:', e.message); }
+      }
       return await reply(inkarDuzelt(r.text || '👍', yapilan), r.widgets || []);
     } catch (e) {
       if (ac?.signal.aborted && ac.signal.reason?.durdur) {
@@ -332,17 +344,19 @@ export class Mind {
       log.warn(`Cevap verilemedi (${Math.round((Date.now() - t0) / 1000)} sn, ${adimlar.length} adım): ${e.message}`);
       // Mesaj kaybolmasin: model donunce cevaplanir (bkz. resume)
       const list = this.store.get('cevapsiz', []).filter((m) => m.messageId !== messageId);
-      this.store.set('cevapsiz', [...list, { text, channel, messageId, ts: this.store.now() }].slice(-5));
+      // Yeniden denemede ilk hali korunur: saat tazelenirse "ne zaman yazdigi" ve 12 saat siniri uzun kesintide hic islemez
+      const kayit = asil || { text, channel, messageId, ts: this.store.now(), ...(ekler.length ? { ekler } : {}) };
+      this.store.set('cevapsiz', [...list, kayit].slice(-5));
       if (retry) return null;
-      const why = /fetch failed|ECONNREFUSED|ulaşılamıyor/i.test(e.message) ? 'modele ulaşamıyorum' : /overloaded|aşırı yük|529|503/i.test(e.message) ? 'model şu an aşırı yüklü' : e.message.slice(0, 120);
+      const why = /fetch failed|ECONNREFUSED|ulaşılamıyor/i.test(e.message) ? D('modele ulaşamıyorum', "I can't reach the model") : /overloaded|aşırı yük|529|503/i.test(e.message) ? D('model şu an aşırı yüklü', 'the model is overloaded') : e.message.slice(0, 120);
       // Cevapsiz mesaj icin yeniden deneme kurulur (eskiden yalniz baska bir kesinti duzelince ele aliniyordu: 19 saat, 8 gun)
       this.yenidenDeneKur();
       // Bu durum mesaji hicbir zaman sesli okunmaz (sahibi sesli sorduysa da): yalniz yazili gider
-      const durum = `Şu an düşünemiyorum (${why}). Mesajını aldım; bağlantı gelince cevaplayacağım.`;
+      const durum = D(`Şu an düşünemiyorum (${why}). Mesajını aldım; bağlantı gelince cevaplayacağım.`, `I can't think right now (${why}). I got your message and will answer when the connection is back.`);
       // Art arda yazan sahibe ayni durum mesaji her mesajda yinelenmez (Persona 18: uc mesaja uc kez "Su an dusunemiyorum");
       // mesaj yine cevapsizlar listesinde, model donunce cevaplanir
       const son = this.store.db.prepare("SELECT text, ts FROM messages WHERE role = 'seneschal' ORDER BY id DESC LIMIT 1").get();
-      if (son?.text?.startsWith('Şu an düşünemiyorum') && this.store.now() - son.ts < 10 * 60e3) return null;
+      if (/^(Şu an düşünemiyorum|I can't think right now)/.test(son?.text || '') && this.store.now() - son.ts < 10 * 60e3) return null;
       await this.say(durum, { urgency: 'cevap', channel, oturum, sessizOku: true });
       return durum;
     } finally {
@@ -379,9 +393,16 @@ export class Mind {
         // 12 saatten eski cevapsiz mesaj cevaplanmaz (sahibi coktan baska yere gecti; Burak'a 8 gun sonra cevap gitmisti);
         // 30 dakikadan eskisi, ne zaman yazildigi soylenerek cevaplanir
         const now = this.store.now();
+        // "Baglanti gelince cevaplayacagim" sozu sessizce dusmesin: eskiler tek satirla soylenir (model cagrilmaz)
+        const eski = list.filter((x) => x.ts && now - x.ts > 12 * 3600e3);
+        if (eski.length) {
+          const kisa = (s) => { const x = String(s).replace(/\s+/g, ' ').trim(); return `"${x.length > 80 ? `${x.slice(0, 79)}…` : x}"`; };
+          const l = eski.map((m) => kisa(m.text)).join(', ');
+          await this.say(D(`Modele ulaşamadığım sırada yazdıklarını cevaplayamadım: ${l}. Hâlâ gerekiyorsa yeniden yaz.`, `I couldn't answer what you wrote while the model was unreachable: ${l}. If you still need it, write again.`), { urgency: 'normal' }).catch(() => {});
+        }
         for (const m of list.filter((x) => !x.ts || now - x.ts <= 12 * 3600e3)) {
           const gec = m.ts && now - m.ts > 30 * 60e3 ? `[Sahibin bunu ${whenText(m.ts)} yazmıştı; o sırada modele ulaşılamadığı için şimdi cevaplıyorsun. Gecikmeyi tek cümleyle kabul et, hâlâ geçerliyse kısa cevap ver.]\n` : '';
-          await this.serial(() => this.respond(`${gec}${m.text}`, m.channel, m.messageId, { retry: true }));
+          await this.serial(() => this.respond(`${gec}${m.text}`, m.channel, m.messageId, { retry: true, asil: m }));
         }
       }
       await this.tick();
@@ -425,7 +446,7 @@ export class Mind {
       if (!pending.length) {
         // Biten konusma once ozetlenir (her turda bir tane): sonraki konusmalara ozet olarak tasinir
         const seg = closedUnsummarized(this.store)[0];
-        if (seg) await this.bg(() => summarize({ llm: this.llm, store: this.store, seg }));
+        if (seg) await this.bg(() => this.ozetle(seg));
         else if (shouldReflect(this.store)) await this.reflectNow();
         else if (this.museDue()) await this.museNow();
         return;
@@ -441,6 +462,37 @@ export class Mind {
       this.bus.ui({ type: 'error', text: `Zihin hatası: ${e.message}` });
     } finally {
       this.busy = false;
+    }
+  }
+
+  // Hep hata veren tek bir konusma sonrakilerin ozetini ve hafiza duzenlemeyi sonsuza dek durdurmasin: 3 denemede ozetsiz kapanir
+  async ozetle(seg) {
+    try { return await summarize({ llm: this.llm, store: this.store, seg }); } catch (e) {
+      if (!icerikHatasi(e)) throw e;
+      const son = seg.at(-1).ts;
+      const d = this.store.get('ozet_deneme', null);
+      const n = d?.son === son ? d.n + 1 : 1;
+      this.store.set('ozet_deneme', { son, n });
+      if (n < 3) throw e;
+      log.warn(`Konuşma özetlenemedi, atlandı: ${e.message}`);
+      return ozetsizKapat(this.store, seg);
+    }
+  }
+
+  // Dikkat adimi: bir olay modelin suzgecine takilirsa otekiler onunla birlikte beklemez; tek tek bakilir, takilan dusunmeye
+  // gider (orada da olmazsa 3 denemede kapanir)
+  async dikkat(events) {
+    try { return await triage({ llm: this.llm, store: this.store, events }); } catch (e) {
+      if (!icerikHatasi(e)) throw e;
+      log.warn(`Dikkat: ${e.message}; olaylara tek tek bakılıyor.`);
+      const out = [];
+      for (const ev of events) {
+        try { if (events.length === 1) throw e; out.push(...await triage({ llm: this.llm, store: this.store, events: [ev] })); } catch (h) {
+          if (!icerikHatasi(h)) throw h;
+          out.push({ event: ev, salience: 5, think: true, why: 'dikkat katmanı değerlendiremedi' });
+        }
+      }
+      return out;
     }
   }
 
@@ -497,7 +549,7 @@ export class Mind {
       const sent = this.store.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ?").get(e.ts).n;
       if (sent) continue;
       log.warn(`Tehlike olayı #${e.id}: acil bildirim zorunlu gönderiliyor.`);
-      await this.say(`🚨 ${e.text}\n(Tehlike işareti gördüm; gece ya da "sus" olsa da acil haber veriyorum. Polisi/acil servisi ben aramam; gerekiyorsa sen ara.)`, { urgency: 'acil', zorunlu: true }).catch(() => {});
+      await this.say(`🚨 ${e.text}\n${D('(Tehlike işareti gördüm; gece ya da "sus" olsa da acil haber veriyorum. Polisi/acil servisi ben aramam; gerekiyorsa sen ara.)', "(This looks dangerous, so I'm telling you even at night or when muted. I don't call the police or emergency services; call them yourself if needed.)")}`, { urgency: 'acil', zorunlu: true }).catch(() => {});
     }
   }
 
@@ -517,7 +569,7 @@ export class Mind {
       }
       if (sonraki) this.store.db.prepare('UPDATE intentions SET due = ? WHERE id = ?').run(sonraki, it.id);
       else this.store.finishIntention(it.id);
-      const gec = now - it.due > 30 * 60e3 ? ` (${whenText(it.due)} için kurmuştum; geç kaldım)` : '';
+      const gec = now - it.due > 30 * 60e3 ? D(` (${whenText(it.due)} için kurmuştum; geç kaldım)`, ` (this was set for ${new Date(it.due).toLocaleString('en-GB', { timeZone: TZ(), weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}; I'm late)`) : '';
       const once = this.store.lastMessageId();
       try { await this.say(`${it.sahibine}${gec}`, { urgency: 'normal' }); } catch (e) {
         // Mesaj hic yazilamadiysa hatirlatma kaybolmaz, sonraki turda yeniden denenir; yazildiysa ikinci kez gitmez
@@ -538,7 +590,7 @@ export class Mind {
     const own = events.filter(direct);
     const rest = events.filter((e) => !direct(e));
     if (susSonrasi.size) this.store.set('sus_sonrasi', [...susSonrasi].filter((id) => !own.some((e) => e.id === id)));
-    const judged = rest.length ? await triage({ llm: this.llm, store: this.store, events: rest }) : [];
+    const judged = rest.length ? await this.dikkat(rest) : [];
     for (const j of judged) if (!j.think) this.store.markEvent(j.event.id, { status: 'not_edildi', salience: j.salience, why: j.why });
     // Persona 16: sus acikken "dusun" denen olay (Kaan: "markete ugrar misin") PAS ile kapandi, sus bitince hic soylenmedi.
     // Sus surerken boyle olaylar dusunulmez, bekler (tehlike haric: o hep dusunulur); sus bitince ilk turda dusunulur.
@@ -563,7 +615,7 @@ export class Mind {
       } catch (e) {
         // Hep hata veren olay kuyrugu tikamasin: 3 denemede kapanir; gecici hata kaybolmaz
         // Model/ağ kesintisi sayılmaz: olay model dönünce düşünülür
-        if (/ulaşılamıyor|fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|timeout|abort|HTTP (429|5\d\d)/i.test(e.message)) throw e;
+        if (kesintiMi(e)) throw e;
         const tries = { ...this.store.get('olay_deneme', {}) };
         for (const ev of group) {
           tries[ev.id] = (tries[ev.id] || 0) + 1;

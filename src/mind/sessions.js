@@ -41,7 +41,7 @@ export function currentSession(store, now = store.now(), { oturum = null } = {})
   if (!last || now - last.at(-1).ts >= gapMs()) return { start: now, messages: [], prevGap: last ? now - last.at(-1).ts : null };
   const prev = segs.at(-2);
   // Bu oturumda onceki konusma yoksa (yeni oturum) baska oturumlardaki son mesaja bakilir
-  const oncekiTs = prev ? prev.at(-1).ts : store.db.prepare('SELECT MAX(ts) AS t FROM messages WHERE ts < ? AND oturum != ?').get(last[0].ts, store.activeSession()?.id ?? -1)?.t;
+  const oncekiTs = prev ? prev.at(-1).ts : store.db.prepare('SELECT ts AS t FROM messages WHERE ts < ? AND oturum != ? ORDER BY ts DESC LIMIT 1').get(last[0].ts, store.activeSession()?.id ?? -1)?.t;
   return { start: last[0].ts, messages: last, prevGap: oncekiTs ? last[0].ts - oncekiTs : null };
 }
 
@@ -65,9 +65,18 @@ Sadece özeti yaz.`;
 // "yarin 10:30 kontrol" 21 Mayis'ta yeniden okunup 22 Mayis sanildi)
 const gunluSatir = (m) => `${new Date(m.ts).toLocaleString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: TZ() })} ${line(m).replace(/^\S+ /, '')}`;
 
+// Uzun konusmanin yalniz basi okunursa sondaki karar ve sozler ozete hic girmez: bastan bir parca, sondan daha cogu
+export const basVeSon = (t, bas = 4000, son = 8000) => (t.length <= bas + son ? t : `${t.slice(0, bas)}\n[…ortası atlandı…]\n${t.slice(-son)}`);
+
 export async function summarize({ llm, store, seg }) {
-  const res = await llm.chat({ system: SYSTEM, deep: false, messages: [{ role: 'user', content: seg.map(gunluSatir).join('\n').slice(0, 12000) }] });
+  const res = await llm.chat({ system: SYSTEM, deep: false, messages: [{ role: 'user', content: basVeSon(seg.map(gunluSatir).join('\n')) }] });
   const ozet = res.content.trim().replace(/^["“]|["”]$/g, '').slice(0, 600) || `${seg.length} mesajlık bir konuşma.`;
+  store.db.prepare('INSERT INTO konusmalar(start, "end", n, ozet) VALUES (?, ?, ?, ?)').run(seg[0].ts, seg.at(-1).ts, seg.length, ozet);
+  return ozet;
+}
+
+export function ozetsizKapat(store, seg) {
+  const ozet = `${seg.length} mesajlık bir konuşma.`;
   store.db.prepare('INSERT INTO konusmalar(start, "end", n, ozet) VALUES (?, ?, ?, ?)').run(seg[0].ts, seg.at(-1).ts, seg.length, ozet);
   return ozet;
 }

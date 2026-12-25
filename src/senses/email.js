@@ -58,10 +58,10 @@ export class Email {
           this.store.set(`${key}:validity`, String(box.uidValidity));
         } else if (box.uidNext - 1 > last) {
           let max = last;
-          for await (const msg of imap.fetch(`${last + 1}:*`, { uid: true, envelope: true, size: true, source: { maxLength: ayar('kanal.epostaKb') * 1000 } }, { uid: true })) {
+          for await (const msg of imap.fetch(`${last + 1}:*`, { uid: true, envelope: true, size: true, flags: true, source: { maxLength: ayar('kanal.epostaKb') * 1000 } }, { uid: true })) {
             if (msg.uid <= last) continue;
             yeni++;
-            this.publish(await describe(msg));
+            this.publish({ ...(await describe(msg)), ...(msg.flags?.has?.('\\Seen') ? { goruldu: true } : {}) });
             // Her postadan sonra kaydet: baglanti yarida koparsa bildirilenler tekrar bildirilmez
             if (msg.uid > max) this.store.set(key, (max = msg.uid));
             if (yeni >= 20) break; // bir seferde en fazla 20
@@ -85,7 +85,8 @@ export class Email {
     const ne = m.tarih ? ` · gönderildi: ${trTime(m.tarih)}` : '';
     this.bus.publish({
       source: 'eposta', kind: 'yeni_posta',
-      text: `E-posta — ${m.kimden}: "${m.konu}"${ekler}${ne}`,
+      // Sahibi telefonda ya da baska yerde okuduysa haberi var: WhatsApp'taki gibi sessiz not olur
+      text: `E-posta — ${m.kimden}: "${m.konu}"${ekler}${ne}${m.goruldu ? '\n(Sahibin bu postayı zaten okudu: ona ayrıca söyleme; gerekiyorsa sessiz not al.)' : ''}`,
       data: m,
     });
   }
@@ -112,11 +113,13 @@ export class Email {
         // Gmail'de duz IMAP aramasi buyuk kutuda dakikalar surer; Gmail'in kendi aramasi (X-GM-RAW) saniyeler
         const gmail = /gmail\.com$/i.test(this.cfg.imapHost) || imap.capabilities?.has?.('X-GM-EXT-1');
         if (q) uids = (await imap.search(gmail ? { gmraw: `from:(${q}) OR subject:(${q})` } : { or: [{ from: q }, { subject: q }] }, { uid: true })) || [];
-        else { const top = imap.mailbox.uidNext - 1; uids = top > 0 ? [`${Math.max(1, top - n * 3)}:${top}`] : []; }
+        // Son n posta sira numarasiyla: uid'ler arsivleme ve silmeyle seyrelir, uid araligi bos cikip "posta yok" dedirtiyordu
+        const toplam = imap.mailbox.exists;
+        if (!q) uids = toplam > 0 ? [`${Math.max(1, toplam - n + 1)}:${toplam}`] : [];
         if (!uids.length) return q ? `"${q}" ile eşleşen posta yok.` : 'Gelen kutusu boş.';
         const range = Array.isArray(uids) && typeof uids[0] === 'number' ? uids.slice(-n).join(',') : uids[0];
         const out = [];
-        for await (const msg of imap.fetch(range, { uid: true, envelope: true, flags: true }, { uid: true })) {
+        for await (const msg of imap.fetch(range, { uid: true, envelope: true, flags: true }, { uid: Boolean(q) })) {
           const e = msg.envelope || {};
           const f = e.from?.[0] || {};
           out.push({ uid: msg.uid, t: e.date ? new Date(e.date) : null, okunmadi: !msg.flags?.has('\\Seen'), kimden: f.name || f.address || '?', konu: e.subject || '(konu yok)' });

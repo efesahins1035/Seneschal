@@ -135,6 +135,12 @@ const getAt = (o, k) => k.split('.').reduce((a, p) => a?.[p], o);
 const setAt = (o, k, v) => { const ps = k.split('.'); const last = ps.pop(); ps.reduce((a, p) => (a[p] ??= {}), o)[last] = v; };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
+const OZEL = new Map(); // anahtar listeleri sabit: sonuc bir kez hesaplanir
+function ozelMi(key) {
+  if (!OZEL.has(key)) OZEL.set(key, [...SECRETS, ...Object.keys(ENV)].some((k) => k === key || k.startsWith(`${key}.`) || key.startsWith(`${k}.`)));
+  return OZEL.get(key);
+}
+
 export class Settings extends EventEmitter {
   constructor({ file = null, env = process.env, secure = true } = {}) {
     super();
@@ -190,6 +196,14 @@ export class Settings extends EventEmitter {
     SECRETS.forEach((k, i) => setAt(out, k, this.cache.get(raws[i])));
     for (const k of Object.keys(ENV)) { const v = this.envValue(k); if (v !== undefined) setAt(out, k, v); }
     return out;
+  }
+
+  // Tek ayar: get() butun nesneyi kopyalar, binlerce ani icin tek tek sorulunca paneli yavaslatiyordu.
+  // Gizli ya da ortamdan gelebilen bir deger iceriyorsa (kendisi, ustu, alti) get() yolundan okunur
+  oku(key) {
+    if (ozelMi(key)) return getAt(this.get(), key);
+    const v = getAt(this.stored, key);
+    return v && typeof v === 'object' ? clone(v) : v;
   }
 
   // Arayuze gonderilen hali: gizliler maskeli, ortamdan gelenler kilitli

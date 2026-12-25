@@ -297,7 +297,7 @@
       let d; let st;
       try { d = await api('/api/dogum'); st = await api('/api/state'); } catch { if (Date.now() - t0 > bekleAd()) return basarisiz('Seneschal’a ulaşılamadı.', benim); continue; }
       if (d.hata && Date.now() - t0 > IKINCI) return basarisiz('Şu an düşünemiyor; model yanıt vermiyor ya da bağlantı kopuk.', benim);
-      const soru = [...st.messages].reverse().find((m) => m.role === 'seneschal' && (m.id || 0) > temel && !/^Şu an düşünemiyorum \(/.test(m.text));
+      const soru = [...st.messages].reverse().find((m) => m.role === 'seneschal' && (m.id || 0) > temel && !/^(?:Şu an düşünemiyorum|I can't think right now) \(/.test(m.text));
       let yeni = false;
       if (d.dogdu && !adGoster) { adGoster = true; yeni = true; adZamani = Date.now(); adEkrani(d); }
       if (soru && (d.dogdu || !d.surer)) {
@@ -394,7 +394,7 @@
       menu.setAttribute('aria-label', 'Kimlik');
       document.body.appendChild(menu);
     }
-    const dogum = k.dogum ? new Date(k.dogum).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    const dogum = k.dogum ? new Date(k.dogum).toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     menu.innerHTML = k.ad
       ? `<div class="km-name">${esc(k.ad)}</div>${dogum ? `<div class="km-meta">${dogum} doğdu${k.sahip?.ad ? ` · sahibi ${esc(k.sahip.ad)}` : ''}</div>` : ''}
          ${k.neden ? `<div class="km-why">“${esc(k.neden)}”</div>` : ''}<hr>

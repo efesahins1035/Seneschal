@@ -128,7 +128,9 @@ export class McpIzleme {
     if (gorulen == null) { this.store.set(kayit, anahtarlar.slice(-HAFIZA)); return 0; } // taban cizgisi
     const eski = new Set(gorulen);
     const yeni = ogeler.filter((o) => !eski.has(o.anahtar));
-    this.store.set(kayit, [...gorulen, ...yeni.map((o) => o.anahtar)].slice(-HAFIZA));
+    // Hala listede duran ogeler sona tasinir: yoksa HAFIZA dolunca kayittan duser ve eski oge "yeni" diye yeniden haber olurdu
+    const simdiki = new Set(anahtarlar);
+    this.store.set(kayit, [...gorulen.filter((k) => !simdiki.has(k)), ...simdiki].slice(-HAFIZA));
     for (const o of yeni.slice(0, OLAY_SINIRI)) {
       this.bus.publish({
         source: 'mcp', kind: 'yeni_oge',

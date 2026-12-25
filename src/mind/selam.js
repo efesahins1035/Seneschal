@@ -24,7 +24,9 @@ export function onceykiSelamiSil(store) {
   return store.deleteSession(o.id);
 }
 
-export async function acilisSelami({ store, llm, say, log }) {
+// hazir: acilistaki model denetimi (kapali Ollama bu sirada baslatilir); beklenmezse selam hep modelsiz gidiyordu
+const HAZIR_MS = 25000;
+export async function acilisSelami({ store, llm, say, log, hazir = null }) {
   const k = identity(store);
   if (!k?.ad) return null;
   onceykiSelamiSil(store);
@@ -32,6 +34,11 @@ export async function acilisSelami({ store, llm, say, log }) {
   store.set('acilis_oturum', oturum.id);
   const sahip = k.sahip?.ad || '';
   let metin = '';
+  if (hazir) {
+    await Promise.race([Promise.resolve(hazir).catch(() => {}), new Promise((r) => { setTimeout(r, HAZIR_MS).unref?.(); })]);
+    // Beklerken sahibi yazdiysa ya da sohbeti sildiyse selam gec kalmistir
+    if (!store.getSession(oturum.id) || store.db.prepare("SELECT 1 FROM messages WHERE oturum = ? AND role = 'sahip'").get(oturum.id)) return null;
+  }
   try {
     const gun = new Date(store.now()).toLocaleDateString('tr-TR', { weekday: 'long', timeZone: TZ() });
     const res = await Promise.race([

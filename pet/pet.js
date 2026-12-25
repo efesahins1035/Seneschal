@@ -58,7 +58,7 @@ function say(text, { ms = 6000, urgent = false, dots = false, force = false } = 
   clearTimeout(hideTimer);
   clearInterval(typer);
   if (dots) textEl.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
-  else textEl.textContent = text;
+  else textEl.textContent = PetDil.cevir(text);
   bubble.classList.toggle('urgent', urgent);
   bubble.classList.remove('muse', 'typing');
   bubble.classList.add('show');
@@ -237,6 +237,7 @@ api.onEvent((p) => {
       break;
     case 'settings':
       detailed = p.detailed;
+      if (p.dil) { PetDil.dil = p.dil; pet.title = PetDil.cevir('Seneschal — sürükle; sağ tık: menü'); }
       break;
     case 'sleepy':
       sleepy = p.on;
@@ -259,7 +260,7 @@ api.onEvent((p) => {
     }
     case 'thought': {
       const used = (p.used || []).map((u) => u.name);
-      const did = used.map((n) => TOOL[n]).filter(Boolean);
+      const did = used.map((n) => TOOL[n]).filter(Boolean).map(PetDil.cevir);
       const line = detailed ? clip(firstSentence(p.text)) : did[0] || 'Bir şey yapmama gerek yok.';
       say(line, { ms: 7000 });
       talk();

@@ -26,7 +26,7 @@
     const d = Math.round(h / 24);
     if (d === 1) return 'dün';
     if (d < 7) return `${d} gün`;
-    return new Date(ts).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+    return new Date(ts).toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { day: 'numeric', month: 'short' });
   }
 
   // ---------- iskelet (bir kez) ----------
@@ -365,7 +365,7 @@
     let list = [];
     try { list = (await api('/api/oturumlar?q=&arsiv=1')).oturumlar; } catch (e) { el.innerHTML = `<div class="row-s"><span class="why">Liste alınamadı: ${esc(e.message)}</span></div>`; return; }
     if (!list.length) { el.innerHTML = '<div class="row-s"><span class="why">Arşivlenmiş sohbet yok.</span></div>'; return; }
-    el.innerHTML = list.map((o) => `<div class="row-s" data-asid="${o.id}"><div class="lbl"><b>${esc(o.baslik)}</b><small>${o.n} mesaj · ${esc(new Date(o.updated).toLocaleString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }))}</small></div>
+    el.innerHTML = list.map((o) => `<div class="row-s" data-asid="${o.id}"><div class="lbl"><b>${esc(o.baslik)}</b><small>${o.n} mesaj · ${esc(new Date(o.updated).toLocaleString((globalThis.Dil?.yerel || 'tr-TR'), { day: 'numeric', month: 'short', year: 'numeric' }))}</small></div>
       <button type="button" class="btn" data-aact="geri">Geri al</button><button type="button" class="btn danger" data-aact="sil">Sil…</button></div>`).join('');
     el.onclick = async (e) => {
       const b = e.target.closest('[data-aact]');

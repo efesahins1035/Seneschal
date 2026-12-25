@@ -123,7 +123,7 @@ test('kapı: e-posta okurken engelli göndericinin postası listede yok, açılm
   ];
   const imap = Object.assign(new EventEmitter(), {
     connect: async () => {}, logout: async () => {}, close() {},
-    mailbox: { uidNext: 3 }, capabilities: new Set(),
+    mailbox: { uidNext: 3, exists: 3 - 1 }, capabilities: new Set(),
     getMailboxLock: async () => ({ release() {} }),
     fetch: async function* () { yield* postalar; },
     fetchOne: async (uid) => ({ ...postalar.find((p) => String(p.uid) === uid), source: Buffer.from('From: Babam <baba@x.com>\r\nSubject: gizli konu\r\n\r\ngizli metin') }),

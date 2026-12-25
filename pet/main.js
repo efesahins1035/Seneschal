@@ -4,6 +4,8 @@
 const { app, BrowserWindow, ipcMain, screen, Menu, Tray, globalShortcut, nativeImage, shell, desktopCapturer, Notification } = require('electron');
 const path = require('node:path');
 const { ortuyor, kenarYeri } = require('./kenar.js');
+const PetDil = require('./dil.js');
+const T = PetDil.cevir;
 const fs = require('node:fs');
 const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
@@ -161,10 +163,10 @@ function openPanel() {
   panel.webContents.on('context-menu', (_e, p) => {
     const f = p.editFlags || {};
     const items = [];
-    if (p.linkURL) items.push({ label: 'Bağlantıyı kopyala', click: () => require('electron').clipboard.writeText(p.linkURL) }, { type: 'separator' });
-    if (p.isEditable) items.push({ label: 'Kes', role: 'cut', enabled: f.canCut }, { label: 'Kopyala', role: 'copy', enabled: f.canCopy }, { label: 'Yapıştır', role: 'paste', enabled: f.canPaste }, { type: 'separator' }, { label: 'Tümünü seç', role: 'selectAll' });
-    else if (p.selectionText) items.push({ label: 'Kopyala', role: 'copy' });
-    if (!items.length) items.push({ label: 'Yenile', click: () => panel.webContents.reload() });
+    if (p.linkURL) items.push({ label: T('Bağlantıyı kopyala'), click: () => require('electron').clipboard.writeText(p.linkURL) }, { type: 'separator' });
+    if (p.isEditable) items.push({ label: T('Kes'), role: 'cut', enabled: f.canCut }, { label: T('Kopyala'), role: 'copy', enabled: f.canCopy }, { label: T('Yapıştır'), role: 'paste', enabled: f.canPaste }, { type: 'separator' }, { label: T('Tümünü seç'), role: 'selectAll' });
+    else if (p.selectionText) items.push({ label: T('Kopyala'), role: 'copy' });
+    if (!items.length) items.push({ label: T('Yenile'), click: () => panel.webContents.reload() });
     Menu.buildFromTemplate(items).popup({ window: panel });
   });
   panel.webContents.on('did-fail-load', (_e, code) => {
@@ -239,7 +241,7 @@ function createWindow() {
   setTimeout(() => { if (alive() && !win.isVisible() && !gizlendi) win.showInactive(); }, 4000);
   win.once('ready-to-show', () => {
     win.showInactive();
-    send({ type: 'settings', detailed: cfg.detailed });
+    send({ type: 'settings', detailed: cfg.detailed, dil: PetDil.dil });
     send({ type: 'conn', ok: live.connected });
     setTimeout(() => send({ type: 'peek', text: 'Buradayım.' }), 600);
   });
@@ -353,7 +355,7 @@ function guncellemeHazirla() {
     // Kendiliginden kurulmaz; sahibi panelin ustundeki "Kur" ile onaylar. Panel kapaliysa haberi bu bildirimden alir (surum basina bir kez)
     if (bildirilenSurum === i.version || !Notification.isSupported()) return;
     bildirilenSurum = i.version;
-    const n = new Notification({ title: 'Seneschal', body: `Yeni sürüm hazır (${i.version}). Kurmak için paneli aç.`, silent: true });
+    const n = new Notification({ title: 'Seneschal', body: `${T('Yeni sürüm hazır')} (${i.version}). ${T('Kurmak için paneli aç.')}`, silent: true });
     n.on('click', () => openPanel());
     n.show();
   });
@@ -482,24 +484,24 @@ function toggle() {
 }
 function menuTemplate() {
   return [
-    { label: 'Seneschal\'ı aç', click: openPanel },
-    { label: 'Tarayıcıda aç', click: () => shell.openExternal(BASE) },
+    { label: T('Seneschal\'ı aç'), click: openPanel },
+    { label: T('Tarayıcıda aç'), click: () => shell.openExternal(BASE) },
     ...ozelSon.map((o) => ({ label: o.baslik, click: () => ozelAc(o.ad) })),
-    { label: 'Ekranıma bak', click: () => post('/api/say', { text: 'Ekranıma bak, ne görüyorsun?' }) },
-    { label: 'Konuş (Ctrl+Alt+Boşluk)', click: konus },
-    { label: odakSon.aktif ? `Odak: ${odakSon.aktif.mod}` : 'Odaklan', submenu: odakSon.aktif
-      ? [{ label: 'Odağı bitir', click: () => post('/api/odak', { bitir: true }).then(uyanmaYenile) }]
-      : (odakSon.modlar.length ? odakSon.modlar : ['Odak']).flatMap((m) => [60, 120].map((dk) => ({ label: `${m} · ${dk / 60} saat`, click: () => post('/api/odak', { mod: m, dakika: dk }).then(uyanmaYenile) }))) },
-    { label: 'Adımı duyunca dinlesin', type: 'checkbox', checked: Boolean(uyanmaAyar), click: (m) => uyanmaAyarla(m.checked) },
+    { label: T('Ekranıma bak'), click: () => post('/api/say', { text: T('Ekranıma bak, ne görüyorsun?') }) },
+    { label: T('Konuş (Ctrl+Alt+Boşluk)'), click: konus },
+    { label: odakSon.aktif ? `${T('Odak')}: ${odakSon.aktif.mod}` : T('Odaklan'), submenu: odakSon.aktif
+      ? [{ label: T('Odağı bitir'), click: () => post('/api/odak', { bitir: true }).then(uyanmaYenile) }]
+      : (odakSon.modlar.length ? odakSon.modlar : ['Odak']).flatMap((m) => [60, 120].map((dk) => ({ label: `${T(m)} · ${dk / 60} ${T('saat')}`, click: () => post('/api/odak', { mod: m, dakika: dk }).then(uyanmaYenile) }))) },
+    { label: T('Adımı duyunca dinlesin'), type: 'checkbox', checked: Boolean(uyanmaAyar), click: (m) => uyanmaAyarla(m.checked) },
     { type: 'separator' },
-    { label: 'Dolaşsın', type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
-    { label: 'Ne düşündüğünü yazsın (ayrıntılı)', type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
-    { label: 'Ekran paylaşımında ve kayıtta görünmesin', type: 'checkbox', checked: cfg.paylasimGizli !== false, click: (m) => { cfg.paylasimGizli = m.checked; saveCfg(); korumaUygula(); post('/api/settings', { gizlilik: { paylasimGizli: m.checked } }); } },
-    { label: 'Boyut', submenu: [['kucuk', 'Küçük'], ['orta', 'Orta'], ['buyuk', 'Büyük']].map(([b, ad]) => ({ label: ad, type: 'radio', checked: (cfg.boyut || 'orta') === b, click: () => boyutAyarla(b) })) },
-    { label: 'Köşeye dön', click: () => { stopWalk(); moveTo(...corner()); pauseUntil = Date.now() + 30000; saveCfg(); } },
+    { label: T('Dolaşsın'), type: 'checkbox', checked: cfg.wander, click: (m) => { cfg.wander = m.checked; saveCfg(); } },
+    { label: T('Ne düşündüğünü yazsın (ayrıntılı)'), type: 'checkbox', checked: cfg.detailed, click: (m) => { cfg.detailed = m.checked; saveCfg(); send({ type: 'settings', detailed: cfg.detailed }); } },
+    { label: T('Ekran paylaşımında ve kayıtta görünmesin'), type: 'checkbox', checked: cfg.paylasimGizli !== false, click: (m) => { cfg.paylasimGizli = m.checked; saveCfg(); korumaUygula(); post('/api/settings', { gizlilik: { paylasimGizli: m.checked } }); } },
+    { label: T('Boyut'), submenu: [['kucuk', 'Küçük'], ['orta', 'Orta'], ['buyuk', 'Büyük']].map(([b, ad]) => ({ label: T(ad), type: 'radio', checked: (cfg.boyut || 'orta') === b, click: () => boyutAyarla(b) })) },
+    { label: T('Köşeye dön'), click: () => { stopWalk(); moveTo(...corner()); pauseUntil = Date.now() + 30000; saveCfg(); } },
     { type: 'separator' },
-    { label: alive() && win.isVisible() ? `Gizle (${HOTKEY.replace('Control', 'Ctrl')})` : 'Göster', click: toggle },
-    { label: 'Peti kapat', click: () => app.quit() },
+    { label: alive() && win.isVisible() ? `${T('Gizle')} (${HOTKEY.replace('Control', 'Ctrl')})` : T('Göster'), click: toggle },
+    { label: T('Peti kapat'), click: () => app.quit() },
   ];
 }
 ipcMain.on('menu', () => Menu.buildFromTemplate(menuTemplate()).popup({ window: win }));
@@ -542,6 +544,7 @@ const uyanmaVar = () => Boolean(uyanma && !uyanma.isDestroyed());
 let odakSon = { aktif: null, modlar: [] }; // pet menusundeki Odak alt menusu icin
 let ozelSon = []; // sahibine ozel tam ekran sayfalar (ozel/*.html)
 function paylasimAyari(st) {
+  if (st?.dil && st.dil !== PetDil.dil) { PetDil.dil = st.dil; send({ type: 'settings', detailed: cfg.detailed, dil: st.dil }); buildTray(); }
   if (st?.odak) odakSon = st.odak;
   if (Array.isArray(st?.ozel) && JSON.stringify(st.ozel) !== JSON.stringify(ozelSon)) { ozelSon = st.ozel; buildTray(); }
   if (typeof st?.paylasimGizli !== 'boolean' || st.paylasimGizli === (cfg.paylasimGizli !== false)) return;
@@ -635,7 +638,7 @@ function buildTray() {
     tray = new Tray(trayImage());
     tray.on('click', toggle);
   }
-  tray.setToolTip(uyanmaAcik && !sonDuraklat ? 'Seneschal · adını dinliyor' : 'Seneschal');
+  tray.setToolTip(uyanmaAcik && !sonDuraklat ? T('Seneschal · adını dinliyor') : 'Seneschal');
   tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));
 }
 

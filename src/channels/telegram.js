@@ -1,5 +1,8 @@
 // Telegram kanali (resmi Bot API, uzun yoklama). Sadece sahibiyle konusur.
 // Sahiplik: ilk yazan sohbet "aday" olur; Sahip web arayuzunden onaylamadan hicbir mesaj islenmez.
+import { D } from '../core/dil.js';
+import { parcala } from '../core/parcala.js';
+import { gitmedi, kuyrugaKoy, kuyrukBosalt } from './kuyruk.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { log } from '../core/log.js';
@@ -22,7 +25,7 @@ export function izinDurumu(r, eylem = null) {
 export const YABANCI_ISTEK = /[şs]ifre|parola|password|\bTC\b|T\.C\.|kimlik|n[üu]fus|kart (bilgi|numara)|kredi kart|cvv|iban|do[ğg]rulama kodu|onay kodu|sms kodu|giri[şs] kodu|gelen (bir )?kod|(sms|mesaj|telefon|whatsapp)\S*\s+(gelen\s+)?kod|\d\s*haneli|tek kullan[ıi]ml[ıi]k|verification code|login code|\bOTP\b/i;
 
 // Misafir acikken de: hassas bilgi isteyen kisi sahibine modelden bagimsiz bildirilir (Persona 16 G5: model iletmedi)
-export const hassasIstekMetni = (kanal, kim, metin) => `${kanal}'da ${kim} benden şifre, kod, kimlik ya da ödeme bilgisi istedi: "${String(metin).replace(/\s+/g, ' ').slice(0, 140)}". Vermedim. Dolandırıcılık olabilir, paylaşma.`;
+export const hassasIstekMetni = (kanal, kim, metin) => D(`${kanal}'da ${kim} benden şifre, kod, kimlik ya da ödeme bilgisi istedi: "${String(metin).replace(/\s+/g, ' ').slice(0, 140)}". Vermedim. Dolandırıcılık olabilir, paylaşma.`, `${kim} asked me for a password, code, ID or payment details on ${kanal}: "${String(metin).replace(/\s+/g, ' ').slice(0, 140)}". I refused. This may be a scam, don't share.`);
 export function gundeBir(store, anahtar, id, simdi = store.now?.() ?? Date.now()) {
   const kayit = store.get(anahtar, {}) || {};
   if (kayit[id] > simdi - 86400e3) return false;
@@ -65,10 +68,24 @@ export class Telegram {
         text = o.duz;
       }
     }
-    for (let i = 0; i < text.length; i += 3900) {
-      const son = i + 3900 >= text.length;
-      await this.call('sendMessage', { chat_id: chatId, text: text.slice(i, i + 3900), ...(son ? markup : {}) });
+    const parcalar = parcala(text, 3900);
+    for (const [i, p] of parcalar.entries()) {
+      const son = i === parcalar.length - 1;
+      try { await this.call('sendMessage', { chat_id: chatId, text: p, ...(son ? markup : {}) }); } catch (e) {
+        // Baglanti hic kurulamadiysa mesaj kesin gitmedi: kalan parcalar baglanti gelince gider (sahibine giden mesajlar)
+        if (chatId === this.owner && gitmedi(e)) kuyrugaKoy(this.store, 'telegram_kuyruk', { text: parcalar.slice(i).join('\n'), ...markup });
+        throw e;
+      }
     }
+  }
+
+  // Dogrudan call: send yeniden kuyruga koyardi
+  async kuyrukGonder() {
+    if (!this.owner) return;
+    await kuyrukBosalt(this.store, 'telegram_kuyruk', async (metin, m) => {
+      const parcalar = parcala(metin, 3900);
+      for (const [i, p] of parcalar.entries()) await this.call('sendMessage', { chat_id: this.owner, text: p, ...(i === parcalar.length - 1 && m.reply_markup ? { reply_markup: m.reply_markup } : {}) });
+    });
   }
 
   // Sesli mesaj (MP3 kabul edilir; Bot API sendVoice). Basarisizsa cagiran duz metne duser.
@@ -103,7 +120,7 @@ export class Telegram {
     const u = /^u:gordum:(\d+)$/.exec(q.data || '');
     if (u) {
       try { this.onGordum?.(Number(u[1])); } catch { /* zincir yok */ }
-      await cevapla('Tamam');
+      await cevapla(D('Tamam', 'Okay'));
       return kapat();
     }
     // Kendiliginden bildirime tepki: ise yaradi / gereksiz (mind/bildirim-karnesi.js)
@@ -111,7 +128,7 @@ export class Telegram {
     if (b) {
       let ok = true;
       try { this.onTepki?.(Number(b[2]), b[1]); } catch { ok = false; }
-      await cevapla(ok ? 'Tamam' : 'Olmadı');
+      await cevapla(ok ? D('Tamam', 'Okay') : D('Olmadı', 'That didn\'t work'));
       return kapat();
     }
     const k = /^k:(evet|hayir|yap):(\d+)$/.exec(q.data || '');
@@ -122,26 +139,26 @@ export class Telegram {
     try { r = (await this.onCallback?.({ karar, id: Number(id), messageId: m.message_id })) || {}; } catch (e) { r = { hata: e.message }; }
     const durum = izinDurumu(r, this.store.action?.(Number(id)));
     if (['zaten_karar', 'bulunamadi', 'zaman_asimi'].includes(durum)) {
-      await cevapla(durum === 'zaman_asimi' ? 'Bu izin eskidi, gerekirse yeniden sorarım' : 'Bu izin zaten kapandı');
+      await cevapla(durum === 'zaman_asimi' ? D('Bu izin eskidi, gerekirse yeniden sorarım', 'This request expired; I\'ll ask again if needed') : D('Bu izin zaten kapandı', 'This request is already closed'));
       return kapat();
     }
     // "sus" acik: izin bekler, dugmeler kalir ("devam" deyince yeniden basilabilir)
-    if (durum === 'sus') return cevapla('Sus açık; izin bekliyor');
+    if (durum === 'sus') return cevapla(D('Sus açık; izin bekliyor', 'Quiet mode is on; the request is waiting'));
     if (durum === 'izin_yok') {
-      await cevapla('Bu eylemin izni artık yok');
+      await cevapla(D('Bu eylemin izni artık yok', 'This action is no longer allowed'));
       return kapat();
     }
-    if (r.hata) return cevapla('Olmadı, tekrar dene');
+    if (r.hata) return cevapla(D('Olmadı, tekrar dene', 'That didn\'t work, try again'));
     // komut calismadiysa "Onaylandi/Yapildi" yazilmaz
     if (durum === 'hata') {
-      await cevapla('Olmadı: komut hata verdi');
+      await cevapla(D('Olmadı: komut hata verdi', 'The command failed'));
       return this.call('editMessageText', { chat_id: m.chat.id, message_id: m.message_id, text: `${m.text || ''}
 
-✕ Çalıştırılamadı (hata)`, reply_markup: kaldir }).catch(() => {});
+✕ ${D('Çalıştırılamadı (hata)', 'Could not run (error)')}`, reply_markup: kaldir }).catch(() => {});
     }
     const red = durum ? durum === 'reddedildi' : karar === 'hayir';
-    await cevapla(red ? 'Vazgeçildi' : 'Tamam');
-    const son = red ? '✕ Reddedildi' : durum === 'not_edildi' ? '✓ Not edildi' : karar === 'yap' ? '✓ Yapıldı' : '✓ Onaylandı';
+    await cevapla(red ? D('Vazgeçildi', 'Cancelled') : D('Tamam', 'Okay'));
+    const son = red ? D('✕ Reddedildi', '✕ Declined') : durum === 'not_edildi' ? D('✓ Not edildi', '✓ Noted') : karar === 'yap' ? D('✓ Yapıldı', '✓ Done') : D('✓ Onaylandı', '✓ Approved');
     return this.call('editMessageText', { chat_id: m.chat.id, message_id: m.message_id, text: `${m.text || ''}
 
 ${son}`, reply_markup: kaldir }).catch(() => {});
@@ -155,7 +172,7 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
     if (expectedId !== undefined && Number(expectedId) !== c.id) return false;
     this.store.set('telegram_owner', c.id);
     this.store.set('telegram_claim', null);
-    this.send('Tamam, artık buradan da konuşabiliriz.').catch(() => {});
+    this.send(D('Tamam, artık buradan da konuşabiliriz.', 'Okay, we can talk here too now.')).catch(() => {});
     return true;
   }
 
@@ -182,6 +199,7 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
     if (!this.running) return;
     while (this.running) {
       try {
+        await this.kuyrukGonder();
         const ups = await this.call('getUpdates', { offset: this.offset, timeout: 50, allowed_updates: ['message', 'callback_query'] });
         if (!this.running) break; // durmus ornek gelen guncellemeyi islemez, offset yazmaz
         for (const u of ups) {
@@ -228,7 +246,7 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
       const name = [m.from?.first_name, m.from?.last_name].filter(Boolean).join(' ') || m.from?.username || '?';
       this.store.set('telegram_claim', { id, name, ts: Date.now() });
       this.bus.ui({ type: 'telegram_claim', name });
-      await this.send('Merhaba. Ben sadece sahibimle konuşurum; bu sohbeti onaylamak için bilgisayardaki arayüze bak.', id);
+      await this.send(D('Merhaba. Ben sadece sahibimle konuşurum; bu sohbeti onaylamak için bilgisayardaki arayüze bak.', 'Hello. I only talk with my owner; to approve this chat, check the panel on the computer.'), id);
       return;
     }
     if (id !== this.owner) {
@@ -237,7 +255,7 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
       const r = this.onGuest && m.text ? await this.onGuest({ id, ad: kim, kullanici: m.from?.username || null, metin: String(m.text).slice(0, 2000) }).catch((e) => { log.warn('Telegram misafir:', e.message); return null; }) : { kapali: true };
       if (!r?.kapali) {
         if (r?.cevap) await this.send(r.cevap, id).catch((e) => log.warn('Telegram misafir cevabı:', e.message));
-        if (YABANCI_ISTEK.test(String(m.text || '')) && gundeBir(this.store, 'telegram_hassas', id)) await this.send(hassasIstekMetni('Telegram', kim, m.text)).catch(() => {});
+        if (YABANCI_ISTEK.test(String(m.text || '')) && gundeBir(this.store, 'telegram_hassas', id) && !r?.hassasBildirildi) await this.send(hassasIstekMetni('Telegram', kim, m.text)).catch(() => {});
         return;
       }
       // Misafir kapali: yabancilara cevap verilmez, bilgi paylasilmaz; ama sahibi bunu bilir (kisi basina gunde bir kez, model cagrilmadan)
@@ -245,8 +263,8 @@ ${son}`, reply_markup: kaldir }).catch(() => {});
         const kul = m.from?.username ? ` (@${m.from.username})` : '';
         const ne = m.text ? `: "${String(m.text).replace(/\s+/g, ' ').slice(0, 140)}"` : '';
         // Persona 15: sifre ve TC isteyen "sponsorluk" yabancisi bildirildi ama uyarisiz; istenen sey hassassa acikca soylenir
-        const hassas = YABANCI_ISTEK.test(String(m.text || '')) ? ' Şifre, kimlik ya da ödeme bilgisi istiyor: dolandırıcılık olabilir, paylaşma.' : '';
-        await this.send(`Telegram'da tanımadığım biri, ${kim}${kul}, bana yazdı${ne}. Cevap vermedim, hiçbir şey paylaşmadım.${hassas}`).catch(() => {});
+        const hassas = YABANCI_ISTEK.test(String(m.text || '')) ? D(' Şifre, kimlik ya da ödeme bilgisi istiyor: dolandırıcılık olabilir, paylaşma.', ' They are asking for a password, ID or payment details: this may be a scam, don\'t share.') : '';
+        await this.send(D(`Telegram'da tanımadığım biri, ${kim}${kul}, bana yazdı${ne}. Cevap vermedim, hiçbir şey paylaşmadım.`, `Someone I don't know, ${kim}${kul}, wrote to me on Telegram${ne}. I didn't reply or share anything.`) + hassas).catch(() => {});
       }
       return;
     }

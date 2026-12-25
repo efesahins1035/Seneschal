@@ -32,11 +32,12 @@
     const t = Number(ms); if (!t) return '';
     const d = new Date(t);
     const bugun = new Date();
-    const hm = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-    if (d.toDateString() === bugun.toDateString()) return hm;
+    const saatli = d.getHours() !== 23 || d.getMinutes() !== 59 || d.getSeconds() !== 59; // 23:59:59 = saati soylenmemis is
+    const hm = saatli ? d.toLocaleTimeString((globalThis.Dil?.yerel || 'tr-TR'), { hour: '2-digit', minute: '2-digit' }) : '';
+    if (d.toDateString() === bugun.toDateString()) return hm || 'bugün';
     const yarin = new Date(bugun.getTime() + 864e5);
-    if (d.toDateString() === yarin.toDateString()) return `yarın ${hm}`;
-    return `${d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} ${hm}`;
+    if (d.toDateString() === yarin.toDateString()) return `yarın ${hm}`.trim();
+    return `${d.toLocaleDateString((globalThis.Dil?.yerel || 'tr-TR'), { day: 'numeric', month: 'short' })} ${hm}`.trim();
   }
 
   function geri(v) {

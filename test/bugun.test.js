@@ -99,3 +99,11 @@ test('kararKarti: ham yol insan adina cevrilir, tam yol title da kalir', () => {
   assert.match(B.kararKarti({ id: 4, karar: { baslik: 'x', hedef: String.raw`C:\Users\Efe\Desktop\Proje` } }), />Masaüstü › Proje</);
   assert.match(B.kararKarti({ id: 5, karar: { baslik: 'x', hedef: 'proje klasörü' } }), />proje klasörü</);
 });
+
+test('saat: saati soylenmemis is (23:59:59) uydurma saatle gosterilmez', () => {
+  const g = (gun, h, m, s) => { const d = new Date(); d.setDate(d.getDate() + gun); d.setHours(h, m, s, 0); return d.getTime(); };
+  assert.equal(B.saat(g(0, 23, 59, 59)), 'bugün');
+  assert.equal(B.saat(g(1, 23, 59, 59)), 'yarın');
+  assert.ok(!/\d:\d/.test(B.saat(g(5, 23, 59, 59))));
+  assert.equal(B.saat(g(1, 15, 0, 0)), 'yarın 15:00');
+});

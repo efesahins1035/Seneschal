@@ -55,3 +55,40 @@ test('yillikGunler: liste halinde yazilan ozel gunlerin hepsi bulunur; baska cum
   assert.deepEqual(g.map((x) => [x.gun, x.ay]), [[9, 3], [27, 11], [2, 8], [22, 9], [3, 4], [1, 1]]);
   assert.match(g[2].metin, /Ozan’ın 2 Ağustos \(doğum günü\)/);
 });
+
+test('dogum tarihi yalniz iliskilerde yaziliysa da hatirlatilir; yilli ve sayili yazim taninir', async () => {
+  const { tani } = await import('../src/memory/iliski.js');
+  const { store, olaylar, bus } = kur('2027-03-07T10:00:00');
+  tani(store, { ad: 'Derya', tur: 'kisi', bilgi: '9 Mart 1998 doğumlu' });
+  tani(store, { ad: 'Cem', tur: 'kisi', bilgi: 'Emekli öğretmen' });
+  assert.equal(yillikDenetle(store, bus), 1);
+  assert.match(olaylar[0].text, /2 gün sonra.*Derya.*9 mart.*ilişkiler #\d+/i);
+  const g = (text) => yillikGunler([{ id: 1, text }]).map((x) => [x.gun, x.ay]);
+  assert.deepEqual(g('Doğum tarihi 09.03.1970'), [[9, 3]]);
+  assert.deepEqual(g("Kızı 3 Mart'ta doğdu"), [[3, 3]]);
+  assert.deepEqual(g('2 Eylül’de doğmuş'), [[2, 9]]);
+  assert.deepEqual(g('5 Mart 2027’de sınavı var'), []);
+  assert.deepEqual(g('1970 doğumlu'), []);
+});
+
+test('yıllık günler: İngilizce doğum günü ve yıldönümü de tanınır; belirsiz sayı ve tek seferlik tarih tanınmaz', async () => {
+  const { yillikGunler } = await import('../src/mind/yillik.js');
+  const g = (text) => yillikGunler([{ id: 1, text }]).map((y) => `${y.gun}/${y.ay}`);
+  assert.deepEqual(g("Ayla's birthday is March 9"), ['9/3']);
+  assert.deepEqual(g('Our wedding anniversary: 21st of June.'), ['21/6']);
+  assert.deepEqual(g('Can was born on August 2nd, 1998'), ['2/8']);
+  assert.deepEqual(g("Mina's birthday is 5 May, Deniz's 27 November"), ['5/5', '27/11']);
+  assert.deepEqual(g('Born 3/9/1970'), [], 'ay mı gün mü belli değil');
+  assert.deepEqual(g('Meeting on March 9 at 10:00'), []);
+  assert.deepEqual(g("Ayla'nın doğum günü 9 Mart"), ['9/3']);
+});
+
+test('yıllık günler: İngilizce "birthday is today" yanlış günde denirse yakalanır', async () => {
+  const { yanlisYillikGun } = await import('../src/mind/yillik.js');
+  const { openDb } = await import('../src/core/db.js');
+  const store = openDb(':memory:');
+  store.db.prepare("INSERT INTO memories(ts, updated, kind, subject, text) VALUES (1, 1, 'gercek', 'x', 'Ayla''s birthday is March 9')").run();
+  const de = (gun) => yanlisYillikGun(store, "It's Ayla's birthday today.", Date.parse(`2027-03-${gun}T12:00:00Z`));
+  assert.ok(de('12'));
+  assert.equal(de('09'), null);
+});

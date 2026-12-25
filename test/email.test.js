@@ -38,3 +38,22 @@ test('E-posta: gönderim hata verse de taşıyıcı kapatılır', async () => {
   await assert.rejects(e.send({ kime: 'x', konu: 'k', metin: 'm' }), /SMTP yok/);
   assert.equal(kapandi, 1);
 });
+
+test('E-posta: telefonda okunmuş yeni posta "görüldü" işaretiyle gelir ve bildirim değil sessiz not olur', async () => {
+  const kv = new Map([['email_last_uid:a@b.com', 5], ['email_last_uid:a@b.com:validity', '1']]);
+  const olay = [];
+  const posta = (uid, konu, flags) => ({ uid, flags: new Set(flags), envelope: { subject: konu, from: [{ address: 'x@ornek.test' }] } });
+  const imap = { on() {}, connect: async () => {}, logout: async () => {}, close() {}, mailbox: { uidNext: 8, uidValidity: 1 }, getMailboxLock: async () => ({ release() {} }),
+    async *fetch() { yield posta(6, 'Okunmuş', ['\\Seen']); yield posta(7, 'Yeni', []); } };
+  const e = mk({ imapFactory: () => imap, bus: { publish: (x) => olay.push(x) }, store: { get: (k, d) => kv.get(k) ?? d, set: (k, v) => kv.set(k, v) } });
+  assert.equal((await e.check()).yeni, 2);
+  assert.equal(olay[0].data.goruldu, true);
+  assert.match(olay[0].text, /zaten okudu/);
+  assert.equal(olay[1].data.goruldu, undefined);
+  assert.doesNotMatch(olay[1].text, /zaten okudu/);
+  const { tools } = await import('../src/hands/tools.js');
+  const said = [];
+  const soyle = (event) => tools.find((t) => t.name === 'sahibine_soyle').run({ mesaj: 'Bankadan ekstre geldi, son ödeme 15 Ocak.' }, { say: async (t, o) => { said.push(o.urgency); return {}; }, trigger: 'olay', event: { id: 1, ...event } });
+  await soyle(olay[0]); await soyle(olay[1]);
+  assert.deepEqual(said, ['sessiz', 'normal']);
+});

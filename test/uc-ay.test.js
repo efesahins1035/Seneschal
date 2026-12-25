@@ -231,6 +231,33 @@ test('tarihi gecip kapanmis gundem isi kendiliginden durtulmez; sahibi yeniden a
   assert.doesNotMatch(await soyle(), /kapanmış bir iş/);
 });
 
+// Persona 17 (2026-12-25): kapanmis baska bir ise benzeyen "sunum yarin" uyarisi bes kez yutuldu
+test('yarinki takvim etkinligini soyleyen mesaj, kapanmis benzer is yuzunden yutulmaz', async () => {
+  const { store, gate, say } = kur();
+  const id = store.addAgenda({ title: "Kerem'in taslak yorumları", due: store.now() - 2 * 86400e3 });
+  store.updateAgenda(id, { status: 'bitti' });
+  const soyle = () => arac('sahibine_soyle').run({ mesaj: "Sunum yarın 14:00 ve Kerem'den hâlâ taslak yorumu yok. Mevcut taslaklarla mı gidiyorsun?" }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'gun_basi' } });
+  assert.match(await soyle(), /kapanmış bir iş/);
+  store.set('takvim', { at: store.now(), items: [{ key: 's', uid: 's', title: 'Müşteri sunumu', start: store.now() + 20 * 3600e3, end: store.now() + 21 * 3600e3 }] });
+  assert.doesNotMatch(await soyle(), /kapanmış bir iş/);
+});
+
+// Persona 17 (2026-12-25): karsidan gelen yeni cevap, sabahki benzer hatirlatma yuzunden sahibine hic soylenmedi
+test('eski sozden sonra gelen yeni haber tekrar sayilmaz; bir kez soylenince yine tekrar sayilir', async () => {
+  const { store, gate, say } = kur();
+  const olay = (dk, text, data = {}) => store.db.prepare("INSERT INTO events (ts, source, kind, text, data, status) VALUES (?, 'whatsapp', 'mesaj', ?, ?, 'dusunuldu')").run(store.now() - dk * 60e3, text, JSON.stringify(data));
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - 120 * 60e3, "Bugün 15'i: Kerem'e taslakları bugün göndermen gerekiyor.");
+  const m = 'Kerem taslakları beğenmiş: "süper, birkaç yorumum olacak yarın" diye yazdı, bugün başka iş gerekmiyor.';
+  const soyle = () => arac('sahibine_soyle').run({ mesaj: m }, { say, gate, trigger: 'ritim', event: { id: 1, source: 'ritim', kind: 'donus', data: {} } });
+  assert.match(await soyle(), /^Söylenmedi/);
+  olay(90, 'WhatsApp — Kerem: "Taslaklar geldi süper, birkaç yorumum olacak yarın"', { goruldu: true });
+  assert.match(await soyle(), /^Söylenmedi/, 'sahibi zaten okudu');
+  olay(90, 'WhatsApp — Kerem: "Taslaklar geldi süper, birkaç yorumum olacak yarın"');
+  assert.doesNotMatch(await soyle(), /^Söylenmedi/);
+  store.db.prepare("INSERT INTO messages(ts, role, text) VALUES (?, 'seneschal', ?)").run(store.now() - 60e3, m.replace('yarın', 'yarin'));
+  assert.match(await soyle(), /^Söylenmedi/, 'ikinci kez gitmez');
+});
+
 // Persona 18 K2 (2026-12-20): zamanli hatirlatma gittikten sonra arka plan zihni ayni seyi saat ekleyerek yeniden soyledi
 test('az once giden haber saat eklenerek yeniden soylenmez; saat degisikligi ise yeni bilgidir', async () => {
   const { store, gate, say, said } = kur();
@@ -273,4 +300,28 @@ test('donuste yokken giden bildirim bir kez hatirlatilir; donusten sonra soylene
   assert.doesNotMatch(await soyle(donus), /Söylenmedi/, 'sabaha kurulu hatirlatma da engellemez');
   store.now = () => simdi + 5 * 60e3;
   assert.match(await soyle(donus), /Söylenmedi/, 'ikinci kez gitmez');
+});
+
+test('kendi hazirladigi belgenin haberi "zaten actin" diye yutulmaz; ikinci kez soylenmez', async () => {
+  const { store, gate, say, said } = kur();
+  store.addMessage({ role: 'seneschal', text: 'Menü yarın baskıya gidiyor, tedarikçiden fiyat listesi hâlâ yok; mesaj hazır bekliyor, göndereyim mi?' });
+  const soyle = (mesaj) => arac('sahibine_soyle').run({ mesaj }, { say, gate, trigger: 'ritim', event: { source: 'ritim', kind: 'gun_basi' } });
+  const haber = 'Menü baskıya gidiyor, tedarikçiden fiyat listesi hâlâ yok. Seçenekleri senin yerine yazdım: Belgeler\\Seneschal\\Menü - seçenekler.md';
+  assert.match(await soyle(haber), /Söylenmedi/, 'belge yoksa tekrar sayılır');
+  store.addAction({ tool: 'taslak_yaz', args: {}, tier: 'serbest', status: 'yapildi', result: 'Kaydedildi: C:\\Users\\x\\Documents\\Seneschal\\Menü - seçenekler.md' });
+  assert.doesNotMatch(await soyle(haber), /Söylenmedi/);
+  assert.equal(said.length, 1);
+  assert.match(await soyle(`Hatırlatma: ${haber}`), /Söylenmedi/);
+});
+
+test('kisa saatli hatirlatma az once gittiyse baska sozle yinelenmez; iptal, baska saat ve disaridan haber gider', async () => {
+  const { store, gate, say, said } = kur();
+  store.addMessage({ role: 'seneschal', text: "Diş randevun 11:00'te." });
+  const soyle = (mesaj, source = 'takvim') => arac('sahibine_soyle').run({ mesaj }, { say, gate, trigger: 'olay', event: { id: 1, source, kind: 'yaklasan' } });
+  assert.match(await soyle("Diş randevun 11:00'te — yarım saat var."), /az önce zaten söyledin/);
+  assert.equal(said.length, 0);
+  await soyle("Diş randevun 11:00'te iptal edildi.");
+  await soyle("Diş randevun 11:30'da.");
+  await soyle("Veli toplantın 11:00'te.");
+  assert.equal(said.length, 3);
 });

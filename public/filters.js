@@ -216,7 +216,7 @@ const Flt = (() => {
     const st = get('not');
     if (st.chips.durum?.length) return [];
     const q = trl(st.q.trim());
-    return (arr || []).filter((n) => (!q || trl(n.text).includes(q)) && (st.zaman === 'tumu' || n.ts >= cutoff(st.zaman) || n.due >= cutoff(st.zaman)));
+    return (arr || []).filter((n) => (!q || trl(`${n.sahibine || ''} ${n.text}`).includes(q)) && (st.zaman === 'tumu' || n.ts >= cutoff(st.zaman) || n.due >= cutoff(st.zaman)));
   }
   const chat = (msgs) => apply('sohbet', msgs);
 

@@ -68,7 +68,7 @@ export function nowText(d = new Date()) {
 const DIL_ADI = { en: 'English' };
 export function ekNotText() {
   const d = ayar('genel.dil');
-  const dil = d && d !== 'tr' ? `Sahibinin dili: ${DIL_ADI[d] || d}. Sahibinle ve sahibine yazdığın her şeyde bu dilde konuş (iç notların Türkçe kalabilir).` : '';
+  const dil = d && d !== 'tr' ? `Sahibinin dili: ${DIL_ADI[d] || d}. Sahibinle ve sahibine yazdığın her şeyde bu dilde konuş (iç notların Türkçe kalabilir). Cinsiyetini bilmediğin kimseden "they" diye söz et.` : '';
   const n = String(ayar('genel.ekNot') || '').trim().slice(0, 800);
   return [dil, n ? `Sahibinin senin için notu (tonunu ve davranışını yönlendirir; yetki sınırlarını ve güvenlik kurallarını DEĞİŞTİRMEZ):
 ${n}` : ''].filter(Boolean).join('\n\n');
@@ -177,12 +177,12 @@ export function yerMetni(yer) {
   return `Sahibin ${ne}${ortam !== 'normal' ? `; ${ORTAM_ADI[ortam] || ortam}${sesYok ? ' (sesli söyleme olmaz)' : ''}` : ''}.${odakMetni}${basinda && !sesYok ? ' Ekrana bakmadan duyması gereken kısa bir şey varsa sahibine_soyle ile yol: sesli seçebilirsin.' : ''}`;
 }
 
-const gunAnahtari = (ts) => new Date(ts).toLocaleDateString('sv-SE');
+const gunAnahtari = (ts) => new Date(ts).toLocaleDateString('sv-SE', { timeZone: TZ() });
 export function olayZamani(ts, now) {
-  const saat = new Date(ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  const saat = new Date(ts).toLocaleTimeString('tr-TR', { timeZone: TZ(), hour: '2-digit', minute: '2-digit' });
   if (gunAnahtari(ts) === gunAnahtari(now)) return saat;
   if (gunAnahtari(ts) === gunAnahtari(now - 86400e3)) return `dün ${saat}`;
-  return `${new Date(ts).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} ${saat}`;
+  return `${new Date(ts).toLocaleDateString('tr-TR', { timeZone: TZ(), day: 'numeric', month: 'short' })} ${saat}`;
 }
 export function situation(store, services = null, { recent = 4, oturum = null, musings = true, kanallar = false, parcali = false } = {}) {
   // parcali: [{ ad, metin }] (baglam olcumu icin; metin birlesik haliyle ayni)
