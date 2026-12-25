@@ -108,7 +108,7 @@ export function kimlikTutar(k, deger) {
 const KIMIN_AKRABASI = /^(baba|anne|kardeş|abla|abi|ağabey|eş|koca|karı|dede|nine|babaanne|anneanne|amca|dayı|teyze|hala|oğul|kız|sevgili|kuzen|yeğen)(sı|si|su|sü|ı|i|u|ü)$/iu;
 // Kanal adi bir anahtar kelime ya da bag degildir ("WhatsApp kişisi", "e-posta göndereni")
 export const KANAL_ETIKETI = /^(whatsapp|telegram|e ?-?posta|mail|sms|discord|bildirim|rehber)( (kisisi|gondericisi|gondereni|kullanicisi|kontagi|baglantisi|numarasi))?$/;
-// Sahibine gore akrabalik adi: "Babam", "Annem", sahibin adi Hasan ise "Hasan'ın babası" -> 'baba' / 'anne' (tekil akrabalar;
+// Sahibine gore akrabalik adi: "Babam", "Annem", sahibin adi Ada ise "Ada'nın babası" -> 'baba' / 'anne' (tekil akrabalar;
 // kardes, kuzen coklu olabilir). "Zeynep'in annesi" sahibinin annesi degildir.
 const TEKIL_AKRABA = { baba: ['Babam', 'babası'], anne: ['Annem', 'annesi'], babaanne: ['Babaannem', 'babaannesi'], anneanne: ['Anneannem', 'anneannesi'], dede: ['Dedem', 'dedesi'], eş: ['Eşim', 'eşi'], koca: ['Kocam', 'kocası'], karı: ['Karım', 'karısı'] };
 export function akrabaKoku(ad, sahipAd = null) {
