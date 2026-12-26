@@ -316,7 +316,7 @@ export class Mind {
       const sn = Math.round((Date.now() - t0) / 1000);
       if (sn >= 60) log.info(`Cevap ${sn} sn sürdü (${adimlar.length} adım).`);
       // Sohbet projeye cekilir / proje yeniden adlandirilir: arka planda, sahibini beklemez
-      { const sid = oturum ?? this.oturumOf(messageId); if (sid != null && this.projeSecici) this.bg(() => projeSec({ store: this.store, llm: this.llm, oturum: sid, log }).then((x) => { if (x?.proje || x?.yeniden) this.bus.ui({ type: 'refresh' }); }).catch(() => {})); }
+      { const sid = oturum ?? this.oturumOf(messageId); if (sid != null && this.projeSecici) this.bg(() => projeSec({ store: this.store, llm: this.llm, oturum: sid, log }).then((x) => { if (x?.proje || x?.yeniden || x?.baslik) this.bus.ui({ type: 'refresh' }); }).catch(() => {})); }
       // Lafin arasinda gecen ama modelin kaydetmedigi yakinlar (mind/gecen-kisi.js)
       if (!coding) {
         const araclar = adimlar.filter((a) => a.ok !== false).map((a) => a.ad);

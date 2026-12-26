@@ -91,6 +91,8 @@ export async function muse({ llm, store, gate }) {
       const loud = call.name === 'sahibine_soyle' && call.args?.aciliyet !== 'sessiz' && call.args?.aciliyet !== 'acil';
       const out = !ALLOWED.includes(call.name) ? { ok: false, text: 'Şu an bu yetenek kullanılmaz.' }
         : loud && store.now() - store.get('aklimdan_soyledi', 0) < 2 * 3600e3 ? { ok: false, text: 'Son iki saatte zaten kendiliğinden bir şey söyledin; şimdilik sadece düşün.' }
+        // Sahibiyle konusma surerken ic ses araya girmez: ayni soruyu cevap da soruyordu (Persona 19: "nasıl kapandı?" iki kez)
+        : loud && store.db.prepare("SELECT 1 FROM messages WHERE role = 'sahip' AND ts >= ? LIMIT 1").get(store.now() - 10 * 60e3) ? { ok: false, text: 'Sahibinle şu an konuşuyorsun; söyleyeceğin varsa cevabında geçer. Şimdilik sadece düşün.' }
         : await gate.execute(call.name, call.args, ctx);
       if (loud && out.ok) store.set('aklimdan_soyledi', store.now());
       used.push({ name: call.name, args: call.args, ok: out.ok });

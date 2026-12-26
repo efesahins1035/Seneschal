@@ -135,6 +135,7 @@ test('ayni kisiye ikinci golge rapor acilmaz; metin guncellenir', async () => {
 
 test('ayni uzun hatirlatma 6 saat icinde ikinci kez gitmez; mola bekleyeni 12 saatte bayatlar', async () => {
   const { gate, said, store } = kur();
+  store.now = () => Date.parse('2026-12-08T10:00:00+03:00'); // gece yarisindan sonra calisinca 13 saat sonrasi 14:00'ten onceydi
   const t = tools.find((x) => x.name === 'sahibine_soyle');
   const say = async (m, o) => { said.push({ m, ...o }); store.addMessage({ role: 'seneschal', text: m, urgency: o.urgency }); return {}; };
   await t.run({ mesaj: 'Bugün 11:30’da B-204’te ARC302 maket jürin var; paftalarla 1/200 maketi teslim edeceksin.' }, { say, gate, trigger: 'olay' });

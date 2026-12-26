@@ -8,6 +8,8 @@ import { currentSession } from './sessions.js';
 import { identityText, isBorn } from '../core/identity.js';
 import { isProtected } from './reflect.js';
 import { baglamMetni as iliskiMetni } from '../memory/iliski.js';
+import { gecmisMetni } from './sahip-sozu.js';
+import { cevapSorunlari } from './cevap-denetimi.js';
 import { secAraclar, aracAcTanimi, GRUPLAR } from './arac-secimi.js';
 
 // Adim siniri ayardan (model.adimSiniri); kodlamada 1.5 kati (8 -> 12), en az adimSiniri
@@ -56,6 +58,7 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
   const birth = trigger === 'sahip' && !born;
   // Adli bolumler: modele giden metin eskisiyle birebir ayni; adlar baglam olcumu icindir (core/olcum.js)
   const durum = situation(store, gate?.services, { recent: trigger === 'sahip' ? 0 : 4, oturum, kanallar: trigger === 'sahip', parcali: true });
+  const gecmis = trigger === 'sahip' && !birth ? gecmisMetni(store, ownerText || userText, messageId) : '';
   const ust = [
     ['persona', personaText(store)],
     ['kimlik', identityText(store)],
@@ -64,6 +67,7 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
     ['saat', nowText()],
     ['hafıza', memoryContext(store, query)],
     ['ilişkiler', iliskiMetni(store, { olaylar: events, metin: userText || '' })],
+    ['geçmiş söz', gecmis],
     ['durum', durum.map((x) => x.metin).join('\n\n')],
     ['kanal notu', trigger === 'sahip' && channel === 'telegram' ? "Sahibin şu an Telegram'dan (büyük ihtimalle telefondan) yazıyor: en çok 3-4 cümle; uzun içerik gerekiyorsa özet ver ve devamını isteyip istemediğini sor. Sesli okunacaksa 1-2 cümle." : trigger === 'sahip' && channel === 'discord' ? "Sahibin şu an Discord'dan yazıyor: kısa yaz; uzun içerikte özet ver." : ''],
     ['ek not', ekNotText()],
@@ -123,6 +127,8 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
   let role = trigger === 'sahip' ? (images.length ? 'gorsel' : coding ? 'kod' : 'sohbet') : 'arka';
   const maxSteps = adimSiniri(coding);
   let bosYanit = false;
+  let denetlendi = false;
+  const okunan = []; // bu turda yeteneklerden gelen metinler (alinti denetimi)
   const said = []; // yetenek adimlarinda yazilan metinler
   const seen = []; // yeteneklerden gelen gorseller
   const widgets = []; // sahibine gosterilecek kartlar (takvim...)
@@ -140,6 +146,13 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
       if (!final && !bosYanit && !last && !said.length && (trigger === 'sahip' || !used.length)) {
         bosYanit = true;
         messages.push({ role: 'user', content: `[Sistem: Boş yanıt geldi. ${trigger === 'sahip' ? 'Sahibine cevabını yaz.' : 'Kararını ver: sahibine söylenecekse sahibine_soyle ile söyle, yapılacak bir şey yoksa PAS yaz.'}]` });
+        continue;
+      }
+      // Cevap kayitla celisiyorsa (uydurma alinti, kaldirilmamis kural, yanlis gun...) bir kez yeniden yazdirilir
+      const sorunlar = trigger === 'sahip' && !birth && !coding && !last && !denetlendi ? cevapSorunlari(store, final, { sahibinSozu: ownerText || userText, gecmis, kaynaklar: [userText, ...okunan] }) : [];
+      if (sorunlar.length) {
+        denetlendi = true;
+        messages.push({ role: 'assistant', content: final }, { role: 'user', content: `[Sistem: Cevabın kayıtla uyuşmuyor. Aynı cevabı şunları düzelterek yeniden yaz; bu uyarıdan söz etme.\n${sorunlar.map((s) => `- ${s}`).join('\n')}]` });
         continue;
       }
       const before = trigger === 'sahip' ? said.filter((t) => !final.includes(t)) : [];
@@ -163,6 +176,7 @@ export async function think({ llm, store, gate, events, trigger, userText, owner
         : await gate.execute(call.name, call.args, ctx);
       used.push({ name: call.name, args: call.args, ok: out.ok });
       onTool?.({ name: call.name, args: call.args, ok: out.ok, text: out.text });
+      okunan.push(String(out.text || ''));
       // Dis icerik donduren yetenegin sonucu guvenilmez cerceveyle gider
       const dis = toolMap.get(call.name)?.dis;
       messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: dis && out.ok !== false && !gateMetni(out.text) ? disIcerik(dis, out.text) : out.text });

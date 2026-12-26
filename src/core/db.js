@@ -212,6 +212,15 @@ export function autoTitle(text) {
   return t.replace(/[\s,;:.\-–—]+$/u, '');
 }
 
+// Bildirimden baslik: ilk anlamli parca, en cok 40 harf ("Hatırlatma: ..." oneki ve virgulden sonrasi atilir; 42.000 ve 17:00 bolunmez)
+export function bildirimBasligi(text) {
+  const t = cleanTitle(text, 200).replace(/^(hatırlatma|reminder)\s*[:–—-]\s*/iu, '');
+  const parca = t.match(/^.{8,}?(?=[,.;:!?]\s|\s[–—-]\s|$)/u)?.[0] || t;
+  if (parca.length <= 40) return autoTitle(parca);
+  const kes = parca.slice(0, 40), sp = kes.lastIndexOf(' ');
+  return `${(sp >= 15 ? kes.slice(0, sp) : kes).replace(/[\s,;:.\-–—]+$/u, '')}…`;
+}
+
 // Proje adi: tek satir, en cok 40 harf
 export const projeAdi = (s) => cleanTitle(s, 40);
 // Metinde bilinen bir projenin adi kelime olarak geciyor mu (en uzun eslesen; 3 harften kisa adlar sayilmaz)
@@ -281,7 +290,7 @@ export class Store {
   // (acik sahip istegi hemen core=1; digerleri aday olur, yerlesince core=1 olur).
   remember(o) { return this.rememberDetay(o).id; }
   // Ayrintili: {id, birlesti, eski}. Bulanik eslesmede yeni bilgi kazanir: metin yeni olanla degisir (istatistikler korunur).
-  rememberDetay({ kind = 'gercek', subject = '', text, weight = 1, core = false, kaynak = 'cikarim' }) {
+  rememberDetay({ kind = 'gercek', subject = '', text, weight = 1, core = false, kaynak = 'cikarim', ayriTut = null }) {
     const t = this.now();
     const hemen = HEMEN_YERLESIK.includes(kaynak);
     let dup = this.db.prepare('SELECT id, text FROM memories WHERE kind = ? AND subject = ? AND text = ?').get(kind, subject, text);
@@ -300,7 +309,9 @@ export class Store {
         const kisa = adaylar.find((c) => icerilme(c.text, text) >= 0.8);
         dup = kisa ? { ...kisa, altKume: true } : adaylar.find((c) => icerilme(text, c.text) >= 0.8) || null;
       }
+      if (!dup && kind !== 'tepki') { const [ayni] = this.ayniMetin(kind, subject, text); if (ayni) dup = { ...ayni, altKume: true }; }
     }
+    if (dup && ayriTut?.(dup.text)) dup = null; // sahibin kurali: yeni bilgi ustune yazilmaz, ayri kayit olur
     if (dup) {
       // metin farkliysa (olumsuzluk/zitlik dahil) eski metin kalmaz: yeni bilgi kazanir
       // Sahip disindan (olay, ic dusunce) gelen birlesme eski metnin ozel adini ya da sayisini dusuremez: eski metin kalir
@@ -377,8 +388,28 @@ export class Store {
     return true;
   }
   // Metni duzeltir; ilk_ts ve son_gorulme'ye dokunmaz (duzeltmek "gormek" degildir)
+  // Duzeltilen metin baska bir kaydin aynisi olduysa kopya kalmaz: gecmisi bu kayda eklenir, digeri silinir
   updateMemory(id, text) {
     this.db.prepare('UPDATE memories SET text = ?, updated = ? WHERE id = ?').run(text, this.now(), id);
+    const m = this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id);
+    if (!m) return;
+    const ayni = this.ayniMetin(m.kind, m.subject, text, id);
+    if (!ayni.length) return;
+    const rutbe = (x) => KAYNAK_RUTBE[x.kaynak] ?? 0;
+    const kaynak = ayni.reduce((a, x) => (rutbe(x) > rutbe(a) ? x : a), m).kaynak;
+    if (kaynak !== m.kaynak) this.db.prepare('UPDATE memories SET kaynak = ? WHERE id = ?').run(kaynak, id);
+    this.mergeMemoryStats(id, ayni);
+    for (const x of ayni) this.forget(x.id);
+  }
+  // Ayni turde, yazim farki disinda ayni metni tasiyan kayitlar. Baslik ilgili olmali ("Ali" / "Ali - isi"):
+  // "Doğum günü 5 Mart" iki ayri kisinin kaydi olabilir
+  ayniMetin(kind, subject, text, haric = 0) {
+    const duz = (x) => (sade(x || '').match(/[\p{L}\p{N}]+/gu) || []);
+    const t = duz(text).join(' '); const k = duz(subject);
+    if (!t) return [];
+    const ilgili = (b) => k.every((w) => b.includes(w)) || b.every((w) => k.includes(w));
+    return this.db.prepare('SELECT * FROM memories WHERE kind = ? AND id != ? ORDER BY id').all(kind, haric)
+      .filter((x) => duz(x.text).join(' ') === t && ilgili(duz(x.subject)));
   }
   forget(id) { return this.db.prepare('DELETE FROM memories WHERE id = ?').run(id).changes > 0; }
   // Her muhakemeye giren temel bilgiler: yalniz YERLESMIS cekirdek kayitlar; en onemli ve guncel 25 tanesi
@@ -568,12 +599,21 @@ export class Store {
     if (sid == null && role === 'sahip' && KANAL_ADI[channel]) sid = this.channelSession(channel).id;
     // Kendiliginden mesaj da (cevap degil) uzun aradan sonra yeni konusma acar: 6 gun sonraki durtme eski sohbete
     // yazilip sahibin cevabi da oraya yapismisti (Efe'nin kurulumu, 2026-12-11)
-    if (sid == null) { if (role === 'sahip' || (role === 'seneschal' && urgency !== 'cevap')) this.#autoOpen(t); sid = this.#ensureActive().id; }
+    const kendiliginden = sid == null && role === 'seneschal' && urgency !== 'cevap';
+    if (sid == null) { if (role === 'sahip' || kendiliginden) this.#autoOpen(t, { kendiliginden }); sid = this.#ensureActive().id; }
     const r = this.db.prepare('INSERT INTO messages(ts, role, text, text_fold, channel, urgency, oturum) VALUES (?, ?, ?, ?, ?, ?, ?)').run(t, role, text, trFold(text ?? ''), channel, urgency, sid);
     this.db.prepare('UPDATE oturumlar SET updated = ? WHERE id = ?').run(t, sid);
+    // Sahibinin henuz yazmadigi sohbetin adi son bildirimdir ("Yeni sohbet" yigilmaz)
+    const sahipYazdi = () => Boolean(this.db.prepare("SELECT 1 FROM messages WHERE oturum = ? AND role = 'sahip' AND id != ? LIMIT 1").get(sid, Number(r.lastInsertRowid)));
+    if (kendiliginden && urgency && !sahipYazdi()) {
+      const b = bildirimBasligi(text);
+      if (b) this.db.prepare("UPDATE oturumlar SET baslik = ?, baslik_fold = ? WHERE id = ? AND baslik_kaynak = 'oto'").run(b, trFold(b), sid);
+    }
     if (role === 'sahip') {
       const b = autoTitle(text);
-      if (b) this.db.prepare("UPDATE oturumlar SET baslik = ?, baslik_fold = ? WHERE id = ? AND baslik_kaynak = 'oto' AND (baslik IS NULL OR baslik = '')").run(b, trFold(b), sid);
+      // Bildirimden gelen ad, sahibi anlamli bir sey yazinca onun sozune doner; "tamam" gibi kisa cevapta kalir
+      const degis = (text ?? '').trim().split(/\s+/).length >= 3 && !sahipYazdi() ? 1 : 0;
+      if (b) this.db.prepare("UPDATE oturumlar SET baslik = ?, baslik_fold = ? WHERE id = ? AND baslik_kaynak = 'oto' AND (baslik IS NULL OR baslik = '' OR ?)").run(b, trFold(b), sid, degis);
       // Projesi yoksa ve mesajda bilinen bir projenin adi geciyorsa oraya oturur (model cagrilmadan)
       const o = this.getSession(sid);
       if (o && !o.proje) { const p = projeBul(text, this.projects().map((x) => x.ad)); if (p) this.setSessionProject(sid, p, { kaynak: 'oto' }); }
@@ -600,9 +640,11 @@ export class Store {
     return this.getSession(id);
   }
   // Aktif oturumun son mesaji 3 saatten eskiyse ve son 3 saatte elle oturum secilmediyse yeni oturum acar
-  #autoOpen(t) {
+  // Kendiliginden mesaj, icinde yalniz bildirim olan sohbete eklenir: her hatirlatma ayri sohbet acmaz
+  #autoOpen(t, { kendiliginden = false } = {}) {
     const a = this.activeSession();
     if (!a) return;
+    if (kendiliginden && !this.db.prepare("SELECT 1 FROM messages WHERE oturum = ? AND role = 'sahip' LIMIT 1").get(a.id)) return;
     const sel = this.get('oturum_secildi_ts', 0);
     if (sel && t >= sel && t - sel < sessionGap()) return;
     const last = this.db.prepare('SELECT MAX(ts) AS ts FROM messages WHERE oturum = ?').get(a.id).ts;
@@ -656,6 +698,11 @@ export class Store {
     if (eski != null && eski !== o.id) this.#dropIfEmpty(eski);
     this.set('oturum_secildi_ts', this.now());
     return this.getSession(o.id);
+  }
+  // Kendiliginden konan ad (mind/proje-sec.js): sahibinin verdigi ad ya da bu arada degisen baslik ezilmez
+  autoRename(id, baslik, onceki) {
+    const b = cleanTitle(baslik, 40);
+    return b ? this.db.prepare("UPDATE oturumlar SET baslik = ?, baslik_fold = ? WHERE id = ? AND baslik_kaynak = 'oto' AND baslik IS ?").run(b, trFold(b), Number(id), onceki ?? null).changes > 0 : false;
   }
   renameSession(id, baslik) {
     const b = cleanTitle(baslik);

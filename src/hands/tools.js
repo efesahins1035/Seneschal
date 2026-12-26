@@ -38,6 +38,7 @@ import * as odakMod from '../mind/odak.js';
 import { ayar } from '../core/ayar.js';
 import * as misafir from '../mind/misafir.js';
 import { soylendi, ayniTutar } from '../mind/mola.js';
+import { izinsizGizleme, GIZLEME_METNI, yazmaKurali, kuralDuser, kuraliKaldirdi, kuralDuruyor, kaldirilmamisKural, hatirlatmaReddi } from '../mind/sahip-sozu.js';
 
 // Sahibin istedigi hatirlatma kurulduktan sonra dogrulanacak iki durum (oyun alani Persona 18, 2026-12-20):
 // "9da" sabah mi aksam mi belli degilken sabaha kuruldu; ayni saatte baska bir hatirlatma zaten var
@@ -350,10 +351,13 @@ export const tools = [
         const parca = kaynakMetin.length >= 40 && [...Array(Math.max(0, kaynakMetin.length - 39)).keys()].some((i) => i % 10 === 0 && b.includes(kaynakMetin.slice(i, i + 40)));
         if (parca) return 'Yazılmadı: mesajı aynen kopyalama; ne anlama geldiğini tek cümleyle özetle (ör. "Emre ile sert ama sevgi dolu şakalaşırlar").';
       }
+      if (izinsizGizleme(store, bilgi)) return `Yazılmadı. ${GIZLEME_METNI}`;
+      const kural = kaldirilmamisKural(store, bilgi);
+      if (kural) return `Yazılmadı. ${kuralDuruyor(kural.text)}`;
       const core = Boolean(cekirdek) && sahip;
       const acik = core && (acikIstekMi(ownerText) || GUVENLIK_NOTU.test(`${konu} ${bilgi}`));
       const kaynak = sahip ? (acik ? 'sahip_acik' : 'sahip_sohbet') : `olay:${trigger || 'bilinmiyor'}`;
-      const r = store.rememberDetay({ kind: tur, subject: konu, text: bilgi, core, kaynak });
+      const r = store.rememberDetay({ kind: tur, subject: konu, text: bilgi, core, kaynak, ayriTut: (eski) => kuralDuser(eski, bilgi) && !kuraliKaldirdi(store, eski) });
       // birlesmede eski metin modele gosterilir: duzeltme yutulmus olmasin
       return r.eski ? `Mevcut #${r.id} güncellendi (eskisi: '${r.eski}').` : `Hafızaya yazıldı (#${r.id}).`;
     },
@@ -371,6 +375,8 @@ export const tools = [
       // Persona 15: arka plan ayni kaydi 84 kez "duzeltti" (48'i ayni metin), iki kez kirpti; ev sahibinin adi kayboldu.
       // Ayni metin yazilmaz; sahip turu disinda eski metnin ozel adini ya da sayisini dusuren duzeltme yapilmaz.
       if (trFold(String(bilgi)).replace(/\s+/g, ' ').trim() === trFold(String(eski.text)).replace(/\s+/g, ' ').trim()) return `#${id} zaten böyle yazıyor; değişiklik yok.`;
+      if (!izinsizGizleme(store, eski.text) && izinsizGizleme(store, bilgi)) return `Güncellenmedi. ${GIZLEME_METNI}`;
+      if (kuralDuser(eski.text, bilgi) && !kuraliKaldirdi(store, eski.text, eski.updated)) return `Güncellenmedi. ${kuralDuruyor(eski.text)}`;
       if (trigger !== 'sahip') {
         // Persona 15: arka plan "Ada adi kesinlesti" kaydina "bu 8 Haziran'da soylendi" ekledi (7'siydi); kaynakta olmayan sayi eklenmez
         // Kaynak: eski kayit, tetikleyen olay ve sahibinin kayit acildigindan (en az son 30 gunden) beri soyledikleri
@@ -419,6 +425,12 @@ export const tools = [
       // Konu kayda girsin (arayuzde "Bir bilgiyi unuttu: <konu>"); silmeden once okunur
       const m = store.db.prepare('SELECT subject, text, updated FROM memories WHERE id = ?').get(Number(id));
       if (m) args.konu = (m.subject || m.text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      // "O saatte yazma" kurali: ayni kurali tasiyan baska kayit yoksa yalniz sahibi kaldirinca silinir
+      if (m && yazmaKurali(m.text) && !kuraliKaldirdi(store, m.text, m.updated)) {
+        const k = icerik(m.text);
+        const esi = store.db.prepare('SELECT text FROM memories WHERE id != ?').all(Number(id)).some((o) => yazmaKurali(o.text) && [...icerik(o.text)].some((x) => k.has(x)));
+        if (!esi) return `Silinmedi. ${kuralDuruyor(m.text)}`;
+      }
       // Arka plan bir bilginin son kopyasini silemez (Persona 15 #6: evlilik yildonumu "cift kayit" diye ard arda silindi,
       // sonuncusu da gitti). Silinebilir: baska kayit ayni bilgiyi tasiyorsa ya da sahibi kayittan sonra o konuda konustuysa.
       if (m && trigger && trigger !== 'sahip' && dusenAyrintilar(m.text, '').length) { // ayrinti (sayi, ozel ad) tasiyan kayit
@@ -476,9 +488,11 @@ export const tools = [
     tier: 'serbest', sahipOnly: true,
     run({ eylem_id, tepki, konu = '', ders, acik = false, tekrar_id }, { store }) {
       if (eylem_id) store.updateAction(Number(eylem_id), { feedback: tepki });
+      if (izinsizGizleme(store, ders)) return `Kaydedilmedi. ${GIZLEME_METNI}`;
       // Ayni ders yeniden: yeni kayit acilmaz, eskisi guncellenir ve pekisir (ikinci kez cikan ders yerlesir)
-      const eski = tekrar_id ? store.db.prepare("SELECT id FROM memories WHERE id = ? AND kind = 'tepki'").get(Number(tekrar_id)) : null;
+      const eski = tekrar_id ? store.db.prepare("SELECT id, text, updated FROM memories WHERE id = ? AND kind = 'tepki'").get(Number(tekrar_id)) : null;
       if (eski) {
+        if (kuralDuser(eski.text, ders) && !kuraliKaldirdi(store, eski.text, eski.updated)) return `Kaydedilmedi. ${kuralDuruyor(eski.text)}`;
         store.updateMemory(eski.id, ders);
         store.reinforce(eski.id, { kaynak: acik === true ? 'sahip_acik' : 'cikarim' });
         return 'Ders pekişti.';
@@ -526,6 +540,11 @@ export const tools = [
         const once = gate.store.db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND urgency = 'acil' AND ts >= ? ORDER BY id DESC LIMIT 10").all(gate.store.now() - 48 * 3600e3);
         if (once.some((m) => benzerMi(m.text, 0.4))) aciliyet = 'normal';
       }
+      // Sahibinin "bunu hatirlatma" dedigi is kendiliginden yeniden hatirlatilmaz; disaridan gelen yeni haber serbest
+      if (ilkAciliyet !== 'acil' && trigger !== 'sahip' && gate?.store && (!event || ['kendim', 'ritim', 'beklenti', 'saat', 'gorunum'].includes(event.source))) {
+        const red = hatirlatmaReddi(gate.store, mesaj);
+        if (red) return `Söylenmedi: sahibin bu konuda hatırlatma istemedi ("${red.text.slice(0, 80)}"). O yeniden isteyene kadar bırak.`;
+      }
       // Yillik gun hafizadaki gunu degilse "bugun" denmez (Persona 15 #6: 3 Ekim'deki dogum gunu 13-19 Ekim'de "bugun")
       if (trigger !== 'sahip' && gate?.store) {
         const yanlis = yanlisYillikGun(gate.store, mesaj);
@@ -564,7 +583,9 @@ export const tools = [
       // Donuste bir kez hatirlatma: sahibi yokken giden ve tepki almayan bildirim, donus aninda tekrar sayilmaz (ozet "tek
       // cumleyle haber ver" diyor, tekrar engeli ise susturuyordu). Donusten sonra soylenen yine sayilir: ikinci kez gitmez.
       const yoklukBasi = event?.source === 'ritim' && ['donus', 'gun_basi'].includes(event.kind) ? Number(event.data?.since) || 0 : 0;
-      const yokkenGitti = (m) => { if (!yoklukBasi || m.ts < yoklukBasi || m.ts > event.ts) return false; try { return !JSON.parse(m.meta || 'null')?.tepki; } catch { return true; } };
+      // Donusten hemen once (yarim saat) giden kurulu hatirlatma tazedir, yinelenmez (Persona 19: 09:00 hatirlatmasi 09:05'te yeniden)
+      const tazeHatirlatma = (m) => m.ts > event.ts - 30 * 60e3 && gate.store.db.prepare('SELECT sahibine FROM intentions WHERE sahibine IS NOT NULL AND due > ? AND due <= ?').all(m.ts - 3600e3, event.ts).some((n) => m.text.startsWith(n.sahibine));
+      const yokkenGitti = (m) => { if (!yoklukBasi || m.ts < yoklukBasi || m.ts > event.ts || tazeHatirlatma(m)) return false; try { return !JSON.parse(m.meta || 'null')?.tepki; } catch { return true; } };
       // Ayni hatirlatma 6 saat icinde ikinci kez gitmez (jüri sabahi 08:00, 09:30, 10:00 ayni mesaj); bekleyen sozler de sayilir
       // (Kisa mesajlar karsilastirilmaz: "Grupta 3 yeni mesaj" gibi ayri olaylar birbirine benzer gorunur)
       // Zamanli not da kapsanir (iki ayri not ayni soruyu iki kez sordurmasin); "hatirlatacagim" sozu tekrar sayilmaz
@@ -780,6 +801,8 @@ export const tools = [
         if (!t) throw new Error(`Bu zaman geçti: ${ne_zaman}. İleri bir tarih ver.`);
         for (let i = 0; due <= store.now() && i < 4000; i++) { const s = sonrakiTekrar(due, t); if (!s || s <= due) break; due = s; }
       }
+      const red = sahibine && trigger && trigger !== 'sahip' && hatirlatmaReddi(store, sahibine);
+      if (red) return `Kurulmadı: sahibin bu konuda hatırlatma istemedi ("${red.text.slice(0, 80)}").`;
       const yanlis = sahibine && trigger !== 'sahip' && yanlisYillikGun(store, sahibine, due);
       if (yanlis) return `Kurulmadı: hafızaya göre "${yanlis.metin}" (#${yanlis.id}); o gün değil. Tarihi hafızadan kontrol et.`;
       // Sahibi istemeden (arka plan) ayni saate ikinci sahip hatirlatmasi kurulmaz: Persona 14'te ic dusunce ertesi gece
