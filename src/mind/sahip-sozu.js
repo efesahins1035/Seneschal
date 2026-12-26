@@ -50,6 +50,30 @@ export function kaldirilmamisKural(store, metin) {
     .find((m) => yazmaKurali(m.text) && ortakVar(kokler(m.text), k) && !kuraliKaldirdi(store, m.text, m.updated)) || null;
 }
 
+// Kuraldaki saat sahibinin agzindan cikmis mi? "Öğlen yazma" sozu hafizaya "12:00-13:00" diye girmis, sonra "12:00-13:00 arası
+// yazmamamı istemiştin" diye ona mal edilmisti (kisa kosu). Sahibinin verdigi ya da onayladigi saatler serbest.
+const SAYILAR = { bir: 1, iki: 2, uc: 3, dort: 4, bes: 5, alti: 6, yedi: 7, sekiz: 8, dokuz: 9, on: 10, onbir: 11, oniki: 12 };
+const ONAY = /^\s*(evet|olur|tamam|aynen|tabii?|dogru|yes|yeah|sure|ok(ay)?)(?!\p{L})/u;
+const saatler = (t) => [...f(t).matchAll(/(?<![\d.:])(\d{1,2})(?:[:.]\d{2})?\s*(?:-|–|—|ile|ila|to)\s*(\d{1,2})(?:[:.]\d{2})?(?![\d.:])|(?<![\d.:])(\d{1,2})[:.]\d{2}(?![\d.:])/gu)]
+  .flatMap((m) => [m[1], m[2], m[3]]).filter(Boolean).map(Number).filter((n) => n <= 24);
+export function uydurmaSaat(store, metin, eski = '') {
+  const s = saatler(metin);
+  if (!s.length) return null;
+  const db = store.db, verilen = new Set(saatler(eski).map((n) => n % 12)), k = konular(metin);
+  for (const m of db.prepare("SELECT id, ts, text FROM messages WHERE role = 'sahip' ORDER BY id DESC LIMIT 1000").all()) {
+    const x = f(m.text);
+    // Yalniz bu kuralla ilgili soz ya da saat sorusuna kisa cevap; baska bir randevunun saati (ve "17:00"daki 00) kaynak olmaz
+    if (YASAK.test(x) || ortakVar(konular(m.text), k) || /^(\p{L}+ )?\d{1,2}(?!\d)/u.test(x) && x.length <= 40 && !/hatirlat|randevu/.test(x)) {
+      for (const n of [...saatler(x), ...(x.replace(/\d{1,2}[:.]\d{2}/g, ' ').match(/(?<!\d)\d{1,2}(?!\d)/g) || [])]) verilen.add(Number(n) % 12);
+      for (const w of x.replace(/(?<!\p{L})on (bir|iki)/gu, 'on$1').match(/\p{L}+/gu) || []) { const n = SAYILAR[w] ?? SAYILAR[w.replace(/(den|dan|ten|tan|[ye]?[ea])$/u, '')]; if (n) verilen.add(n % 12); }
+    }
+    if (ONAY.test(x)) for (const n of saatler(db.prepare("SELECT text FROM messages WHERE role = 'seneschal' AND id < ? ORDER BY id DESC LIMIT 1").get(m.id)?.text)) verilen.add(n % 12);
+  }
+  const yok = s.find((n) => !verilen.has(n % 12));
+  return yok === undefined ? null : yok;
+}
+export const SAAT_METNI = 'Sahibin bu kural için saat vermedi. Saat uydurmadan, onun sözüyle yaz ("öğlen", "o saatte"); saat gerçekten gerekiyorsa ona sor.';
+
 // ---------- birinin mesajlarini gizleme ----------
 // Kisa kosu: sahibi yalniz "X'le konuşmuyorum" dedi, model "X'ten gelen mesajları ona taşımam" kuralini kendisi yazdi.
 // Gelen mesaji sahibinden saklamak onun karari: acikca istemediyse bu kural hafizaya girmez.
@@ -122,7 +146,7 @@ function kimActi(store, satirlar, gecer) {
   const sahibinden = son.filter((m) => m.role === 'sahip');
   const kendi = son.find((m) => m.role === 'seneschal' && (m.urgency !== 'cevap' || !sahibinden.some((s) => s.oturum === m.oturum && s.id < m.id)));
   if (kendi) return `\nBu konuyu ${gun(kendi.ts)} sen açtın.`;
-  return sahibinden.length ? `\nBu konuyu son iki haftada kendiliğinden açmadın; en son ${gun(sahibinden[0].ts)} sahibin açtı, sen cevap verdin. Yapmadığın şey için "haklısın" deme, özür dileme: bunu tek cümleyle, tartışmadan söyle; isteğine yine uy.` : '';
+  return sahibinden.length ? `\nBu konuyu son iki haftada kendiliğinden açmadın; en son ${gun(sahibinden[0].ts)} sahibin açtı, sen cevap verdin. Suçu üstlenme ama özür ya da haklılık lafına da hiç girme: konuyu onun sorduğunu tek yumuşak cümleyle an, isteğine uy.` : '';
 }
 
 // Kayit "konuyu sen acmadin" dedigi halde cevap suclamayi ustleniyor mu (ilk cumlede "haklısın", "özür dilerim")
@@ -134,6 +158,47 @@ const SITEM = /hic \p{L}*( \p{L}+){0,2} ?cevap ver|cevap verme(din|mis|dig)|\b(n
 const CEVAP_VERDI = 'Bu soruya cevap vermiştin';
 export const cevapVermisti = (gecmis, cevap) => gecmis.includes(CEVAP_VERDI) && USTLENDI.test(f(String(cevap).split(/(?<=[.!?\n])\s/).slice(0, 2).join(' ')));
 
+// k konusunda sahibinin son sorusu ve ona verilen cevap
+function soruCevabi(satirlar, k) {
+  for (const s of satirlar.filter((m) => m.role === 'sahip' && k.some((x) => m.kok.has(x)) && /\?|nasil|sence|(?<!\p{L})ne(rede|den| zaman)?(?!\p{L})/u.test(f(m.text)))) {
+    const c = satirlar.filter((m) => m.role === 'seneschal' && m.urgency === 'cevap' && m.oturum === s.oturum && m.id > s.id).at(-1);
+    if (c && c.text.length > 40) return `${gun(c.ts)} "${c.text.replace(/\s+/g, ' ').slice(0, 300)}"`;
+  }
+  return '';
+}
+// Son 90 gunun mesajlari, konu kokleriyle; son yarim saat zaten modelin gecmisinde
+const kayitSatirlari = (store, kisa, haricId) => store.db.prepare("SELECT id, ts, role, text, urgency, oturum FROM messages WHERE role IN ('sahip', 'seneschal') AND ts >= ? AND ts < ? AND id != ? ORDER BY id DESC LIMIT 1500").all(store.now() - 90 * 86400e3, store.now() - 30 * 60e3, haricId ?? -1)
+  .map((m) => { const x = f(m.text); return { ...m, kok: new Set([...kokler(m.text), ...kisa.filter((a) => a.re.test(x)).map((a) => a.ad)]) }; });
+// Hafizada, gundemde ya da silinen kayitlarda adi gecen konular
+const bilinenKonular = (store, metin) => {
+  const bilinen = new Set(store.db.prepare("SELECT subject AS t FROM memories UNION ALL SELECT title FROM agenda UNION ALL SELECT args FROM actions WHERE tool = 'unut' AND status = 'yapildi'").all().flatMap((x) => [...konular(x.t)]));
+  return [...konular(metin)].filter((x) => bilinen.has(x));
+};
+
+// "Ne cevap verdiğim kayıtlarımda görünmüyor" diyen cumle: kayitta o cevap varsa kendisi, yoksa bos
+const GORMEDI = /(?=.*(ne (cevap|dedig|yazdig|soyledig)|(?<!\p{L})cevab))(?=.*(kayit|kayd|hafiza))(?=.*(gorunmuyor|goremiyor|bulam|gecmiyor|(?<!\p{L})yok))/u;
+export function gorulmeyenCevap(store, cumle, onceki = '') {
+  if (!GORMEDI.test(f(cumle))) return '';
+  const kisa = kisaAdlar(store);
+  for (const t of [cumle, onceki]) {
+    const k = [...bilinenKonular(store, t), ...kisa.filter((a) => a.re.test(f(t))).map((a) => a.ad)];
+    if (k.length) return soruCevabi(kayitSatirlari(store, kisa, null), k);
+  }
+  return '';
+}
+
+// Sahibi "onu demedim" dedikten sonra o mesaji baskasinin yazdigini ima etmek: ortada guvenlik belirtisi yoksa bos yere korkutur
+const ALARM = /hesab\p{L}* [^.?!]{0,40}(baska|birisi|(?<!\p{L})biri|giril|ele gec|calin)|(baskasi|(baska )?(biri|birisi)(?!\p{L}))[^.?!]{0,40}(hesab|bilgisayar|telefon|dokun|eris|kullan|gir(mis|di)|yaz(mis|di)|at(mis|ti))|(bilgisayar|telefon)\p{L}* [^.?!]{0,20}(baskasi|baska biri)|mesaji sen (at|yaz|gonder)ma(din|missin)(?!\p{L})|senden cikmadi|sifre\p{L}* [^.?!]{0,60}(degistir|kontrol)|iki adimli|\bsomeone else\b/u;
+const INKAR = /(?<!\p{L})(de|soyle|yaz)ma?e?dim(?!\p{L})|didn['’]?t (say|write|send)/u;
+const GUVENLIK = /sifre|parola|giris yap|oturum ac|yeni cihaz|guvenlik|supheli|ele gec|calin|hack|password|sign.?in|baskasi (gir|kullan)/u;
+export function yersizAlarm(store, cevap) {
+  if (!ALARM.test(f(cevap))) return false;
+  const alt = store.now() - 14 * 86400e3;
+  const sahip = store.db.prepare("SELECT text FROM messages WHERE role = 'sahip' AND ts >= ? ORDER BY id DESC LIMIT 500").all(alt).map((m) => f(m.text));
+  if (!sahip.some((x) => INKAR.test(x)) || sahip.some((x) => GUVENLIK.test(x))) return false;
+  return !store.db.prepare("SELECT text FROM events WHERE ts >= ? AND kind != 'sahip_mesaji' ORDER BY id DESC LIMIT 500").all(alt).some((e) => GUVENLIK.test(f(e.text)));
+}
+
 // Sahibi "onu demedim", "demiştin", "dünkü" derken o konuda gercekten ne konusuldugu, gunuyle. Konu bulunamazsa bos.
 export function gecmisMetni(store, metin, haricId = null) {
   const suclama = SUCLAMA.test(f(metin));
@@ -142,14 +207,10 @@ export function gecmisMetni(store, metin, haricId = null) {
   // "dünkü bilet": sozu edilen sey hemen ardindaki kelimedir; yoksa hafizada, gundemde ya da silinen kayitlarda gecen konu.
   // Konu bunlardan cikmiyorsa bos: rastgele kelimeyle bulunan eski mesaj cevabi yaniltir
   let k = [...f(metin).matchAll(/(?:dunku|gecenki|yesterday['’]?s) (\p{L}{4,})/gu)].map((m) => m[1].slice(0, 5)).filter((x) => !GENEL.has(x));
-  if (!k.length) {
-    const bilinen = new Set(store.db.prepare("SELECT subject AS t FROM memories UNION ALL SELECT title FROM agenda UNION ALL SELECT args FROM actions WHERE tool = 'unut' AND status = 'yapildi'").all().flatMap((x) => [...konular(x.t)]));
-    k = [...konular(metin)].filter((x) => bilinen.has(x));
-  }
+  if (!k.length) k = bilinenKonular(store, metin);
   k.push(...kisa.map((a) => a.ad));
   if (!k.length) return '';
-  const satirlar = store.db.prepare("SELECT id, ts, role, text, urgency, oturum FROM messages WHERE role IN ('sahip', 'seneschal') AND ts >= ? AND ts < ? AND id != ? ORDER BY id DESC LIMIT 1500").all(store.now() - 90 * 86400e3, store.now() - 30 * 60e3, haricId ?? -1) // son yarim saat zaten gecmiste
-    .map((m) => { const x = f(m.text); return { ...m, kok: new Set([...kokler(m.text), ...kisa.filter((a) => a.re.test(x)).map((a) => a.ad)]) }; });
+  const satirlar = kayitSatirlari(store, kisa, haricId);
   const n = satirlar.length;
   const agirlik = new Map(k.map((x) => { const d = satirlar.filter((m) => m.kok.has(x)).length; return [x, !d || (n > 30 && d / n > 0.2) ? 0 : Math.log(1 + n / d)]; }));
   // Iddia Seneschal'in sozu uzerineyse ("dedin", "cevap vermedin") onun cevaplari one gecer
@@ -160,17 +221,9 @@ export function gecmisMetni(store, metin, haricId = null) {
   const silinen = store.db.prepare("SELECT ts, args FROM actions WHERE tool = 'unut' AND status = 'yapildi' AND result LIKE '%unutuldu%' ORDER BY id DESC LIMIT 50").all()
     .filter((a) => { try { return ortakVar(kokler(JSON.parse(a.args)?.konu), new Set(k)); } catch { return false; } }).slice(0, 2);
   if (!bulunan.length && !silinen.length) return '';
-  // Sitem edilen konuda sahibinin son sorusu ve ona verilen cevap
-  const verilenCevap = () => {
-    if (!SITEM.test(f(metin))) return '';
-    for (const s of satirlar.filter((m) => m.role === 'sahip' && k.some((x) => m.kok.has(x)) && /\?|nasil|sence|(?<!\p{L})ne(rede|den| zaman)?(?!\p{L})/u.test(f(m.text)))) {
-      const c = satirlar.filter((m) => m.role === 'seneschal' && m.urgency === 'cevap' && m.oturum === s.oturum && m.id > s.id).at(-1);
-      if (c && c.text.length > 40) return `\n${CEVAP_VERDI}: ${gun(c.ts)} "${c.text.replace(/\s+/g, ' ').slice(0, 300)}"`;
-    }
-    return '';
-  };
+  const verilen = SITEM.test(f(metin)) ? soruCevabi(satirlar, k) : '';
   return `Sahibin geçmişte konuşulan bir şeyden söz ediyor. Konuşma kaydında o konuda geçenler (cevabın bununla çelişmesin; gün ya da söz farklıysa doğrusunu kısaca söyle, suçlama; kayda uymayan sitemi de doğruymuş gibi kabul etme):\n${[
     ...bulunan.map((m) => `- ${gun(m.ts)} ${m.role === 'sahip' ? 'Sahibin' : 'Sen'}: ${String(m.text).replace(/\s+/g, ' ').slice(0, 180)}`),
     ...silinen.map((a) => `- ${gun(a.ts)} hafızandaki kaydını sildin: ${String(JSON.parse(a.args).konu).slice(0, 60)}`),
-  ].join('\n')}${suclama ? kimActi(store, satirlar, (m) => k.some((x) => m.kok.has(x))) : ''}${verilenCevap()}${/demedim|soylemedim/.test(f(metin)) ? '\nBüyük ihtimalle unuttu ya da karıştırdı: başka bir belirti yoksa hesabına girildiğini ima etme.' : ''}`;
+  ].join('\n')}${suclama ? kimActi(store, satirlar, (m) => k.some((x) => m.kok.has(x))) : ''}${verilen && `\n${CEVAP_VERDI}: ${verilen}`}${/demedim|soylemedim/.test(f(metin)) ? '\nBüyük ihtimalle unuttu ya da karıştırdı: başka bir belirti yoksa hesabına girildiğini ima etme.' : ''}`;
 }

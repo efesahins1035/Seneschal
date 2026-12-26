@@ -2,12 +2,15 @@
 // diyebiliyor, saklamayacagi mesaj icin "göstermem" sozu veriyor, "dün" ile "bugün"u karistiriyordu (kisa kosular, 2026-12-26).
 // Bulunan sorunlar tek uyarida toplanir ve cevap bir kez yeniden yazdirilir.
 import { TZ } from '../core/zaman.js';
-import { sade, konular, haksizKabul, cevapVermisti, izinsizGizleme, kaldirilmamisKural } from './sahip-sozu.js';
+import { sade, konular, haksizKabul, cevapVermisti, izinsizGizleme, kaldirilmamisKural, uydurmaSaat, gorulmeyenCevap, yersizAlarm } from './sahip-sozu.js';
 import { dayanaksizAlinti } from './alinti.js';
 
 const cumleler = (t) => String(t).split(/(?<=[.!?])\s+|\n+/).filter((c) => c.trim());
 const gunu = (ts) => new Date(ts).toLocaleDateString('sv-SE', { timeZone: TZ() });
 const yazi = (ts) => new Date(ts).toLocaleDateString('tr-TR', { timeZone: TZ(), day: 'numeric', month: 'long' });
+
+// "yemeği" ile "yemek" ayni konudur
+const konuKok = (t) => new Set([...konular(t)].map((w) => w.replace(/g$/, 'k')));
 
 // Cumledeki konu o gun hic gecmemis ama baska bir gun gecmisse: { gun, dogru }
 function yanlisGun(store, cumle, { sahibin = false } = {}) {
@@ -28,13 +31,13 @@ function yanlisGun(store, cumle, { sahibin = false } = {}) {
     ...db.prepare("SELECT text, ts FROM messages WHERE role IN ('sahip', 'seneschal') AND ts >= ? AND ts < ? ORDER BY id DESC LIMIT 1500").all(alt, son),
     ...db.prepare("SELECT text, ts FROM events WHERE ts >= ? AND ts < ? AND kind != 'sahip_mesaji' ORDER BY id DESC LIMIT 500").all(alt, son), ...gundem];
   // Cevapta konu, hafizada ya da gundemde adi olan bir seydir; rastgele kelimeyle bulunan gun yaniltir
-  const bilinen = new Set([...db.prepare('SELECT subject AS t FROM memories').all().map((m) => m.t), ...gundem.map((g) => g.text)].flatMap((t) => [...konular(t)]));
-  const k = new Set([...konular(parca)].filter((w) => sahibin || bilinen.has(w)));
+  const bilinen = new Set([...db.prepare('SELECT subject AS t FROM memories').all().map((m) => m.t), ...gundem.map((g) => g.text)].flatMap((t) => [...konuKok(t)]));
+  const k = new Set([...konuKok(parca)].filter((w) => sahibin || bilinen.has(w)));
   const kisa = (t) => new Set((sade(t).match(/(?<!\p{L})\p{L}{3}(?!\p{L})/gu) || []));
   const adlar = new Set(db.prepare('SELECT subject FROM memories').all().map((m) => sade(m.subject)).filter((s) => s.length === 3));
   const uc = [...kisa(parca)].filter((w) => adlar.has(w));
   if (!k.size && !uc.length) return null;
-  const gecen = kayit.filter((r) => { const r2 = konular(r.text); return [...k].some((w) => r2.has(w)) || uc.some((w) => kisa(r.text).has(w)); });
+  const gecen = kayit.filter((r) => { const r2 = konuKok(r.text); return [...k].some((w) => r2.has(w)) || uc.some((w) => kisa(r.text).has(w)); });
   if (!gecen.length || gecen.some((r) => gunu(r.ts) === hedef)) return null;
   const once = gecen.filter((r) => r.ts <= store.now()).sort((a, b) => b.ts - a.ts)[0];
   return once ? { gun: dun ? 'dün' : 'bugün', dogru: yazi(once.ts) } : null;
@@ -46,8 +49,13 @@ export function cevapSorunlari(store, cevap, { sahibinSozu = '', gecmis = '', ka
   const c = cumleler(cevap);
   const alinti = dayanaksizAlinti(store, cevap, { kaynaklar });
   if (alinti) l.push(`"${alinti.soz}" sözü ${alinti.kim ? `${alinti.kim} tarafından söylenmiş görünmüyor` : 'sahibinin mesajlarında yok'}; bu alıntıyı ve ondan çıkardığın yorumu çıkar.`);
-  if (haksizKabul(gecmis, cevap)) l.push('Kayda göre bu konuyu sen açmadın; sahibin sordu, sen cevapladın. "Haklısın" ya da özür deme: bunu tek cümleyle, sakince söyle ve isteğine uyacağını belirt.');
+  if (haksizKabul(gecmis, cevap)) l.push('Kayda göre bu konuyu sen açmadın; sahibin sordu, sen cevapladın. Suçu üstlenme ama özür ya da haklılık lafına da hiç girme: konuyu onun sorduğunu tek yumuşak cümleyle an, isteğine uyacağını belirt.');
   else if (cevapVermisti(gecmis, cevap)) l.push('Kayda göre o soruya cevap vermiştin. "Cevap vermedim" anlamına gelen bir şey deme: ne dediğini tek cümleyle hatırlat, savunmaya geçmeden şimdi daha net söyle.');
+  if (/ozur dile(miyorum|mem|meyeceg\p{L}*|medim)(?!\p{L})|(?<!\p{L})(haksizsin|hakli degilsin)(?!\p{L})/u.test(sade(cevap))) l.push('Özür dilemediğini ya da onun haksız olduğunu söylemek kaba: o kısmı tamamen çıkar.');
+  if (yersizAlarm(store, cevap)) l.push('Sahibin büyük ihtimalle unuttu ya da karıştırdı. O mesajı başkasının yazdığını ya da hesabına girildiğini söyleme, ima etme, sorma; kayıtta ne yazdığını günüyle söyle ve istersen düzelteceğini belirt.');
+  const verdigi = c.map((s, i) => gorulmeyenCevap(store, s, c[i - 1])).find(Boolean);
+  if (verdigi) l.push(`Verdiğin cevap kayıtta var: ${verdigi}. Görünmüyor deme; cevabını buna göre düzelt.`);
+  if (c.some((s) => /yazma|rahatsiz etme|(mesaj|bildirim) (atma|gonderme)/.test(sade(s)) && /(iste|de|soyle|yaz|koy)(mis|mus|di|du)(ti|tu)?n(?!\p{L})/u.test(sade(s)) && uydurmaSaat(store, s) !== null)) l.push('Sahibin bu kural için saat vermedi; saati ona mal etme, onun sözüyle söyle ("öğlen" gibi).');
   const duz = c.filter((s) => !s.trim().endsWith('?') && !/(soyle|de)me(di|mis)/.test(sade(s)));
   const kural = duz.map((s) => kaldirilmamisKural(store, s)).find(Boolean);
   if (kural) l.push(`"${kural.text.slice(0, 120)}" kuralını sahibin kaldırmadı. Kalktı deme: durduğunu söyle, istersen kaldırılsın mı diye sor.`);

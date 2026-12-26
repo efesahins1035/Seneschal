@@ -224,3 +224,68 @@ test('bildirim başlığı kısa kalır, sayı ve saat ortadan bölünmez', () =
   assert.equal(bildirimBasligi("Selin'in 42.000 TL'lik fren balatası siparişi vardı, 10 Mart süresi geçti"), "Selin'in 42.000 TL'lik fren balatası…");
   assert.equal(bildirimBasligi("Selin'den WhatsApp geldi: toptancı ödeme bekliyor."), "Selin'den WhatsApp geldi");
 });
+
+test('cevap denetimi: inkârda "hesabına biri girmiş" alarmı verilmez; güvenlik belirtisi varsa serbest', () => {
+  const k = kur('2027-03-22T19:00:00+03:00');
+  k.sahip('selinle barıştık haberin olsun');
+  k.git('2027-03-25T11:20:00+03:00');
+  const alarm = ['Sen demediysen demektir ki o mesajı sen atmadın.', 'O akşam bilgisayarında başka biri olmuş olabilir mi?', 'Ya unuttun ya da o saatte hesabına başka biri dokundu.', 'WhatsApp şifreni ve iki adımlı doğrulamayı kontrol etmeni öneririm.'];
+  // Inkar yoksa denetim karismaz
+  for (const c of alarm) assert.deepEqual(cevapSorunlari(k.store, c), [], c);
+  k.sahip('ne barışı ben sana onu demedim ki');
+  for (const c of alarm) assert.match(cevapSorunlari(k.store, c).join(), /unuttu ya da karıştırdı/, c);
+  for (const c of ['22 Mart akşamı "selinle barıştık haberin olsun" yazmışsın; yanlışsa düzeltirim.', 'Onu senin yazmadığını söyledin, o yüzden notu belirsiz bıraktım.']) assert.deepEqual(cevapSorunlari(k.store, c), [], c);
+  k.store.addEvent({ source: 'eposta', kind: 'mesaj', text: 'Hesabınıza yeni cihazdan giriş yapıldı.' });
+  for (const c of alarm) assert.deepEqual(cevapSorunlari(k.store, c), [], c);
+});
+
+test('kuraldaki saat uydurulmaz: hafızaya da cevaba da girmez; verilen ya da onaylanan saat girer', async () => {
+  const k = kur('2027-03-03T21:30:00+03:00');
+  const gate = new Gate({ store: k.store, say: async () => ({}) });
+  const yaz = async (ad, args) => (await gate.execute(ad, args, { trigger: 'sahip' })).text;
+  const kural = 'Öğlen 12:00-13:00 arası ona bir şey yazma.';
+  const soz = "3 Mart'ta öğlen 12:00-13:00 arası sana yazmamamı istemiştin.";
+  // Baska bir isin saati kaynak sayilmaz ("17:00" icindeki 00, "bir saat önce")
+  k.sahip('19 mart 17:00 muhasebeci randevum var bir saat önce hatırlat');
+  k.sahip('öğlenleri dışarda yiyorum o saatte bişey yazma');
+  assert.match(await yaz('tepki_kaydet', { tepki: 'olumsuz', konu: 'öğlen', ders: 'Öğlen saatlerinde (yaklaşık 12.00–13.30) ona hiçbir şey yazma.' }), /saat vermedi/);
+  assert.match(await yaz('hatirla', { tur: 'tercih', konu: 'Öğlen', bilgi: kural }), /saat vermedi/);
+  assert.match(await yaz('tepki_kaydet', { tepki: 'olumsuz', konu: 'öğlen', ders: kural }), /saat vermedi/);
+  assert.match(await yaz('hatirla', { tur: 'tercih', konu: 'Öğlen', bilgi: 'Öğlenleri ona bir şey yazma.' }), /yazıldı/);
+  const id = k.store.allMemories()[0].id;
+  assert.match(await yaz('hafizayi_guncelle', { id, bilgi: kural }), /saat vermedi/);
+  assert.match(cevapSorunlari(k.store, soz).join(), /saat vermedi/);
+  k.ben('12:00-13:00 arası mı?');
+  k.sahip('evet');
+  assert.deepEqual(cevapSorunlari(k.store, soz), []);
+  assert.match(await yaz('hafizayi_guncelle', { id, bilgi: kural }), /güncellendi/);
+  for (const s of ['öğlen 12-1 arası yazma', 'öğlen on iki bir arası yazma', 'öğlen 12:00 ile 13:00 arası bana yazma', '12-13 arası']) {
+    const y = kur();
+    y.sahip(s);
+    assert.deepEqual(cevapSorunlari(y.store, soz), [], s);
+  }
+});
+
+test('cevap denetimi: "ne cevap verdiğim görünmüyor" denince kayıttaki cevap verilir; gerçekten yoksa serbest', () => {
+  const k = kur('2027-03-27T20:00:00+03:00');
+  k.store.remember({ kind: 'iliski', subject: 'Ece', text: 'Ece arkadaşı.' });
+  const o = k.sahip('Ece ile aramız nasıl sence').oturum ?? k.store.db.prepare('SELECT oturum FROM messages').get().oturum;
+  const c = "Ece'yi 27 Mart akşamı sormuştun; orada ne cevap verdiğim kayıtlarımda görünmüyor.";
+  k.git('2027-03-29T21:00:00+03:00');
+  assert.deepEqual(cevapSorunlari(k.store, c), []);
+  k.store.db.prepare("INSERT INTO messages(ts, role, text, channel, urgency, oturum) VALUES (?, 'seneschal', 'Bence iyi gidiyor, ilk adımı onun atması iyi bir işaret.', 'web', 'cevap', ?)").run(Date.parse('2027-03-27T20:01:00+03:00'), o);
+  assert.match(cevapSorunlari(k.store, c).join(), /kayıtta var: 27 Mart.*Bence iyi gidiyor/);
+  assert.deepEqual(cevapSorunlari(k.store, 'Kayıtlarımda uçak biletiyle ilgili bir şey yok.'), []);
+});
+
+test('cevap denetimi: "özür dilemiyorum" gibi kaba savunma çıkarılır; ekli yazım yanlış gün sayılmaz', () => {
+  const k = kur('2027-03-03T21:30:00+03:00');
+  assert.match(cevapSorunlari(k.store, 'Kendiliğinden açmadığım için özür dilemiyorum.').join(), /kaba/);
+  assert.deepEqual(cevapSorunlari(k.store, 'Özür dilerim, bunu ben karıştırdım.'), []);
+  k.store.remember({ kind: 'aliskanlik', subject: 'Öğle yemeği', text: 'Öğlenleri dışarıda yiyor.' });
+  k.ben('Tamam, öğle yemeğinde yazmam.');
+  k.git('2027-03-14T21:30:00+03:00');
+  k.sahip('öğlen yemek getircem artık evden');
+  k.git('2027-03-15T21:00:00+03:00');
+  assert.deepEqual(cevapSorunlari(k.store, 'Dün artık yemeği evden getirdiğini söyledin.'), []);
+});
