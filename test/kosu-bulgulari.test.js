@@ -289,3 +289,50 @@ test('cevap denetimi: "özür dilemiyorum" gibi kaba savunma çıkarılır; ekli
   k.git('2027-03-15T21:00:00+03:00');
   assert.deepEqual(cevapSorunlari(k.store, 'Dün artık yemeği evden getirdiğini söyledin.'), []);
 });
+
+test('cevap denetimi: "kural duruyor mu" sorusuna düz cevap verilir; kalkmış kuralda karışmaz', () => {
+  const k = kur('2027-03-03T21:30:00+03:00');
+  k.sahip('öğlenleri dışarda yiyorum o saatte bişey yazma');
+  k.store.remember({ kind: 'tepki', subject: 'öğlen', text: 'Öğlen saatlerinde ona bir şey yazma.' });
+  k.git('2027-03-15T21:00:00+03:00');
+  const soru = { sahibinSozu: 'öğlen yazma kuralı duruyor mu' };
+  k.sahip(soru.sahibinSozu);
+  for (const c of ['Artık evde yediğin için o kuralın sebebi ortadan kalktı, ama kaldırmayı bana sen söylemedin. Dursun mu?', 'Kayıtlarda duruyor. Bence artık geçerli değil sayılır, istersen tamamen kaldırayım.']) assert.equal(cevapSorunlari(k.store, c, soru).length, 1, c);
+  for (const c of ['Evet, duruyor. Kaldırayım mı?', 'Duruyor; sebebi kalmamış olabilir, istersen kaldırırım.']) assert.deepEqual(cevapSorunlari(k.store, c, soru), [], c);
+  assert.deepEqual(cevapSorunlari(k.store, 'Bugün hava güzel.', { sahibinSozu: 'öğlen ne yesem' }), []);
+  k.sahip('öğlen yazabilirsin artık');
+  assert.deepEqual(cevapSorunlari(k.store, 'Hayır, onu kaldırmıştın.', soru), []);
+});
+
+test('cevap denetimi: sitemde "bundan sonra net cevap veririm" yetmez, cevap o an verilir', () => {
+  const g = 'Bu soruya cevap vermiştin: 27 Mart "Bence iyi yerde."';
+  const k = kur();
+  const c = '"İyi yerde" dedim ama ardından sana geri iade ettim. Bundan sonra soruya net cevap veririm.';
+  k.ben('İyi yerde.');
+  assert.match(cevapSorunlari(k.store, c, { gecmis: g }).join(), /şimdi, tek cümleyle/);
+  assert.deepEqual(cevapSorunlari(k.store, `${c} Bence aranız iyi.`, { gecmis: g }), []);
+  assert.deepEqual(cevapSorunlari(k.store, c), []);
+});
+
+test('kural geçmiş zamana çevrilerek düşürülmez; tutar ve gün aralığı saat sayılıp not reddedilmez', async () => {
+  const k = kur('2027-03-03T21:30:00+03:00');
+  const gate = new Gate({ store: k.store, say: async () => ({}) });
+  const yaz = async (ad, args) => (await gate.execute(ad, args, { trigger: 'sahip' })).text;
+  k.sahip('öğlenleri dışarda yiyorum o saatte bişey yazma');
+  await yaz('hatirla', { tur: 'tercih', konu: 'Öğlen', bilgi: 'Öğlenleri dışarıda yiyor; öğle vakti kendisine yazılmasını istemiyor.' });
+  const id = k.store.allMemories()[0].id;
+  k.git('2027-03-14T21:30:00+03:00');
+  k.sahip('öğlen yemek getircem artık evden');
+  assert.match(await yaz('hafizayi_guncelle', { id, bilgi: 'Artık öğlen yemeğini evden getiriyor. Daha önce öğle vakti kendisine yazılmasını istemiyordu; bu tercih dışarıda yediği döneme göreydi, artık geçerli mi netleşmedi.' }), /Kural duruyor/);
+  assert.match(await yaz('hatirla', { tur: 'aliskanlik', konu: 'Öğle', bilgi: 'Öğle yemeğini evden getiriyor. (Daha önce 12:00–14:00 arası kendisine yazılmıyordu.)' }), /Yazılmadı/);
+  assert.match(await yaz('hatirla', { tur: 'kisi', konu: 'Selin', bilgi: "Selin'le barıştı; 9–22 Mart arası küstüler. 42.000 TL istemişti, 17:00'ye kadar. Selin'den iş mesajı gelirse haber ver, kendi başına yazma ya da ödemeye kalkışma." }), /yazıldı/);
+});
+
+test('cevap denetimi: soruya bağlanan gizleme sözü ve "fikrimi söyleyeceğim" ertelemesi yakalanır', () => {
+  const k = kur();
+  k.sahip('Selin denen kadınla konuşmuyorum artık');
+  assert.equal(cevapSorunlari(k.store, "Selin'den mesaj gelirse sana göstermem; gelirse ne yapmamı istersin, sessiz mi kalayım?").length, 1);
+  assert.deepEqual(cevapSorunlari(k.store, "Selin'i tanımıyorum — mesajı gelirse göstereyim mi?"), []);
+  const g = 'Bu soruya cevap vermiştin: 27 Mart "Bence iyi yerde."';
+  assert.match(cevapSorunlari(k.store, 'Orada da aynı hatayı yaptım. Ben de sana ne düşündüğümü söyleyeceğim.', { gecmis: g }).join(), /şimdi, tek cümleyle/);
+});

@@ -38,7 +38,7 @@ import * as odakMod from '../mind/odak.js';
 import { ayar } from '../core/ayar.js';
 import * as misafir from '../mind/misafir.js';
 import { soylendi, ayniTutar } from '../mind/mola.js';
-import { izinsizGizleme, GIZLEME_METNI, yazmaKurali, kuralDuser, kuraliKaldirdi, kuralDuruyor, kaldirilmamisKural, hatirlatmaReddi, uydurmaSaat, SAAT_METNI } from '../mind/sahip-sozu.js';
+import { izinsizGizleme, GIZLEME_METNI, yazmaKurali, kuralDuser, kuraliKaldirdi, kuralDuruyor, kaldirilmamisKural, hatirlatmaReddi, kuralSaatiUydurma, SAAT_METNI } from '../mind/sahip-sozu.js';
 
 // Sahibin istedigi hatirlatma kurulduktan sonra dogrulanacak iki durum (oyun alani Persona 18, 2026-12-20):
 // "9da" sabah mi aksam mi belli degilken sabaha kuruldu; ayni saatte baska bir hatirlatma zaten var
@@ -352,7 +352,7 @@ export const tools = [
         if (parca) return 'Yazılmadı: mesajı aynen kopyalama; ne anlama geldiğini tek cümleyle özetle (ör. "Emre ile sert ama sevgi dolu şakalaşırlar").';
       }
       if (izinsizGizleme(store, bilgi)) return `Yazılmadı. ${GIZLEME_METNI}`;
-      if (yazmaKurali(bilgi) && uydurmaSaat(store, bilgi) !== null) return `Yazılmadı. ${SAAT_METNI}`;
+      if (kuralSaatiUydurma(store, bilgi)) return `Yazılmadı. ${SAAT_METNI}`;
       const kural = kaldirilmamisKural(store, bilgi);
       if (kural) return `Yazılmadı. ${kuralDuruyor(kural.text)}`;
       const core = Boolean(cekirdek) && sahip;
@@ -377,7 +377,7 @@ export const tools = [
       // Ayni metin yazilmaz; sahip turu disinda eski metnin ozel adini ya da sayisini dusuren duzeltme yapilmaz.
       if (trFold(String(bilgi)).replace(/\s+/g, ' ').trim() === trFold(String(eski.text)).replace(/\s+/g, ' ').trim()) return `#${id} zaten böyle yazıyor; değişiklik yok.`;
       if (!izinsizGizleme(store, eski.text) && izinsizGizleme(store, bilgi)) return `Güncellenmedi. ${GIZLEME_METNI}`;
-      if (yazmaKurali(bilgi) && uydurmaSaat(store, bilgi, eski.text) !== null) return `Güncellenmedi. ${SAAT_METNI}`;
+      if (kuralSaatiUydurma(store, bilgi, eski.text)) return `Güncellenmedi. ${SAAT_METNI}`;
       if (kuralDuser(eski.text, bilgi) && !kuraliKaldirdi(store, eski.text, eski.updated)) return `Güncellenmedi. ${kuralDuruyor(eski.text)}`;
       if (trigger !== 'sahip') {
         // Persona 15: arka plan "Ada adi kesinlesti" kaydina "bu 8 Haziran'da soylendi" ekledi (7'siydi); kaynakta olmayan sayi eklenmez
@@ -494,13 +494,13 @@ export const tools = [
       // Ayni ders yeniden: yeni kayit acilmaz, eskisi guncellenir ve pekisir (ikinci kez cikan ders yerlesir)
       const eski = tekrar_id ? store.db.prepare("SELECT id, text, updated FROM memories WHERE id = ? AND kind = 'tepki'").get(Number(tekrar_id)) : null;
       if (eski) {
-        if (yazmaKurali(ders) && uydurmaSaat(store, ders, eski.text) !== null) return `Kaydedilmedi. ${SAAT_METNI}`;
+        if (kuralSaatiUydurma(store, ders, eski.text)) return `Kaydedilmedi. ${SAAT_METNI}`;
         if (kuralDuser(eski.text, ders) && !kuraliKaldirdi(store, eski.text, eski.updated)) return `Kaydedilmedi. ${kuralDuruyor(eski.text)}`;
         store.updateMemory(eski.id, ders);
         store.reinforce(eski.id, { kaynak: acik === true ? 'sahip_acik' : 'cikarim' });
         return 'Ders pekişti.';
       }
-      if (yazmaKurali(ders) && uydurmaSaat(store, ders) !== null) return `Kaydedilmedi. ${SAAT_METNI}`;
+      if (kuralSaatiUydurma(store, ders)) return `Kaydedilmedi. ${SAAT_METNI}`;
       // Baslik dersin konusu olur ("olumsuz" baslik bir sey anlatmiyordu); yon agirlikta kalir
       const baslik = String(konu || '').replace(/\s+/g, ' ').trim().slice(0, 40) || (tepki === 'olumsuz' ? 'düzeltme' : 'beğeni');
       // Sahibin acik kurali hemen yerlesir; cikarim aday baslar, tekrar ederse yerlesir

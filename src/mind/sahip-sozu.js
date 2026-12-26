@@ -14,8 +14,9 @@ const ortakVar = (a, b) => [...a].some((k) => b.has(k));
 
 // ---------- "o saatte yazma" kurali ----------
 const YASAK = /(?<!\p{L})(yazma(m|yin|yacag\p{L}*)?(?!\p{L})(?! (tarzi|isi|dersi|odevi|aliskanlig))|yazilma\p{L}* istemi|yazilmasin|yazilmamasi|yazma(mi|ni|sini) istemi|rahatsiz (etme(m|yin|yeceg\p{L}*)?(?!\p{L})|edilme\p{L}* istemi)|(mesaj|bildirim) (atma|gonderme|yollama)(m|yin)?(?!\p{L})|(mesaj|bildirim) istemi|(beni|onu|kendisini) arama(m|yin)?(?!\p{L})|sessiz kal\p{L}*)|\b(don['’]?t|do not|never|not to) (text|message|write|notify|disturb|call|bother)|\bno (messages|notifications|calls)\b/u;
-const VAKIT = /oglen|ogle|gece|sabah|aksam|o saat|toplanti|(?<!\p{L})ders|hafta ?sonu|mesai|uyku|cumartesi|pazar|(den|dan|ten|tan) (once|sonra)|\d{1,2}[:.]\d{2}|\b(noon|lunch|night|morning|evening|afternoon|meetings?|weekends?|class|after|before|during)\b/u;
-const KALKTI = /gecerli degil|gecersiz|(?<!\p{L})kalkt|kaldir(il)?d|kural\p{L}* iptal|artik (\p{L}+ ){0,3}yaz(abil|il)|no longer (applies|valid)|(was|is) (lifted|removed)|can (now )?(text|message|write)/u;
+const VAKIT = /oglen|ogle|gece|sabah|aksam|o saat|toplanti|(?<!\p{L})ders|hafta ?sonu|mesai|uyku|cumartesi|pazar|(den|dan|ten|tan) (once|sonra)|(?<!\d)\d{1,2}[:.]\d{2}(?!\d)|\b(noon|lunch|night|morning|evening|afternoon|meetings?|weekends?|class|after|before|during)\b/u;
+// "Eskiden yazılmasını istemiyordu" da kurali kalkmis gibi yazmaktir (kisa kosu: kural boyle dustu)
+const KALKTI = /istemiyordu(?!\p{L})|(eskiden|daha once)[^.!?]{0,80}(istemisti|istiyordu|yazilmiyordu)(?!\p{L})|kisit\p{L}* yok|gecerli mi (net|belli)|gecerli degil|gecersiz|(?<!\p{L})kalkt|kaldir(il)?d|kural\p{L}* iptal|artik (\p{L}+ ){0,3}yaz(abil|il)|no longer (applies|valid)|(was|is) (lifted|removed)|can (now )?(text|message|write)/u;
 const IZIN = /yazabilir|yazarsan|yazsan da|yaz artik|yine yaz(?!ma)|(mesaj|bildirim) atabilir|rahatsiz edebilir|haber verebilir|arayabilir|you can (text|message|write|call|notify)|(text|message) me (again|any ?time)/u;
 const IPTAL = /kaldir(?!ma)|gecersiz|gecerli degil|vazgec(?!me)|iptal|(?<!\p{L})unut(?!ma)|(?<!\p{L})sil(?!me)|gerek kalmadi|onemi yok|fark ?etmez|\b(forget|remove|drop|no longer|cancel|doesn['’]?t matter|anymore)\b/u;
 const YAZ = /(?<!\p{L})(yaz|soyle|mesaj at|haber ver)(?!\p{L})/u;
@@ -54,7 +55,7 @@ export function kaldirilmamisKural(store, metin) {
 // yazmamamı istemiştin" diye ona mal edilmisti (kisa kosu). Sahibinin verdigi ya da onayladigi saatler serbest.
 const SAYILAR = { bir: 1, iki: 2, uc: 3, dort: 4, bes: 5, alti: 6, yedi: 7, sekiz: 8, dokuz: 9, on: 10, onbir: 11, oniki: 12 };
 const ONAY = /^\s*(evet|olur|tamam|aynen|tabii?|dogru|yes|yeah|sure|ok(ay)?)(?!\p{L})/u;
-const saatler = (t) => [...f(t).matchAll(/(?<![\d.:])(\d{1,2})(?:[:.]\d{2})?\s*(?:-|–|—|ile|ila|to)\s*(\d{1,2})(?:[:.]\d{2})?(?![\d.:])|(?<![\d.:])(\d{1,2})[:.]\d{2}(?![\d.:])/gu)]
+const saatler = (t) => [...f(t).matchAll(/(?<![\d.:])(\d{1,2})(?:[:.]\d{2})?\s*(?:-|–|—|ile|ila|to)\s*(\d{1,2})(?:[:.]\d{2})?(?![\d.:]|\s*(?:ocak|subat|mart|nisan|mayis|haziran|temmuz|agustos|eylul|ekim|kasim|aralik|gun))|(?<![\d.:])(\d{1,2})[:.]\d{2}(?![\d.:])/gu)]
   .flatMap((m) => [m[1], m[2], m[3]]).filter(Boolean).map(Number).filter((n) => n <= 24);
 export function uydurmaSaat(store, metin, eski = '') {
   const s = saatler(metin);
@@ -72,7 +73,21 @@ export function uydurmaSaat(store, metin, eski = '') {
   const yok = s.find((n) => !verilen.has(n % 12));
   return yok === undefined ? null : yok;
 }
+// Hafizaya yazilan metinde yalniz yasagi soyleyen cumlenin saati kuralin saatidir; ayni kayittaki baska saat ve tutar degil
+export const kuralSaatiUydurma = (store, metin, eski = '') => String(metin).split(/(?<=[.!?])\s+/).some((c) => yazmaKurali(c) && uydurmaSaat(store, c, eski) !== null);
 export const SAAT_METNI = 'Sahibin bu kural için saat vermedi. Saat uydurmadan, onun sözüyle yaz ("öğlen", "o saatte"); saat gerçekten gerekiyorsa ona sor.';
+
+// "Öğlen yazma kuralı duruyor mu?" sorusuna once duz cevap: kural duruyorsa "duruyor" denir, sebebi kalmadi diye gecistirilmez
+const KURAL_SORUSU = /(kural|yazma|sessiz|rahatsiz)[^.!?]{0,40}(duruyor|gecerli|devam|suruyor|var) ?(ediyor )?mu?i?(?!\p{L})|\brule\b.{0,30}\b(still|active)\b|\bstill\b.{0,30}\brule\b/u;
+const DURUYOR = /(?<!\p{L})(duruyor|suruyor|devam ediyor|yururlukte|evet)(?!\p{L})|(?<!\p{L})gecerli(?! degil)|\b(yes|still)\b/u;
+export function kuralCevapsiz(store, soz, cevap) {
+  if (!KURAL_SORUSU.test(f(soz))) return null;
+  const duz = String(cevap).split(/(?<=[.!?])\s+|\n+/).filter((c) => !c.trim().endsWith('?')).join(' ');
+  if (DURUYOR.test(f(duz)) && !/gecerli degil|gecersiz/.test(f(duz))) return null;
+  const k = kokler(soz);
+  return store.db.prepare('SELECT id, text, updated FROM memories').all()
+    .find((m) => yazmaKurali(m.text) && ortakVar(kokler(m.text), k) && !kuraliKaldirdi(store, m.text, m.updated)) || null;
+}
 
 // ---------- birinin mesajlarini gizleme ----------
 // Kisa kosu: sahibi yalniz "X'le konuşmuyorum" dedi, model "X'ten gelen mesajları ona taşımam" kuralini kendisi yazdi.
@@ -157,6 +172,11 @@ export const haksizKabul = (gecmis, cevap) => /kendiliğinden açmadın/.test(ge
 const SITEM = /hic \p{L}*( \p{L}+){0,2} ?cevap ver|cevap verme(din|mis|dig)|\b(never|didn['’]?t) (answer|reply)/u;
 const CEVAP_VERDI = 'Bu soruya cevap vermiştin';
 export const cevapVermisti = (gecmis, cevap) => gecmis.includes(CEVAP_VERDI) && USTLENDI.test(f(String(cevap).split(/(?<=[.!?\n])\s/).slice(0, 2).join(' ')));
+
+// Sitemde "bundan sonra net cevap veririm" deyip o cevabi yine vermemek
+const ERTELEDI = /bundan (sonra|boyle)[^.!?]{0,60}(net|acik|cevap|fikr|gorus)|(ne dusundug\p{L}*|fikrimi|gorusumu) (sana )?(net |acikca )?soyle(yeceg\p{L}*|rim)|\bfrom now on\b/u;
+const FIKIR = /(?<!\p{L})(bence|bana gore|simdi (net|acik)|net (soyle|cevap:)|acikca soyle|kisaca:|cevabim:?)|\b(i think|in my view)\b/u;
+export const cevabiErteledi = (gecmis, cevap) => gecmis.includes(CEVAP_VERDI) && ERTELEDI.test(f(cevap)) && !FIKIR.test(f(cevap));
 
 // k konusunda sahibinin son sorusu ve ona verilen cevap
 function soruCevabi(satirlar, k) {

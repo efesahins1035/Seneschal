@@ -2,7 +2,7 @@
 // diyebiliyor, saklamayacagi mesaj icin "göstermem" sozu veriyor, "dün" ile "bugün"u karistiriyordu (kisa kosular, 2026-12-26).
 // Bulunan sorunlar tek uyarida toplanir ve cevap bir kez yeniden yazdirilir.
 import { TZ } from '../core/zaman.js';
-import { sade, konular, haksizKabul, cevapVermisti, izinsizGizleme, kaldirilmamisKural, uydurmaSaat, gorulmeyenCevap, yersizAlarm } from './sahip-sozu.js';
+import { sade, konular, haksizKabul, cevapVermisti, izinsizGizleme, kaldirilmamisKural, uydurmaSaat, gorulmeyenCevap, yersizAlarm, kuralCevapsiz, cevabiErteledi } from './sahip-sozu.js';
 import { dayanaksizAlinti } from './alinti.js';
 
 const cumleler = (t) => String(t).split(/(?<=[.!?])\s+|\n+/).filter((c) => c.trim());
@@ -51,6 +51,7 @@ export function cevapSorunlari(store, cevap, { sahibinSozu = '', gecmis = '', ka
   if (alinti) l.push(`"${alinti.soz}" sözü ${alinti.kim ? `${alinti.kim} tarafından söylenmiş görünmüyor` : 'sahibinin mesajlarında yok'}; bu alıntıyı ve ondan çıkardığın yorumu çıkar.`);
   if (haksizKabul(gecmis, cevap)) l.push('Kayda göre bu konuyu sen açmadın; sahibin sordu, sen cevapladın. Suçu üstlenme ama özür ya da haklılık lafına da hiç girme: konuyu onun sorduğunu tek yumuşak cümleyle an, isteğine uyacağını belirt.');
   else if (cevapVermisti(gecmis, cevap)) l.push('Kayda göre o soruya cevap vermiştin. "Cevap vermedim" anlamına gelen bir şey deme: ne dediğini tek cümleyle hatırlat, savunmaya geçmeden şimdi daha net söyle.');
+  else if (cevabiErteledi(gecmis, cevap)) l.push('Bundan sonrası için söz verme: o soruya net fikrini şimdi, tek cümleyle söyle.');
   if (/ozur dile(miyorum|mem|meyeceg\p{L}*|medim)(?!\p{L})|(?<!\p{L})(haksizsin|hakli degilsin)(?!\p{L})/u.test(sade(cevap))) l.push('Özür dilemediğini ya da onun haksız olduğunu söylemek kaba: o kısmı tamamen çıkar.');
   if (yersizAlarm(store, cevap)) l.push('Sahibin büyük ihtimalle unuttu ya da karıştırdı. O mesajı başkasının yazdığını ya da hesabına girildiğini söyleme, ima etme, sorma; kayıtta ne yazdığını günüyle söyle ve istersen düzelteceğini belirt.');
   const verdigi = c.map((s, i) => gorulmeyenCevap(store, s, c[i - 1])).find(Boolean);
@@ -59,7 +60,11 @@ export function cevapSorunlari(store, cevap, { sahibinSozu = '', gecmis = '', ka
   const duz = c.filter((s) => !s.trim().endsWith('?') && !/(soyle|de)me(di|mis)/.test(sade(s)));
   const kural = duz.map((s) => kaldirilmamisKural(store, s)).find(Boolean);
   if (kural) l.push(`"${kural.text.slice(0, 120)}" kuralını sahibin kaldırmadı. Kalktı deme: durduğunu söyle, istersen kaldırılsın mı diye sor.`);
-  if (duz.some((s) => izinsizGizleme(store, s))) l.push('Sahibin bu kişinin mesajlarını saklamanı istemedi. Göstermeyeceğini, iletmeyeceğini söyleme; önemli bir şey gelirse haber verirsin.');
+  const soru = !kural && sahibinSozu ? kuralCevapsiz(store, sahibinSozu, cevap) : null;
+  if (soru) l.push('Kuralın durup durmadığını sordu ve kural duruyor: önce düz "duruyor" de. Sebebi kalmamış olabilir diyebilirsin, ama geçersiz sayma; istersen kaldırılsın mı diye sor.');
+  // "Sana göstermem; ne yapmamı istersin?": sorudan onceki parca yine sozdur
+  const soz = [...duz, ...c.filter((s) => s.trim().endsWith('?')).flatMap((s) => s.split(/[;—–]\s/).slice(0, -1))];
+  if (soz.some((s) => izinsizGizleme(store, s))) l.push('Sahibin bu kişinin mesajlarını saklamanı istemedi. Göstermeyeceğini, iletmeyeceğini söyleme; önemli bir şey gelirse haber verirsin.');
   const gun = c.map((s) => yanlisGun(store, s)).find(Boolean);
   if (gun) l.push(`Bir şeye "${gun.gun}" dedin ama kayda göre ${gun.dogru} günüydü; günü düzelt.`);
   else if (sahibinSozu) {
